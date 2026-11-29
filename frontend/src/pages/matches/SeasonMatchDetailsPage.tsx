@@ -12,14 +12,46 @@ import { MatchDetailDrawers } from "@/components/matches/MatchDetailDrawers";
 import { MatchFixtureEditDrawer } from "@/components/matches/MatchFixtureEditDrawer";
 import { MatchOperationsPanel } from "@/components/matches/MatchOperationsPanel";
 import { useServiceQuery } from "@/hooks/useServiceQuery";
-import { addSeasonMatchGoal, addSeasonMatchCard, correctCompletedSeasonMatch, deleteSeasonMatchGoal, deleteSeasonMatchCard, getSeasonMatchById, updateSeasonMatch, updateSeasonMatchGoal, updateSeasonMatchShootout, updateSeasonMatchCard } from "@/services/seasonMatchService";
-import { getSeasonById, getSeasonTeams, getAuctionLots } from "@/services/seasonService";
+import {
+  addSeasonMatchGoal,
+  addSeasonMatchCard,
+  correctCompletedSeasonMatch,
+  deleteSeasonMatchGoal,
+  deleteSeasonMatchCard,
+  getSeasonMatchById,
+  updateSeasonMatch,
+  updateSeasonMatchGoal,
+  updateSeasonMatchShootout,
+  updateSeasonMatchCard,
+} from "@/services/seasonMatchService";
+import {
+  getSeasonById,
+  getSeasonTeams,
+  getAuctionLots,
+} from "@/services/seasonService";
 import { getVenues } from "@/services/venueService";
-import type { SeasonMatch, SeasonMatchCardType, SeasonMatchWrite, SeasonMatchCorrectionWrite, MatchTimedPeriod, MatchShootoutWrite } from "@/types/seasonMatch.types";
+import type {
+  SeasonMatch,
+  SeasonMatchCardType,
+  SeasonMatchWrite,
+  SeasonMatchCorrectionWrite,
+  MatchTimedPeriod,
+  MatchShootoutWrite,
+} from "@/types/seasonMatch.types";
 import { refId } from "@/utils/refs";
 import { canEditSeasonMatch } from "@/utils/seasonMatchPermissions";
-import { buildEvents, lotPlayer, lotTeamId, teamDetails } from "@/utils/matchDetails";
-import { getAvailableEventPeriods, getDefaultEventTiming, getPeriodBoundaryMinute, isEventTimeAheadOfClock } from "@/utils/matchTiming";
+import {
+  buildEvents,
+  lotPlayer,
+  lotTeamId,
+  teamDetails,
+} from "@/utils/matchDetails";
+import {
+  getAvailableEventPeriods,
+  getDefaultEventTiming,
+  getPeriodBoundaryMinute,
+  isEventTimeAheadOfClock,
+} from "@/utils/matchTiming";
 
 export function SeasonMatchDetailsPage(props: {
   seasonId: string;
@@ -152,7 +184,10 @@ export function SeasonMatchDetailsPage(props: {
   const canManageGoals = canManageActiveSeason && match.status === "live";
   const canManageCards = canManageActiveSeason && match.status === "live";
   const canManageShootout =
-    canManageActiveSeason && match.stage !== "group" && match.status === "live" && match.phase === "penalty_shootout";
+    canManageActiveSeason &&
+    match.stage !== "group" &&
+    match.status === "live" &&
+    match.phase === "penalty_shootout";
   const showScore =
     match.status === "live" ||
     match.status === "completed" ||
@@ -161,8 +196,12 @@ export function SeasonMatchDetailsPage(props: {
     match.status === "scheduled" && match.goals.length > 0;
   const events = buildEvents(match.goals, match.cards ?? []);
   const availableEventPeriods = getAvailableEventPeriods(match);
-  const goalStoppageTimeAllowed = Boolean(goalPeriod && goalMinute === getPeriodBoundaryMinute(match, goalPeriod));
-  const cardStoppageTimeAllowed = Boolean(cardPeriod && cardMinute === getPeriodBoundaryMinute(match, cardPeriod));
+  const goalStoppageTimeAllowed = Boolean(
+    goalPeriod && goalMinute === getPeriodBoundaryMinute(match, goalPeriod),
+  );
+  const cardStoppageTimeAllowed = Boolean(
+    cardPeriod && cardMinute === getPeriodBoundaryMinute(match, cardPeriod),
+  );
   const eligibleCardPlayers = (lotsQuery.data?.data ?? []).filter(
     (lot) => lotTeamId(lot) === (cardTeamId || home.id) && lotPlayer(lot),
   );
@@ -185,8 +224,7 @@ export function SeasonMatchDetailsPage(props: {
       ? (typeof rawGroup === "object" && rawGroup?.name) ||
         (
           groupsQuery.data?.data as unknown as
-            | { _id: string; name?: string }[]
-            | undefined
+            { _id: string; name?: string }[] | undefined
         )?.find((g) => g._id === groupId)?.name ||
         null
       : null;
@@ -210,8 +248,19 @@ export function SeasonMatchDetailsPage(props: {
     }
     setSavingGoal(true);
     try {
-      if (!goalPeriod || isEventTimeAheadOfClock(match, goalPeriod, goalMinute, goalAddedMinutes, Date.now())) {
-        toast.error("Choose an available period and an event time that is not ahead of the Match clock.");
+      if (
+        !goalPeriod ||
+        isEventTimeAheadOfClock(
+          match,
+          goalPeriod,
+          goalMinute,
+          goalAddedMinutes,
+          Date.now(),
+        )
+      ) {
+        toast.error(
+          "Choose an available period and an event time that is not ahead of the Match clock.",
+        );
         return;
       }
       const payload = {
@@ -275,7 +324,12 @@ export function SeasonMatchDetailsPage(props: {
     });
     if (!yes) return;
     try {
-      await deleteSeasonMatchGoal(seasonId, matchId, goalId, goalReason.trim() || undefined);
+      await deleteSeasonMatchGoal(
+        seasonId,
+        matchId,
+        goalId,
+        goalReason.trim() || undefined,
+      );
       toast.success("Goal removed");
       if (editingGoalId === goalId) setEditingGoalId(null);
       matchQuery.reload();
@@ -299,8 +353,19 @@ export function SeasonMatchDetailsPage(props: {
     }
     setSavingCard(true);
     try {
-      if (!cardPeriod || isEventTimeAheadOfClock(match, cardPeriod, cardMinute, cardAddedMinutes, Date.now())) {
-        toast.error("Choose an available period and an event time that is not ahead of the Match clock.");
+      if (
+        !cardPeriod ||
+        isEventTimeAheadOfClock(
+          match,
+          cardPeriod,
+          cardMinute,
+          cardAddedMinutes,
+          Date.now(),
+        )
+      ) {
+        toast.error(
+          "Choose an available period and an event time that is not ahead of the Match clock.",
+        );
         return;
       }
       const payload = {
@@ -348,9 +413,14 @@ export function SeasonMatchDetailsPage(props: {
   };
   const removeCard = async (cardId: string) => {
     if (!canManageCards) return;
-    const reason = window.prompt("Reason for deleting this card (minimum 3 characters):");
+    const reason = window.prompt(
+      "Reason for deleting this card (minimum 3 characters):",
+    );
     if (reason === null) return;
-    if (reason.trim().length < 3) { toast.error("A deletion reason with at least 3 characters is required."); return; }
+    if (reason.trim().length < 3) {
+      toast.error("A deletion reason with at least 3 characters is required.");
+      return;
+    }
     const yes = await confirm({
       title: "Remove this card?",
       description:
@@ -373,117 +443,320 @@ export function SeasonMatchDetailsPage(props: {
     if (!canManageShootout) return;
     setSavingShootout(true);
     try {
-      const response = await updateSeasonMatchShootout(seasonId, matchId, value);
-      matchQuery.setData((current) => current ? { ...current, data: response.data } : current);
+      const response = await updateSeasonMatchShootout(
+        seasonId,
+        matchId,
+        value,
+      );
+      matchQuery.setData((current) =>
+        current ? { ...current, data: response.data } : current,
+      );
       toast.success("Penalty shootout kicks saved");
       setShootoutOpen(false);
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Unable to save penalty shootout");
+      toast.error(
+        error instanceof Error
+          ? error.message
+          : "Unable to save penalty shootout",
+      );
     } finally {
       setSavingShootout(false);
     }
   };
 
-
   const openGoalDrawer = () => {
-    setEditingGoalId(null); setGoalTeamId(home.id); setGoalType("normal"); setGoalPlayerId("");
+    setEditingGoalId(null);
+    setGoalTeamId(home.id);
+    setGoalType("normal");
+    setGoalPlayerId("");
     const timing = getDefaultEventTiming(match, Date.now());
-    setGoalPeriod(timing.period); setGoalMinute(timing.minute); setGoalAddedMinutes(timing.addedMinutes); setGoalOpen(true);
+    setGoalPeriod(timing.period);
+    setGoalMinute(timing.minute);
+    setGoalAddedMinutes(timing.addedMinutes);
+    setGoalOpen(true);
   };
   const openCardDrawer = () => {
-    setEditingCardId(null); setCardTeamId(home.id); setCardPlayerId(""); setCardType("yellow_card");
+    setEditingCardId(null);
+    setCardTeamId(home.id);
+    setCardPlayerId("");
+    setCardType("yellow_card");
     const timing = getDefaultEventTiming(match, Date.now());
-    setCardPeriod(timing.period); setCardMinute(timing.minute); setCardAddedMinutes(timing.addedMinutes); setCardOpen(true);
+    setCardPeriod(timing.period);
+    setCardMinute(timing.minute);
+    setCardAddedMinutes(timing.addedMinutes);
+    setCardOpen(true);
   };
   const saveCorrection = async (data: SeasonMatchCorrectionWrite) => {
     setSavingCorrection(true);
     try {
       await correctCompletedSeasonMatch(seasonId, matchId, data);
-      toast.success("Completed match result corrected and audit history recorded");
-      setCorrectionOpen(false); matchQuery.reload();
+      toast.success(
+        "Completed match result corrected and audit history recorded",
+      );
+      setCorrectionOpen(false);
+      matchQuery.reload();
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Unable to correct completed match");
-    } finally { setSavingCorrection(false); }
+      toast.error(
+        error instanceof Error
+          ? error.message
+          : "Unable to correct completed match",
+      );
+    } finally {
+      setSavingCorrection(false);
+    }
   };
   const saveFixture = async (values: SeasonMatchWrite) => {
     setSavingMatch(true);
     try {
       await updateSeasonMatch(seasonId, matchId, values);
-      toast.success("Fixture updated"); setEditing(false); matchQuery.reload();
+      toast.success("Fixture updated");
+      setEditing(false);
+      matchQuery.reload();
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Unable to update fixture");
+      toast.error(
+        error instanceof Error ? error.message : "Unable to update fixture",
+      );
       throw error;
-    } finally { setSavingMatch(false); }
+    } finally {
+      setSavingMatch(false);
+    }
   };
   const updateMatchData = (updatedMatch: SeasonMatch) => {
-    matchQuery.setData((current) => current ? { ...current, data: updatedMatch } : current);
+    matchQuery.setData((current) =>
+      current ? { ...current, data: updatedMatch } : current,
+    );
   };
 
   return (
     <PageContainer>
-      <MatchDetailsHeader season={selectedSeason} seasonId={seasonId} adminMode={adminMode} isAdmin={isAdmin}
-        canManageActiveSeason={Boolean(canManageActiveSeason)} fixtureManagementHint={fixtureManagementHint}
-        seasonDateRange={seasonDateRange} showEdit={Boolean(showEdit)} match={match}
-        onEditFixture={() => setEditing(true)} onCorrectCompletedResult={() => setCorrectionOpen(true)} />
+      <MatchDetailsHeader
+        season={selectedSeason}
+        seasonId={seasonId}
+        adminMode={adminMode}
+        isAdmin={isAdmin}
+        canManageActiveSeason={Boolean(canManageActiveSeason)}
+        fixtureManagementHint={fixtureManagementHint}
+        seasonDateRange={seasonDateRange}
+        showEdit={Boolean(showEdit)}
+        match={match}
+        onEditFixture={() => setEditing(true)}
+        onCorrectCompletedResult={() => setCorrectionOpen(true)}
+      />
 
-      <MatchOperationsPanel seasonId={seasonId} season={selectedSeason} match={match}
-        isAdmin={Boolean(canManageActiveSeason)} onMatchUpdated={updateMatchData} />
+      <MatchOperationsPanel
+        seasonId={seasonId}
+        season={selectedSeason}
+        match={match}
+        isAdmin={Boolean(canManageActiveSeason)}
+        onMatchUpdated={updateMatchData}
+      />
 
-      <MatchScoreboard match={match} home={home} away={away} adminMode={adminMode} groupName={groupName}
-        venueName={venueName} homeScore={homeScore} awayScore={awayScore} winnerId={winnerId}
-        showScore={showScore} hasPreMatchGoals={hasPreMatchGoals} events={events}
-        canManageGoals={canManageGoals} canManageCards={canManageCards} canManageShootout={canManageShootout}
-        onEditGoal={beginGoalEdit} onDeleteGoal={(goalId) => void removeGoal(goalId)}
-        onEditCard={beginCardEdit} onDeleteCard={(cardId) => void removeCard(cardId)}
-        onAddGoal={openGoalDrawer} onAddCard={openCardDrawer} onOpenShootout={() => setShootoutOpen(true)} />
+      <MatchScoreboard
+        match={match}
+        home={home}
+        away={away}
+        adminMode={adminMode}
+        groupName={groupName}
+        venueName={venueName}
+        homeScore={homeScore}
+        awayScore={awayScore}
+        winnerId={winnerId}
+        showScore={showScore}
+        hasPreMatchGoals={hasPreMatchGoals}
+        events={events}
+        canManageGoals={canManageGoals}
+        canManageCards={canManageCards}
+        canManageShootout={canManageShootout}
+        onEditGoal={beginGoalEdit}
+        onDeleteGoal={(goalId) => void removeGoal(goalId)}
+        onEditCard={beginCardEdit}
+        onDeleteCard={(cardId) => void removeCard(cardId)}
+        onAddGoal={openGoalDrawer}
+        onAddCard={openCardDrawer}
+        onOpenShootout={() => setShootoutOpen(true)}
+      />
 
       <MatchAuditHistory match={match} />
 
       <MatchDetailDrawers
         goalProps={{
           open: goalOpen,
-          onClose: () => { setGoalReason(""); setGoalOpen(false); setEditingGoalId(null); setGoalTeamId(""); setGoalPlayerId(""); setGoalType("normal"); setGoalPeriod(null); setGoalAddedMinutes(0); },
-          editing: editingGoalId !== null, home, away, scoringTeamId,
-          onScoringTeamChange: (id) => { setGoalTeamId(id); setGoalPlayerId(""); },
-          goalType, onGoalTypeChange: (type) => { setGoalType(type); setGoalPlayerId(""); },
-          selectedPlayerId: goalPlayerId, onPlayerChange: setGoalPlayerId, period: goalPeriod, periodOptions: availableEventPeriods,
-          onPeriodChange: (value) => { const timing = getDefaultEventTiming(match, Date.now()); setGoalPeriod(value); setGoalMinute(value === timing.period ? timing.minute : getPeriodBoundaryMinute(match, value)); setGoalAddedMinutes(0); },
-          minute: goalMinute, onMinuteChange: (value) => { setGoalMinute(value); setGoalAddedMinutes(0); },
-          addedMinutes: goalAddedMinutes, onAddedMinutesChange: setGoalAddedMinutes, reason: goalReason, onReasonChange: setGoalReason,
-          match, stoppageTimeAllowed: goalStoppageTimeAllowed,
-          players: eligibleGoalPlayers.map((lot) => { const player = lotPlayer(lot); return player ? { id: player._id, name: player.name, profilePic: player.profilePic, jerseyNo: lot.jerseyNo } : null; }).filter((player): player is NonNullable<typeof player> => player !== null),
-          saving: savingGoal, error: lotsQuery.error, onSubmit: saveGoal,
+          onClose: () => {
+            setGoalReason("");
+            setGoalOpen(false);
+            setEditingGoalId(null);
+            setGoalTeamId("");
+            setGoalPlayerId("");
+            setGoalType("normal");
+            setGoalPeriod(null);
+            setGoalAddedMinutes(0);
+          },
+          editing: editingGoalId !== null,
+          home,
+          away,
+          scoringTeamId,
+          onScoringTeamChange: (id) => {
+            setGoalTeamId(id);
+            setGoalPlayerId("");
+          },
+          goalType,
+          onGoalTypeChange: (type) => {
+            setGoalType(type);
+            setGoalPlayerId("");
+          },
+          selectedPlayerId: goalPlayerId,
+          onPlayerChange: setGoalPlayerId,
+          period: goalPeriod,
+          periodOptions: availableEventPeriods,
+          onPeriodChange: (value) => {
+            const timing = getDefaultEventTiming(match, Date.now());
+            setGoalPeriod(value);
+            setGoalMinute(
+              value === timing.period
+                ? timing.minute
+                : getPeriodBoundaryMinute(match, value),
+            );
+            setGoalAddedMinutes(0);
+          },
+          minute: goalMinute,
+          onMinuteChange: (value) => {
+            setGoalMinute(value);
+            setGoalAddedMinutes(0);
+          },
+          addedMinutes: goalAddedMinutes,
+          onAddedMinutesChange: setGoalAddedMinutes,
+          reason: goalReason,
+          onReasonChange: setGoalReason,
+          match,
+          stoppageTimeAllowed: goalStoppageTimeAllowed,
+          players: eligibleGoalPlayers
+            .map((lot) => {
+              const player = lotPlayer(lot);
+              return player
+                ? {
+                    id: player._id,
+                    name: player.name,
+                    profilePic: player.profilePic,
+                    jerseyNo: lot.jerseyNo,
+                  }
+                : null;
+            })
+            .filter(
+              (player): player is NonNullable<typeof player> => player !== null,
+            ),
+          saving: savingGoal,
+          error: lotsQuery.error,
+          onSubmit: saveGoal,
         }}
         cardProps={{
           open: cardOpen,
-          onClose: () => { setCardReason(""); setCardOpen(false); setEditingCardId(null); setCardTeamId(""); setCardPlayerId(""); setCardType("yellow_card"); setCardPeriod(null); setCardAddedMinutes(0); },
-          editing: editingCardId !== null, home: { id: home.id, name: home.name }, away: { id: away.id, name: away.name },
-          teamId: cardTeamId || home.id, onTeamChange: setCardTeamId, cardType, onCardTypeChange: setCardType,
-          playerId: cardPlayerId, onPlayerChange: setCardPlayerId, period: cardPeriod, periodOptions: availableEventPeriods,
-          onPeriodChange: (value) => { const timing = getDefaultEventTiming(match, Date.now()); setCardPeriod(value); setCardMinute(value === timing.period ? timing.minute : getPeriodBoundaryMinute(match, value)); setCardAddedMinutes(0); },
-          minute: cardMinute, onMinuteChange: (value) => { setCardMinute(value); setCardAddedMinutes(0); },
-          addedMinutes: cardAddedMinutes, onAddedMinutesChange: setCardAddedMinutes, reason: cardReason, onReasonChange: setCardReason,
-          match, stoppageTimeAllowed: cardStoppageTimeAllowed,
-          players: eligibleCardPlayers.map((lot) => { const player = lotPlayer(lot); return player ? { id: player._id, name: player.name, jerseyNo: lot.jerseyNo } : null; }).filter((player): player is NonNullable<typeof player> => player !== null),
-          saving: savingCard, error: lotsQuery.error, onSubmit: saveCard,
+          onClose: () => {
+            setCardReason("");
+            setCardOpen(false);
+            setEditingCardId(null);
+            setCardTeamId("");
+            setCardPlayerId("");
+            setCardType("yellow_card");
+            setCardPeriod(null);
+            setCardAddedMinutes(0);
+          },
+          editing: editingCardId !== null,
+          home: { id: home.id, name: home.name },
+          away: { id: away.id, name: away.name },
+          teamId: cardTeamId || home.id,
+          onTeamChange: setCardTeamId,
+          cardType,
+          onCardTypeChange: setCardType,
+          playerId: cardPlayerId,
+          onPlayerChange: setCardPlayerId,
+          period: cardPeriod,
+          periodOptions: availableEventPeriods,
+          onPeriodChange: (value) => {
+            const timing = getDefaultEventTiming(match, Date.now());
+            setCardPeriod(value);
+            setCardMinute(
+              value === timing.period
+                ? timing.minute
+                : getPeriodBoundaryMinute(match, value),
+            );
+            setCardAddedMinutes(0);
+          },
+          minute: cardMinute,
+          onMinuteChange: (value) => {
+            setCardMinute(value);
+            setCardAddedMinutes(0);
+          },
+          addedMinutes: cardAddedMinutes,
+          onAddedMinutesChange: setCardAddedMinutes,
+          reason: cardReason,
+          onReasonChange: setCardReason,
+          match,
+          stoppageTimeAllowed: cardStoppageTimeAllowed,
+          players: eligibleCardPlayers
+            .map((lot) => {
+              const player = lotPlayer(lot);
+              return player
+                ? { id: player._id, name: player.name, jerseyNo: lot.jerseyNo }
+                : null;
+            })
+            .filter(
+              (player): player is NonNullable<typeof player> => player !== null,
+            ),
+          saving: savingCard,
+          error: lotsQuery.error,
+          onSubmit: saveCard,
         }}
         shootoutProps={{
-          open: shootoutOpen, onClose: () => setShootoutOpen(false),
-          home: { id: home.id, name: home.name }, away: { id: away.id, name: away.name },
-          shootout: match.penaltyShootout, players: shootoutPlayers, saving: savingShootout,
+          open: shootoutOpen,
+          onClose: () => setShootoutOpen(false),
+          home: { id: home.id, name: home.name },
+          away: { id: away.id, name: away.name },
+          shootout: match.penaltyShootout,
+          players: shootoutPlayers,
+          saving: savingShootout,
           onSubmit: (value) => void saveShootout(value),
         }}
-        correctionProps={correctionOpen ? {
-          open: true, onClose: () => setCorrectionOpen(false), match,
-          home: { id: home.id, name: home.name }, away: { id: away.id, name: away.name },
-          players: (lotsQuery.data?.data ?? []).flatMap((lot) => { const player = lotPlayer(lot); return player ? [{ id: player._id, name: player.name, seasonTeamId: lotTeamId(lot) }] : []; }),
-          saving: savingCorrection, onSubmit: saveCorrection,
-        } : null}
+        correctionProps={
+          correctionOpen
+            ? {
+                open: true,
+                onClose: () => setCorrectionOpen(false),
+                match,
+                home: { id: home.id, name: home.name },
+                away: { id: away.id, name: away.name },
+                players: (lotsQuery.data?.data ?? []).flatMap((lot) => {
+                  const player = lotPlayer(lot);
+                  return player
+                    ? [
+                        {
+                          id: player._id,
+                          name: player.name,
+                          seasonTeamId: lotTeamId(lot),
+                        },
+                      ]
+                    : [];
+                }),
+                saving: savingCorrection,
+                onSubmit: saveCorrection,
+              }
+            : null
+        }
       />
 
-      <MatchFixtureEditDrawer open={editing} saving={savingMatch} onClose={() => setEditing(false)}
-        formProps={{ season: selectedSeason, seasonTeams: teamsQuery.data?.data ?? [], groups: groupsQuery.data?.data ?? [],
-          venues: venuesQuery.data?.data ?? [], match, submitting: savingMatch, onSubmit: saveFixture }} />
+      <MatchFixtureEditDrawer
+        open={editing}
+        saving={savingMatch}
+        onClose={() => setEditing(false)}
+        formProps={{
+          season: selectedSeason,
+          seasonTeams: teamsQuery.data?.data ?? [],
+          groups: groupsQuery.data?.data ?? [],
+          venues: venuesQuery.data?.data ?? [],
+          match,
+          submitting: savingMatch,
+          onSubmit: saveFixture,
+        }}
+      />
     </PageContainer>
   );
 }
