@@ -61,6 +61,7 @@ export function SeasonMatchDetailsPage(props: {
   const { seasonId, matchId } = props;
   const adminMode = props.adminMode ?? false;
   const { isAdmin } = useAuth();
+  const canAccessAdminTools = adminMode && isAdmin;
   const confirm = useConfirm();
   const [editing, setEditing] = useState(false);
   const [savingMatch, setSavingMatch] = useState(false);
@@ -100,6 +101,7 @@ export function SeasonMatchDetailsPage(props: {
   const teamsQuery = useServiceQuery(
     () => getSeasonTeams(seasonId),
     [seasonId],
+    canAccessAdminTools,
   );
   const groupsQuery = useServiceQuery(
     () =>
@@ -107,19 +109,21 @@ export function SeasonMatchDetailsPage(props: {
         getSeasonGroups(seasonId),
       ),
     [seasonId],
+    canAccessAdminTools || matchQuery.data?.data?.stage === "group",
   );
-  const venuesQuery = useServiceQuery(() => getVenues("all"), []);
+  const venuesQuery = useServiceQuery(() => getVenues("all"), [], canAccessAdminTools);
   const lotsQuery = useServiceQuery(
     () => getAuctionLots({ seasonId, auctionStatus: "sold" }),
     [seasonId],
+    canAccessAdminTools,
   );
   const match = matchQuery.data?.data;
   const selectedSeason = seasonQuery.data?.data;
-  const canManageActiveSeason = isAdmin && selectedSeason?.status === "active";
+  const canManageActiveSeason = canAccessAdminTools && selectedSeason?.status === "active";
   const canChangeFixtures =
     canManageActiveSeason &&
     selectedSeason?.auctionLifecycleStatus === "completed";
-  const fixtureManagementHint = !selectedSeason
+  const fixtureManagementHint = !canAccessAdminTools || !selectedSeason
     ? null
     : selectedSeason.status === "upcoming"
       ? "This season is Upcoming. Fixture details can only be created, edited or deleted after the season becomes Active. Complete the auction and activate the season from the Seasons page. You can still view this match and its history."
@@ -487,6 +491,7 @@ export function SeasonMatchDetailsPage(props: {
     setCardOpen(true);
   };
   const saveCorrection = async (data: SeasonMatchCorrectionWrite) => {
+    if (!canAccessAdminTools || !canManageActiveSeason) return;
     setSavingCorrection(true);
     try {
       await correctCompletedSeasonMatch(seasonId, matchId, data);
@@ -506,6 +511,7 @@ export function SeasonMatchDetailsPage(props: {
     }
   };
   const saveFixture = async (values: SeasonMatchWrite) => {
+    if (!canAccessAdminTools || !showEdit) return;
     setSavingMatch(true);
     try {
       await updateSeasonMatch(seasonId, matchId, values);
@@ -543,13 +549,15 @@ export function SeasonMatchDetailsPage(props: {
         onCorrectCompletedResult={() => setCorrectionOpen(true)}
       />
 
-      <MatchOperationsPanel
-        seasonId={seasonId}
-        season={selectedSeason}
-        match={match}
-        isAdmin={Boolean(canManageActiveSeason)}
-        onMatchUpdated={updateMatchData}
-      />
+      {canAccessAdminTools ? (
+        <MatchOperationsPanel
+          seasonId={seasonId}
+          season={selectedSeason}
+          match={match}
+          isAdmin={Boolean(canManageActiveSeason)}
+          onMatchUpdated={updateMatchData}
+        />
+      ) : null}
 
       <MatchScoreboard
         match={match}
@@ -576,9 +584,10 @@ export function SeasonMatchDetailsPage(props: {
         onOpenShootout={() => setShootoutOpen(true)}
       />
 
-      <MatchAuditHistory match={match} />
+      {canAccessAdminTools ? <MatchAuditHistory match={match} /> : null}
 
-      <MatchDetailDrawers
+      {canAccessAdminTools ? (
+        <MatchDetailDrawers
         goalProps={{
           open: goalOpen,
           onClose: () => {
@@ -741,9 +750,11 @@ export function SeasonMatchDetailsPage(props: {
               }
             : null
         }
-      />
+        />
+      ) : null}
 
-      <MatchFixtureEditDrawer
+      {canAccessAdminTools ? (
+        <MatchFixtureEditDrawer
         open={editing}
         saving={savingMatch}
         onClose={() => setEditing(false)}
@@ -756,7 +767,8 @@ export function SeasonMatchDetailsPage(props: {
           submitting: savingMatch,
           onSubmit: saveFixture,
         }}
-      />
+        />
+      ) : null}
     </PageContainer>
   );
 }
