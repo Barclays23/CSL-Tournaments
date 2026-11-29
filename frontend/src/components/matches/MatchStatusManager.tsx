@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/Button";
-import { GlassCard } from "@/components/ui/GlassCard";
+import { CollapsibleSection } from "@/components/ui/CollapsibleSection";
 import { Input } from "@/components/ui/Input";
 import { Modal } from "@/components/ui/Modal";
 import { Textarea } from "@/components/ui/Textarea";
@@ -216,42 +216,35 @@ export function MatchStatusManager({
   const canResumePostponed = match.status === "postponed" && Boolean(match.actualStartedAt);
 
   // Tones: card = success, clock readout = gold, guidance = info, modal = primary
-  const tCard = TONES.success;
-  const tClock = TONES.gold;
   const tGuide = TONES.info;
   const tModal = TONES.primary;
 
   return (
     <>
-      <GlassCard className={`mt-4 p-4 sm:p-5 ${tCard.glass} ${tCard.labels}`}>
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div>
-            <div className="flex flex-wrap items-center gap-2">
-              <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${tCard.chip}`}><ToneIcon d={ICONS.clock} /></span>
-              <h2 className="font-display text-lg text-fg">Match Status & Clock</h2>
-              <span className={`rounded-full border px-3 py-1 text-xs font-bold ${match.status === "live" ? tCard.pill : match.status === "postponed" ? TONES.gold.pill : "border-line bg-surface text-muted"}`}>
-                {statusLabel(match.status)}
+      <CollapsibleSection
+        title="Match Status & Clock"
+        description={`Phase · ${getMatchPhaseLabel(match.phase)} · ${match.phase === "penalty_shootout" || match.phase === "penalty_shootout_completed" ? "Penalty Shootout (no timed clock)" : displayedPeriod ? `Period · ${getPeriodLabel(displayedPeriod)} · ${periodMinutes} minutes` : `Regular Match · ${match.matchDurationMinutes} minutes total`}${match.actualStartedAt ? ` · Actual kickoff · ${formatDate(match.actualStartedAt)} · ${formatTime(match.actualStartedAt)}` : ""}`}
+        icon={ICONS.clock}
+        tone="success"
+        className="mt-4"
+        meta={
+          <>
+            <span className={`rounded-full border px-3 py-1 text-xs font-bold ${match.status === "live" ? TONES.success.pill : match.status === "postponed" ? TONES.gold.pill : "border-line bg-surface text-muted"}`}>
+              {statusLabel(match.status)}
+            </span>
+            {hasStartedClock ? (
+              <span className={`rounded-full border px-2 py-1 text-xs ${match.clock.isRunning ? TONES.gold.pill : "border-line text-muted"}`}>
+                {match.clock.isRunning ? "Clock running" : "Clock paused"}
               </span>
-              {hasStartedClock ? <span className={`rounded-full border px-2 py-1 text-xs ${match.clock.isRunning ? tClock.pill : "border-line text-muted"}`}>{match.clock.isRunning ? "Clock running" : "Clock paused"}</span> : null}
-            </div>
-            <p className="mt-1 text-sm text-muted">Phase · {getMatchPhaseLabel(match.phase)}</p>
-            <p className="mt-1 text-xs text-faint">
-              {match.phase === "penalty_shootout" || match.phase === "penalty_shootout_completed"
-                ? "Period · Penalty Shootout (no timed clock)"
-                : displayedPeriod
-                  ? `Period · ${getPeriodLabel(displayedPeriod)} · ${periodMinutes} minutes`
-                  : `Regular Match · ${match.matchDurationMinutes} minutes total`}
-            </p>
-            {match.actualStartedAt ? <p className="mt-1 text-xs text-faint">Actual kickoff · {formatDate(match.actualStartedAt)} · {formatTime(match.actualStartedAt)}</p> : null}
-          </div>
-          {hasStartedClock ? (
-            <div className={`min-w-36 rounded-xl border px-4 py-3 text-center backdrop-blur-md ${tClock.section}`}>
-              <p className={`font-display text-3xl tabular-nums ${tClock.text}`} aria-live="off">{formatMatchClock(match, now)}</p>
-              <p className="mt-1 text-[11px] font-semibold uppercase tracking-wide text-muted">{match.clock.isRunning ? "Live clock" : "Paused clock"}</p>
-            </div>
-          ) : null}
-        </div>
-
+            ) : null}
+            {hasStartedClock ? (
+              <span className="rounded-lg border border-line bg-surface/70 px-3 py-1 font-display text-lg tabular-nums text-fg">
+                {formatMatchClock(match, now)}
+              </span>
+            ) : null}
+          </>
+        }
+      >
         {match.status === "live" ? (
           <div className="mt-4 flex flex-wrap items-center gap-2">
             {timedPhase && match.clock.isRunning ? <Button size="sm" variant="surface" disabled={!canManage || saving} onClick={() => void runSimple("pause")}>Pause</Button> : null}
@@ -299,7 +292,8 @@ export function MatchStatusManager({
         {phaseError ? <p className="mt-3 text-sm text-danger" role="alert">{phaseError}</p> : null}
         {match.status === "completed" ? <p className="mt-3 text-sm text-muted">All match phases are complete. The result is read-only except through the audited correction workflow.</p> : null}
         {match.status === "abandoned" || match.status === "cancelled" ? <p className="mt-3 text-sm text-muted">This Match is terminal and cannot be reopened through normal controls.</p> : null}
-      </GlassCard>
+
+      </CollapsibleSection>
 
       <Modal
         open={activeModal !== null}
