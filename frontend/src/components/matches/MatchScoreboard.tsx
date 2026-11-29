@@ -201,7 +201,7 @@ function TimelineEventRow({
   );
 
   return (
-    <div className="group relative flex w-full items-center py-1.5">
+    <div className="group relative flex w-full items-center py-0">
       <div className="flex min-w-0 flex-1 items-center justify-end gap-2">
         {side === "home" ? (
           <>

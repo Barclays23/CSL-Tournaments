@@ -34,10 +34,10 @@ export function MatchEventIcon({
         return <MdSportsSoccer className={className} aria-hidden="true" />;
 
       case "yellow_card":
-        return <TbRectangleVerticalFilled className={`${className} rotate-15 scale-y-130 scale-x-110`} fill="currentColor" aria-hidden="true" />;
+        return <TbRectangleVerticalFilled className={`${className} rotate-15 scale-y-130 scale-x-120`} fill="currentColor" aria-hidden="true" />;
 
       case "red_card":
-        return <TbRectangleVerticalFilled className={`${className} rotate-15 scale-y-130 scale-x-110`} fill="currentColor" aria-hidden="true" />;
+        return <TbRectangleVerticalFilled className={`${className} rotate-15 scale-y-130 scale-x-120`} fill="currentColor" aria-hidden="true" />;
         
       case "second_yellow":
         return (
