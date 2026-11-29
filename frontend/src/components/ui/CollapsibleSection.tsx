@@ -4,7 +4,8 @@ import { TONES, ToneIcon, type Tone } from "@/components/ui/Tones";
 
 interface CollapsibleSectionProps {
   title: string;
-  description?: string;
+  // description?: string;
+  description?: ReactNode;
   icon: string;
   tone: Tone;
   meta?: ReactNode;

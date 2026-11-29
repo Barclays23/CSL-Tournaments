@@ -43,15 +43,30 @@ const PHASE_ACTION_LABEL: Record<MatchPhaseAction, string> = {
   complete_penalty_shootout: "Complete Penalty Shootout",
 };
 
-function statusLabel(status: SeasonMatch["status"]) {
-  return status === "scheduled" ? "Scheduled" : status === "live" ? "Live" : status === "completed" ? "Completed" : status === "postponed" ? "Postponed" : status === "cancelled" ? "Cancelled" : "Abandoned";
+function statusLabel(status: SeasonMatch["status"]): string {
+  return status === "scheduled"
+    ? "Scheduled"
+    : status === "live"
+      ? "Live"
+      : status === "completed"
+        ? "Completed"
+        : status === "postponed"
+          ? "Postponed"
+          : status === "cancelled"
+            ? "Cancelled"
+            : "Abandoned";
 }
 
 function isTimedPhase(phase: SeasonMatch["phase"]): boolean {
-  return phase === "first_half" || phase === "second_half" || phase === "extra_time_first_half" || phase === "extra_time_second_half";
+  return (
+    phase === "first_half" ||
+    phase === "second_half" ||
+    phase === "extra_time_first_half" ||
+    phase === "extra_time_second_half"
+  );
 }
 
-function scoreOf(match: SeasonMatch) {
+function scoreOf(match: SeasonMatch): { home: number; away: number } {
   const home = refId(match.homeSeasonTeamRef);
   const away = refId(match.awaySeasonTeamRef);
   return {
@@ -89,8 +104,9 @@ export function MatchStatusManager({
   const tied = score.home === score.away;
   const timedPhase = isTimedPhase(match.phase);
   const displayedPeriod = timedPhase
-    ? match.phase as NonNullable<SeasonMatch["phase"]> & ("first_half"|"second_half"|"extra_time_first_half"|"extra_time_second_half")
-    : getAvailableEventPeriods(match).at(-1) ?? null;
+    ? (match.phase as NonNullable<SeasonMatch["phase"]> &
+        ("first_half" | "second_half" | "extra_time_first_half" | "extra_time_second_half"))
+    : (getAvailableEventPeriods(match).at(-1) ?? null);
   const periodMinutes = displayedPeriod?.startsWith("extra_time_")
     ? match.decidingRules.extraTime.durationMinutes / 2
     : match.matchDurationMinutes / 2;
@@ -122,16 +138,23 @@ export function MatchStatusManager({
     setSaving(true);
     setPhaseError("");
     try {
-      const response = action === "start"
-        ? await startSeasonMatch(seasonId, match._id)
-        : action === "pause"
-          ? await pauseSeasonMatchClock(seasonId, match._id)
-          : action === "resume"
-            ? await resumeSeasonMatchClock(seasonId, match._id)
-            : action === "resume_postponed"
-              ? await changeSeasonMatchStatus(seasonId, match._id, { action: "resume" })
-              : await completeSeasonMatch(seasonId, match._id);
-      const labels = { start: "Match started", pause: "Clock paused", resume: "Clock resumed", complete: "Match completed", resume_postponed: "Postponed Match resumed" };
+      const response =
+        action === "start"
+          ? await startSeasonMatch(seasonId, match._id)
+          : action === "pause"
+            ? await pauseSeasonMatchClock(seasonId, match._id)
+            : action === "resume"
+              ? await resumeSeasonMatchClock(seasonId, match._id)
+              : action === "resume_postponed"
+                ? await changeSeasonMatchStatus(seasonId, match._id, { action: "resume" })
+                : await completeSeasonMatch(seasonId, match._id);
+      const labels = {
+        start: "Match started",
+        pause: "Clock paused",
+        resume: "Clock resumed",
+        complete: "Match completed",
+        resume_postponed: "Postponed Match resumed",
+      };
       apply(response.data, labels[action]);
     } catch (error) {
       const message = error instanceof Error ? error.message : "Unable to update the Match.";
@@ -164,9 +187,10 @@ export function MatchStatusManager({
     setSaving(true);
     setSubmitError("");
     try {
-      const response = activeModal === "reschedule"
-        ? await rescheduleSeasonMatch(seasonId, match._id, { kickoffAt: fromDateTimeInput(newKickoff) })
-        : await changeSeasonMatchStatus(seasonId, match._id, { action: activeModal, reason: normalizedReason });
+      const response =
+        activeModal === "reschedule"
+          ? await rescheduleSeasonMatch(seasonId, match._id, { kickoffAt: fromDateTimeInput(newKickoff) })
+          : await changeSeasonMatchStatus(seasonId, match._id, { action: activeModal, reason: normalizedReason });
       apply(response.data, activeModal === "reschedule" ? "Match rescheduled" : `Match ${activeModal}ed`);
       setActiveModal(null);
       setReason("");
@@ -190,26 +214,41 @@ export function MatchStatusManager({
         : match.decidingRules.penaltyShootout.isAllowed
           ? "penalty_shootout"
           : "complete";
-  const extraTimeOutcome = !tied ? "complete" : match.decidingRules.penaltyShootout.isAllowed ? "penalty_shootout" : "complete";
-  const canCompleteShootout = Boolean(match.penaltyShootout
-    && match.penaltyShootout.status === "pending"
-    && match.penaltyShootout.homeTeamScore !== match.penaltyShootout.awayTeamScore);
-  const phaseAction = match.phase === "regular_full_time"
-    ? regularOutcome === "extra_time" ? "start_extra_time"
-      : regularOutcome === "penalty_shootout" ? "start_penalty_shootout"
-        : null
-    : match.phase === "extra_time_completed"
-      ? extraTimeOutcome === "penalty_shootout" ? "start_penalty_shootout" : null
-      : match.phase === "penalty_shootout"
-        ? canCompleteShootout ? "complete_penalty_shootout" : null
-        : primaryPhaseAction;
+  const extraTimeOutcome = !tied
+    ? "complete"
+    : match.decidingRules.penaltyShootout.isAllowed
+      ? "penalty_shootout"
+      : "complete";
+  const canCompleteShootout = Boolean(
+    match.penaltyShootout &&
+      match.penaltyShootout.status === "pending" &&
+      match.penaltyShootout.homeTeamScore !== match.penaltyShootout.awayTeamScore,
+  );
+  const phaseAction =
+    match.phase === "regular_full_time"
+      ? regularOutcome === "extra_time"
+        ? "start_extra_time"
+        : regularOutcome === "penalty_shootout"
+          ? "start_penalty_shootout"
+          : null
+      : match.phase === "extra_time_completed"
+        ? extraTimeOutcome === "penalty_shootout"
+          ? "start_penalty_shootout"
+          : null
+        : match.phase === "penalty_shootout"
+          ? canCompleteShootout
+            ? "complete_penalty_shootout"
+            : null
+          : primaryPhaseAction;
 
-  const canComplete = match.phase === "regular_full_time"
-    ? regularOutcome === "complete"
-    : match.phase === "extra_time_completed"
-      ? extraTimeOutcome === "complete"
-      : match.phase === "penalty_shootout_completed";
-  const canPostpone = match.status === "scheduled" || (match.status === "live" && !match.clock.isRunning && !match.clock.clockStartedAt);
+  const canComplete =
+    match.phase === "regular_full_time"
+      ? regularOutcome === "complete"
+      : match.phase === "extra_time_completed"
+        ? extraTimeOutcome === "complete"
+        : match.phase === "penalty_shootout_completed";
+  const canPostpone =
+    match.status === "scheduled" || (match.status === "live" && !match.clock.isRunning && !match.clock.clockStartedAt);
   const canCancel = (match.status === "scheduled" || match.status === "postponed") && !match.actualStartedAt;
   const canAbandon = (match.status === "live" || match.status === "postponed") && Boolean(match.actualStartedAt);
   const canReschedule = match.status === "postponed" && !match.actualStartedAt;
@@ -219,21 +258,50 @@ export function MatchStatusManager({
   const tGuide = TONES.info;
   const tModal = TONES.primary;
 
+  const periodSummary =
+    match.phase === "penalty_shootout" || match.phase === "penalty_shootout_completed"
+      ? "Penalty Shootout (no timed clock)"
+      : displayedPeriod
+        ? `Period · ${getPeriodLabel(displayedPeriod)} · ${periodMinutes} minutes`
+        : `Regular Match · ${match.matchDurationMinutes} minutes total`;
+
   return (
     <>
       <CollapsibleSection
         title="Match Status & Clock"
-        description={`Phase · ${getMatchPhaseLabel(match.phase)} · ${match.phase === "penalty_shootout" || match.phase === "penalty_shootout_completed" ? "Penalty Shootout (no timed clock)" : displayedPeriod ? `Period · ${getPeriodLabel(displayedPeriod)} · ${periodMinutes} minutes` : `Regular Match · ${match.matchDurationMinutes} minutes total`}${match.actualStartedAt ? ` · Actual kickoff · ${formatDate(match.actualStartedAt)} · ${formatTime(match.actualStartedAt)}` : ""}`}
+        description={
+          <span className="flex flex-col gap-0.5">
+            <span>Phase · {getMatchPhaseLabel(match.phase)}</span>
+            <span>{periodSummary}</span>
+            {match.actualStartedAt ? (
+              <span>
+                Actual kickoff · {formatDate(match.actualStartedAt)} · {formatTime(match.actualStartedAt)}
+              </span>
+            ) : null}
+          </span>
+        }
         icon={ICONS.clock}
         tone="success"
         className="mt-4"
         meta={
           <>
-            <span className={`rounded-full border px-3 py-1 text-xs font-bold ${match.status === "live" ? TONES.success.pill : match.status === "postponed" ? TONES.gold.pill : "border-line bg-surface text-muted"}`}>
+            <span
+              className={`rounded-full border px-3 py-1 text-xs font-bold ${
+                match.status === "live"
+                  ? TONES.success.pill
+                  : match.status === "postponed"
+                    ? TONES.gold.pill
+                    : "border-line bg-surface text-muted"
+              }`}
+            >
               {statusLabel(match.status)}
             </span>
             {hasStartedClock ? (
-              <span className={`rounded-full border px-2 py-1 text-xs ${match.clock.isRunning ? TONES.gold.pill : "border-line text-muted"}`}>
+              <span
+                className={`rounded-full border px-2 py-1 text-xs ${
+                  match.clock.isRunning ? TONES.gold.pill : "border-line text-muted"
+                }`}
+              >
                 {match.clock.isRunning ? "Clock running" : "Clock paused"}
               </span>
             ) : null}
@@ -247,40 +315,91 @@ export function MatchStatusManager({
       >
         {match.status === "live" ? (
           <div className="mt-4 flex flex-wrap items-center gap-2">
-            {timedPhase && match.clock.isRunning ? <Button size="sm" variant="surface" disabled={!canManage || saving} onClick={() => void runSimple("pause")}>Pause</Button> : null}
-            {timedPhase && !match.clock.isRunning ? <Button size="sm" variant="surface" disabled={!canManage || saving} onClick={() => void runSimple("resume")}>Resume clock</Button> : null}
-            {phaseAction ? <Button size="sm" variant="accent" disabled={!canManage || saving} onClick={() => void runPhase(phaseAction)}>{PHASE_ACTION_LABEL[phaseAction]}</Button> : null}
-            {canComplete ? <Button size="sm" disabled={!canManage || saving} onClick={() => void runSimple("complete")}>Complete Match</Button> : null}
+            {timedPhase && match.clock.isRunning ? (
+              <Button size="sm" variant="surface" disabled={!canManage || saving} onClick={() => void runSimple("pause")}>
+                Pause
+              </Button>
+            ) : null}
+            {timedPhase && !match.clock.isRunning ? (
+              <Button size="sm" variant="surface" disabled={!canManage || saving} onClick={() => void runSimple("resume")}>
+                Resume clock
+              </Button>
+            ) : null}
+            {phaseAction ? (
+              <Button size="sm" variant="accent" disabled={!canManage || saving} onClick={() => void runPhase(phaseAction)}>
+                {PHASE_ACTION_LABEL[phaseAction]}
+              </Button>
+            ) : null}
+            {canComplete ? (
+              <Button size="sm" disabled={!canManage || saving} onClick={() => void runSimple("complete")}>
+                Complete Match
+              </Button>
+            ) : null}
           </div>
         ) : null}
 
         {match.status === "scheduled" && canManage ? (
           <div className="mt-4 flex flex-wrap gap-2">
-            <Button size="sm" disabled={saving} onClick={() => void runSimple("start")}>Start Match</Button>
-            <Button size="sm" variant="surface" disabled={saving} onClick={() => openModal("postpone")}>Postpone</Button>
-            <Button size="sm" variant="danger" disabled={saving} onClick={() => openModal("cancel")}>Cancel</Button>
+            <Button size="sm" disabled={saving} onClick={() => void runSimple("start")}>
+              Start Match
+            </Button>
+            <Button size="sm" variant="surface" disabled={saving} onClick={() => openModal("postpone")}>
+              Postpone
+            </Button>
+            <Button size="sm" variant="danger" disabled={saving} onClick={() => openModal("cancel")}>
+              Cancel
+            </Button>
           </div>
         ) : null}
 
         {match.status === "live" && canManage ? (
           <div className="mt-4 flex flex-wrap gap-2">
-            {canPostpone ? <Button size="sm" variant="surface" disabled={saving} onClick={() => openModal("postpone")}>Postpone</Button> : null}
-            {canAbandon ? <Button size="sm" variant="danger" disabled={saving} onClick={() => openModal("abandon")}>Abandon</Button> : null}
-            {!canPostpone ? <p className="self-center text-xs text-muted">Pause the clock before postponing this Match.</p> : null}
+            {canPostpone ? (
+              <Button size="sm" variant="surface" disabled={saving} onClick={() => openModal("postpone")}>
+                Postpone
+              </Button>
+            ) : null}
+            {canAbandon ? (
+              <Button size="sm" variant="danger" disabled={saving} onClick={() => openModal("abandon")}>
+                Abandon
+              </Button>
+            ) : null}
+            {!canPostpone ? (
+              <p className="self-center text-xs text-muted">Pause the clock before postponing this Match.</p>
+            ) : null}
           </div>
         ) : null}
 
         {match.status === "postponed" && canManage ? (
           <div className="mt-4 flex flex-wrap gap-2">
-            {canResumePostponed ? <Button size="sm" disabled={saving} onClick={() => void runSimple("resume_postponed")}>Resume same Match</Button> : null}
-            {canReschedule ? <Button size="sm" variant="surface" disabled={saving} onClick={() => openModal("reschedule")}>Reschedule</Button> : null}
-            {canCancel ? <Button size="sm" variant="danger" disabled={saving} onClick={() => openModal("cancel")}>Cancel</Button> : null}
-            {canAbandon ? <Button size="sm" variant="danger" disabled={saving} onClick={() => openModal("abandon")}>Abandon</Button> : null}
+            {canResumePostponed ? (
+              <Button size="sm" disabled={saving} onClick={() => void runSimple("resume_postponed")}>
+                Resume same Match
+              </Button>
+            ) : null}
+            {canReschedule ? (
+              <Button size="sm" variant="surface" disabled={saving} onClick={() => openModal("reschedule")}>
+                Reschedule
+              </Button>
+            ) : null}
+            {canCancel ? (
+              <Button size="sm" variant="danger" disabled={saving} onClick={() => openModal("cancel")}>
+                Cancel
+              </Button>
+            ) : null}
+            {canAbandon ? (
+              <Button size="sm" variant="danger" disabled={saving} onClick={() => openModal("abandon")}>
+                Abandon
+              </Button>
+            ) : null}
           </div>
         ) : null}
 
         <div className={`mt-4 rounded-xl border p-3 text-xs leading-relaxed backdrop-blur-md ${tGuide.section}`}>
-          <p className={`flex items-center gap-1.5 font-semibold ${tGuide.text}`}><ToneIcon d={ICONS.info} />Administrator guidance</p>
+          <p className={`flex items-center gap-1.5 font-semibold ${tGuide.text}`}>
+            <ToneIcon d={ICONS.info} />
+            Administrator guidance
+          </p>
           <ul className="mt-1 list-disc space-y-1 pl-4 text-muted marker:text-info">
             <li>Complete only after all required phases and deciding stages have been resolved.</li>
             <li>Postpone when the same Match will resume later or be rescheduled. A running clock must be paused first.</li>
@@ -289,17 +408,41 @@ export function MatchStatusManager({
             <li>Pause does not change Match status or phase. Paused time is excluded when the clock resumes.</li>
           </ul>
         </div>
-        {phaseError ? <p className="mt-3 text-sm text-danger" role="alert">{phaseError}</p> : null}
-        {match.status === "completed" ? <p className="mt-3 text-sm text-muted">All match phases are complete. The result is read-only except through the audited correction workflow.</p> : null}
-        {match.status === "abandoned" || match.status === "cancelled" ? <p className="mt-3 text-sm text-muted">This Match is terminal and cannot be reopened through normal controls.</p> : null}
-
+        {phaseError ? (
+          <p className="mt-3 text-sm text-danger" role="alert">
+            {phaseError}
+          </p>
+        ) : null}
+        {match.status === "completed" ? (
+          <p className="mt-3 text-sm text-muted">
+            All match phases are complete. The result is read-only except through the audited correction workflow.
+          </p>
+        ) : null}
+        {match.status === "abandoned" || match.status === "cancelled" ? (
+          <p className="mt-3 text-sm text-muted">This Match is terminal and cannot be reopened through normal controls.</p>
+        ) : null}
       </CollapsibleSection>
 
       <Modal
         open={activeModal !== null}
-        title={activeModal === "reschedule" ? "Reschedule Match" : activeModal ? `${activeModal[0].toUpperCase()}${activeModal.slice(1)} Match` : "Match action"}
-        description={activeModal === "reschedule" ? "Only a fixture postponed before kickoff can receive a new scheduled kickoff." : "A reason is required and will be retained in the Match history."}
-        onClose={() => { if (!saving) { setActiveModal(null); setSubmitError(""); } }}
+        title={
+          activeModal === "reschedule"
+            ? "Reschedule Match"
+            : activeModal
+              ? `${activeModal[0].toUpperCase()}${activeModal.slice(1)} Match`
+              : "Match action"
+        }
+        description={
+          activeModal === "reschedule"
+            ? "Only a fixture postponed before kickoff can receive a new scheduled kickoff."
+            : "A reason is required and will be retained in the Match history."
+        }
+        onClose={() => {
+          if (!saving) {
+            setActiveModal(null);
+            setSubmitError("");
+          }
+        }}
       >
         {activeModal ? (
           <form className="grid gap-4" onSubmit={(event) => void submitModal(event)}>
@@ -307,19 +450,45 @@ export function MatchStatusManager({
               {activeModal === "reschedule" ? (
                 <label className="grid gap-1.5 text-sm">
                   New kickoff
-                  <Input className={tModal.input} type="datetime-local" required value={newKickoff} onChange={(event) => setNewKickoff(event.target.value)} />
+                  <Input
+                    className={tModal.input}
+                    type="datetime-local"
+                    required
+                    value={newKickoff}
+                    onChange={(event) => setNewKickoff(event.target.value)}
+                  />
                 </label>
               ) : (
                 <label className="grid gap-1.5 text-sm">
                   Reason
-                  <Textarea className={tModal.input} required minLength={3} maxLength={500} value={reason} onChange={(event) => setReason(event.target.value)} placeholder={`Why is this Match being ${activeModal}?`} />
+                  <Textarea
+                    className={tModal.input}
+                    required
+                    minLength={3}
+                    maxLength={500}
+                    value={reason}
+                    onChange={(event) => setReason(event.target.value)}
+                    placeholder={`Why is this Match being ${activeModal}?`}
+                  />
                 </label>
               )}
             </div>
-            {submitError ? <p className="text-sm text-danger" role="alert">{submitError}</p> : null}
+            {submitError ? (
+              <p className="text-sm text-danger" role="alert">
+                {submitError}
+              </p>
+            ) : null}
             <div className="flex justify-end gap-2 border-t border-line pt-3">
-              <Button type="button" variant="surface" disabled={saving} onClick={() => setActiveModal(null)}>Back</Button>
-              <Button type="submit" variant={activeModal === "cancel" || activeModal === "abandon" ? "danger" : "primary"} disabled={saving || (activeModal === "reschedule" ? !newKickoff : reason.trim().length < 3)}>{saving ? "Saving…" : "Confirm"}</Button>
+              <Button type="button" variant="surface" disabled={saving} onClick={() => setActiveModal(null)}>
+                Back
+              </Button>
+              <Button
+                type="submit"
+                variant={activeModal === "cancel" || activeModal === "abandon" ? "danger" : "primary"}
+                disabled={saving || (activeModal === "reschedule" ? !newKickoff : reason.trim().length < 3)}
+              >
+                {saving ? "Saving…" : "Confirm"}
+              </Button>
             </div>
           </form>
         ) : null}
