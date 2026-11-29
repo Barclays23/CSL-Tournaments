@@ -45,5 +45,5 @@ export function useServiceQuery<T>(
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [...deps, tick, enabled]);
 
-  return { data, error, loading: enabled && loading, reload, setData };
+  return { data: enabled ? data : null, error: enabled ? error : null, loading: enabled && loading, reload, setData };
 }
