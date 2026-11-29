@@ -1,9 +1,9 @@
 import { useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/Button";
-import { GlassCard } from "@/components/ui/GlassCard";
 import { Input } from "@/components/ui/Input";
 import { Textarea } from "@/components/ui/Textarea";
+import { CollapsibleSection } from "@/components/ui/CollapsibleSection";
 import { ICONS, TONES, ToneHeader, ToneIcon } from "@/components/ui/Tones";
 import { updateSeasonMatchDecidingRules } from "@/services/seasonMatchService";
 import type { Season } from "@/types/season.types";
@@ -88,18 +88,24 @@ export function MatchDecidingRulesSection({
   const tReason = TONES.primary;
 
   return (
-    <GlassCard className={`mt-4 p-4 sm:p-5 ${tCard.glass}`}>
-      <div className="flex flex-wrap items-start justify-between gap-2">
-        <ToneHeader
-          as="h2"
-          tone="info"
-          icon={<ToneIcon d={ICONS.shield} />}
-          title="Match Deciding Rules"
-          description="These are the effective rules saved on this fixture. Changes are sent only through the dedicated Match Deciding Rules operation."
-        />
-        {completed ? <span className={`rounded-full border px-3 py-1 text-xs font-semibold ${tCard.pill}`}>Read only · Completed</span> : null}
-      </div>
-
+    <CollapsibleSection
+      title="Match Deciding Rules"
+      description="Effective Extra Time and Penalty Shootout rules for this fixture."
+      icon={ICONS.shield}
+      tone="info"
+      className="mt-4"
+      meta={
+        <>
+          <span className={`rounded-full border px-2.5 py-0.5 text-xs font-semibold ${draft.extraTime.isAllowed && !groupStage ? TONES.accent.pill : "border-line bg-surface text-muted"}`}>
+            Extra Time {draft.extraTime.isAllowed && !groupStage ? "On" : "Off"}
+          </span>
+          <span className={`rounded-full border px-2.5 py-0.5 text-xs font-semibold ${draft.penaltyShootout.isAllowed && !groupStage ? TONES.gold.pill : "border-line bg-surface text-muted"}`}>
+            Penalties {draft.penaltyShootout.isAllowed && !groupStage ? "On" : "Off"}
+          </span>
+          {completed ? <span className={`rounded-full border px-2.5 py-0.5 text-xs font-semibold ${TONES.info.pill}`}>Read only</span> : null}
+        </>
+      }
+    >
       {groupStage ? (
         <p className={`mt-4 rounded-xl border p-3 text-sm text-muted ${tCard.note}`} role="status">
           <span className="text-muted">Group Stage matches always finish at Regular Full Time. Extra Time and Penalty Shootout are disabled and saved as false, regardless of Season defaults.</span>
@@ -158,6 +164,7 @@ export function MatchDecidingRulesSection({
           <Button size="sm" disabled={saving || !hasChanges || !validDuration || (reasonRequired && reason.trim().length < 3)} onClick={() => void save()}>{saving ? "Saving…" : "Save deciding rules"}</Button>
         </div>
       ) : null}
-    </GlassCard>
+
+    </CollapsibleSection>
   );
 }
