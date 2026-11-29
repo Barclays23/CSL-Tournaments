@@ -34,7 +34,7 @@ const PHASE_ACTION: Partial<Record<NonNullable<SeasonMatch["phase"]>, MatchPhase
 const PHASE_ACTION_LABEL: Record<MatchPhaseAction, string> = {
   half_time: "Half Time",
   start_second_half: "Restart Second Half",
-  regular_full_time: "Full Time",
+  regular_full_time: "Regular Full Time",
   start_extra_time: "Start Extra Time",
   extra_time_half_time: "End First Half Extra Time",
   start_extra_time_second_half: "Restart Second Half Extra Time",
@@ -242,11 +242,15 @@ export function MatchStatusManager({
           : primaryPhaseAction;
 
   const canComplete =
-    match.phase === "regular_full_time"
+    match.status === "live" &&
+    Boolean(match.actualStartedAt) &&
+    !match.clock.isRunning &&
+    !match.clock.clockStartedAt &&
+    (match.phase === "regular_full_time"
       ? regularOutcome === "complete"
       : match.phase === "extra_time_completed"
         ? extraTimeOutcome === "complete"
-        : match.phase === "penalty_shootout_completed";
+        : match.phase === "penalty_shootout_completed");
   const canPostpone =
     match.status === "scheduled" || (match.status === "live" && !match.clock.isRunning && !match.clock.clockStartedAt);
   const canCancel = (match.status === "scheduled" || match.status === "postponed") && !match.actualStartedAt;
@@ -296,15 +300,15 @@ export function MatchStatusManager({
             >
               {statusLabel(match.status)}
             </span>
-            {hasStartedClock ? (
-              <span
-                className={`rounded-full border px-2 py-1 text-xs ${
-                  match.clock.isRunning ? TONES.gold.pill : "border-line text-muted"
-                }`}
-              >
-                {match.clock.isRunning ? "Clock running" : "Clock paused"}
-              </span>
-            ) : null}
+            <span
+              className={`rounded-full border px-3 py-1 text-xs font-bold tabular-nums ${
+                match.clock.isRunning ? TONES.gold.pill : "border-line bg-surface text-muted"
+              }`}
+              title="Current match clock"
+            >
+              {hasStartedClock ? formatMatchClock(match, now) : "Not started"}
+              {hasStartedClock ? ` · ${match.clock.isRunning ? "Running" : "Paused"}` : ""}
+            </span>
           </>
         }
       >
@@ -341,6 +345,11 @@ export function MatchStatusManager({
                 {canAbandon ? (
                   <Button size="sm" variant="danger" disabled={saving} onClick={() => openModal("abandon")}>
                     Abandon
+                  </Button>
+                ) : null}
+                {canComplete ? (
+                  <Button size="sm" variant="accent" disabled={saving} onClick={() => void runSimple("complete")}>
+                    Complete Match
                   </Button>
                 ) : null}
                 {!canPostpone ? (
@@ -405,18 +414,6 @@ export function MatchStatusManager({
                 </p>
               </div>
 
-              <div className="min-w-28 rounded-xl border border-gold/30 bg-surface/70 px-4 py-2 text-center">
-                <p className="font-display text-2xl tabular-nums text-fg">
-                  {hasStartedClock ? formatMatchClock(match, now) : "--:--"}
-                </p>
-                <p className="mt-1 text-[10px] font-semibold uppercase tracking-wide text-muted">
-                  {hasStartedClock
-                    ? match.clock.isRunning
-                      ? "Live clock"
-                      : "Paused clock"
-                    : "Not started"}
-                </p>
-              </div>
             </div>
 
             {match.status === "live" && canManage ? (
@@ -438,11 +435,6 @@ export function MatchStatusManager({
                   {phaseAction ? (
                     <Button size="sm" variant="accent" disabled={saving} onClick={() => void runPhase(phaseAction)}>
                       {PHASE_ACTION_LABEL[phaseAction]}
-                    </Button>
-                  ) : null}
-                  {canComplete ? (
-                    <Button size="sm" disabled={saving} onClick={() => void runSimple("complete")}>
-                      Complete Match
                     </Button>
                   ) : null}
                 </div>
