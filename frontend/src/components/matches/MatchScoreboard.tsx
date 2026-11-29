@@ -351,6 +351,8 @@ export function MatchScoreboard(props: MatchScoreboardProps) {
                 })}
               </ul>
             )}
+
+            {/* Manage Goal & Cards */}
             {canManageGoals || canManageCards ? (
               <div className="mt-5 flex flex-wrap justify-center gap-2">
                 {canManageGoals ? (
@@ -358,7 +360,7 @@ export function MatchScoreboard(props: MatchScoreboardProps) {
                     size="sm"
                     onClick={onAddGoal}
                   >
-                    Add goal
+                    Add Goal
                   </Button>
                 ) : null}
                 {canManageCards ? (
@@ -367,7 +369,7 @@ export function MatchScoreboard(props: MatchScoreboardProps) {
                     variant="surface"
                     onClick={onAddCard}
                   >
-                    Add card
+                    Add Card
                   </Button>
                 ) : null}
               </div>
@@ -377,7 +379,7 @@ export function MatchScoreboard(props: MatchScoreboardProps) {
                 <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${tShootout.chip}`}><ToneIcon d={ICONS.target} /></span>
                 <div className="text-center">
                   <p className={`text-sm font-semibold ${tShootout.text}`}>
-                    Penalty shootout
+                    Penalty Shootout
                   </p>
                   <p className="text-xs text-muted">
                     {match.penaltyShootout
