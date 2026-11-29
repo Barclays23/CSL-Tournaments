@@ -8,11 +8,11 @@ import { refId } from "@/utils/refs";
 import { canEditSeasonMatch } from "@/utils/seasonMatchPermissions";
 
 const STAGE_LABEL: Record<SeasonMatch["stage"], string> = {
-  group: "Group stage",
+  group: "Group Stage",
   round_of_16: "Round of 16",
-  quarter_final: "Quarter-final",
-  semi_final: "Semi-final",
-  third_place: "Third-place playoff",
+  quarter_final: "Quarter-Final",
+  semi_final: "Semi-Final",
+  third_place: "Third-Place Playoff",
   final: "Final",
 };
 

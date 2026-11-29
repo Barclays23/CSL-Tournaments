@@ -4,8 +4,8 @@ import type { MatchEventKind } from "@/components/matches/MatchEventIcon";
 import { refId } from "@/utils/refs";
 import { formatMatchEventTime, MATCH_TIMED_PERIODS } from "@/utils/matchTiming";
 
-export const STAGE_LABEL: Record<SeasonMatch["stage"], string> = { group: "Group stage", round_of_16: "Round of 16", quarter_final: "Quarter-final", semi_final: "Semi-final", third_place: "Third-place playoff", final: "Final" };
-export const STATUS_LABEL: Record<SeasonMatch["status"], string> = { scheduled: "Upcoming", live: "Live", completed: "Full time", postponed: "Postponed", cancelled: "Cancelled", abandoned: "Abandoned" };
+export const STAGE_LABEL: Record<SeasonMatch["stage"], string> = { group: "Group Stage", round_of_16: "Round of 16", quarter_final: "Quarter-Final", semi_final: "Semi-Final", third_place: "Third-Place Playoff", final: "Final" };
+export const STATUS_LABEL: Record<SeasonMatch["status"], string> = { scheduled: "Upcoming", live: "Live", completed: "Full Time", postponed: "Postponed", cancelled: "Cancelled", abandoned: "Abandoned" };
 export const STATUS_TONE: Record<SeasonMatch["status"], string> = { scheduled: "bg-info/15 text-info", live: "bg-success/15 text-success", completed: "bg-fg/10 text-muted", postponed: "bg-warning/15 text-warning", cancelled: "bg-danger/15 text-danger", abandoned: "bg-danger/15 text-danger" };
 
 export interface MatchEvent { id: string; kind: MatchEventKind; teamId: string; playerName: string; period: MatchTimedPeriod | null; minute: number | null; addedMinutes: number; goalId?: string; cardId?: string; }

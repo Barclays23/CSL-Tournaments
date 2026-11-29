@@ -805,7 +805,7 @@ function SeasonDetailsBody({ seasonId }: { seasonId: string }) {
                 </div>
                 <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
                   <ConfigCard icon={Layers3} title="Competition format">
-                    <ConfigurationRow label="Group stage" value={selected.groupStageEnabled === false ? "Disabled" : "Enabled"} />
+                    <ConfigurationRow label="Group Stage" value={selected.groupStageEnabled === false ? "Disabled" : "Enabled"} />
                     <ConfigurationRow label="Fixture pairing" value={selected.homeAndAwayFixtures ? "Home and away" : "One fixture per pair"} />
                     <ConfigurationRow label="Maximum meetings per pair" value={selected.homeAndAwayFixtures ? "2 (reverse home/away)" : "1"} />
                   </ConfigCard>

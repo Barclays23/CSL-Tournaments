@@ -19,11 +19,11 @@ import { TONES, ToneSection } from "@/components/ui/Tones";
 
 
 const STAGES: Array<{ value: SeasonMatchStage; label: string }> = [
-  { value: "group", label: "Group stage" },
+  { value: "group", label: "Group Stage" },
   { value: "round_of_16", label: "Round of 16" },
-  { value: "quarter_final", label: "Quarter-final" },
-  { value: "semi_final", label: "Semi-final" },
-  { value: "third_place", label: "Third-place playoff" },
+  { value: "quarter_final", label: "Quarter-Final" },
+  { value: "semi_final", label: "Semi-Final" },
+  { value: "third_place", label: "Third-Place Playoff" },
   { value: "final", label: "Final" },
 ];
 
