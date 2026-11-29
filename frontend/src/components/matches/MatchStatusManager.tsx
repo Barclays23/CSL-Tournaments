@@ -33,14 +33,14 @@ const PHASE_ACTION: Partial<Record<NonNullable<SeasonMatch["phase"]>, MatchPhase
 
 const PHASE_ACTION_LABEL: Record<MatchPhaseAction, string> = {
   half_time: "Half Time",
-  start_second_half: "Start Second Half",
-  regular_full_time: "Regular Full Time",
+  start_second_half: "Restart Second Half",
+  regular_full_time: "Full Time",
   start_extra_time: "Start Extra Time",
-  extra_time_half_time: "Extra Time Half Time",
-  start_extra_time_second_half: "Start Extra Time Second Half",
-  end_extra_time: "End Extra Time",
+  extra_time_half_time: "End First Half Extra Time",
+  start_extra_time_second_half: "Restart Second Half Extra Time",
+  end_extra_time: "Finish Extra Time",
   start_penalty_shootout: "Start Penalty Shootout",
-  complete_penalty_shootout: "Complete Penalty Shootout",
+  complete_penalty_shootout: "Finish Penalty Shootout",
 };
 
 function statusLabel(status: SeasonMatch["status"]): string {
