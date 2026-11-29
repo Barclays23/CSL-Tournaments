@@ -1,16 +1,30 @@
 import { useCallback, useEffect, useState } from "react";
 import { errorMessage } from "@/utils/errorHandler";
 
-export function useServiceQuery<T>(loader: () => Promise<T>, deps: readonly unknown[]) {
+export function useServiceQuery<T>(
+  loader: () => Promise<T>,
+  deps: readonly unknown[],
+  enabled = true,
+) {
   const [data, setData] = useState<T | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(enabled);
   const [tick, setTick] = useState(0);
 
   const reload = useCallback(() => setTick((value) => value + 1), []);
 
   useEffect(() => {
     let cancelled = false;
+
+    if (!enabled) {
+      setData(null);
+      setError(null);
+      setLoading(false);
+      return () => {
+        cancelled = true;
+      };
+    }
+
     setLoading(true);
     setError(null);
     setData(null);
@@ -29,7 +43,7 @@ export function useServiceQuery<T>(loader: () => Promise<T>, deps: readonly unkn
     };
     // Loader identity is controlled by the caller through deps.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [...deps, tick]);
+  }, [...deps, tick, enabled]);
 
-  return { data, error, loading, reload, setData };
+  return { data, error, loading: enabled && loading, reload, setData };
 }
