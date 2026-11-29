@@ -321,10 +321,10 @@ export function MatchScoreboard(props: MatchScoreboardProps) {
                           event={event}
                           side="home"
                           canManageEvents={canManageGoals || canManageCards}
-                          onEditGoal={beginGoalEdit}
-                          onDeleteGoal={(goalId) => void removeGoal(goalId)}
-                          onEditCard={beginCardEdit}
-                          onDeleteCard={(cardId) => void removeCard(cardId)}
+                          onEditGoal={onEditGoal}
+                          onDeleteGoal={onDeleteGoal}
+                          onEditCard={onEditCard}
+                          onDeleteCard={onDeleteCard}
                         />
                       ) : (
                         <span />
@@ -337,10 +337,10 @@ export function MatchScoreboard(props: MatchScoreboardProps) {
                           event={event}
                           side="away"
                           canManageEvents={canManageGoals || canManageCards}
-                          onEditGoal={beginGoalEdit}
-                          onDeleteGoal={(goalId) => void removeGoal(goalId)}
-                          onEditCard={beginCardEdit}
-                          onDeleteCard={(cardId) => void removeCard(cardId)}
+                          onEditGoal={onEditGoal}
+                          onDeleteGoal={onDeleteGoal}
+                          onEditCard={onEditCard}
+                          onDeleteCard={onDeleteCard}
                         />
                       ) : (
                         <span />
