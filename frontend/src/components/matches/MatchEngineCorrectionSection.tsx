@@ -1,8 +1,8 @@
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/Button";
-import { GlassCard } from "@/components/ui/GlassCard";
 import { Input } from "@/components/ui/Input";
+import { CollapsibleSection } from "@/components/ui/CollapsibleSection";
 import {
   ICONS,
   TONES,
@@ -152,7 +152,6 @@ export function MatchEngineCorrectionSection({
   );
   const [phaseReason, setPhaseReason] = useState("");
   const [saving, setSaving] = useState(false);
-  const [open, setOpen] = useState(false);
   const [tab, setTab] = useState<TabKey>("kickoff");
   const candidates = useMemo(() => correctionPhases(match), [match]);
   if (!isAdmin || !match.actualStartedAt) return null;
@@ -254,7 +253,6 @@ export function MatchEngineCorrectionSection({
     }
   };
 
-  const tCard = TONES.primary;
   const tabs: TabKey[] =
     match.status === "live"
       ? ["kickoff", "clock", "phase"]
@@ -293,62 +291,23 @@ export function MatchEngineCorrectionSection({
   );
 
   return (
-    <GlassCard className={`mt-4 overflow-hidden p-0 ${tCard.glass}`}>
-      {/* Header: always visible, toggles the body */}
-      <button
-        type="button"
-        aria-expanded={open}
-        onClick={() => setOpen((v) => !v)}
-        className="flex w-full flex-wrap items-center justify-between gap-3 p-4 text-left sm:p-5"
-      >
-        <span className="flex min-w-0 items-center gap-3">
-          <span
-            className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${tCard.chip}`}
-          >
-            <ToneIcon d={ICONS.wrench} />
-          </span>
-          <span className="min-w-0">
-            <span className="block font-display text-lg text-fg">
-              Match Engine Corrections
-            </span>
-            <span className="block text-xs text-muted">
-              Admin-only, audited. Clock corrections never move scheduled
-              kickoff or event minutes.
-            </span>
-          </span>
-        </span>
-        <span className="flex items-center gap-2">
-          <span
-            className={`rounded-full border px-2.5 py-0.5 text-xs font-semibold ${TONES.accent.pill}`}
-          >
+    <CollapsibleSection
+      title="Match Engine Corrections"
+      description="Admin-only, audited. Clock corrections never move scheduled kickoff or event minutes."
+      icon={ICONS.wrench}
+      tone="primary"
+      className="mt-4"
+      meta={
+        <>
+          <span className={`rounded-full border px-2.5 py-0.5 text-xs font-semibold ${TONES.accent.pill}`}>
             {currentPhase}
           </span>
-          <span
-            className={`rounded-full border px-2.5 py-0.5 text-xs font-semibold ${clockStopped ? TONES.gold.pill : TONES.success.pill}`}
-          >
+          <span className={`rounded-full border px-2.5 py-0.5 text-xs font-semibold ${clockStopped ? TONES.gold.pill : TONES.success.pill}`}>
             {clockStopped ? "Clock stopped" : "Clock running"}
           </span>
-          <span
-            className={`flex h-7 w-7 items-center justify-center rounded-full border transition-transform ${tCard.iconBtn} ${open ? "rotate-180" : ""}`}
-            aria-hidden="true"
-          >
-            <svg
-              viewBox="0 0 24 24"
-              className="h-3.5 w-3.5"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2.4"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            >
-              <path d="M6 9l6 6 6-6" />
-            </svg>
-          </span>
-        </span>
-      </button>
-
-      {open ? (
-        <div className={`border-t p-4 sm:p-5 ${tCard.divider}`}>
+        </>
+      }
+    >
           {/* Segmented tabs */}
           <div
             role="tablist"
@@ -570,8 +529,7 @@ export function MatchEngineCorrectionSection({
               </>
             ) : null}
           </div>
-        </div>
-      ) : null}
-    </GlassCard>
+
+    </CollapsibleSection>
   );
 }
