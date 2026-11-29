@@ -109,7 +109,7 @@ export function SeasonMatchDetailsPage(props: {
         getSeasonGroups(seasonId),
       ),
     [seasonId],
-    canAccessAdminTools,
+    canAccessAdminTools || matchQuery.data?.data?.stage === "group",
   );
   const venuesQuery = useServiceQuery(() => getVenues("all"), [], canAccessAdminTools);
   const lotsQuery = useServiceQuery(
