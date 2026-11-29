@@ -305,95 +305,160 @@ export function MatchStatusManager({
                 {match.clock.isRunning ? "Clock running" : "Clock paused"}
               </span>
             ) : null}
-            {hasStartedClock ? (
-              <span className="rounded-lg border border-line bg-surface/70 px-3 py-1 font-display text-lg tabular-nums text-fg">
-                {formatMatchClock(match, now)}
-              </span>
-            ) : null}
           </>
         }
       >
-        {match.status === "live" ? (
-          <div className="mt-4 flex flex-wrap items-center gap-2">
-            {timedPhase && match.clock.isRunning ? (
-              <Button size="sm" variant="surface" disabled={!canManage || saving} onClick={() => void runSimple("pause")}>
-                Pause
-              </Button>
-            ) : null}
-            {timedPhase && !match.clock.isRunning ? (
-              <Button size="sm" variant="surface" disabled={!canManage || saving} onClick={() => void runSimple("resume")}>
-                Resume clock
-              </Button>
-            ) : null}
-            {phaseAction ? (
-              <Button size="sm" variant="accent" disabled={!canManage || saving} onClick={() => void runPhase(phaseAction)}>
-                {PHASE_ACTION_LABEL[phaseAction]}
-              </Button>
-            ) : null}
-            {canComplete ? (
-              <Button size="sm" disabled={!canManage || saving} onClick={() => void runSimple("complete")}>
-                Complete Match
-              </Button>
-            ) : null}
-          </div>
-        ) : null}
+        <div className="grid gap-4 lg:grid-cols-2">
+          <section className={`rounded-xl border p-4 backdrop-blur-md ${TONES.success.section}`}>
+            <div className="mb-4">
+              <h3 className="font-display text-base font-semibold text-fg">Match Status</h3>
+              <p className="mt-1 text-xs text-muted">
+                Manage the fixture lifecycle: start, postpone, resume, reschedule, cancel or abandon.
+              </p>
+            </div>
 
-        {match.status === "scheduled" && canManage ? (
-          <div className="mt-4 flex flex-wrap gap-2">
-            <Button size="sm" disabled={saving} onClick={() => void runSimple("start")}>
-              Start Match
-            </Button>
-            <Button size="sm" variant="surface" disabled={saving} onClick={() => openModal("postpone")}>
-              Postpone
-            </Button>
-            <Button size="sm" variant="danger" disabled={saving} onClick={() => openModal("cancel")}>
-              Cancel
-            </Button>
-          </div>
-        ) : null}
+            {match.status === "scheduled" && canManage ? (
+              <div className="flex flex-wrap gap-2">
+                <Button size="sm" disabled={saving} onClick={() => void runSimple("start")}>
+                  Start Match
+                </Button>
+                <Button size="sm" variant="surface" disabled={saving} onClick={() => openModal("postpone")}>
+                  Postpone
+                </Button>
+                <Button size="sm" variant="danger" disabled={saving} onClick={() => openModal("cancel")}>
+                  Cancel
+                </Button>
+              </div>
+            ) : null}
 
-        {match.status === "live" && canManage ? (
-          <div className="mt-4 flex flex-wrap gap-2">
-            {canPostpone ? (
-              <Button size="sm" variant="surface" disabled={saving} onClick={() => openModal("postpone")}>
-                Postpone
-              </Button>
+            {match.status === "live" && canManage ? (
+              <div className="flex flex-wrap items-center gap-2">
+                {canPostpone ? (
+                  <Button size="sm" variant="surface" disabled={saving} onClick={() => openModal("postpone")}>
+                    Postpone
+                  </Button>
+                ) : null}
+                {canAbandon ? (
+                  <Button size="sm" variant="danger" disabled={saving} onClick={() => openModal("abandon")}>
+                    Abandon
+                  </Button>
+                ) : null}
+                {!canPostpone ? (
+                  <p className="self-center text-xs text-muted">
+                    Pause the clock in Match Phases & Clock before postponing this Match.
+                  </p>
+                ) : null}
+              </div>
             ) : null}
-            {canAbandon ? (
-              <Button size="sm" variant="danger" disabled={saving} onClick={() => openModal("abandon")}>
-                Abandon
-              </Button>
-            ) : null}
-            {!canPostpone ? (
-              <p className="self-center text-xs text-muted">Pause the clock before postponing this Match.</p>
-            ) : null}
-          </div>
-        ) : null}
 
-        {match.status === "postponed" && canManage ? (
-          <div className="mt-4 flex flex-wrap gap-2">
-            {canResumePostponed ? (
-              <Button size="sm" disabled={saving} onClick={() => void runSimple("resume_postponed")}>
-                Resume same Match
-              </Button>
+            {match.status === "postponed" && canManage ? (
+              <div className="flex flex-wrap gap-2">
+                {canResumePostponed ? (
+                  <Button size="sm" disabled={saving} onClick={() => void runSimple("resume_postponed")}>
+                    Resume same Match
+                  </Button>
+                ) : null}
+                {canReschedule ? (
+                  <Button size="sm" variant="surface" disabled={saving} onClick={() => openModal("reschedule")}>
+                    Reschedule
+                  </Button>
+                ) : null}
+                {canCancel ? (
+                  <Button size="sm" variant="danger" disabled={saving} onClick={() => openModal("cancel")}>
+                    Cancel
+                  </Button>
+                ) : null}
+                {canAbandon ? (
+                  <Button size="sm" variant="danger" disabled={saving} onClick={() => openModal("abandon")}>
+                    Abandon
+                  </Button>
+                ) : null}
+              </div>
             ) : null}
-            {canReschedule ? (
-              <Button size="sm" variant="surface" disabled={saving} onClick={() => openModal("reschedule")}>
-                Reschedule
-              </Button>
+
+            {match.status === "completed" ? (
+              <p className="text-sm text-muted">
+                This Match is completed. Its status cannot be changed through normal controls.
+              </p>
             ) : null}
-            {canCancel ? (
-              <Button size="sm" variant="danger" disabled={saving} onClick={() => openModal("cancel")}>
-                Cancel
-              </Button>
+            {match.status === "abandoned" || match.status === "cancelled" ? (
+              <p className="text-sm text-muted">
+                This Match is terminal and cannot be reopened through normal controls.
+              </p>
             ) : null}
-            {canAbandon ? (
-              <Button size="sm" variant="danger" disabled={saving} onClick={() => openModal("abandon")}>
-                Abandon
-              </Button>
+            {!canManage && !["completed", "abandoned", "cancelled"].includes(match.status) ? (
+              <p className="text-sm text-muted">
+                Match status operations are unavailable for this season in its current lifecycle state.
+              </p>
             ) : null}
-          </div>
-        ) : null}
+          </section>
+
+          <section className={`rounded-xl border p-4 backdrop-blur-md ${TONES.gold.section}`}>
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div>
+                <h3 className="font-display text-base font-semibold text-fg">Match Phases & Clock</h3>
+                <p className="mt-1 text-xs text-muted">
+                  Control the match clock and progress through each playing phase.
+                </p>
+                <p className="mt-2 text-xs font-semibold text-muted">
+                  Current phase · {getMatchPhaseLabel(match.phase)}
+                </p>
+              </div>
+
+              <div className="min-w-28 rounded-xl border border-gold/30 bg-surface/70 px-4 py-2 text-center">
+                <p className="font-display text-2xl tabular-nums text-fg">
+                  {hasStartedClock ? formatMatchClock(match, now) : "--:--"}
+                </p>
+                <p className="mt-1 text-[10px] font-semibold uppercase tracking-wide text-muted">
+                  {hasStartedClock
+                    ? match.clock.isRunning
+                      ? "Live clock"
+                      : "Paused clock"
+                    : "Not started"}
+                </p>
+              </div>
+            </div>
+
+            {match.status === "live" && canManage ? (
+              <div className="mt-4 border-t border-gold/25 pt-4">
+                <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted">
+                  Phase operations
+                </p>
+                <div className="flex flex-wrap gap-2">
+                  {timedPhase && match.clock.isRunning ? (
+                    <Button size="sm" variant="surface" disabled={saving} onClick={() => void runSimple("pause")}>
+                      Pause Clock
+                    </Button>
+                  ) : null}
+                  {timedPhase && !match.clock.isRunning ? (
+                    <Button size="sm" variant="surface" disabled={saving} onClick={() => void runSimple("resume")}>
+                      Resume Clock
+                    </Button>
+                  ) : null}
+                  {phaseAction ? (
+                    <Button size="sm" variant="accent" disabled={saving} onClick={() => void runPhase(phaseAction)}>
+                      {PHASE_ACTION_LABEL[phaseAction]}
+                    </Button>
+                  ) : null}
+                  {canComplete ? (
+                    <Button size="sm" disabled={saving} onClick={() => void runSimple("complete")}>
+                      Complete Match
+                    </Button>
+                  ) : null}
+                </div>
+                {!phaseAction && !canComplete && !timedPhase ? (
+                  <p className="mt-2 text-xs text-muted">
+                    No phase transition is currently available. Check the deciding rules and shootout status.
+                  </p>
+                ) : null}
+              </div>
+            ) : (
+              <p className="mt-4 border-t border-gold/25 pt-3 text-xs text-muted">
+                Phase operations become available after the Match is started or resumed.
+              </p>
+            )}
+          </section>
+        </div>
 
         <div className={`mt-4 rounded-xl border p-3 text-xs leading-relaxed backdrop-blur-md ${tGuide.section}`}>
           <p className={`flex items-center gap-1.5 font-semibold ${tGuide.text}`}>
@@ -411,11 +476,6 @@ export function MatchStatusManager({
         {phaseError ? (
           <p className="mt-3 text-sm text-danger" role="alert">
             {phaseError}
-          </p>
-        ) : null}
-        {match.status === "completed" ? (
-          <p className="mt-3 text-sm text-muted">
-            All match phases are complete. The result is read-only except through the audited correction workflow.
           </p>
         ) : null}
         {match.status === "abandoned" || match.status === "cancelled" ? (
