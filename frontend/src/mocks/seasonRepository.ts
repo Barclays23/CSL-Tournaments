@@ -1459,7 +1459,7 @@ export const seasonPreviewRepository = {
     return ok("Match started", populatedSeasonMatch(db, match));
   },
 
-  async pauseSeasonMatchClock(seasonId: string, matchId: string) {
+  async pauseSeasonMatchClock(seasonId: string, matchId: string, input: import("@/types/seasonMatch.types").PauseMatchClockWrite) {
     requireAdmin();
     const db = readSeasonDb();
     const season = seasonById(db, seasonId);
@@ -1478,11 +1478,44 @@ export const seasonPreviewRepository = {
       );
     const previous = mockMatchAuditSnapshot(match);
     const timestamp = now();
+    if (!input || !["injury", "offside_dispute", "weather", "referee_discussion", "other"].includes(input.reason)) fail(422, "Choose a valid pause reason.", "MATCH_PAUSE_REASON_REQUIRED");
+    const details = input.details?.trim();
+    if (details && (details.length < 3 || details.length > 500)) fail(422, "Pause details must contain 3 to 500 characters.", "MATCH_PAUSE_DETAILS_INVALID");
     match.clock = stopMockMatchClock(match, fail, new Date(timestamp));
-    appendMockMatchAudit(match, "pause_clock", previous, null, timestamp);
+    const labels: Record<import("@/types/seasonMatch.types").MatchPauseReason, string> = { injury: "Injury", offside_dispute: "Offside dispute", weather: "Weather", referee_discussion: "Referee discussion", other: "Other" };
+    appendMockMatchAudit(match, "pause_clock", previous, labels[input.reason] + (details ? " — " + details : ""), timestamp);
     match.updatedAt = timestamp;
     commitSeasonDb(db);
     return ok("Match clock paused", populatedSeasonMatch(db, match));
+  },
+
+  async undoSeasonMatchStart(seasonId: string, matchId: string, input: { reason: string }) {
+    requireAdmin();
+    const db = readSeasonDb();
+    const season = seasonById(db, seasonId);
+    assertActiveSeasonForMatchOperations(season, "Undo accidental Match start");
+    const match = db.matches.find((item) => item._id === matchId && item.seasonRef === seasonId);
+    if (!match) return fail(404, "Season fixture not found", "MATCH_NOT_FOUND");
+    const reason = input.reason.trim();
+    if (reason.length < 3 || reason.length > 1000) fail(422, "A correction reason is required.", "MATCH_AUDIT_REASON_REQUIRED");
+    const hasEvents = match.goals.length > 0 || (match.cards?.length ?? 0) > 0 || (match.eventAuditHistory ?? []).some((entry) => entry.eventType === "goal" || entry.eventType === "card");
+    const hasShootout = Boolean(match.penaltyShootout) || (match.auditHistory ?? []).some((entry) => entry.action === "shootout_update" || entry.newValue.phase === "penalty_shootout" || entry.newValue.phase === "penalty_shootout_completed");
+    const advancedPhase = (match.auditHistory ?? []).some((entry) => entry.action === "phase_transition" || entry.action === "phase_correction");
+    const initialStatus = (match.statusHistory ?? []).length === 1 && match.statusHistory?.[0]?.fromStatus === "scheduled" && match.statusHistory?.[0]?.toStatus === "live";
+    const laterProgress = match.clock.periodElapsedSecondsByPeriod.secondHalf > 0 || match.clock.periodElapsedSecondsByPeriod.extraTimeFirstHalf > 0 || match.clock.periodElapsedSecondsByPeriod.extraTimeSecondHalf > 0;
+    if (match.status !== "live" || match.phase !== "first_half" || !match.actualStartedAt || match.clock.isRunning || match.clock.clockStartedAt || hasEvents || hasShootout || advancedPhase || !initialStatus || laterProgress) fail(409, "Undo Start is only available for an accidental kickoff with the clock stopped, still in the initial First Half, and no recorded play or later-period progress.", "MATCH_START_UNDO_NOT_ALLOWED");
+    const previous = mockMatchAuditSnapshot(match);
+    const timestamp = now();
+    match.status = "scheduled";
+    match.actualStartedAt = null;
+    match.phase = null;
+    match.clock = { isRunning: false, clockStartedAt: null, periodElapsedSecondsByPeriod: { firstHalf: 0, secondHalf: 0, extraTimeFirstHalf: 0, extraTimeSecondHalf: 0 } };
+    match.winnerSeasonTeamRef = null;
+    appendMockStatusHistory(match, "live", "scheduled", reason, timestamp);
+    appendMockMatchAudit(match, "undo_start", previous, reason, timestamp);
+    match.updatedAt = timestamp;
+    commitSeasonDb(db);
+    return ok("Accidental Match start undone", populatedSeasonMatch(db, match));
   },
 
   async resumeSeasonMatchClock(seasonId: string, matchId: string) {
