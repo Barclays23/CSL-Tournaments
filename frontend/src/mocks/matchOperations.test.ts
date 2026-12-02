@@ -199,6 +199,7 @@ test("mock Group Stage cannot enter Extra Time even when the fixture is tied", (
 test("mock clock correction rejects values that place a timed event after the corrected period clock", async () => {
   const { resolveMockClockCorrection } = await import("./matchOperations.ts");
   const paused = match({
+    phase: "second_half",
     clock: {
       isRunning: false,
       clockStartedAt: null,
@@ -220,6 +221,7 @@ test("mock clock correction rejects elapsed time in a period the Match has not r
   const { resolveMockClockCorrection } = await import("./matchOperations.ts");
   const firstHalf = match({
     phase: "first_half",
+    decidingRules: { extraTime: { isAllowed: true, durationMinutes: 10 }, penaltyShootout: { isAllowed: false } },
     clock: { isRunning: false, clockStartedAt: null, periodElapsedSecondsByPeriod: { firstHalf: 900, secondHalf: 0, extraTimeFirstHalf: 0, extraTimeSecondHalf: 0 } },
   });
   expectCode(() => resolveMockClockCorrection(firstHalf, { secondHalf: 1 }, fail), "MATCH_CLOCK_FUTURE_PERIOD");
