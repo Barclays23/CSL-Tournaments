@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import type { MockSeasonMatch } from "./seasonSeed.ts";
 import type { MockFail } from "./matchLifecycleRules.ts";
+import { formatMatchClock, getMatchPauseDetails } from "../utils/matchTiming.ts";
 import {
   assertMockPhaseTransitionAllowed,
   getMockExtraTimeOutcome,
@@ -247,4 +248,59 @@ test("mock phase correction enforces stopped clock, Group Stage and deciding-rul
   });
   expectCode(() => assertMockPhaseCorrectionAllowed(stoppedGroup, "extra_time_first_half", 0, 0, fail), "EXTRA_TIME_DISABLED");
   expectCode(() => assertMockPhaseCorrectionAllowed({ ...stoppedGroup, clock: { ...stoppedGroup.clock, isRunning: true } }, "second_half", 0, 0, fail), "MATCH_PHASE_CORRECTION_NOT_ALLOWED");
+});
+
+
+test("match clock display uses stored elapsed time for completed and paused matches", () => {
+  const completed = match({
+    status: "completed",
+    phase: "full_time",
+    clock: {
+      isRunning: false,
+      clockStartedAt: null,
+      periodElapsedSecondsByPeriod: { firstHalf: 900, secondHalf: 980, extraTimeFirstHalf: 0, extraTimeSecondHalf: 0 },
+    },
+  });
+  assert.equal(formatMatchClock(completed), "31+01:20");
+
+  const paused = match({
+    status: "live",
+    phase: "second_half",
+    clock: {
+      isRunning: false,
+      clockStartedAt: null,
+      periodElapsedSecondsByPeriod: { firstHalf: 900, secondHalf: 240, extraTimeFirstHalf: 0, extraTimeSecondHalf: 0 },
+    },
+    auditHistory: [{
+      action: "pause_clock",
+      actor: "admin",
+      timestamp: "2026-11-27T12:10:00.000Z",
+      previousValue: {},
+      newValue: {},
+      reason: "Injury — Player treatment",
+    }],
+  });
+  assert.equal(formatMatchClock(paused), "19:00");
+  assert.deepEqual(getMatchPauseDetails(paused), {
+    reason: "Injury — Player treatment",
+    pausedAt: "2026-11-27T12:10:00.000Z",
+  });
+});
+
+test("match pause display clears after a resume and does not show for non-live statuses", () => {
+  const resumed = match({
+    status: "live",
+    clock: { ...match().clock, isRunning: true, clockStartedAt: start.toISOString() },
+    auditHistory: [
+      { action: "pause_clock", actor: "admin", timestamp: start.toISOString(), previousValue: {}, newValue: {}, reason: "Weather" },
+      { action: "resume_clock", actor: "admin", timestamp: new Date(start.getTime() + 60000).toISOString(), previousValue: {}, newValue: {}, reason: null },
+    ],
+  });
+  assert.equal(getMatchPauseDetails(resumed), null);
+  assert.equal(getMatchPauseDetails({ ...resumed, status: "abandoned", clock: { ...resumed.clock, isRunning: false } }), null);
+});
+
+test("scheduled fixtures do not expose a started clock", () => {
+  const scheduled = match({ status: "scheduled", actualStartedAt: null, phase: null });
+  assert.equal(formatMatchClock(scheduled), "Not started");
 });
