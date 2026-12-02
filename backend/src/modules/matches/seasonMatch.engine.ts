@@ -151,6 +151,44 @@ export function periodLengthMinutes(
     : match.matchDurationMinutes / 2;
 }
 
+export function assertTimedPeriodMayEnd(
+  match: Pick<SeasonMatchEntity, "phase" | "clock" | "matchDurationMinutes" | "decidingRules">,
+  period: MatchTimedPeriod,
+  nextPhaseLabel: string,
+  now = new Date(),
+): void {
+  if (!match.clock.isRunning || !match.clock.clockStartedAt) {
+    throw new AppError(
+      "Resume the Match clock before changing the phase. A manually paused Match must continue running before Half Time, Full Time or an Extra Time boundary can be recorded.",
+      409,
+      "MATCH_PHASE_CLOCK_PAUSED",
+    );
+  }
+
+  const elapsedSeconds = getPeriodElapsedSeconds(match, period, now);
+  const requiredSeconds = periodLengthMinutes(match, period) * 60;
+  if (elapsedSeconds >= requiredSeconds) return;
+
+  const formatDuration = (seconds: number) => {
+    const minutes = Math.floor(seconds / 60);
+    const remainder = seconds % 60;
+    return `${String(minutes).padStart(2, "0")}:${String(remainder).padStart(2, "0")}`;
+  };
+  const periodLabel: Record<MatchTimedPeriod, string> = {
+    first_half: "First Half",
+    second_half: "Second Half",
+    extra_time_first_half: "Extra Time First Half",
+    extra_time_second_half: "Extra Time Second Half",
+  };
+  const required = formatDuration(requiredSeconds);
+  const current = formatDuration(elapsedSeconds);
+  throw new AppError(
+    `Cannot change to ${nextPhaseLabel} yet. ${periodLabel[period]} must reach at least ${required}; the current elapsed time is ${current}. Let the clock run until ${required}, or use the audited Match Clock correction to adjust the elapsed time to at least ${required} first.`,
+    409,
+    "MATCH_PHASE_EARLY",
+  );
+}
+
 function defaultMinuteAndAdded(
   match: Pick<SeasonMatchEntity, "matchDurationMinutes" | "decidingRules">,
   period: MatchTimedPeriod,
