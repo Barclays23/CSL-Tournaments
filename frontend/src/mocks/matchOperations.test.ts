@@ -261,7 +261,7 @@ test("match clock display uses stored elapsed time for completed and paused matc
       periodElapsedSecondsByPeriod: { firstHalf: 900, secondHalf: 980, extraTimeFirstHalf: 0, extraTimeSecondHalf: 0 },
     },
   });
-  assert.equal(formatMatchClock(completed), "31+01:20");
+  assert.equal(formatMatchClock(completed), "30+01:20");
 
   const paused = match({
     status: "live",
