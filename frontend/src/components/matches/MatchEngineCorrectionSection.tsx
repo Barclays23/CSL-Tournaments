@@ -11,6 +11,7 @@ import {
   type Tone,
 } from "@/components/ui/Tones";
 import type { MatchPhase, SeasonMatch } from "@/types/seasonMatch.types";
+import { getLastPlayedPeriodIndex } from "@/utils/matchTiming";
 import {
   correctSeasonMatchActualKickoff,
   correctSeasonMatchClock,
