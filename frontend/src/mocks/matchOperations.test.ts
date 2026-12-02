@@ -355,5 +355,17 @@ test("public pause detail remains after clock correction and clears after phase 
       { action: "clock_correction", actor: "admin", timestamp: new Date(start.getTime() + 60_000).toISOString(), previousValue: {}, newValue: {}, reason: "Adjust to 15:00" },
     ],
   });
-  assert.equal(getMatchPauseDetails(paused), null);
+  assert.equal(getMatchPauseDetails(paused)?.reason, "Injury");
+  const phaseChanged = {
+    ...paused,
+    auditHistory: [...paused.auditHistory, {
+      action: "phase_transition" as const,
+      actor: "admin",
+      timestamp: new Date(start.getTime() + 120_000).toISOString(),
+      previousValue: { phase: "first_half" },
+      newValue: { phase: "half_time" },
+      reason: null,
+    }],
+  };
+  assert.equal(getMatchPauseDetails(phaseChanged), null);
 });
