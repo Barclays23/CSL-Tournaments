@@ -21,12 +21,12 @@ import type {
   SeasonMatchWrite,
   SeasonMatchCreateWrite,
 } from "@/types/seasonMatch.types";
-import { readSeasonDb, commitSeasonDb } from "@/mocks/seasonStore";
+import { readSeasonDb, commitSeasonDb } from "./seasonStore.js";
 import {
   readDb as readPrimaryDb,
   readSession,
   requireAdmin,
-} from "@/mocks/store";
+} from "./store.js";
 import type {
   MockAuctionLot,
   MockSeason,
@@ -38,8 +38,8 @@ import type {
 } from "@/mocks/seasonSeed";
 import type { SeasonAward, SeasonAwardInput } from "@/types/seasonAward.types";
 import { ApiError } from "../utils/errorHandler.js";
-import { getMockAuctionSetupBlockers } from "@/mocks/auctionCompletionRules";
-import { createMockObjectId } from "@/mocks/objectId";
+import { getMockAuctionSetupBlockers } from "./auctionCompletionRules.js";
+import { createMockObjectId } from "./objectId.js";
 import {
   assertMockPhaseCorrectionAllowed,
   assertMockPhaseTransitionAllowed,
@@ -51,7 +51,7 @@ import {
   resolveMockClockCorrection,
   startMockMatchClock,
   stopMockMatchClock,
-} from "@/mocks/matchOperations";
+} from "./matchOperations.js";
 import type {
   MatchAuditAction,
   MatchAuditSnapshot,
@@ -67,13 +67,13 @@ import {
   hasMockMatchIncidents,
   isMockActiveFixtureVenue,
   resolveMockFixtureDecidingRulesForStage,
-} from "@/mocks/seasonFixtureRules";
+} from "./seasonFixtureRules.js";
 import {
   assertMockGoalManagementAllowed,
   assertMockShootoutScore,
   assertMockStatusTransition,
   calculateMockCompletedWinner,
-} from "@/mocks/matchLifecycleRules";
+} from "./matchLifecycleRules.js";
 
 const newId = () => createMockObjectId();
 const now = () => new Date().toISOString();
