@@ -77,6 +77,7 @@ export interface SeasonMatchCorrectionResult {
   homeScore: number;
   awayScore: number;
   goals:Array<{_id:string;scoringSeasonTeamRef:string;scorerPlayerRef:string|null;playerSeasonTeamRef:string|null;goalType:"normal"|"own_goal";period?:MatchTimedPeriod|null;minute?:number|null;addedMinutes?:number|null;createdAt:string}>;
+  cards?: Array<{_id:string;seasonTeamRef:string;playerRef:string;cardType:SeasonMatchCardType;period?:MatchTimedPeriod|null;minute?:number|null;addedMinutes?:number|null;createdAt:string}>;
   penaltyShootout: SeasonMatch["penaltyShootout"] | null;
   winnerSeasonTeamRef: string | null;
 }
