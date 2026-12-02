@@ -14,6 +14,7 @@ export type MatchTimedPeriod="first_half"|"second_half"|"extra_time_first_half"|
 export interface MatchDecidingRules {extraTime:{isAllowed:boolean;durationMinutes:number};penaltyShootout:{isAllowed:boolean};}
 export interface MatchClock {isRunning:boolean;clockStartedAt:string|null;periodElapsedSecondsByPeriod:{firstHalf:number;secondHalf:number;extraTimeFirstHalf:number;extraTimeSecondHalf:number};}
 export type MatchPauseReason = "injury" | "offside_dispute" | "weather" | "referee_discussion" | "other";
+export interface PauseMatchClockWrite { reason: MatchPauseReason; details?: string; }
 export type SeasonMatchStatus =
   | "scheduled"
   | "live"
