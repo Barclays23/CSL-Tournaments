@@ -152,14 +152,18 @@ export function periodLengthMinutes(
 }
 
 export function assertTimedPeriodMayEnd(
-  match: Pick<SeasonMatchEntity, "phase" | "clock" | "matchDurationMinutes" | "decidingRules">,
+  match: Pick<SeasonMatchEntity, "phase" | "clock" | "matchDurationMinutes" | "decidingRules"> & Partial<Pick<SeasonMatchEntity, "auditHistory">>,
   period: MatchTimedPeriod,
   nextPhaseLabel: string,
   now = new Date(),
 ): void {
-  if (!match.clock.isRunning || !match.clock.clockStartedAt) {
+  const history = match.auditHistory ?? [];
+  const lastPauseIndex = history.map((entry) => entry.action).lastIndexOf("pause_clock");
+  const lastClockCorrectionIndex = history.map((entry) => entry.action).lastIndexOf("clock_correction");
+  const clockWasExplicitlyCorrectedAfterPause = lastClockCorrectionIndex > lastPauseIndex;
+  if ((!match.clock.isRunning || !match.clock.clockStartedAt) && !clockWasExplicitlyCorrectedAfterPause) {
     throw new AppError(
-      "Resume the Match clock before changing the phase. A manually paused Match must continue running before Half Time, Full Time or an Extra Time boundary can be recorded.",
+      "Resume the Match clock before changing the phase. A manually paused Match must continue running; alternatively, use the audited Match Clock correction to set the period to its scheduled duration first.",
       409,
       "MATCH_PHASE_CLOCK_PAUSED",
     );
