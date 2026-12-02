@@ -327,10 +327,10 @@ export function MatchStatusManager({
                   Start Match
                 </Button>
                 <Button size="sm" variant="surface" disabled={saving} onClick={() => openModal("postpone")}>
-                  Postpone
+                  Postpone Match
                 </Button>
                 <Button size="sm" variant="danger" disabled={saving} onClick={() => openModal("cancel")}>
-                  Cancel
+                  Cancel Match
                 </Button>
               </div>
             ) : null}
@@ -339,12 +339,12 @@ export function MatchStatusManager({
               <div className="flex flex-wrap items-center gap-2">
                 {canPostpone ? (
                   <Button size="sm" variant="surface" disabled={saving} onClick={() => openModal("postpone")}>
-                    Postpone
+                    Postpone Match
                   </Button>
                 ) : null}
                 {canAbandon ? (
                   <Button size="sm" variant="danger" disabled={saving} onClick={() => openModal("abandon")}>
-                    Abandon
+                    Abandon Match
                   </Button>
                 ) : null}
                 {canComplete ? (
@@ -369,17 +369,17 @@ export function MatchStatusManager({
                 ) : null}
                 {canReschedule ? (
                   <Button size="sm" variant="surface" disabled={saving} onClick={() => openModal("reschedule")}>
-                    Reschedule
+                    Reschedule Match
                   </Button>
                 ) : null}
                 {canCancel ? (
                   <Button size="sm" variant="danger" disabled={saving} onClick={() => openModal("cancel")}>
-                    Cancel
+                    Cancel Match
                   </Button>
                 ) : null}
                 {canAbandon ? (
                   <Button size="sm" variant="danger" disabled={saving} onClick={() => openModal("abandon")}>
-                    Abandon
+                    Abandon Match
                   </Button>
                 ) : null}
               </div>
