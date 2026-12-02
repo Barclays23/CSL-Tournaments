@@ -22,11 +22,10 @@ export interface SeasonMatchShootoutInput {
   awayTeamScore: number;
   kicks: Array<{ seasonTeamRef: string; playerRef?: string | null; result: ShootoutKickResult }>;
 }
-export interface CorrectCompletedMatchDto {
-  reason: string;
-  goals: SeasonGoalDto[];
-  penaltyShootout: SeasonMatchShootoutInput | null;
-}
+export interface PauseMatchClockDto { reason: MatchPauseReason; details?: string; }
+export interface UndoAccidentalStartDto { reason: string; }
+export interface CorrectCompletedMatchCardDto { _id?: string; seasonTeamRef: string; playerRef: string; cardType: SeasonCardType; period?: MatchTimedPeriod | null; minute?: number | null; addedMinutes?: number; }
+export interface CorrectCompletedMatchDto { reason: string; goals: SeasonGoalDto[]; cards?: CorrectCompletedMatchCardDto[]; penaltyShootout: SeasonMatchShootoutInput | null; }
 export interface SeasonMatchCorrectionGoalDto {
   _id: string;
   scoringSeasonTeamRef: string;
@@ -41,13 +40,8 @@ export interface SeasonMatchCorrectionShootoutDto {
   awayTeamScore: number;
   kicks: Array<{ seasonTeamRef: string; playerRef: string | null; result: ShootoutKickResult }>;
 }
-export interface SeasonMatchCorrectionResultDto {
-  homeScore: number;
-  awayScore: number;
-  goals: SeasonMatchCorrectionGoalDto[];
-  penaltyShootout: SeasonMatchCorrectionShootoutDto | null;
-  winnerSeasonTeamRef: string | null;
-}
+export interface SeasonMatchCorrectionCardDto { _id: string; seasonTeamRef: string; playerRef: string; cardType: SeasonCardType; period?: MatchTimedPeriod | null; minute?: number | null; addedMinutes?: number; createdAt: string; }
+export interface SeasonMatchCorrectionResultDto { homeScore: number; awayScore: number; goals: SeasonMatchCorrectionGoalDto[]; cards: SeasonMatchCorrectionCardDto[]; penaltyShootout: SeasonMatchCorrectionShootoutDto | null; winnerSeasonTeamRef: string | null; }
 export interface SeasonMatchCorrectionHistoryDto {
   reason: string;
   correctedBy: string;
