@@ -142,6 +142,9 @@ export const decidingRulesUpdateSchema = z.object({
   reason: z.string().trim().min(3).max(1000).optional(),
 }).strict();
 
+export const pauseMatchClockSchema = z.object({ reason: z.enum(["injury", "offside_dispute", "weather", "referee_discussion", "other"]), details: z.string().trim().max(500).optional() }).strict();
+export const undoAccidentalStartSchema = z.object({ reason: z.string().trim().min(3).max(1000) }).strict();
+
 export const matchStatusActionSchema = z.discriminatedUnion("action", [
   z.object({ action: z.literal("postpone"), reason: z.string().trim().min(3).max(500) }).strict(),
   z.object({ action: z.literal("cancel"), reason: z.string().trim().min(3).max(500) }).strict(),
