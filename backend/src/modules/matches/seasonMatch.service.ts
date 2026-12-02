@@ -1540,33 +1540,6 @@ export class SeasonMatchService implements ISeasonMatchService {
     const timing = resolveMatchEventTiming(match, input, new Date(), previous, true);
     return { seasonTeamRef: new Types.ObjectId(teamId), playerRef: new Types.ObjectId(input.playerRef), cardType: input.cardType, ...timing };
   }
-  private async buildCompletedCorrectionCard(
-    match: SeasonMatchEntity,
-    input: import("./seasonMatch.dto.js").CorrectCompletedMatchCardDto,
-    previous?: SeasonMatchCardFields,
-  ): Promise<SeasonMatchCardFields> {
-    const teamId = input.seasonTeamRef;
-    if (teamId !== String(match.homeSeasonTeamRef) && teamId !== String(match.awaySeasonTeamRef)) {
-      throw new AppError("Card recipient team must be one of the match participants", 422, "INVALID_CARD_TEAM");
-    }
-    if (previous && teamId === String(previous.seasonTeamRef) && input.playerRef === String(previous.playerRef)) {
-      const timingWasSupplied = input.period != null || input.minute != null || input.addedMinutes != null;
-      const previousHasTiming = previous.period != null || previous.minute != null;
-      const timing = timingWasSupplied || previousHasTiming
-        ? resolveMatchEventTiming(match, input, new Date(), previous, true)
-        : {};
-      return { ...previous, cardType: input.cardType, ...timing };
-    }
-    const [player, lot] = await Promise.all([
-      this._seasonMatchRepo.findPlayer(input.playerRef),
-      this._seasonMatchRepo.findSoldLot(String(match.seasonRef), input.playerRef),
-    ]);
-    if (!player || player.status !== "active" || !lot || String(lot.seasonTeamRef) !== teamId) {
-      throw new AppError("Card recipient must be an active player registered to the selected match team", 422, "INVALID_CARD_PLAYER");
-    }
-    const timing = resolveMatchEventTiming(match, input, new Date(), previous, true);
-    return { seasonTeamRef: new Types.ObjectId(teamId), playerRef: new Types.ObjectId(input.playerRef), cardType: input.cardType, ...timing };
-  }
   private async buildCard(
     match: SeasonMatchEntity,
     input: SeasonMatchCardDto,
