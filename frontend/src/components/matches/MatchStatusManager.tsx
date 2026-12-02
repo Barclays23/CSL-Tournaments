@@ -143,23 +143,20 @@ export function MatchStatusManager({
     }
   };
 
-  const runSimple = async (action: "start" | "pause" | "resume" | "complete" | "resume_postponed") => {
+  const runSimple = async (action: "start" | "resume" | "complete" | "resume_postponed") => {
     setSaving(true);
     setPhaseError("");
     try {
       const response =
         action === "start"
           ? await startSeasonMatch(seasonId, match._id)
-          : action === "pause"
-            ? await pauseSeasonMatchClock(seasonId, match._id)
-            : action === "resume"
+          : action === "resume"
               ? await resumeSeasonMatchClock(seasonId, match._id)
               : action === "resume_postponed"
                 ? await changeSeasonMatchStatus(seasonId, match._id, { action: "resume" })
                 : await completeSeasonMatch(seasonId, match._id);
       const labels = {
         start: "Match started",
-        pause: "Clock paused",
         resume: "Clock resumed",
         complete: "Match completed",
         resume_postponed: "Postponed Match resumed",
