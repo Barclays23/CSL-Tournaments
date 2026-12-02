@@ -156,6 +156,8 @@ export function MatchEngineCorrectionSection({
   const candidates = useMemo(() => correctionPhases(match), [match]);
   if (!isAdmin || !match.actualStartedAt) return null;
   const clockStopped = !match.clock.isRunning && !match.clock.clockStartedAt;
+  const lastReachedPeriodIndex = getLastPlayedPeriodIndex(match);
+  const extraTimeClockUnavailable = match.stage === "group" || !match.decidingRules.extraTime.isAllowed;
   const invalidClock = Object.values(clockValues).some(
     (value) => !Number.isSafeInteger(value) || value < 0,
   );
@@ -409,9 +411,11 @@ export function MatchEngineCorrectionSection({
                   </p>
                 ) : null}
                 <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-                  {CLOCK_FIELDS.map(([key, label]) => {
-                    const original =
-                      match.clock.periodElapsedSecondsByPeriod[key];
+                  {CLOCK_FIELDS.map(([key, label], index) => {
+                    const isExtraTimePeriod = index >= 2;
+                    const periodReached = index <= lastReachedPeriodIndex;
+                    const unavailable = isExtraTimePeriod && (extraTimeClockUnavailable || !periodReached);
+                    const original = match.clock.periodElapsedSecondsByPeriod[key];
                     const changed = clockValues[key] !== original;
                     return (
                       <label
@@ -428,7 +432,7 @@ export function MatchEngineCorrectionSection({
                           min={0}
                           step={1}
                           value={clockValues[key]}
-                          disabled={saving || !clockStopped}
+                          disabled={saving || !clockStopped || unavailable}
                           onChange={(event) =>
                             setClockValues((current) => ({
                               ...current,
@@ -437,9 +441,7 @@ export function MatchEngineCorrectionSection({
                           }
                         />
                         <span className="font-normal text-muted">
-                          {changed
-                            ? `Was ${mmss(original)} (${original}s)`
-                            : "seconds · unchanged"}
+                          {unavailable ? (extraTimeClockUnavailable ? "Extra Time is not available for this fixture." : "This Extra Time period has not been reached yet.") : changed ? `Was ${mmss(original)} (${original}s)` : "seconds · unchanged"}
                         </span>
                       </label>
                     );
