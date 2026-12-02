@@ -125,8 +125,14 @@ export function formatMatchClock(match: SeasonMatch, now = Date.now()): string {
         : phase === "extra_time_first_half" ? "extra_time_first_half"
           : phase === "extra_time_second_half" ? "extra_time_second_half"
             : null;
-  const finalPeriod: MatchTimedPeriod | null = livePeriod ?? (
-    match.status === "completed" || phase === "full_time"
+  const phaseBoundaryPeriod: MatchTimedPeriod | null =
+    phase === "half_time" ? "first_half"
+      : phase === "regular_full_time" ? "second_half"
+        : phase === "extra_time_half_time" ? "extra_time_first_half"
+          : phase === "extra_time_completed" ? "extra_time_second_half"
+            : null;
+  const finalPeriod: MatchTimedPeriod | null = livePeriod ?? phaseBoundaryPeriod ?? (
+    match.status === "completed" || phase === "full_time" || phase === "penalty_shootout" || phase === "penalty_shootout_completed"
       ? MATCH_TIMED_PERIODS[getLastPlayedPeriodIndex(match)] ?? null
       : null
   );
