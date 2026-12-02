@@ -319,7 +319,7 @@ export function MatchScoreboard(props: MatchScoreboardProps) {
   }, [clockRunning]);
 
   const clockText = clockVisible && match.actualStartedAt ? formatMatchClock(match, now) : null;
-  const phaseLabel = isLive && phaseKey ? (PHASE_LABEL[phaseKey] ?? humanize(phaseKey)) : null;
+  const phaseLabel = match.actualStartedAt && phaseKey ? (PHASE_LABEL[phaseKey] ?? humanize(phaseKey)) : null;
 
   /* ----- Timeline rows with HT / FT / AET / Pen score dividers ----- */
   const goalsIn = (stages: Stage[]): string => {
