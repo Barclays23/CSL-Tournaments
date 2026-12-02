@@ -13,8 +13,8 @@ import type { SeasonMatch } from "@/types/seasonMatch.types";
 import type { MatchEvent, MatchTeamDetails } from "@/utils/matchDetails";
 import { formatDate, formatTime } from "@/utils/formatDate";
 import {
-  formatMatchEventTime,
-  getDefaultEventTiming,
+  formatMatchClock,
+  getMatchPauseDetails,
 } from "@/utils/matchTiming";
 import { refId } from "@/utils/refs";
 import { STATUS_LABEL, STATUS_TONE, STAGE_LABEL } from "@/utils/matchDetails";
@@ -306,7 +306,9 @@ export function MatchScoreboard(props: MatchScoreboardProps) {
   /* ----- Live clock / phase ----- */
   const phaseKey = String(match.phase ?? "").toLowerCase();
   const isLive = match.status === "live";
-  const clockRunning = isLive && !NON_TIMED_PHASE.test(phaseKey);
+  const clockRunning = isLive && match.clock.isRunning && !NON_TIMED_PHASE.test(phaseKey);
+  const clockVisible = isLive || match.status === "completed";
+  const pauseDetails = getMatchPauseDetails(match);
   const [now, setNow] = useState(() => Date.now());
 
   useEffect(() => {
@@ -316,15 +318,7 @@ export function MatchScoreboard(props: MatchScoreboardProps) {
     return () => window.clearInterval(id);
   }, [clockRunning]);
 
-  let clockText: string | null = null;
-  if (clockRunning) {
-    try {
-      const timing = getDefaultEventTiming(match, now);
-      clockText = formatMatchEventTime(timing.period, timing.minute, timing.addedMinutes);
-    } catch {
-      clockText = null;
-    }
-  }
+  const clockText = clockVisible && match.actualStartedAt ? formatMatchClock(match, now) : null;
   const phaseLabel = isLive && phaseKey ? (PHASE_LABEL[phaseKey] ?? humanize(phaseKey)) : null;
 
   /* ----- Timeline rows with HT / FT / AET / Pen score dividers ----- */
@@ -442,28 +436,33 @@ export function MatchScoreboard(props: MatchScoreboardProps) {
           <TeamSide team={away} side="away" adminMode={adminMode} />
         </div>
 
-        {/* Match Status Row: live clock / current phase / status */}
-        <div className="mt-1 flex flex-col items-center gap-1.5 text-center">
+        {/* Match status is independent from clock status. */}
+        <div className="mt-2 flex flex-col items-center gap-1.5 text-center">
+          <span className={`inline-flex items-center gap-1.5 rounded-full px-4 py-1 text-xs font-bold ${STATUS_TONE[match.status]}`}>
+            {STATUS_LABEL[match.status]}
+          </span>
           {clockText ? (
             <>
               <span
                 role="timer"
-                className="inline-flex items-center gap-2 rounded-full border border-success/40 bg-success/10 px-4 py-1 font-display text-lg tabular text-success sm:text-xl"
+                className={`inline-flex items-center gap-2 rounded-full border px-4 py-1 font-display text-xl tabular-nums sm:text-2xl ${clockRunning ? "border-success/40 bg-success/10 text-success" : "border-line bg-surface text-fg"}`}
               >
-                <span className="h-2 w-2 animate-pulse rounded-full bg-success" aria-hidden="true" />
+                {clockRunning ? <span className="h-2 w-2 animate-pulse rounded-full bg-success" aria-hidden="true" /> : null}
                 {clockText}
               </span>
-              {phaseLabel ? <span className="text-[11px] font-semibold text-muted">{phaseLabel}</span> : null}
+              {isLive ? (
+                <span className={`rounded-full border px-3 py-1 text-[11px] font-bold ${clockRunning ? TONES.gold.pill : "border-line bg-surface text-muted"}`}>
+                  {clockRunning ? "Clock Running" : "Clock Paused"}
+                </span>
+              ) : null}
+              {pauseDetails ? (
+                <span className="text-xs text-muted">
+                  Paused · {pauseDetails.reason} · {formatDate(pauseDetails.pausedAt)} {formatTime(pauseDetails.pausedAt)}
+                </span>
+              ) : null}
             </>
-          ) : isLive && phaseLabel ? (
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-gold/40 bg-gold/10 px-4 py-1 text-xs font-bold text-gold">
-              {phaseLabel}
-            </span>
-          ) : (
-            <span className={`inline-flex items-center gap-1.5 rounded-full px-4 py-1 text-xs font-bold ${STATUS_TONE[match.status]}`}>
-              {STATUS_LABEL[match.status]}
-            </span>
-          )}
+          ) : null}
+          {phaseLabel ? <span className="text-[11px] font-semibold text-muted">{phaseLabel}</span> : null}
           {match.penaltyShootout && winnerId ? (
             <span className="text-xs font-semibold text-gold">
               {winnerId === home.id ? home.name : away.name} win on pens
