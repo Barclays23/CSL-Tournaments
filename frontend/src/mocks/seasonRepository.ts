@@ -2544,7 +2544,7 @@ export const seasonPreviewRepository = {
           const timingSupplied = item.period != null || item.minute != null || item.addedMinutes != null;
           const previousHasTiming = previous?.period != null || previous?.minute != null;
           const timing = timingSupplied || previousHasTiming ? resolveMockEventTiming(match, item, fail, Date.now(), previous, true) : {};
-          return { _id: previous?._id ?? newId(), seasonTeamRef: item.seasonTeamRef, playerRef: item.playerRef, cardType: item.cardType, ...timing, createdAt: previous?.createdAt ?? correctedAt };
+          return { _id: previous?._id ?? newId(), seasonTeamRef: item.seasonTeamRef, playerRef: item.playerRef, cardType: item.cardType, ...timing, createdAt: previous?.createdAt ?? now() };
         });
 
     const shootout = input.penaltyShootout
