@@ -1,5 +1,5 @@
 import type { Database, StoredGoal, StoredMatch, StoredPlayer, StoredTeam } from "@/mocks/store";
-import { createSeasonDatabase } from "@/mocks/seasonSeed";
+import { createSeasonDatabase } from "./seasonSeed.js";
 
 // Compatibility projection for older UI services. The authoritative mock documents
 // live in seasonSeed.ts and use the season-based Mongoose collection structure.
