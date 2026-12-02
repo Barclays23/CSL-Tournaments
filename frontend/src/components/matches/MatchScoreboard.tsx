@@ -419,8 +419,14 @@ export function MatchScoreboard(props: MatchScoreboardProps) {
         </div>
         <div aria-hidden="true" className="mt-4 h-px bg-linear-to-r from-transparent via-line to-transparent" />
 
+        {/* Match status is intentionally above the score, independent of clock status. */}
+        <div className="mt-4 flex justify-center">
+          <span className={`inline-flex items-center gap-1.5 rounded-full px-4 py-1 text-xs font-bold ${STATUS_TONE[match.status]}`}>
+            {STATUS_LABEL[match.status]}
+          </span>
+        </div>
         {/* Teams + Score Row */}
-        <div className="mt-5 grid grid-cols-[1fr_auto_1fr] items-center gap-2 sm:gap-6">
+        <div className="mt-2 grid grid-cols-[1fr_auto_1fr] items-center gap-2 sm:gap-6">
           <TeamSide team={home} side="home" adminMode={adminMode} />
 
           {showScore ? (
@@ -438,9 +444,6 @@ export function MatchScoreboard(props: MatchScoreboardProps) {
 
         {/* Match status is independent from clock status. */}
         <div className="mt-2 flex flex-col items-center gap-1.5 text-center">
-          <span className={`inline-flex items-center gap-1.5 rounded-full px-4 py-1 text-xs font-bold ${STATUS_TONE[match.status]}`}>
-            {STATUS_LABEL[match.status]}
-          </span>
           {clockText ? (
             <>
               <span
