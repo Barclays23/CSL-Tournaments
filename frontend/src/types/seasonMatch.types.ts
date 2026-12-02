@@ -87,9 +87,11 @@ export interface SeasonMatchCorrectionHistory {
   originalResult: SeasonMatchCorrectionResult;
   correctedResult: SeasonMatchCorrectionResult;
 }
+export interface SeasonMatchCorrectionCardWrite { _id?: string; seasonTeamRef: string; playerRef: string; cardType: SeasonMatchCardType; period?: MatchTimedPeriod | null; minute?: number | null; addedMinutes?: number; }
 export interface SeasonMatchCorrectionWrite {
   reason: string;
   goals:Array<{scoringSeasonTeamRef:string;scorerPlayerRef?:string|null;goalType:"normal"|"own_goal";period?:MatchTimedPeriod|null;minute?:number|null;addedMinutes?:number}>;
+  cards?: SeasonMatchCorrectionCardWrite[];
   penaltyShootout: SeasonMatch["penaltyShootout"];
 }
 
