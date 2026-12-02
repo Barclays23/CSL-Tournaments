@@ -315,7 +315,7 @@ export function MatchStatusManager({
               className={`rounded-full border px-3 py-1.5 text-sm font-bold tabular-nums ${match.clock.isRunning ? TONES.gold.pill : "border-line bg-surface text-muted"}`}
               title="Current match clock"
             >
-              {hasStartedClock ? formatMatchClock(match, now) : "Not started"}
+              {match.status === "live" || match.status === "completed" ? (hasStartedClock ? formatMatchClock(match, now) : "Not started") : match.actualStartedAt ? "Clock stopped" : "Not started"}
               {match.status === "live" ? ` · Clock ${match.clock.isRunning ? "Running" : "Paused"}` : ""}
             </span>
           </>
@@ -568,7 +568,7 @@ export function MatchStatusManager({
               <Button
                 type="submit"
                 variant={activeModal === "cancel" || activeModal === "abandon" ? "danger" : "primary"}
-                disabled={saving || (activeModal === "reschedule" ? !newKickoff : reason.trim().length < 3)}
+                disabled={saving || (activeModal === "reschedule" ? !newKickoff : activeModal === "pause" ? pauseDetails.trim().length > 0 && pauseDetails.trim().length < 3 : reason.trim().length < 3)}
               >
                 {saving ? "Saving…" : "Confirm"}
               </Button>
