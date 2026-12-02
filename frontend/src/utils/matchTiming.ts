@@ -50,7 +50,7 @@ export function getPeriodElapsedSeconds(match: SeasonMatch, period: MatchTimedPe
         : match.phase === "extra_time_first_half" ? "extra_time_first_half"
           : match.phase === "extra_time_second_half" ? "extra_time_second_half"
             : null;
-  if (!match.clock.isRunning || runningPeriod !== period || !match.clock.clockStartedAt) return stored;
+  if (match.status !== "live" || !match.clock.isRunning || runningPeriod !== period || !match.clock.clockStartedAt) return stored;
   const startedAt = new Date(match.clock.clockStartedAt).getTime();
   if (!Number.isFinite(startedAt)) return stored;
   return stored + Math.max(0, Math.floor((now - startedAt) / 1000));
