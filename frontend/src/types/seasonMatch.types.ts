@@ -13,6 +13,7 @@ export type MatchPhase=null|"first_half"|"half_time"|"second_half"|"regular_full
 export type MatchTimedPeriod="first_half"|"second_half"|"extra_time_first_half"|"extra_time_second_half";
 export interface MatchDecidingRules {extraTime:{isAllowed:boolean;durationMinutes:number};penaltyShootout:{isAllowed:boolean};}
 export interface MatchClock {isRunning:boolean;clockStartedAt:string|null;periodElapsedSecondsByPeriod:{firstHalf:number;secondHalf:number;extraTimeFirstHalf:number;extraTimeSecondHalf:number};}
+export type MatchPauseReason = "injury" | "offside_dispute" | "weather" | "referee_discussion" | "other";
 export type SeasonMatchStatus =
   | "scheduled"
   | "live"
@@ -92,7 +93,7 @@ export interface SeasonMatchCorrectionWrite {
 }
 
 export type MatchAuditAction =
-  | "start_match" | "pause_clock" | "resume_clock" | "phase_transition" | "phase_correction"
+  | "start_match" | "undo_start" | "pause_clock" | "resume_clock" | "phase_transition" | "phase_correction"
   | "status_change" | "deciding_rules_change" | "actual_kickoff_correction" | "clock_correction"
   | "shootout_update" | "completed_match_correction";
 
