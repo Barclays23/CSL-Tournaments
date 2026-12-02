@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { AppError } from "../../shared/errors/appError.js";
 import {
+  assertTimedPeriodMayEnd,
   eventElapsedSeconds,
   getPeriodElapsedSeconds,
   resolveMatchEventTiming,
@@ -239,5 +240,53 @@ test("editing event details preserves existing time unless a new time is supplie
   assert.deepEqual(
     resolveMatchEventTiming(stoppage, { minute: 14 }, new Date("2026-11-27T10:16:20.000Z"), previousStoppageTime),
     { period: "first_half", minute: 14, addedMinutes: 0 },
+  );
+});
+
+
+test("timed phase cannot change when the live clock is manually paused", () => {
+  const paused = match({
+    phase: "first_half",
+    clock: { isRunning: false, clockStartedAt: null, periodElapsedSecondsByPeriod: { ...zeroElapsed, firstHalf: 900 } },
+  });
+  errorCode(
+    () => assertTimedPeriodMayEnd(paused, "first_half", "Half Time"),
+    "MATCH_PHASE_CLOCK_PAUSED",
+  );
+});
+
+test("timed phase cannot end before the configured period duration", () => {
+  const startedAt = new Date("2026-11-27T10:00:00.000Z");
+  const running = match({
+    matchDurationMinutes: 30,
+    phase: "first_half",
+    clock: { isRunning: true, clockStartedAt: startedAt, periodElapsedSecondsByPeriod: { ...zeroElapsed, firstHalf: 0 } },
+  });
+  errorCode(
+    () => assertTimedPeriodMayEnd(running, "first_half", "Half Time", new Date("2026-11-27T10:14:59.000Z")),
+    "MATCH_PHASE_EARLY",
+  );
+  assert.doesNotThrow(
+    () => assertTimedPeriodMayEnd(running, "first_half", "Half Time", new Date("2026-11-27T10:15:00.000Z")),
+  );
+  assert.doesNotThrow(
+    () => assertTimedPeriodMayEnd(running, "first_half", "Half Time", new Date("2026-11-27T10:18:20.000Z")),
+  );
+});
+
+test("Extra Time phase endings use the configured Extra Time half duration", () => {
+  const startedAt = new Date("2026-11-27T10:30:00.000Z");
+  const running = match({
+    stage: "final",
+    decidingRules: { extraTime: { isAllowed: true, durationMinutes: 10 }, penaltyShootout: { isAllowed: false } },
+    phase: "extra_time_first_half",
+    clock: { isRunning: true, clockStartedAt: startedAt, periodElapsedSecondsByPeriod: { ...zeroElapsed, firstHalf: 900, secondHalf: 900 } },
+  });
+  errorCode(
+    () => assertTimedPeriodMayEnd(running, "extra_time_first_half", "Extra Time Half Time", new Date("2026-11-27T10:34:59.000Z")),
+    "MATCH_PHASE_EARLY",
+  );
+  assert.doesNotThrow(
+    () => assertTimedPeriodMayEnd(running, "extra_time_first_half", "Extra Time Half Time", new Date("2026-11-27T10:35:00.000Z")),
   );
 });
