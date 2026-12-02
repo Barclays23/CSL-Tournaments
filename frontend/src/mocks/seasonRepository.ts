@@ -549,6 +549,11 @@ function validExtraTimeDuration(value: number): boolean {
   return Number.isSafeInteger(value) && value > 0 && value % 2 === 0;
 }
 
+function assertNoOtherLiveVenue(db: SeasonMockDatabase, seasonId: string, venueRef: string, excludeMatchId?: string): void {
+  const conflict = db.matches.find((fixture) => fixture.seasonRef === seasonId && fixture.venueRef === venueRef && fixture.status === "live" && fixture._id !== excludeMatchId);
+  if (conflict) fail(409, "This venue already has another Live Match in this season. A paused clock still occupies the venue.", "VENUE_ALREADY_HAS_LIVE_MATCH");
+}
+
 function assertNoOtherLiveMatch(
   db: SeasonMockDatabase,
   seasonId: string,
@@ -1439,8 +1444,7 @@ export const seasonPreviewRepository = {
       match.awaySeasonTeamRef,
       matchId,
     );
-    const venueConflict = db.matches.find((candidate) => candidate._id !== matchId && candidate.seasonRef === seasonId && candidate.venueRef === match.venueRef && candidate.status === "live");
-    if (venueConflict) fail(409, "This venue already has another Live Match in this season. A paused clock still occupies the venue.", "VENUE_ALREADY_HAS_LIVE_MATCH");
+    assertNoOtherLiveVenue(db, seasonId, match.venueRef, matchId);
     const previous = mockMatchAuditSnapshot(match);
     const changedAt = now();
     const beforeStatus = match.status;
@@ -1967,6 +1971,7 @@ export const seasonPreviewRepository = {
         match.awaySeasonTeamRef,
         matchId,
       );
+      assertNoOtherLiveVenue(db, seasonId, match.venueRef, matchId);
       if (mockTimedPeriodForPhase(match.phase))
         match.clock = startMockMatchClock(
           match,
@@ -2977,6 +2982,7 @@ export const seasonPreviewRepository = {
     const awayId = input.awaySeasonTeamRef ?? match.awaySeasonTeamRef;
     if (match.status === "live")
       assertNoOtherLiveMatch(db, seasonId, homeId, awayId, matchId);
+      assertNoOtherLiveVenue(db, seasonId, input.venueRef ?? match.venueRef, matchId);
     const stage = input.stage ?? match.stage;
     const groupRef =
       stage === "group"
