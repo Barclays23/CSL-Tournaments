@@ -166,7 +166,7 @@ export function getMatchPauseDetails(match: SeasonMatch): { reason: string | nul
   if (pauseIndex < 0) return null;
   const pause = history[pauseIndex];
   const resumedOrCorrectedAfterPause = history.slice(pauseIndex + 1).some((entry) =>
-    entry.action === "resume_clock" || entry.action === "clock_correction" || entry.action === "phase_transition" || entry.action === "phase_correction",
+    entry.action === "resume_clock" || entry.action === "phase_transition" || entry.action === "phase_correction",
   );
   if (resumedOrCorrectedAfterPause) return null;
   return { reason: pause.reason?.trim() || null, pausedAt: pause.timestamp };
