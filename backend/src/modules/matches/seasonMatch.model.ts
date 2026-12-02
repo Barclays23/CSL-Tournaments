@@ -76,7 +76,7 @@ const auditSnapshotSchema=new Schema({
  score:{type:new Schema({homeScore:{type:Number,required:true},awayScore:{type:Number,required:true}},{_id:false}),default:undefined},
 },{_id:false,strict:true});
 const auditHistorySchema=new Schema({
- action:{type:String,enum:["start_match","pause_clock","resume_clock","phase_transition","phase_correction","status_change","deciding_rules_change","actual_kickoff_correction","clock_correction","shootout_update","completed_match_correction"],required:true},
+ action:{type:String,enum:["start_match","undo_start","pause_clock","resume_clock","phase_transition","phase_correction","status_change","deciding_rules_change","actual_kickoff_correction","clock_correction","shootout_update","completed_match_correction"],required:true},
  actor:{type:Schema.Types.ObjectId,ref:"User",required:true},
  timestamp:{type:Date,required:true},
  previousValue:{type:auditSnapshotSchema,required:true},

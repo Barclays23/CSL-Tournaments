@@ -11,8 +11,9 @@ export type SeasonCardType="yellow_card"|"red_card"|"second_yellow";
 export type ShootoutStatus="pending"|"completed";
 export type ShootoutKickResult="scored"|"missed"|"saved";
 export interface SeasonMatchResolutionEntry{status:"cancelled"|"abandoned";reason:string;decidedAt:Date;}
-export interface SeasonMatchCorrectionResult{homeScore:number;awayScore:number;goals:SeasonGoalFields[];penaltyShootout:SeasonPenaltyShootout|null;winnerSeasonTeamRef:Types.ObjectId|null;}
-export type MatchAuditAction="start_match"|"pause_clock"|"resume_clock"|"phase_transition"|"phase_correction"|"status_change"|"deciding_rules_change"|"actual_kickoff_correction"|"clock_correction"|"shootout_update"|"completed_match_correction";
+export interface SeasonMatchCorrectionResult{homeScore:number;awayScore:number;goals:SeasonGoalFields[];cards:SeasonMatchCardFields[];penaltyShootout:SeasonPenaltyShootout|null;winnerSeasonTeamRef:Types.ObjectId|null;}
+export type MatchPauseReason = "injury" | "offside_dispute" | "weather" | "referee_discussion" | "other";
+export type MatchAuditAction="start_match"|"undo_start"|"pause_clock"|"resume_clock"|"phase_transition"|"phase_correction"|"status_change"|"deciding_rules_change"|"actual_kickoff_correction"|"clock_correction"|"shootout_update"|"completed_match_correction";
 export interface MatchAuditSnapshot{
  status?:SeasonMatchStatus;
  phase?:MatchPhase;

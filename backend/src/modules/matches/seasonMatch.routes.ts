@@ -12,6 +12,7 @@ seasonMatchRouter.delete("/:matchId", authenticate, requireAdmin, seasonMatchCon
 
 // All referee operations are explicit admin-only actions.
 seasonMatchRouter.post("/:matchId/start", authenticate, requireAdmin, seasonMatchController.start);
+seasonMatchRouter.post("/:matchId/start/undo", authenticate, requireAdmin, seasonMatchController.undoAccidentalStart);
 seasonMatchRouter.post("/:matchId/clock/pause", authenticate, requireAdmin, seasonMatchController.pauseClock);
 seasonMatchRouter.post("/:matchId/clock/resume", authenticate, requireAdmin, seasonMatchController.resumeClock);
 seasonMatchRouter.post("/:matchId/phase-transition", authenticate, requireAdmin, seasonMatchController.transitionPhase);

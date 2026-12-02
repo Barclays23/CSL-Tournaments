@@ -7,7 +7,7 @@ import {
   decidingRulesUpdateSchema, matchStatusActionSchema, actualKickoffCorrectionSchema,
   matchClockCorrectionSchema, matchShootoutUpdateSchema, matchPhaseTransitionSchema,
   matchPhaseCorrectionSchema,
-  matchEventDeleteSchema,
+  matchEventDeleteSchema, pauseMatchClockSchema, undoAccidentalStartSchema,
 } from "./seasonMatch.schema.js";
 import type { ISeasonMatchService } from "./seasonMatch.interfaces.js";
 
@@ -43,7 +43,11 @@ export class SeasonMatchController {
     catch (error) { next(error); }
   };
   pauseClock = async (req: Request, res: Response, next: NextFunction) => {
-    try { res.status(200).json(ApiResponse.success("Match clock paused", await this.service.pauseClock(this.matchId(req), this.actor(req)))); }
+    try { const input = pauseMatchClockSchema.parse(req.body); res.status(200).json(ApiResponse.success("Match clock paused", await this.service.pauseClock(this.matchId(req), input, this.actor(req)))); }
+    catch (error) { next(error); }
+  };
+  undoAccidentalStart = async (req: Request, res: Response, next: NextFunction) => {
+    try { const input = undoAccidentalStartSchema.parse(req.body); res.status(200).json(ApiResponse.success("Accidental Match start undone", await this.service.undoAccidentalStart(this.matchId(req), input, this.actor(req)))); }
     catch (error) { next(error); }
   };
   resumeClock = async (req: Request, res: Response, next: NextFunction) => {

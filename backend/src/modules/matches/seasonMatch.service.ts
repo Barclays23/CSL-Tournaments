@@ -239,12 +239,31 @@ export class SeasonMatchService implements ISeasonMatchService {
     }, "start_match", actor, null, true);
   }
 
-  async pauseClock(id: string, actor?: string): Promise<SeasonMatchResponseDto> {
+  async pauseClock(id: string, input: import("./seasonMatch.dto.js").PauseMatchClockDto, actor?: string): Promise<SeasonMatchResponseDto> {
     const match = await this.requireMatchAndActiveSeason(id);
     if (match.status !== "live") throw new AppError("Only a Live Match clock can be paused.", 409, "MATCH_NOT_LIVE");
     if (!match.clock.isRunning) throw new AppError("The Match clock is already paused.", 409, "MATCH_CLOCK_NOT_RUNNING");
+    const labels: Record<import("./seasonMatch.types.js").MatchPauseReason, string> = { injury: "Injury", offside_dispute: "Offside dispute", weather: "Weather", referee_discussion: "Referee discussion", other: "Other" };
+    const details = input.details?.trim();
+    if (details && (details.length < 3 || details.length > 500)) throw new AppError("Pause details must contain 3 to 500 characters.", 422, "MATCH_PAUSE_DETAILS_INVALID");
     const clock = stopTimedPeriodClock(match, new Date());
-    return this.persistOperation(match, { clock }, "pause_clock", actor);
+    return this.persistOperation(match, { clock }, "pause_clock", actor, labels[input.reason] + (details ? " — " + details : ""));
+  }
+
+  async undoAccidentalStart(id: string, input: import("./seasonMatch.dto.js").UndoAccidentalStartDto, actor?: string): Promise<SeasonMatchResponseDto> {
+    const match = await this.requireMatchAndActiveSeason(id);
+    const reason = input.reason.trim();
+    if (reason.length < 3 || reason.length > 1000) throw new AppError("A correction reason is required.", 422, "MATCH_AUDIT_REASON_REQUIRED");
+    const hasRecordedEvent = (match.goals?.length ?? 0) > 0 || (match.cards?.length ?? 0) > 0 || (match.eventAuditHistory ?? []).some((entry) => entry.eventType === "goal" || entry.eventType === "card");
+    const hasShootoutHistory = match.penaltyShootout !== null || (match.auditHistory ?? []).some((entry) => entry.action === "shootout_update" || entry.newValue.phase === "penalty_shootout" || entry.newValue.phase === "penalty_shootout_completed");
+    const hasAdvancedPhase = (match.auditHistory ?? []).some((entry) => entry.action === "phase_transition" || entry.action === "phase_correction");
+    const hasLaterClockProgress = match.clock.periodElapsedSecondsByPeriod.secondHalf > 0 || match.clock.periodElapsedSecondsByPeriod.extraTimeFirstHalf > 0 || match.clock.periodElapsedSecondsByPeriod.extraTimeSecondHalf > 0;
+    const onlyInitialStartStatus = (match.statusHistory ?? []).length === 1 && match.statusHistory?.[0]?.fromStatus === "scheduled" && match.statusHistory?.[0]?.toStatus === "live";
+    if (match.status !== "live" || !match.actualStartedAt || match.phase !== "first_half" || match.clock.isRunning || match.clock.clockStartedAt || hasRecordedEvent || hasShootoutHistory || hasAdvancedPhase || hasLaterClockProgress || !onlyInitialStartStatus) {
+      throw new AppError("Undo Start is only available for an accidental kickoff that is still in the initial First Half, with the clock stopped and no match events, shootout activity or later-period progress.", 409, "MATCH_START_UNDO_NOT_ALLOWED");
+    }
+    const clock: MatchClock = { isRunning: false, clockStartedAt: null, periodElapsedSecondsByPeriod: { firstHalf: 0, secondHalf: 0, extraTimeFirstHalf: 0, extraTimeSecondHalf: 0 } };
+    return this.persistOperation(match, { status: "scheduled", actualStartedAt: null, phase: null, clock, winnerSeasonTeamRef: null }, "undo_start", actor, reason, true);
   }
 
   async resumeClock(id: string, actor?: string): Promise<SeasonMatchResponseDto> {
@@ -937,6 +956,32 @@ export class SeasonMatchService implements ISeasonMatchService {
         };
       }),
     );
+    const reusedCardIds = new Set<string>();
+    const correctedCards = input.cards === undefined
+      ? (existing.cards ?? []).map((card) => ({ ...card }))
+      : await Promise.all(input.cards.map(async (card) => {
+          const previous = card._id ? existing.cards?.find((candidate) => String(candidate._id) === card._id) : undefined;
+          if (card._id && !previous) throw new AppError("A corrected card no longer exists. Refresh and try again.", 409, "MATCH_CARD_CORRECTION_CONFLICT");
+          if (previous && reusedCardIds.has(String(previous._id))) throw new AppError("A card cannot appear more than once in the correction.", 422, "DUPLICATE_CORRECTED_CARD");
+          if (previous) reusedCardIds.add(String(previous._id));
+          const value = await this.buildCompletedCorrectionCard(existing, card, previous);
+          value._id = previous?._id ?? new Types.ObjectId();
+          value.createdAt = previous?.createdAt ?? correctedAt;
+          return value;
+        }));
+    const reusedCardIds = new Set<string>();
+    const correctedCards = input.cards === undefined
+      ? (existing.cards ?? []).map((card) => ({ ...card }))
+      : await Promise.all(input.cards.map(async (card) => {
+          const previous = card._id ? existing.cards?.find((candidate) => String(candidate._id) === card._id) : undefined;
+          if (card._id && !previous) throw new AppError("A corrected card no longer exists. Refresh and try again.", 409, "MATCH_CARD_CORRECTION_CONFLICT");
+          if (previous && reusedCardIds.has(String(previous._id))) throw new AppError("A card cannot appear more than once in the correction.", 422, "DUPLICATE_CORRECTED_CARD");
+          if (previous) reusedCardIds.add(String(previous._id));
+          const value = await this.buildCompletedCorrectionCard(existing, card, previous);
+          value._id = previous?._id ?? new Types.ObjectId();
+          value.createdAt = previous?.createdAt ?? correctedAt;
+          return value;
+        }));
     const shootout = input.penaltyShootout
       ? this.buildShootout(input.penaltyShootout)
       : null;
@@ -950,6 +995,7 @@ export class SeasonMatchService implements ISeasonMatchService {
       ...existing,
       status: "completed",
       goals: correctedGoals,
+      cards: correctedCards,
       penaltyShootout: shootout,
       winnerSeasonTeamRef: null,
     };
@@ -972,6 +1018,7 @@ export class SeasonMatchService implements ISeasonMatchService {
       homeScore: score.homeScore,
       awayScore: score.awayScore,
       goals: match.goals.map((goal) => ({ ...goal })),
+      cards: (match.cards ?? []).map((card) => ({ ...card })),
       penaltyShootout: match.penaltyShootout
         ? {
             ...match.penaltyShootout,
@@ -998,10 +1045,20 @@ export class SeasonMatchService implements ISeasonMatchService {
     for (const previous of existing.goals) {
       if (!correctedIds.has(String(previous._id))) eventAuditEntries.push(this.createGoalAuditEntry(previous, "deleted", new Types.ObjectId(correctedBy), previous, reason));
     }
+    const originalCardsById = new Map((existing.cards ?? []).map((card) => [String(card._id), card]));
+    const correctedCardIds = new Set(correctedCards.map((card) => String(card._id)));
+    for (const card of correctedCards) {
+      const previous = originalCardsById.get(String(card._id)) ?? null;
+      eventAuditEntries.push(this.createCardAuditEntry(card, previous ? "updated" : "created", new Types.ObjectId(correctedBy), previous, reason));
+    }
+    for (const previous of existing.cards ?? []) {
+      if (!correctedCardIds.has(String(previous._id))) eventAuditEntries.push(this.createCardAuditEntry(previous, "deleted", new Types.ObjectId(correctedBy), previous, reason));
+    }
     const saved = await this._seasonMatchRepo.correctCompletedMatch(
       id,
       existing.updatedAt,
       correctedGoals,
+      correctedCards,
       shootout,
       winner,
       historyEntry,
@@ -1469,6 +1526,60 @@ export class SeasonMatchService implements ISeasonMatchService {
         "MATCH_CARD_MANAGEMENT_NOT_ALLOWED",
       );
   }
+  private async buildCompletedCorrectionCard(
+    match: SeasonMatchEntity,
+    input: import("./seasonMatch.dto.js").CorrectCompletedMatchCardDto,
+    previous?: SeasonMatchCardFields,
+  ): Promise<SeasonMatchCardFields> {
+    const teamId = input.seasonTeamRef;
+    if (teamId !== String(match.homeSeasonTeamRef) && teamId !== String(match.awaySeasonTeamRef)) {
+      throw new AppError("Card recipient team must be one of the match participants", 422, "INVALID_CARD_TEAM");
+    }
+    if (previous && teamId === String(previous.seasonTeamRef) && input.playerRef === String(previous.playerRef)) {
+      const timingWasSupplied = input.period != null || input.minute != null || input.addedMinutes != null;
+      const previousHasTiming = previous.period != null || previous.minute != null;
+      const timing = timingWasSupplied || previousHasTiming
+        ? resolveMatchEventTiming(match, input, new Date(), previous, true)
+        : {};
+      return { ...previous, cardType: input.cardType, ...timing };
+    }
+    const [player, lot] = await Promise.all([
+      this._seasonMatchRepo.findPlayer(input.playerRef),
+      this._seasonMatchRepo.findSoldLot(String(match.seasonRef), input.playerRef),
+    ]);
+    if (!player || player.status !== "active" || !lot || String(lot.seasonTeamRef) !== teamId) {
+      throw new AppError("Card recipient must be an active player registered to the selected match team", 422, "INVALID_CARD_PLAYER");
+    }
+    const timing = resolveMatchEventTiming(match, input, new Date(), previous, true);
+    return { seasonTeamRef: new Types.ObjectId(teamId), playerRef: new Types.ObjectId(input.playerRef), cardType: input.cardType, ...timing };
+  }
+  private async buildCompletedCorrectionCard(
+    match: SeasonMatchEntity,
+    input: import("./seasonMatch.dto.js").CorrectCompletedMatchCardDto,
+    previous?: SeasonMatchCardFields,
+  ): Promise<SeasonMatchCardFields> {
+    const teamId = input.seasonTeamRef;
+    if (teamId !== String(match.homeSeasonTeamRef) && teamId !== String(match.awaySeasonTeamRef)) {
+      throw new AppError("Card recipient team must be one of the match participants", 422, "INVALID_CARD_TEAM");
+    }
+    if (previous && teamId === String(previous.seasonTeamRef) && input.playerRef === String(previous.playerRef)) {
+      const timingWasSupplied = input.period != null || input.minute != null || input.addedMinutes != null;
+      const previousHasTiming = previous.period != null || previous.minute != null;
+      const timing = timingWasSupplied || previousHasTiming
+        ? resolveMatchEventTiming(match, input, new Date(), previous, true)
+        : {};
+      return { ...previous, cardType: input.cardType, ...timing };
+    }
+    const [player, lot] = await Promise.all([
+      this._seasonMatchRepo.findPlayer(input.playerRef),
+      this._seasonMatchRepo.findSoldLot(String(match.seasonRef), input.playerRef),
+    ]);
+    if (!player || player.status !== "active" || !lot || String(lot.seasonTeamRef) !== teamId) {
+      throw new AppError("Card recipient must be an active player registered to the selected match team", 422, "INVALID_CARD_PLAYER");
+    }
+    const timing = resolveMatchEventTiming(match, input, new Date(), previous, true);
+    return { seasonTeamRef: new Types.ObjectId(teamId), playerRef: new Types.ObjectId(input.playerRef), cardType: input.cardType, ...timing };
+  }
   private async buildCard(
     match: SeasonMatchEntity,
     input: SeasonMatchCardDto,
@@ -1778,6 +1889,7 @@ export class SeasonMatchService implements ISeasonMatchService {
         originalResult: {
           homeScore: entry.originalResult.homeScore,
           awayScore: entry.originalResult.awayScore,
+          cards: (entry.originalResult.cards ?? []).map((card) => ({ _id: String(card._id), seasonTeamRef: String(card.seasonTeamRef), playerRef: String(card.playerRef), cardType: card.cardType, period: card.period ?? null, minute: card.minute ?? null, addedMinutes: card.addedMinutes ?? 0, createdAt: card.createdAt?.toISOString() ?? entry.correctedAt.toISOString() })),
           goals: entry.originalResult.goals.map((g) => ({
             _id: String(g._id),
             scoringSeasonTeamRef: String(g.scoringSeasonTeamRef),
@@ -1808,6 +1920,7 @@ export class SeasonMatchService implements ISeasonMatchService {
         correctedResult: {
           homeScore: entry.correctedResult.homeScore,
           awayScore: entry.correctedResult.awayScore,
+          cards: (entry.correctedResult.cards ?? []).map((card) => ({ _id: String(card._id), seasonTeamRef: String(card.seasonTeamRef), playerRef: String(card.playerRef), cardType: card.cardType, period: card.period ?? null, minute: card.minute ?? null, addedMinutes: card.addedMinutes ?? 0, createdAt: card.createdAt?.toISOString() ?? entry.correctedAt.toISOString() })),
           goals: entry.correctedResult.goals.map((g) => ({
             _id: String(g._id),
             scoringSeasonTeamRef: String(g.scoringSeasonTeamRef),
