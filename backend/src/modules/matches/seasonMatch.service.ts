@@ -239,12 +239,31 @@ export class SeasonMatchService implements ISeasonMatchService {
     }, "start_match", actor, null, true);
   }
 
-  async pauseClock(id: string, actor?: string): Promise<SeasonMatchResponseDto> {
+  async pauseClock(id: string, input: import("./seasonMatch.dto.js").PauseMatchClockDto, actor?: string): Promise<SeasonMatchResponseDto> {
     const match = await this.requireMatchAndActiveSeason(id);
     if (match.status !== "live") throw new AppError("Only a Live Match clock can be paused.", 409, "MATCH_NOT_LIVE");
     if (!match.clock.isRunning) throw new AppError("The Match clock is already paused.", 409, "MATCH_CLOCK_NOT_RUNNING");
+    const labels: Record<import("./seasonMatch.types.js").MatchPauseReason, string> = { injury: "Injury", offside_dispute: "Offside dispute", weather: "Weather", referee_discussion: "Referee discussion", other: "Other" };
+    const details = input.details?.trim();
+    if (details && (details.length < 3 || details.length > 500)) throw new AppError("Pause details must contain 3 to 500 characters.", 422, "MATCH_PAUSE_DETAILS_INVALID");
     const clock = stopTimedPeriodClock(match, new Date());
-    return this.persistOperation(match, { clock }, "pause_clock", actor);
+    return this.persistOperation(match, { clock }, "pause_clock", actor, labels[input.reason] + (details ? " — " + details : ""));
+  }
+
+  async undoAccidentalStart(id: string, input: import("./seasonMatch.dto.js").UndoAccidentalStartDto, actor?: string): Promise<SeasonMatchResponseDto> {
+    const match = await this.requireMatchAndActiveSeason(id);
+    const reason = input.reason.trim();
+    if (reason.length < 3 || reason.length > 1000) throw new AppError("A correction reason is required.", 422, "MATCH_AUDIT_REASON_REQUIRED");
+    const hasRecordedEvent = (match.goals?.length ?? 0) > 0 || (match.cards?.length ?? 0) > 0 || (match.eventAuditHistory ?? []).some((entry) => entry.eventType === "goal" || entry.eventType === "card");
+    const hasShootoutHistory = match.penaltyShootout !== null || (match.auditHistory ?? []).some((entry) => entry.action === "shootout_update" || entry.newValue.phase === "penalty_shootout" || entry.newValue.phase === "penalty_shootout_completed");
+    const hasAdvancedPhase = (match.auditHistory ?? []).some((entry) => entry.action === "phase_transition" || entry.action === "phase_correction");
+    const hasLaterClockProgress = match.clock.periodElapsedSecondsByPeriod.secondHalf > 0 || match.clock.periodElapsedSecondsByPeriod.extraTimeFirstHalf > 0 || match.clock.periodElapsedSecondsByPeriod.extraTimeSecondHalf > 0;
+    const onlyInitialStartStatus = (match.statusHistory ?? []).length === 1 && match.statusHistory?.[0]?.fromStatus === "scheduled" && match.statusHistory?.[0]?.toStatus === "live";
+    if (match.status !== "live" || !match.actualStartedAt || match.phase !== "first_half" || match.clock.isRunning || match.clock.clockStartedAt || hasRecordedEvent || hasShootoutHistory || hasAdvancedPhase || hasLaterClockProgress || !onlyInitialStartStatus) {
+      throw new AppError("Undo Start is only available for an accidental kickoff that is still in the initial First Half, with the clock stopped and no match events, shootout activity or later-period progress.", 409, "MATCH_START_UNDO_NOT_ALLOWED");
+    }
+    const clock: MatchClock = { isRunning: false, clockStartedAt: null, periodElapsedSecondsByPeriod: { firstHalf: 0, secondHalf: 0, extraTimeFirstHalf: 0, extraTimeSecondHalf: 0 } };
+    return this.persistOperation(match, { status: "scheduled", actualStartedAt: null, phase: null, clock, winnerSeasonTeamRef: null }, "undo_start", actor, reason, true);
   }
 
   async resumeClock(id: string, actor?: string): Promise<SeasonMatchResponseDto> {
