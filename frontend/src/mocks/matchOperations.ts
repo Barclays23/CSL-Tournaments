@@ -167,15 +167,28 @@ export function assertMockTimedPeriodMayEnd(
   fail: MockFail,
   nowMs = Date.now(),
 ): void {
+  const elapsedSeconds = mockPeriodElapsedSeconds(match, period, nowMs);
+  const requiredSeconds = mockPeriodLengthMinutes(match, period) * 60;
   const history = match.auditHistory ?? [];
   const lastPauseIndex = history.map((entry) => entry.action).lastIndexOf("pause_clock");
   const lastClockCorrectionIndex = history.map((entry) => entry.action).lastIndexOf("clock_correction");
-  const clockWasExplicitlyCorrectedAfterPause = lastClockCorrectionIndex > lastPauseIndex;
-  if ((!match.clock.isRunning || !match.clock.clockStartedAt) && !clockWasExplicitlyCorrectedAfterPause) {
-    fail(409, "Resume the Match clock before changing the phase. A manually paused Match must continue running; alternatively, use the audited Match Clock correction to set the period to its scheduled duration first.", "MATCH_PHASE_CLOCK_PAUSED");
+  const correction = lastClockCorrectionIndex > lastPauseIndex ? history[lastClockCorrectionIndex] : undefined;
+  const clockKey: Record<MatchTimedPeriod, keyof MockSeasonMatch["clock"]["periodElapsedSecondsByPeriod"]> = {
+    first_half: "firstHalf",
+    second_half: "secondHalf",
+    extra_time_first_half: "extraTimeFirstHalf",
+    extra_time_second_half: "extraTimeSecondHalf",
+  };
+  const key = clockKey[period];
+  const previousCorrectedSeconds = correction?.previousValue.clock?.periodElapsedSecondsByPeriod[key];
+  const newCorrectedSeconds = correction?.newValue.clock?.periodElapsedSecondsByPeriod[key];
+  const currentPeriodWasCorrectedToDuration = previousCorrectedSeconds !== undefined
+    && newCorrectedSeconds !== undefined
+    && newCorrectedSeconds > previousCorrectedSeconds
+    && newCorrectedSeconds >= requiredSeconds;
+  if ((!match.clock.isRunning || !match.clock.clockStartedAt) && !currentPeriodWasCorrectedToDuration) {
+    fail(409, "Resume the Match clock before changing the phase. A manually paused Match must continue running; alternatively, use the audited Match Clock correction to increase this period to its scheduled duration first.", "MATCH_PHASE_CLOCK_PAUSED");
   }
-  const elapsedSeconds = mockPeriodElapsedSeconds(match, period, nowMs);
-  const requiredSeconds = mockPeriodLengthMinutes(match, period) * 60;
   if (elapsedSeconds >= requiredSeconds) return;
   const formatDuration = (seconds: number) => {
     const minutes = Math.floor(seconds / 60);
