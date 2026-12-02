@@ -167,7 +167,37 @@ export function getMatchPauseDetails(match: SeasonMatch): { reason: string; paus
   const pause = history[pauseIndex];
   const resumedAfterPause = history.slice(pauseIndex + 1).some((entry) => entry.action === "resume_clock");
   if (resumedAfterPause) return null;
-  return { reason: pause.reason?.trim() || "Reason not recorded", pausedAt: pause.timestamp };
+  return { reason: pause.reason?.trim() || null, pausedAt: pause.timestamp };
+}
+
+function ordinalMinute(minute: number): string {
+  const remainder100 = minute % 100;
+  const suffix = remainder100 >= 11 && remainder100 <= 13
+    ? "th"
+    : minute % 10 === 1 ? "st"
+      : minute % 10 === 2 ? "nd"
+        : minute % 10 === 3 ? "rd" : "th";
+  return `${minute}${suffix}`;
+}
+
+/** Returns the public-facing ordinal match minute for an active, manually stopped period. */
+export function getMatchStoppedMinuteLabel(match: SeasonMatch, now = Date.now()): string | null {
+  if (match.status !== "live" || match.clock.isRunning) return null;
+  const period: MatchTimedPeriod | null =
+    match.phase === "first_half" ? "first_half"
+      : match.phase === "second_half" ? "second_half"
+        : match.phase === "extra_time_first_half" ? "extra_time_first_half"
+          : match.phase === "extra_time_second_half" ? "extra_time_second_half"
+            : null;
+  if (!period) return null;
+
+  const elapsed = getPeriodElapsedSeconds(match, period, now);
+  const nominalSeconds = getPeriodLengthMinutes(match, period) * 60;
+  const base = getPeriodBaseMinutes(match, period);
+  const minute = elapsed > nominalSeconds
+    ? base + getPeriodLengthMinutes(match, period) + Math.floor((elapsed - nominalSeconds) / 60)
+    : Math.max(1, base + Math.floor(elapsed / 60));
+  return ordinalMinute(minute);
 }
 
 export function getMatchPhaseTransitionDetails(match: SeasonMatch): Array<{ phase: string; timestamp: string }> {
