@@ -166,7 +166,7 @@ export function getMatchPauseDetails(match: SeasonMatch): { reason: string; paus
   if (pauseIndex < 0) return null;
   const pause = history[pauseIndex];
   const resumedOrCorrectedAfterPause = history.slice(pauseIndex + 1).some((entry) =>
-    entry.action === "resume_clock" || entry.action === "clock_correction" || entry.action === "phase_transition",
+    entry.action === "resume_clock" || entry.action === "clock_correction" || entry.action === "phase_transition" || entry.action === "phase_correction",
   );
   if (resumedOrCorrectedAfterPause) return null;
   return { reason: pause.reason?.trim() || null, pausedAt: pause.timestamp };
@@ -197,7 +197,7 @@ export function getMatchStoppedMinuteLabel(match: SeasonMatch, now = Date.now())
   const nominalSeconds = getPeriodLengthMinutes(match, period) * 60;
   const base = getPeriodBaseMinutes(match, period);
   const minute = elapsed > nominalSeconds
-    ? base + getPeriodLengthMinutes(match, period) + Math.floor((elapsed - nominalSeconds) / 60)
+    ? base + getPeriodLengthMinutes(match, period) + Math.max(1, Math.floor((elapsed - nominalSeconds) / 60))
     : Math.max(1, base + Math.floor(elapsed / 60));
   return ordinalMinute(minute);
 }
