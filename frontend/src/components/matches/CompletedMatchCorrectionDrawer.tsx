@@ -40,6 +40,21 @@ export function CompletedMatchCorrectionDrawer({
   const [newGoalPeriod, setNewGoalPeriod] = useState<MatchTimedPeriod | "">("");
   const [newGoalMinute, setNewGoalMinute] = useState("");
   const [newGoalAddedMinutes, setNewGoalAddedMinutes] = useState("0");
+  const [cards, setCards] = useState<EditableCard[]>(() => (match.cards ?? []).map((card) => ({
+    _id: card._id,
+    seasonTeamRef: refId(card.seasonTeamRef),
+    playerRef: refId(card.playerRef),
+    cardType: card.cardType,
+    period: card.period ?? null,
+    minute: card.minute ?? null,
+    addedMinutes: card.addedMinutes ?? 0,
+  })));
+  const [newCardTeamId, setNewCardTeamId] = useState(home.id);
+  const [newCardPlayerId, setNewCardPlayerId] = useState("");
+  const [newCardType, setNewCardType] = useState<EditableCard["cardType"]>("yellow_card");
+  const [newCardPeriod, setNewCardPeriod] = useState<MatchTimedPeriod | "">("");
+  const [newCardMinute, setNewCardMinute] = useState("");
+  const [newCardAddedMinutes, setNewCardAddedMinutes] = useState("0");
   const [shootout, setShootout] = useState<SeasonMatch["penaltyShootout"]>(() => match.penaltyShootout ? { ...match.penaltyShootout, kicks: match.penaltyShootout.kicks.map((kick) => ({ ...kick })) } : null);
 
   const playerTeamId = goalType === "normal" ? teamId : teamId === home.id ? away.id : home.id;
