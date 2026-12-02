@@ -65,7 +65,7 @@ function serviceFor(match = completedMatch(), playerStatus = "active") {
     }),
     findPlayer: async () => ({ status: playerStatus }),
     findSoldLot: async () => ({ seasonTeamRef: new Types.ObjectId(ids.home) }),
-    correctCompletedMatch: async (_id: string, _updatedAt: Date, goals: unknown, _shootout: unknown, _winner: unknown, history: unknown) => {
+    correctCompletedMatch: async (_id: string, _updatedAt: Date, goals: unknown, _cards: unknown, _shootout: unknown, _winner: unknown, history: unknown) => {
       persistedGoals = goals;
       persistedHistory = history;
       return match;
