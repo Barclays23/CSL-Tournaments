@@ -1889,6 +1889,7 @@ export class SeasonMatchService implements ISeasonMatchService {
         originalResult: {
           homeScore: entry.originalResult.homeScore,
           awayScore: entry.originalResult.awayScore,
+          cards: (entry.originalResult.cards ?? []).map((card) => ({ _id: String(card._id), seasonTeamRef: String(card.seasonTeamRef), playerRef: String(card.playerRef), cardType: card.cardType, period: card.period ?? null, minute: card.minute ?? null, addedMinutes: card.addedMinutes ?? 0, createdAt: card.createdAt?.toISOString() ?? entry.correctedAt.toISOString() })),
           goals: entry.originalResult.goals.map((g) => ({
             _id: String(g._id),
             scoringSeasonTeamRef: String(g.scoringSeasonTeamRef),
@@ -1919,6 +1920,7 @@ export class SeasonMatchService implements ISeasonMatchService {
         correctedResult: {
           homeScore: entry.correctedResult.homeScore,
           awayScore: entry.correctedResult.awayScore,
+          cards: (entry.correctedResult.cards ?? []).map((card) => ({ _id: String(card._id), seasonTeamRef: String(card.seasonTeamRef), playerRef: String(card.playerRef), cardType: card.cardType, period: card.period ?? null, minute: card.minute ?? null, addedMinutes: card.addedMinutes ?? 0, createdAt: card.createdAt?.toISOString() ?? entry.correctedAt.toISOString() })),
           goals: entry.correctedResult.goals.map((g) => ({
             _id: String(g._id),
             scoringSeasonTeamRef: String(g.scoringSeasonTeamRef),
