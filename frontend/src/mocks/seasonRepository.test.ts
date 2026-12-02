@@ -204,12 +204,13 @@ test("mock undo accidental start resets only an untouched initial kickoff and re
   assert.equal(response.data.auditHistory?.at(-1)?.reason, "Referee started the wrong fixture");
 });
 
-test("mock undo accidental start rejects a match after any recorded play", async () => {
+test("mock undo accidental start rejects a match after any recorded goal event", async () => {
   const { seasonId, match } = seedMockSeasonMatch({
     status: "live",
     phase: "first_half",
     actualStartedAt: "2026-11-20T12:00:00.000Z",
     clock: { isRunning: false, clockStartedAt: null, periodElapsedSecondsByPeriod: { firstHalf: 30, secondHalf: 0, extraTimeFirstHalf: 0, extraTimeSecondHalf: 0 } },
+    goals: [goal()],
     statusHistory: [{ fromStatus: "scheduled", toStatus: "live", reason: null, changedBy: "admin", changedAt: "2026-11-20T12:00:00.000Z", fromKickoffAt: null, toKickoffAt: null }],
   });
   await expectCode(() => seasonPreviewRepository.undoSeasonMatchStart(seasonId, match._id, { reason: "Wrong kickoff" }), "MATCH_START_UNDO_NOT_ALLOWED");
