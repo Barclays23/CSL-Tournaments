@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import type { MockSeasonMatch } from "./seasonSeed.ts";
 import type { MockFail } from "./matchLifecycleRules.ts";
-import { formatMatchClock, getMatchPauseDetails } from "../utils/matchTiming.ts";
+import { formatMatchClock, getMatchPauseDetails, getMatchStoppedMinuteLabel } from "../utils/matchTiming.ts";
 import {
   assertMockPhaseTransitionAllowed,
   assertMockTimedPeriodMayEnd,
@@ -328,4 +328,32 @@ test("mock timed phase endings require the full scheduled duration and accept ad
   );
   assert.doesNotThrow(() => assertMockTimedPeriodMayEnd(current, "first_half", "Half Time", fail, start.getTime() + 15 * 60 * 1000));
   assert.doesNotThrow(() => assertMockTimedPeriodMayEnd(current, "first_half", "Half Time", fail, start.getTime() + (15 * 60 + 180) * 1000));
+});
+
+
+test("public stopped-minute label uses ordinal current minute and added time", () => {
+  const stoppedAtTwelve = match({
+    phase: "first_half",
+    clock: { isRunning: false, clockStartedAt: null, periodElapsedSecondsByPeriod: { firstHalf: 12 * 60, secondHalf: 0, extraTimeFirstHalf: 0, extraTimeSecondHalf: 0 } },
+    auditHistory: [{ action: "pause_clock", actor: "admin", timestamp: start.toISOString(), previousValue: {}, newValue: {}, reason: null }],
+  });
+  assert.equal(getMatchStoppedMinuteLabel(stoppedAtTwelve), "12th");
+
+  const stoppedAtStoppage = {
+    ...stoppedAtTwelve,
+    clock: { ...stoppedAtTwelve.clock, periodElapsedSecondsByPeriod: { ...stoppedAtTwelve.clock.periodElapsedSecondsByPeriod, firstHalf: 15 * 60 + 80 } },
+  };
+  assert.equal(getMatchStoppedMinuteLabel(stoppedAtStoppage), "16th");
+  assert.equal(getMatchPauseDetails(stoppedAtTwelve)?.reason, null);
+});
+
+test("public pause detail is cleared after clock correction or phase transition", () => {
+  const paused = match({
+    clock: { isRunning: false, clockStartedAt: null, periodElapsedSecondsByPeriod: { firstHalf: 12 * 60, secondHalf: 0, extraTimeFirstHalf: 0, extraTimeSecondHalf: 0 } },
+    auditHistory: [
+      { action: "pause_clock", actor: "admin", timestamp: start.toISOString(), previousValue: {}, newValue: {}, reason: "Injury" },
+      { action: "clock_correction", actor: "admin", timestamp: new Date(start.getTime() + 60_000).toISOString(), previousValue: {}, newValue: {}, reason: "Adjust to 15:00" },
+    ],
+  });
+  assert.equal(getMatchPauseDetails(paused), null);
 });
