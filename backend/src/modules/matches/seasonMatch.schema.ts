@@ -128,6 +128,7 @@ export const seasonMatchCorrectionSchema = z
       )
       .max(100),
     penaltyShootout: shootout.nullable(),
+    cards: z.array(z.object({ _id: objectId.optional(), seasonTeamRef: objectId, playerRef: objectId, cardType: z.enum(["yellow_card", "red_card", "second_yellow"]), ...eventTiming.shape }).strict()).max(100).optional(),
   })
   .strict();
 export const seasonMatchRescheduleSchema = z
