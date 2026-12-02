@@ -2370,6 +2370,7 @@ export const seasonPreviewRepository = {
         minute?: number | null;
         addedMinutes?: number | null;
       }>;
+      cards?: Array<{ _id?: string; seasonTeamRef: string; playerRef: string; cardType: "yellow_card" | "red_card" | "second_yellow"; period?: MatchTimedPeriod | null; minute?: number | null; addedMinutes?: number }>;
       penaltyShootout: MockSeasonMatch["penaltyShootout"];
     },
   ) {
@@ -2525,6 +2526,27 @@ export const seasonPreviewRepository = {
       });
     }
 
+    const reusedCardIds = new Set<string>();
+    const correctedCards = input.cards === undefined
+      ? (match.cards ?? []).map((item) => ({ ...item }))
+      : input.cards.map((item) => {
+          const previous = item._id ? match.cards?.find((candidate) => candidate._id === item._id) : undefined;
+          if (item._id && !previous) fail(409, "A corrected card no longer exists. Refresh and try again.", "MATCH_CARD_CORRECTION_CONFLICT");
+          if (previous && reusedCardIds.has(previous._id)) fail(422, "A card cannot appear more than once in the correction.", "DUPLICATE_CORRECTED_CARD");
+          if (previous) reusedCardIds.add(previous._id);
+          if (item.seasonTeamRef !== match.homeSeasonTeamRef && item.seasonTeamRef !== match.awaySeasonTeamRef) fail(422, "Card recipient team must be one of the match participants.", "INVALID_CARD_TEAM");
+          const unchangedIdentity = previous && previous.seasonTeamRef === item.seasonTeamRef && previous.playerRef === item.playerRef;
+          if (!unchangedIdentity) {
+            const player = db.players.find((candidate) => candidate._id === item.playerRef);
+            const lot = db.auctionLots.find((candidate) => candidate.seasonRef === seasonId && candidate.playerRef === item.playerRef && candidate.auctionStatus === "sold");
+            if (!player || player.status !== "active" || !lot || lot.seasonTeamRef !== item.seasonTeamRef) fail(422, "Card recipient must be an active player registered to the selected match team.", "INVALID_CARD_PLAYER");
+          }
+          const timingSupplied = item.period != null || item.minute != null || item.addedMinutes != null;
+          const previousHasTiming = previous?.period != null || previous?.minute != null;
+          const timing = timingSupplied || previousHasTiming ? resolveMockEventTiming(match, item, fail, Date.now(), previous, true) : {};
+          return { _id: previous?._id ?? newId(), seasonTeamRef: item.seasonTeamRef, playerRef: item.playerRef, cardType: item.cardType, ...timing, createdAt: previous?.createdAt ?? correctedAt };
+        });
+
     const shootout = input.penaltyShootout
       ? {
           ...input.penaltyShootout,
@@ -2554,6 +2576,7 @@ export const seasonPreviewRepository = {
       ...match,
       status: "completed" as const,
       goals: correctedGoals,
+      cards: correctedCards,
       penaltyShootout: shootout,
     };
     const correctedWinner = calculateMockCompletedWinner(
@@ -2620,6 +2643,17 @@ export const seasonPreviewRepository = {
           correctedAt,
         );
     }
+    const originalCards = match.cards ?? [];
+    const originalCardsById = new Map(originalCards.map((item) => [item._id, item]));
+    const correctedCardIds = new Set(correctedCards.map((item) => item._id));
+    for (const item of correctedCards) {
+      const previous = originalCardsById.get(item._id) ?? null;
+      appendMockEventAudit(match, "card", previous ? "updated" : "created", item._id, previous ? mockCardAuditValue(previous) : null, mockCardAuditValue(item), reason, correctedBy!, correctedAt);
+    }
+    for (const previous of originalCards) {
+      if (!correctedCardIds.has(previous._id)) appendMockEventAudit(match, "card", "deleted", previous._id, mockCardAuditValue(previous), null, reason, correctedBy!, correctedAt);
+    }
+    match.cards = correctedCards;
     match.goals = correctedGoals;
     match.penaltyShootout = shootout;
     match.winnerSeasonTeamRef = correctedWinner;
