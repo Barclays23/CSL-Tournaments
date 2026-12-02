@@ -1,5 +1,5 @@
 import mongoose, { Types } from "mongoose";
-import type { ClientSession } from "mongoose";
+import type { ClientSession, FilterQuery } from "mongoose";
 import type { SeasonMatchFields, SeasonMatchEntity, SeasonMatchListFilter, PopulatedSeasonMatch, MatchAuditHistoryEntry, MatchEventAuditHistoryEntry, SeasonMatchStatusHistoryEntry } from "./seasonMatch.types.js";
 import { SeasonMatchModel } from "./seasonMatch.model.js";
 import { SeasonModel } from "../seasons/season.model.js";
@@ -162,7 +162,7 @@ export class SeasonMatchRepository {
   }
 
   private async assertNoOtherLiveMatch(
-    data: Pick<SeasonMatchFields, "seasonRef" | "homeSeasonTeamRef" | "awaySeasonTeamRef">,
+    data: Pick<SeasonMatchFields, "seasonRef" | "homeSeasonTeamRef" | "awaySeasonTeamRef" | "venueRef">,
     excludeId: string | undefined,
     session: ClientSession,
   ): Promise<void> {
@@ -187,7 +187,7 @@ export class SeasonMatchRepository {
       requestedTeamIds[1],
       excludeId,
     );
-    if (!conflictingIds.length) return;
+    if (conflictingIds.length) {
 
     const conflictingTeams = await SeasonTeamModel.find({
       _id: { $in: conflictingIds.map((id) => new Types.ObjectId(id)) },
@@ -205,6 +205,17 @@ export class SeasonMatchRepository {
       "TEAM_ALREADY_HAS_LIVE_MATCH",
       { teams: `${names.join(", ")} already has another ongoing match` },
     );
+    }
+    const venueConflict = await SeasonMatchModel.findOne({
+      seasonRef: data.seasonRef, venueRef: data.venueRef, status: "live",
+      ...(excludeId ? { _id: { $ne: new Types.ObjectId(excludeId) } } : {}),
+    }).select("_id").session(session).lean<{ _id: Types.ObjectId } | null>().exec();
+    if (venueConflict) {
+      const { VenueModel } = await import("../venues/venue.model.js");
+      const venue = await VenueModel.findById(data.venueRef).select("name").session(session).lean<{ name: string } | null>().exec();
+      const venueName = venue?.name ?? "This venue";
+      throw new AppError(`${venueName} already has another Live Match in this season. A paused clock still occupies the venue; complete, postpone or abandon the other match before starting this fixture.`, 409, "VENUE_ALREADY_HAS_LIVE_MATCH", { venueRef: `${venueName} is already in use by a Live Match` });
+    }
   }
 
   async create(data: SeasonMatchFields, homeAndAway: boolean): Promise<SeasonMatchEntity> {
@@ -333,7 +344,7 @@ export class SeasonMatchRepository {
     if (!existing) return null;
 
     return this.withSeasonWriteLock(String(existing.seasonRef), async (session) => {
-      if (options.serializeSeasonStart) {
+      if (options.serializeSeasonStart || set.status === "live") {
         const seasonLock = await SeasonModel.updateOne(
           { _id: existing.seasonRef, status: { $in: ["upcoming", "active"] } },
           { $inc: { matchOperationRevision: 1 } },
