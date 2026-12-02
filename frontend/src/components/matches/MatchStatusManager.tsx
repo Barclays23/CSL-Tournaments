@@ -116,11 +116,26 @@ export function MatchStatusManager({
   const hasStartedClock = Boolean(match.actualStartedAt);
   const pausedDetails = getMatchPauseDetails(match);
   const phaseTransitions = getMatchPhaseTransitionDetails(match);
-  const lastPauseAuditIndex = (match.auditHistory ?? []).map((entry) => entry.action).lastIndexOf("pause_clock");
-  const lastClockCorrectionAuditIndex = (match.auditHistory ?? []).map((entry) => entry.action).lastIndexOf("clock_correction");
-  const clockCorrectedAfterManualPause = lastClockCorrectionAuditIndex > lastPauseAuditIndex;
+  const auditHistory = match.auditHistory ?? [];
+  const lastPauseAuditIndex = auditHistory.map((entry) => entry.action).lastIndexOf("pause_clock");
+  const lastClockCorrectionAuditIndex = auditHistory.map((entry) => entry.action).lastIndexOf("clock_correction");
+  const lastClockCorrection = lastClockCorrectionAuditIndex > lastPauseAuditIndex ? auditHistory[lastClockCorrectionAuditIndex] : undefined;
   const stoppedPeriodElapsedSeconds = displayedPeriod ? getPeriodElapsedSeconds(match, displayedPeriod, now) : 0;
-  const correctedStoppedPeriodCanAdvance = Boolean(timedPhase && !match.clock.isRunning && clockCorrectedAfterManualPause && stoppedPeriodElapsedSeconds >= periodMinutes * 60);
+  const periodClockKey = displayedPeriod === "first_half" ? "firstHalf"
+    : displayedPeriod === "second_half" ? "secondHalf"
+      : displayedPeriod === "extra_time_first_half" ? "extraTimeFirstHalf"
+        : displayedPeriod === "extra_time_second_half" ? "extraTimeSecondHalf"
+          : null;
+  const previousCorrectedSeconds = periodClockKey ? lastClockCorrection?.previousValue.clock?.periodElapsedSecondsByPeriod[periodClockKey] : undefined;
+  const newCorrectedSeconds = periodClockKey ? lastClockCorrection?.newValue.clock?.periodElapsedSecondsByPeriod[periodClockKey] : undefined;
+  const correctedStoppedPeriodCanAdvance = Boolean(
+    timedPhase && !match.clock.isRunning
+    && previousCorrectedSeconds !== undefined
+    && newCorrectedSeconds !== undefined
+    && newCorrectedSeconds > previousCorrectedSeconds
+    && newCorrectedSeconds >= periodMinutes * 60
+    && stoppedPeriodElapsedSeconds >= periodMinutes * 60,
+  );
   const canAdvanceTimedPhase = match.clock.isRunning || correctedStoppedPeriodCanAdvance;
   const hasRecordedMatchEvent = (match.goals.length + (match.cards?.length ?? 0)) > 0 || (match.eventAuditHistory ?? []).some((entry) => entry.eventType === "goal" || entry.eventType === "card");
   const hasShootoutHistory = Boolean(match.penaltyShootout) || (match.auditHistory ?? []).some((entry) => entry.action === "shootout_update" || entry.newValue.phase === "penalty_shootout" || entry.newValue.phase === "penalty_shootout_completed");
