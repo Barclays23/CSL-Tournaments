@@ -58,7 +58,7 @@ interface Harness {
 function makeHarness(initial = createMatch(), seasonStatus: "active" | "completed" | "archived" = "active"): Harness {
   let document = initial;
   const writes: Harness["writes"] = [];
-  const season = { status: seasonStatus };
+  const season = { status: seasonStatus, matchRules: {} };
   const repository = {
     findById: async () => document,
     findSeason: async () => season,
@@ -95,6 +95,62 @@ function makeHarness(initial = createMatch(), seasonStatus: "active" | "complete
     document: () => document,
   };
 }
+
+test("phase transition rejects a manually paused Match even when the stored period has reached full time", async () => {
+  const harness = makeHarness(createMatch({
+    phase: "first_half",
+    clock: { isRunning: false, clockStartedAt: null, periodElapsedSecondsByPeriod: { firstHalf: 900, secondHalf: 0, extraTimeFirstHalf: 0, extraTimeSecondHalf: 0 } },
+    auditHistory: [{
+      action: "pause_clock",
+      actor: new Types.ObjectId(actorId),
+      timestamp: new Date(),
+      previousValue: {},
+      newValue: {},
+      reason: "Heavy weather",
+    }],
+  }));
+  await assert.rejects(
+    () => harness.service.transitionPhase(matchId, "half_time", actorId),
+    (error: unknown) => error instanceof AppError && error.errorCode === "MATCH_PHASE_CLOCK_PAUSED",
+  );
+  assert.equal(harness.writes.length, 0);
+});
+
+test("phase transition rejects a running period before its scheduled duration", async () => {
+  const harness = makeHarness(createMatch({
+    phase: "first_half",
+    clock: { isRunning: true, clockStartedAt: new Date(Date.now() - 10 * 60_000), periodElapsedSecondsByPeriod: { firstHalf: 0, secondHalf: 0, extraTimeFirstHalf: 0, extraTimeSecondHalf: 0 } },
+  }));
+  await assert.rejects(
+    () => harness.service.transitionPhase(matchId, "half_time", actorId),
+    (error: unknown) => error instanceof AppError && error.errorCode === "MATCH_PHASE_EARLY" && error.message.includes("at least 15:00") && error.message.includes("audited Match Clock correction"),
+  );
+  assert.equal(harness.writes.length, 0);
+});
+
+test("an audited clock correction to the scheduled duration permits a paused Match phase transition", async () => {
+  const harness = makeHarness(createMatch({
+    phase: "second_half",
+    clock: { isRunning: false, clockStartedAt: null, periodElapsedSecondsByPeriod: { firstHalf: 900, secondHalf: 600, extraTimeFirstHalf: 0, extraTimeSecondHalf: 0 } },
+    auditHistory: [{
+      action: "pause_clock",
+      actor: new Types.ObjectId(actorId),
+      timestamp: new Date(Date.now() - 60_000),
+      previousValue: {},
+      newValue: {},
+      reason: "Heavy weather",
+    }],
+  }));
+  const corrected = await harness.service.correctClock(matchId, {
+    periodElapsedSecondsByPeriod: { secondHalf: 900 },
+    reason: "Referee confirmed full-time duration",
+  }, actorId);
+  assert.equal(corrected.clock.isRunning, false);
+  assert.equal(corrected.clock.periodElapsedSecondsByPeriod.secondHalf, 900);
+  const finishedPeriod = await harness.service.transitionPhase(matchId, "regular_full_time", actorId);
+  assert.equal(finishedPeriod.phase, "regular_full_time");
+  assert.equal(finishedPeriod.clock.isRunning, false);
+});
 
 test("status operations audit actor, timestamp, previous/new values and required reason", async () => {
   const harness = makeHarness();
