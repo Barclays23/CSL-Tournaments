@@ -462,7 +462,7 @@ export function MatchScoreboard(props: MatchScoreboardProps) {
               ) : null}
               {pauseDetails ? (
                 <span className="text-xs text-muted">
-                  Match stopped at {getMatchStoppedMinuteLabel(match, now) ?? "the current match minute"}{pauseDetails.reason ? ` due to ${pauseDetails.reason}` : ""}
+                  Match stopped at {getMatchStoppedMinuteLabel(match, now) ?? "the current match minute"} minute{pauseDetails.reason ? ` due to ${pauseDetails.reason}` : ""}
                 </span>
               ) : null}
             </>
