@@ -1439,6 +1439,8 @@ export const seasonPreviewRepository = {
       match.awaySeasonTeamRef,
       matchId,
     );
+    const venueConflict = db.matches.find((candidate) => candidate._id !== matchId && candidate.seasonRef === seasonId && candidate.venueRef === match.venueRef && candidate.status === "live");
+    if (venueConflict) fail(409, "This venue already has another Live Match in this season. A paused clock still occupies the venue.", "VENUE_ALREADY_HAS_LIVE_MATCH");
     const previous = mockMatchAuditSnapshot(match);
     const changedAt = now();
     const beforeStatus = match.status;
