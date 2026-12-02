@@ -292,7 +292,7 @@ export function MatchStatusManager({
             {match.actualStartedAt ? (
               <span>Actual kickoff · {formatDate(match.actualStartedAt)} · {formatTime(match.actualStartedAt)}</span>
             ) : null}
-            {pausedDetails ? <span className="text-gold">Clock paused · {pausedDetails.reason} · {formatTime(pausedDetails.pausedAt)}</span> : null}
+            {pausedDetails ? <span className="text-gold">Clock paused · {pausedDetails.reason ?? "Reason not recorded"} · {formatTime(pausedDetails.pausedAt)}</span> : null}
           </span>
         }
         icon={ICONS.clock}
@@ -316,7 +316,7 @@ export function MatchStatusManager({
               title="Current match clock"
             >
               {match.status === "live" || match.status === "completed" ? (hasStartedClock ? formatMatchClock(match, now) : "Not started") : match.actualStartedAt ? "Clock stopped" : "Not started"}
-              {match.status === "live" ? ` · Clock ${match.clock.isRunning ? "Running" : "Paused"}` : ""}
+              {match.status === "live" ? ` · ${match.clock.isRunning ? "Clock Running" : pausedDetails ? "Clock Paused" : "Clock Stopped"}` : ""}
             </span>
           </>
         }
@@ -422,7 +422,7 @@ export function MatchStatusManager({
                 <p className="mt-2 text-xs font-semibold text-muted">
                   Current phase · {getMatchPhaseLabel(match.phase)}
                 </p>
-                {pausedDetails ? <p className="mt-2 rounded-lg border border-gold/30 bg-gold/5 px-3 py-2 text-xs text-gold">Paused for {pausedDetails.reason} · {formatDate(pausedDetails.pausedAt)} {formatTime(pausedDetails.pausedAt)}</p> : null}
+                {pausedDetails ? <p className="mt-2 rounded-lg border border-gold/30 bg-gold/5 px-3 py-2 text-xs text-gold">Clock paused for {pausedDetails.reason ?? "Reason not recorded"} · {formatDate(pausedDetails.pausedAt)} {formatTime(pausedDetails.pausedAt)}</p> : null}
                 {match.actualStartedAt ? (
                   <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
                     {(["first_half", "second_half", "extra_time_first_half", "extra_time_second_half"] as const).map((period) => {
@@ -458,8 +458,9 @@ export function MatchStatusManager({
                       Resume Clock
                     </Button>
                   ) : null}
+                  {timedPhase && !match.clock.isRunning ? <p className="self-center text-xs text-muted">Resume the clock before changing the phase.</p> : null}
                   {phaseAction ? (
-                    <Button size="sm" variant="accent" disabled={saving} onClick={() => void runPhase(phaseAction)}>
+                    <Button size="sm" variant="accent" disabled={saving || (timedPhase && !match.clock.isRunning)} onClick={() => void runPhase(phaseAction)}>
                       {PHASE_ACTION_LABEL[phaseAction]}
                     </Button>
                   ) : null}
