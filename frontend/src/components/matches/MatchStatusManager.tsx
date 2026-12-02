@@ -116,6 +116,12 @@ export function MatchStatusManager({
   const hasStartedClock = Boolean(match.actualStartedAt);
   const pausedDetails = getMatchPauseDetails(match);
   const phaseTransitions = getMatchPhaseTransitionDetails(match);
+  const lastPauseAuditIndex = (match.auditHistory ?? []).map((entry) => entry.action).lastIndexOf("pause_clock");
+  const lastClockCorrectionAuditIndex = (match.auditHistory ?? []).map((entry) => entry.action).lastIndexOf("clock_correction");
+  const clockCorrectedAfterManualPause = lastClockCorrectionAuditIndex > lastPauseAuditIndex;
+  const stoppedPeriodElapsedSeconds = displayedPeriod ? getPeriodElapsedSeconds(match, displayedPeriod, now) : 0;
+  const correctedStoppedPeriodCanAdvance = Boolean(timedPhase && !match.clock.isRunning && clockCorrectedAfterManualPause && stoppedPeriodElapsedSeconds >= periodMinutes * 60);
+  const canAdvanceTimedPhase = match.clock.isRunning || correctedStoppedPeriodCanAdvance;
   const hasRecordedMatchEvent = (match.goals.length + (match.cards?.length ?? 0)) > 0 || (match.eventAuditHistory ?? []).some((entry) => entry.eventType === "goal" || entry.eventType === "card");
   const hasShootoutHistory = Boolean(match.penaltyShootout) || (match.auditHistory ?? []).some((entry) => entry.action === "shootout_update" || entry.newValue.phase === "penalty_shootout" || entry.newValue.phase === "penalty_shootout_completed");
   const hasPhaseProgress = (match.auditHistory ?? []).some((entry) => entry.action === "phase_transition" || entry.action === "phase_correction");
@@ -458,9 +464,9 @@ export function MatchStatusManager({
                       Resume Clock
                     </Button>
                   ) : null}
-                  {timedPhase && !match.clock.isRunning ? <p className="self-center text-xs text-muted">Resume the clock before changing the phase.</p> : null}
+                  {timedPhase && !match.clock.isRunning && !correctedStoppedPeriodCanAdvance ? <p className="self-center text-xs text-muted">Resume the clock to continue play, or use the audited Clock correction to set this period to at least {periodMinutes}:00 before changing its phase.</p> : null}
                   {phaseAction ? (
-                    <Button size="sm" variant="accent" disabled={saving || (timedPhase && !match.clock.isRunning)} onClick={() => void runPhase(phaseAction)}>
+                    <Button size="sm" variant="accent" disabled={saving || (timedPhase && !canAdvanceTimedPhase)} onClick={() => void runPhase(phaseAction)}>
                       {PHASE_ACTION_LABEL[phaseAction]}
                     </Button>
                   ) : null}
