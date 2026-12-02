@@ -159,7 +159,7 @@ export function formatMatchClock(match: SeasonMatch, now = Date.now()): string {
   return `${String(Math.floor(cumulativeSeconds / 60)).padStart(2, "0")}:${String(cumulativeSeconds % 60).padStart(2, "0")}`;
 }
 
-export function getMatchPauseDetails(match: SeasonMatch): { reason: string; pausedAt: string } | null {
+export function getMatchPauseDetails(match: SeasonMatch): { reason: string | null; pausedAt: string } | null {
   if (match.status !== "live" || match.clock.isRunning) return null;
   const history = match.auditHistory ?? [];
   const pauseIndex = history.map((entry) => entry.action).lastIndexOf("pause_clock");
