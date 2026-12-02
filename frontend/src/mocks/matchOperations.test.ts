@@ -347,7 +347,7 @@ test("public stopped-minute label uses ordinal current minute and added time", (
   assert.equal(getMatchPauseDetails(stoppedAtTwelve)?.reason, null);
 });
 
-test("public pause detail is cleared after clock correction or phase transition", () => {
+test("public pause detail remains after clock correction and clears after phase transition", () => {
   const paused = match({
     clock: { isRunning: false, clockStartedAt: null, periodElapsedSecondsByPeriod: { firstHalf: 12 * 60, secondHalf: 0, extraTimeFirstHalf: 0, extraTimeSecondHalf: 0 } },
     auditHistory: [
