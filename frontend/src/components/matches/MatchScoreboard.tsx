@@ -14,6 +14,7 @@ import type { MatchEvent, MatchTeamDetails } from "@/utils/matchDetails";
 import { formatDate, formatTime } from "@/utils/formatDate";
 import {
   formatMatchClock,
+  formatMatchEventTime,
   getMatchPauseDetails,
 } from "@/utils/matchTiming";
 import { refId } from "@/utils/refs";
