@@ -198,7 +198,7 @@ export function getMatchStoppedMinuteLabel(match: SeasonMatch, now = Date.now())
   const base = getPeriodBaseMinutes(match, period);
   const minute = elapsed > nominalSeconds
     ? base + getPeriodLengthMinutes(match, period) + Math.max(1, Math.floor((elapsed - nominalSeconds) / 60))
-    : Math.max(1, base + Math.floor(elapsed / 60));
+    : base + Math.max(1, Math.floor(elapsed / 60));
   return ordinalMinute(minute);
 }
 
