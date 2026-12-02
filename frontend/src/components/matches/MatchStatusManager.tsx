@@ -312,7 +312,7 @@ export function MatchStatusManager({
               {statusLabel(match.status)}
             </span>
             <span
-              className={`rounded-full border px-3 py-1.5 text-sm font-bold tabular-nums ${match.clock.isRunning ? TONES.gold.pill : "border-line bg-surface text-muted"}`}
+              className={`rounded-full border px-3 py-2 font-display text-xl font-bold tabular-nums sm:text-2xl ${match.clock.isRunning ? TONES.gold.pill : "border-line bg-surface text-muted"}`}
               title="Current match clock"
             >
               {match.status === "live" || match.status === "completed" ? (hasStartedClock ? formatMatchClock(match, now) : "Not started") : match.actualStartedAt ? "Clock stopped" : "Not started"}
@@ -438,7 +438,7 @@ export function MatchStatusManager({
                     })}
                   </div>
                 ) : null}
-                {match.clock.isRunning && timedPhase ? <p role="timer" className="mt-2 text-sm font-bold tabular-nums text-gold">Current running clock · {formatMatchClock(match, now)}</p> : null}
+                {match.clock.isRunning && timedPhase ? <p role="timer" className="mt-2 font-display text-lg font-bold tabular-nums text-gold sm:text-xl">Current running clock · {formatMatchClock(match, now)}</p> : null}
                 {phaseTransitions.length ? <ol className="mt-3 grid gap-1 border-l border-line pl-3 text-xs text-muted">{phaseTransitions.map((transition, index) => <li key={`${transition.timestamp}:${index}`}><span className="font-semibold text-fg">{transition.phase}</span> · {formatDate(transition.timestamp)} {formatTime(transition.timestamp)}</li>)}</ol> : null}
               </div>
 
