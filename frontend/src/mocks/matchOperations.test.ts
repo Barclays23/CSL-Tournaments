@@ -5,6 +5,7 @@ import type { MockFail } from "./matchLifecycleRules.ts";
 import { formatMatchClock, getMatchPauseDetails } from "../utils/matchTiming.ts";
 import {
   assertMockPhaseTransitionAllowed,
+  assertMockTimedPeriodMayEnd,
   getMockExtraTimeOutcome,
   getMockRegularFullTimeOutcome,
   mockPeriodElapsedSeconds,
@@ -305,4 +306,26 @@ test("match pause display clears after a resume and does not show for non-live s
 test("scheduled fixtures do not expose a started clock", () => {
   const scheduled = match({ status: "scheduled", actualStartedAt: null, phase: null });
   assert.equal(formatMatchClock(scheduled), "Not started");
+});
+
+
+test("mock timed phase endings reject a manually paused clock", () => {
+  const paused = match({
+    phase: "first_half",
+    clock: { isRunning: false, clockStartedAt: null, periodElapsedSecondsByPeriod: { firstHalf: 900, secondHalf: 0, extraTimeFirstHalf: 0, extraTimeSecondHalf: 0 } },
+  });
+  expectCode(() => assertMockTimedPeriodMayEnd(paused, "first_half", "Half Time", fail), "MATCH_PHASE_CLOCK_PAUSED");
+});
+
+test("mock timed phase endings require the full scheduled duration and accept added time", () => {
+  const current = match({
+    phase: "first_half",
+    clock: { isRunning: true, clockStartedAt: start.toISOString(), periodElapsedSecondsByPeriod: { firstHalf: 0, secondHalf: 0, extraTimeFirstHalf: 0, extraTimeSecondHalf: 0 } },
+  });
+  expectCode(
+    () => assertMockTimedPeriodMayEnd(current, "first_half", "Half Time", fail, start.getTime() + (15 * 60 - 1) * 1000),
+    "MATCH_PHASE_EARLY",
+  );
+  assert.doesNotThrow(() => assertMockTimedPeriodMayEnd(current, "first_half", "Half Time", fail, start.getTime() + 15 * 60 * 1000));
+  assert.doesNotThrow(() => assertMockTimedPeriodMayEnd(current, "first_half", "Half Time", fail, start.getTime() + (15 * 60 + 180) * 1000));
 });
