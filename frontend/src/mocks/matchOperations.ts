@@ -167,8 +167,12 @@ export function assertMockTimedPeriodMayEnd(
   fail: MockFail,
   nowMs = Date.now(),
 ): void {
-  if (!match.clock.isRunning || !match.clock.clockStartedAt) {
-    fail(409, "Resume the Match clock before changing the phase. A manually paused Match must continue running before Half Time, Full Time or an Extra Time boundary can be recorded.", "MATCH_PHASE_CLOCK_PAUSED");
+  const history = match.auditHistory ?? [];
+  const lastPauseIndex = history.map((entry) => entry.action).lastIndexOf("pause_clock");
+  const lastClockCorrectionIndex = history.map((entry) => entry.action).lastIndexOf("clock_correction");
+  const clockWasExplicitlyCorrectedAfterPause = lastClockCorrectionIndex > lastPauseIndex;
+  if ((!match.clock.isRunning || !match.clock.clockStartedAt) && !clockWasExplicitlyCorrectedAfterPause) {
+    fail(409, "Resume the Match clock before changing the phase. A manually paused Match must continue running; alternatively, use the audited Match Clock correction to set the period to its scheduled duration first.", "MATCH_PHASE_CLOCK_PAUSED");
   }
   const elapsedSeconds = mockPeriodElapsedSeconds(match, period, nowMs);
   const requiredSeconds = mockPeriodLengthMinutes(match, period) * 60;
