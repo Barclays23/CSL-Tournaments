@@ -187,7 +187,7 @@ export function MatchStatusManager({
     event.preventDefault();
     if (!activeModal) return;
     const normalizedReason = reason.trim();
-    if (activeModal !== "reschedule" && normalizedReason.length < 3) {
+    if (activeModal !== "reschedule" && activeModal !== "pause" && normalizedReason.length < 3) {
       setSubmitError("A reason with at least 3 characters is required.");
       return;
     }
