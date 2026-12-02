@@ -157,20 +157,35 @@ export function assertTimedPeriodMayEnd(
   nextPhaseLabel: string,
   now = new Date(),
 ): void {
+  const elapsedSeconds = getPeriodElapsedSeconds(match, period, now);
+  const requiredSeconds = periodLengthMinutes(match, period) * 60;
   const history = match.auditHistory ?? [];
   const lastPauseIndex = history.map((entry) => entry.action).lastIndexOf("pause_clock");
   const lastClockCorrectionIndex = history.map((entry) => entry.action).lastIndexOf("clock_correction");
-  const clockWasExplicitlyCorrectedAfterPause = lastClockCorrectionIndex > lastPauseIndex;
-  if ((!match.clock.isRunning || !match.clock.clockStartedAt) && !clockWasExplicitlyCorrectedAfterPause) {
+  const correction = lastClockCorrectionIndex > lastPauseIndex
+    ? history[lastClockCorrectionIndex]
+    : undefined;
+  const clockKey: Record<MatchTimedPeriod, keyof MatchClock["periodElapsedSecondsByPeriod"]> = {
+    first_half: "firstHalf",
+    second_half: "secondHalf",
+    extra_time_first_half: "extraTimeFirstHalf",
+    extra_time_second_half: "extraTimeSecondHalf",
+  };
+  const key = clockKey[period];
+  const previousCorrectedSeconds = correction?.previousValue.clock?.periodElapsedSecondsByPeriod[key];
+  const newCorrectedSeconds = correction?.newValue.clock?.periodElapsedSecondsByPeriod[key];
+  const currentPeriodWasCorrectedToDuration = previousCorrectedSeconds !== undefined
+    && newCorrectedSeconds !== undefined
+    && newCorrectedSeconds > previousCorrectedSeconds
+    && newCorrectedSeconds >= requiredSeconds;
+
+  if ((!match.clock.isRunning || !match.clock.clockStartedAt) && !currentPeriodWasCorrectedToDuration) {
     throw new AppError(
-      "Resume the Match clock before changing the phase. A manually paused Match must continue running; alternatively, use the audited Match Clock correction to set the period to its scheduled duration first.",
+      "Resume the Match clock before changing the phase. A manually paused Match must continue running; alternatively, use the audited Match Clock correction to increase this period to its scheduled duration first.",
       409,
       "MATCH_PHASE_CLOCK_PAUSED",
     );
   }
-
-  const elapsedSeconds = getPeriodElapsedSeconds(match, period, now);
-  const requiredSeconds = periodLengthMinutes(match, period) * 60;
   if (elapsedSeconds >= requiredSeconds) return;
 
   const formatDuration = (seconds: number) => {
