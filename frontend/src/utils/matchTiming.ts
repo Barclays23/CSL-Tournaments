@@ -50,7 +50,7 @@ export function getPeriodElapsedSeconds(match: SeasonMatch, period: MatchTimedPe
         : match.phase === "extra_time_first_half" ? "extra_time_first_half"
           : match.phase === "extra_time_second_half" ? "extra_time_second_half"
             : null;
-  if (!match.clock.isRunning || runningPeriod !== period || !match.clock.clockStartedAt) return stored;
+  if (match.status !== "live" || !match.clock.isRunning || runningPeriod !== period || !match.clock.clockStartedAt) return stored;
   const startedAt = new Date(match.clock.clockStartedAt).getTime();
   if (!Number.isFinite(startedAt)) return stored;
   return stored + Math.max(0, Math.floor((now - startedAt) / 1000));
@@ -119,13 +119,24 @@ export function getDefaultEventTiming(match: SeasonMatch, now = Date.now()): {
 
 export function formatMatchClock(match: SeasonMatch, now = Date.now()): string {
   const phase = match.phase;
-  const period: MatchTimedPeriod | null =
+  const livePeriod: MatchTimedPeriod | null =
     phase === "first_half" ? "first_half"
       : phase === "second_half" ? "second_half"
         : phase === "extra_time_first_half" ? "extra_time_first_half"
           : phase === "extra_time_second_half" ? "extra_time_second_half"
             : null;
-  if (!period) {
+  const phaseBoundaryPeriod: MatchTimedPeriod | null =
+    phase === "half_time" ? "first_half"
+      : phase === "regular_full_time" ? "second_half"
+        : phase === "extra_time_half_time" ? "extra_time_first_half"
+          : phase === "extra_time_completed" ? "extra_time_second_half"
+            : null;
+  const finalPeriod: MatchTimedPeriod | null = livePeriod ?? phaseBoundaryPeriod ?? (
+    match.status === "completed" || phase === "full_time" || phase === "penalty_shootout" || phase === "penalty_shootout_completed"
+      ? MATCH_TIMED_PERIODS[getLastPlayedPeriodIndex(match)] ?? null
+      : null
+  );
+  if (!finalPeriod) {
     if (phase === "half_time") return "Half Time";
     if (phase === "regular_full_time") return "Full Time · Decision";
     if (phase === "extra_time_half_time") return "Extra Time Half Time";
@@ -135,18 +146,38 @@ export function formatMatchClock(match: SeasonMatch, now = Date.now()): string {
     if (phase === "full_time") return "Full Time";
     return "Not started";
   }
-
-  const elapsed = getPeriodElapsedSeconds(match, period, now);
-  const nominal = getPeriodLengthMinutes(match, period) * 60;
-  const base = getPeriodBaseMinutes(match, period);
+  const elapsed = getPeriodElapsedSeconds(match, finalPeriod, now);
+  const nominal = getPeriodLengthMinutes(match, finalPeriod) * 60;
+  const base = getPeriodBaseMinutes(match, finalPeriod);
   if (elapsed > nominal) {
     const extra = elapsed - nominal;
     const minutes = Math.floor(extra / 60);
     const seconds = extra % 60;
-    return `${base + getPeriodLengthMinutes(match, period)}+${String(minutes).padStart(2, "0")}:${String(seconds).padStart(2, "0")}`;
+    return `${base + getPeriodLengthMinutes(match, finalPeriod)}+${String(minutes).padStart(2, "0")}:${String(seconds).padStart(2, "0")}`;
   }
   const cumulativeSeconds = base * 60 + elapsed;
   return `${String(Math.floor(cumulativeSeconds / 60)).padStart(2, "0")}:${String(cumulativeSeconds % 60).padStart(2, "0")}`;
+}
+
+export function getMatchPauseDetails(match: SeasonMatch): { reason: string; pausedAt: string } | null {
+  if (match.status !== "live" || match.clock.isRunning) return null;
+  const history = match.auditHistory ?? [];
+  const pauseIndex = history.map((entry) => entry.action).lastIndexOf("pause_clock");
+  if (pauseIndex < 0) return null;
+  const pause = history[pauseIndex];
+  const resumedAfterPause = history.slice(pauseIndex + 1).some((entry) => entry.action === "resume_clock");
+  if (resumedAfterPause) return null;
+  return { reason: pause.reason?.trim() || "Reason not recorded", pausedAt: pause.timestamp };
+}
+
+export function getMatchPhaseTransitionDetails(match: SeasonMatch): Array<{ phase: string; timestamp: string }> {
+  const labels: Record<string, string> = {
+    half_time: "Half Time", regular_full_time: "Regular Full Time",
+    extra_time_half_time: "Extra Time Half Time", extra_time_completed: "Extra Time Full Time",
+  };
+  return (match.auditHistory ?? [])
+    .filter((entry) => entry.action === "phase_transition" && labels[String(entry.newValue.phase ?? "")])
+    .map((entry) => ({ phase: labels[String(entry.newValue.phase)], timestamp: entry.timestamp }));
 }
 
 export function formatMatchEventTime(

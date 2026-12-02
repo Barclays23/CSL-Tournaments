@@ -13,6 +13,8 @@ export type MatchPhase=null|"first_half"|"half_time"|"second_half"|"regular_full
 export type MatchTimedPeriod="first_half"|"second_half"|"extra_time_first_half"|"extra_time_second_half";
 export interface MatchDecidingRules {extraTime:{isAllowed:boolean;durationMinutes:number};penaltyShootout:{isAllowed:boolean};}
 export interface MatchClock {isRunning:boolean;clockStartedAt:string|null;periodElapsedSecondsByPeriod:{firstHalf:number;secondHalf:number;extraTimeFirstHalf:number;extraTimeSecondHalf:number};}
+export type MatchPauseReason = "injury" | "offside_dispute" | "weather" | "referee_discussion" | "other";
+export interface PauseMatchClockWrite { reason: MatchPauseReason; details?: string; }
 export type SeasonMatchStatus =
   | "scheduled"
   | "live"
@@ -75,6 +77,7 @@ export interface SeasonMatchCorrectionResult {
   homeScore: number;
   awayScore: number;
   goals:Array<{_id:string;scoringSeasonTeamRef:string;scorerPlayerRef:string|null;playerSeasonTeamRef:string|null;goalType:"normal"|"own_goal";period?:MatchTimedPeriod|null;minute?:number|null;addedMinutes?:number|null;createdAt:string}>;
+  cards?: Array<{_id:string;seasonTeamRef:string;playerRef:string;cardType:SeasonMatchCardType;period?:MatchTimedPeriod|null;minute?:number|null;addedMinutes?:number|null;createdAt:string}>;
   penaltyShootout: SeasonMatch["penaltyShootout"] | null;
   winnerSeasonTeamRef: string | null;
 }
@@ -85,14 +88,16 @@ export interface SeasonMatchCorrectionHistory {
   originalResult: SeasonMatchCorrectionResult;
   correctedResult: SeasonMatchCorrectionResult;
 }
+export interface SeasonMatchCorrectionCardWrite { _id?: string; seasonTeamRef: string; playerRef: string; cardType: SeasonMatchCardType; period?: MatchTimedPeriod | null; minute?: number | null; addedMinutes?: number; }
 export interface SeasonMatchCorrectionWrite {
   reason: string;
   goals:Array<{scoringSeasonTeamRef:string;scorerPlayerRef?:string|null;goalType:"normal"|"own_goal";period?:MatchTimedPeriod|null;minute?:number|null;addedMinutes?:number}>;
+  cards?: SeasonMatchCorrectionCardWrite[];
   penaltyShootout: SeasonMatch["penaltyShootout"];
 }
 
 export type MatchAuditAction =
-  | "start_match" | "pause_clock" | "resume_clock" | "phase_transition" | "phase_correction"
+  | "start_match" | "undo_start" | "pause_clock" | "resume_clock" | "phase_transition" | "phase_correction"
   | "status_change" | "deciding_rules_change" | "actual_kickoff_correction" | "clock_correction"
   | "shootout_update" | "completed_match_correction";
 

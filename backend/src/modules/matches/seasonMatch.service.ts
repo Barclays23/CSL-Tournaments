@@ -969,19 +969,6 @@ export class SeasonMatchService implements ISeasonMatchService {
           value.createdAt = previous?.createdAt ?? correctedAt;
           return value;
         }));
-    const reusedCardIds = new Set<string>();
-    const correctedCards = input.cards === undefined
-      ? (existing.cards ?? []).map((card) => ({ ...card }))
-      : await Promise.all(input.cards.map(async (card) => {
-          const previous = card._id ? existing.cards?.find((candidate) => String(candidate._id) === card._id) : undefined;
-          if (card._id && !previous) throw new AppError("A corrected card no longer exists. Refresh and try again.", 409, "MATCH_CARD_CORRECTION_CONFLICT");
-          if (previous && reusedCardIds.has(String(previous._id))) throw new AppError("A card cannot appear more than once in the correction.", 422, "DUPLICATE_CORRECTED_CARD");
-          if (previous) reusedCardIds.add(String(previous._id));
-          const value = await this.buildCompletedCorrectionCard(existing, card, previous);
-          value._id = previous?._id ?? new Types.ObjectId();
-          value.createdAt = previous?.createdAt ?? correctedAt;
-          return value;
-        }));
     const shootout = input.penaltyShootout
       ? this.buildShootout(input.penaltyShootout)
       : null;
@@ -1525,33 +1512,6 @@ export class SeasonMatchService implements ISeasonMatchService {
         409,
         "MATCH_CARD_MANAGEMENT_NOT_ALLOWED",
       );
-  }
-  private async buildCompletedCorrectionCard(
-    match: SeasonMatchEntity,
-    input: import("./seasonMatch.dto.js").CorrectCompletedMatchCardDto,
-    previous?: SeasonMatchCardFields,
-  ): Promise<SeasonMatchCardFields> {
-    const teamId = input.seasonTeamRef;
-    if (teamId !== String(match.homeSeasonTeamRef) && teamId !== String(match.awaySeasonTeamRef)) {
-      throw new AppError("Card recipient team must be one of the match participants", 422, "INVALID_CARD_TEAM");
-    }
-    if (previous && teamId === String(previous.seasonTeamRef) && input.playerRef === String(previous.playerRef)) {
-      const timingWasSupplied = input.period != null || input.minute != null || input.addedMinutes != null;
-      const previousHasTiming = previous.period != null || previous.minute != null;
-      const timing = timingWasSupplied || previousHasTiming
-        ? resolveMatchEventTiming(match, input, new Date(), previous, true)
-        : {};
-      return { ...previous, cardType: input.cardType, ...timing };
-    }
-    const [player, lot] = await Promise.all([
-      this._seasonMatchRepo.findPlayer(input.playerRef),
-      this._seasonMatchRepo.findSoldLot(String(match.seasonRef), input.playerRef),
-    ]);
-    if (!player || player.status !== "active" || !lot || String(lot.seasonTeamRef) !== teamId) {
-      throw new AppError("Card recipient must be an active player registered to the selected match team", 422, "INVALID_CARD_PLAYER");
-    }
-    const timing = resolveMatchEventTiming(match, input, new Date(), previous, true);
-    return { seasonTeamRef: new Types.ObjectId(teamId), playerRef: new Types.ObjectId(input.playerRef), cardType: input.cardType, ...timing };
   }
   private async buildCompletedCorrectionCard(
     match: SeasonMatchEntity,

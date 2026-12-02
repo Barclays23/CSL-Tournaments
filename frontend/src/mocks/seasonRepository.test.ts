@@ -177,6 +177,44 @@ test("mock repository requires a reason for actual kickoff correction", async ()
   );
 });
 
+test("mock pause clock records a required reason and freezes elapsed time", async () => {
+  const { seasonId, match } = seedMockSeasonMatch({
+    clock: { isRunning: true, clockStartedAt: "2026-11-20T12:00:00.000Z", periodElapsedSecondsByPeriod: { firstHalf: 300, secondHalf: 0, extraTimeFirstHalf: 0, extraTimeSecondHalf: 0 } },
+  });
+  const response = await seasonPreviewRepository.pauseSeasonMatchClock(seasonId, match._id, { reason: "injury", details: "Player treatment" });
+  assert.equal(response.data.clock.isRunning, false);
+  assert.equal(response.data.auditHistory?.at(-1)?.action, "pause_clock");
+  assert.equal(response.data.auditHistory?.at(-1)?.reason, "Injury — Player treatment");
+});
+
+test("mock undo accidental start resets only an untouched initial kickoff and retains its audit", async () => {
+  const { seasonId, match } = seedMockSeasonMatch({
+    status: "live",
+    phase: "first_half",
+    actualStartedAt: "2026-11-20T12:00:00.000Z",
+    clock: { isRunning: false, clockStartedAt: null, periodElapsedSecondsByPeriod: { firstHalf: 0, secondHalf: 0, extraTimeFirstHalf: 0, extraTimeSecondHalf: 0 } },
+    statusHistory: [{ fromStatus: "scheduled", toStatus: "live", reason: null, changedBy: "admin", changedAt: "2026-11-20T12:00:00.000Z", fromKickoffAt: null, toKickoffAt: null }],
+  });
+  const response = await seasonPreviewRepository.undoSeasonMatchStart(seasonId, match._id, { reason: "Referee started the wrong fixture" });
+  assert.equal(response.data.status, "scheduled");
+  assert.equal(response.data.actualStartedAt, null);
+  assert.equal(response.data.phase, null);
+  assert.equal(response.data.clock.periodElapsedSecondsByPeriod.firstHalf, 0);
+  assert.equal(response.data.auditHistory?.at(-1)?.action, "undo_start");
+  assert.equal(response.data.auditHistory?.at(-1)?.reason, "Referee started the wrong fixture");
+});
+
+test("mock undo accidental start rejects a match after any recorded play", async () => {
+  const { seasonId, match } = seedMockSeasonMatch({
+    status: "live",
+    phase: "first_half",
+    actualStartedAt: "2026-11-20T12:00:00.000Z",
+    clock: { isRunning: false, clockStartedAt: null, periodElapsedSecondsByPeriod: { firstHalf: 30, secondHalf: 0, extraTimeFirstHalf: 0, extraTimeSecondHalf: 0 } },
+    statusHistory: [{ fromStatus: "scheduled", toStatus: "live", reason: null, changedBy: "admin", changedAt: "2026-11-20T12:00:00.000Z", fromKickoffAt: null, toKickoffAt: null }],
+  });
+  await expectCode(() => seasonPreviewRepository.undoSeasonMatchStart(seasonId, match._id, { reason: "Wrong kickoff" }), "MATCH_START_UNDO_NOT_ALLOWED");
+});
+
 test("mock repository clock correction requires an existing kickoff and a stopped clock", async () => {
   const noKickoff = seedMockSeasonMatch({ actualStartedAt: null });
   await expectCode(

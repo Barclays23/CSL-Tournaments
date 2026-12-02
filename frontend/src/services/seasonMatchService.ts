@@ -204,10 +204,16 @@ export function startSeasonMatch(seasonId: string, matchId: string) {
     : api.post<ApiResponse<SeasonMatch>>(`/seasons/${seasonId}/matches/${matchId}/start`).then((response) => response.data));
 }
 
-export function pauseSeasonMatchClock(seasonId: string, matchId: string) {
+export function pauseSeasonMatchClock(seasonId: string, matchId: string, input: import("@/types/seasonMatch.types").PauseMatchClockWrite) {
   return run(() => USE_MOCK_API
-    ? seasonPreviewRepository.pauseSeasonMatchClock(seasonId, matchId)
-    : api.post<ApiResponse<SeasonMatch>>(`/seasons/${seasonId}/matches/${matchId}/clock/pause`).then((response) => response.data));
+    ? seasonPreviewRepository.pauseSeasonMatchClock(seasonId, matchId, input)
+    : api.post<ApiResponse<SeasonMatch>>(`/seasons/${seasonId}/matches/${matchId}/clock/pause`, input).then((response) => response.data));
+}
+
+export function undoSeasonMatchStart(seasonId: string, matchId: string, input: { reason: string }) {
+  return run(() => USE_MOCK_API
+    ? seasonPreviewRepository.undoSeasonMatchStart(seasonId, matchId, input)
+    : api.post<ApiResponse<SeasonMatch>>(`/seasons/${seasonId}/matches/${matchId}/start/undo`, input).then((response) => response.data));
 }
 
 export function resumeSeasonMatchClock(seasonId: string, matchId: string) {

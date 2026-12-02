@@ -7,6 +7,7 @@ import type { MatchTimedPeriod, SeasonMatch, SeasonMatchCorrectionWrite } from "
 type Team = { id: string; name: string };
 type Player = { id: string; name: string; seasonTeamId: string };
 type EditableGoal = { scoringSeasonTeamRef: string; scorerPlayerRef: string | null; goalType: "normal" | "own_goal"; period: MatchTimedPeriod | null; minute: number | null; addedMinutes: number };
+type EditableCard = { _id?: string; seasonTeamRef: string; playerRef: string; cardType: "yellow_card" | "red_card" | "second_yellow"; period: MatchTimedPeriod | null; minute: number | null; addedMinutes: number };
 
 function refId(value: string | { _id: string } | null | undefined): string {
   return typeof value === "string" ? value : value?._id ?? "";
@@ -39,9 +40,30 @@ export function CompletedMatchCorrectionDrawer({
   const [newGoalPeriod, setNewGoalPeriod] = useState<MatchTimedPeriod | "">("");
   const [newGoalMinute, setNewGoalMinute] = useState("");
   const [newGoalAddedMinutes, setNewGoalAddedMinutes] = useState("0");
+  const [cards, setCards] = useState<EditableCard[]>(() => (match.cards ?? []).map((card) => ({
+    _id: card._id,
+    seasonTeamRef: refId(card.seasonTeamRef),
+    playerRef: refId(card.playerRef),
+    cardType: card.cardType,
+    period: card.period ?? null,
+    minute: card.minute ?? null,
+    addedMinutes: card.addedMinutes ?? 0,
+  })));
+  const [newCardTeamId, setNewCardTeamId] = useState(home.id);
+  const [newCardPlayerId, setNewCardPlayerId] = useState("");
+  const [newCardType, setNewCardType] = useState<EditableCard["cardType"]>("yellow_card");
+  const [newCardPeriod, setNewCardPeriod] = useState<MatchTimedPeriod | "">("");
+  const [newCardMinute, setNewCardMinute] = useState("");
+  const [newCardAddedMinutes, setNewCardAddedMinutes] = useState("0");
   const [shootout, setShootout] = useState<SeasonMatch["penaltyShootout"]>(() => match.penaltyShootout ? { ...match.penaltyShootout, kicks: match.penaltyShootout.kicks.map((kick) => ({ ...kick })) } : null);
 
   const playerTeamId = goalType === "normal" ? teamId : teamId === home.id ? away.id : home.id;
+  const eligibleCardPlayers = useMemo(() => players.filter((player) => player.seasonTeamId === newCardTeamId), [players, newCardTeamId]);
+  const addCard = () => {
+    if (!newCardPlayerId || !newCardPeriod || !Number.isSafeInteger(Number(newCardMinute)) || Number(newCardMinute) <= 0 || !Number.isSafeInteger(Number(newCardAddedMinutes)) || Number(newCardAddedMinutes) < 0) return;
+    setCards((current) => [...current, { seasonTeamRef: newCardTeamId, playerRef: newCardPlayerId, cardType: newCardType, period: newCardPeriod, minute: Number(newCardMinute), addedMinutes: Number(newCardAddedMinutes) }]);
+    setNewCardPlayerId(""); setNewCardPeriod(""); setNewCardMinute(""); setNewCardAddedMinutes("0");
+  };
   const eligiblePlayers = useMemo(() => players.filter((player) => player.seasonTeamId === playerTeamId), [players, playerTeamId]);
 
   const addGoal = () => {
@@ -76,6 +98,7 @@ export function CompletedMatchCorrectionDrawer({
     onSubmit({
       reason: trimmed,
       goals,
+      cards,
       penaltyShootout: shootout,
     });
   };
@@ -166,6 +189,33 @@ export function CompletedMatchCorrectionDrawer({
           </div>
         </section>
 
+
+        <section className={`grid gap-3 rounded-2xl border p-3 backdrop-blur-xl ${tGoals.section} ${tGoals.labels}`}>
+          <div className="flex items-center justify-between"><ToneHeader tone="gold" icon={<ToneIcon d={ICONS.alert} />} title="Correct card events" /><span className={`rounded-full border px-2.5 py-0.5 text-xs font-semibold ${tGoals.pill}`}>{cards.length} card(s)</span></div>
+          {cards.map((card, index) => <div key={card._id ?? `new-${index}`} className={`grid gap-2 rounded-xl border p-3 ${tRow.cardOff} ${tRow.labels}`}>
+            <div className="flex items-center justify-between gap-2"><strong className="text-sm text-fg">{card.cardType.replace("_", " ")}</strong><button type="button" className="text-xs font-semibold text-danger" onClick={() => setCards((current) => current.filter((_, i) => i !== index))}>Remove</button></div>
+            <div className="grid gap-2 sm:grid-cols-2">
+              <label className="grid gap-1 text-xs">Team<select className={fieldClass("primary")} value={card.seasonTeamRef} onChange={(event) => setCards((current) => current.map((item, i) => i === index ? { ...item, seasonTeamRef: event.target.value, playerRef: "" } : item))}><option value={home.id}>{home.name}</option><option value={away.id}>{away.name}</option></select></label>
+              <label className="grid gap-1 text-xs">Player<select className={fieldClass("primary")} value={card.playerRef} onChange={(event) => setCards((current) => current.map((item, i) => i === index ? { ...item, playerRef: event.target.value } : item))}><option value="">Select player</option>{players.filter((player) => player.seasonTeamId === card.seasonTeamRef || player.id === card.playerRef).map((player) => <option key={player.id} value={player.id}>{player.name}</option>)}</select></label>
+              <label className="grid gap-1 text-xs">Card type<select className={fieldClass("primary")} value={card.cardType} onChange={(event) => setCards((current) => current.map((item, i) => i === index ? { ...item, cardType: event.target.value as EditableCard["cardType"] } : item))}><option value="yellow_card">Yellow</option><option value="red_card">Red</option><option value="second_yellow">Second yellow</option></select></label>
+              <label className="grid gap-1 text-xs">Period<select className={fieldClass("primary")} value={card.period ?? ""} onChange={(event) => setCards((current) => current.map((item, i) => i === index ? { ...item, period: (event.target.value || null) as MatchTimedPeriod | null } : item))}><option value="">Not recorded</option><option value="first_half">First Half</option><option value="second_half">Second Half</option>{match.stage !== "group" && match.decidingRules.extraTime.isAllowed ? <><option value="extra_time_first_half">Extra Time First Half</option><option value="extra_time_second_half">Extra Time Second Half</option></> : null}</select></label>
+              <label className="grid gap-1 text-xs">Minute<input className={fieldClass("primary")} type="number" min={1} value={card.minute ?? ""} onChange={(event) => setCards((current) => current.map((item, i) => i === index ? { ...item, minute: event.target.value === "" ? null : Number(event.target.value) } : item))}/></label>
+              <label className="grid gap-1 text-xs">Added minutes<input className={fieldClass("primary")} type="number" min={0} value={card.addedMinutes} onChange={(event) => setCards((current) => current.map((item, i) => i === index ? { ...item, addedMinutes: Number(event.target.value) } : item))}/></label>
+            </div>
+          </div>)}
+          <div className={`grid gap-2 rounded-xl border p-3 ${tNew.section} ${tNew.labels}`}>
+            <ToneHeader tone="info" icon={<ToneIcon d={ICONS.edit} />} title="Add corrected card"/>
+            <div className="grid gap-2 sm:grid-cols-2">
+              <label className="grid gap-1 text-xs">Team<select className={fieldClass("info")} value={newCardTeamId} onChange={(event) => {setNewCardTeamId(event.target.value);setNewCardPlayerId("");}}><option value={home.id}>{home.name}</option><option value={away.id}>{away.name}</option></select></label>
+              <label className="grid gap-1 text-xs">Player<select className={fieldClass("info")} value={newCardPlayerId} onChange={(event) => setNewCardPlayerId(event.target.value)}><option value="">Select player</option>{eligibleCardPlayers.map((player) => <option key={player.id} value={player.id}>{player.name}</option>)}</select></label>
+              <label className="grid gap-1 text-xs">Card type<select className={fieldClass("info")} value={newCardType} onChange={(event) => setNewCardType(event.target.value as EditableCard["cardType"])}><option value="yellow_card">Yellow</option><option value="red_card">Red</option><option value="second_yellow">Second yellow</option></select></label>
+              <label className="grid gap-1 text-xs">Period<select className={fieldClass("info")} value={newCardPeriod} onChange={(event) => setNewCardPeriod(event.target.value as MatchTimedPeriod | "")}><option value="">Select period</option><option value="first_half">First Half</option><option value="second_half">Second Half</option>{match.stage !== "group" && match.decidingRules.extraTime.isAllowed ? <><option value="extra_time_first_half">Extra Time First Half</option><option value="extra_time_second_half">Extra Time Second Half</option></> : null}</select></label>
+              <label className="grid gap-1 text-xs">Minute<input className={fieldClass("info")} type="number" min={1} value={newCardMinute} onChange={(event) => setNewCardMinute(event.target.value)}/></label>
+              <label className="grid gap-1 text-xs">Added minutes<input className={fieldClass("info")} type="number" min={0} value={newCardAddedMinutes} onChange={(event) => setNewCardAddedMinutes(event.target.value)}/></label>
+            </div>
+            <Button type="button" variant="surface" onClick={addCard} disabled={!newCardPlayerId || !newCardPeriod || !newCardMinute}>Add corrected card</Button>
+          </div>
+        </section>
 
         {match.stage !== "group" ? (
           <section className={`grid gap-2 rounded-2xl border p-3 backdrop-blur-xl ${tShoot.section} ${tShoot.labels}`}>

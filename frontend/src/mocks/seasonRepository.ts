@@ -549,6 +549,11 @@ function validExtraTimeDuration(value: number): boolean {
   return Number.isSafeInteger(value) && value > 0 && value % 2 === 0;
 }
 
+function assertNoOtherLiveVenue(db: SeasonMockDatabase, seasonId: string, venueRef: string, excludeMatchId?: string): void {
+  const conflict = db.matches.find((fixture) => fixture.seasonRef === seasonId && fixture.venueRef === venueRef && fixture.status === "live" && fixture._id !== excludeMatchId);
+  if (conflict) fail(409, "This venue already has another Live Match in this season. A paused clock still occupies the venue.", "VENUE_ALREADY_HAS_LIVE_MATCH");
+}
+
 function assertNoOtherLiveMatch(
   db: SeasonMockDatabase,
   seasonId: string,
@@ -1439,6 +1444,7 @@ export const seasonPreviewRepository = {
       match.awaySeasonTeamRef,
       matchId,
     );
+    assertNoOtherLiveVenue(db, seasonId, match.venueRef, matchId);
     const previous = mockMatchAuditSnapshot(match);
     const changedAt = now();
     const beforeStatus = match.status;
@@ -1459,7 +1465,7 @@ export const seasonPreviewRepository = {
     return ok("Match started", populatedSeasonMatch(db, match));
   },
 
-  async pauseSeasonMatchClock(seasonId: string, matchId: string) {
+  async pauseSeasonMatchClock(seasonId: string, matchId: string, input: import("@/types/seasonMatch.types").PauseMatchClockWrite) {
     requireAdmin();
     const db = readSeasonDb();
     const season = seasonById(db, seasonId);
@@ -1478,11 +1484,44 @@ export const seasonPreviewRepository = {
       );
     const previous = mockMatchAuditSnapshot(match);
     const timestamp = now();
+    if (!input || !["injury", "offside_dispute", "weather", "referee_discussion", "other"].includes(input.reason)) fail(422, "Choose a valid pause reason.", "MATCH_PAUSE_REASON_REQUIRED");
+    const details = input.details?.trim();
+    if (details && (details.length < 3 || details.length > 500)) fail(422, "Pause details must contain 3 to 500 characters.", "MATCH_PAUSE_DETAILS_INVALID");
     match.clock = stopMockMatchClock(match, fail, new Date(timestamp));
-    appendMockMatchAudit(match, "pause_clock", previous, null, timestamp);
+    const labels: Record<import("@/types/seasonMatch.types").MatchPauseReason, string> = { injury: "Injury", offside_dispute: "Offside dispute", weather: "Weather", referee_discussion: "Referee discussion", other: "Other" };
+    appendMockMatchAudit(match, "pause_clock", previous, labels[input.reason] + (details ? " — " + details : ""), timestamp);
     match.updatedAt = timestamp;
     commitSeasonDb(db);
     return ok("Match clock paused", populatedSeasonMatch(db, match));
+  },
+
+  async undoSeasonMatchStart(seasonId: string, matchId: string, input: { reason: string }) {
+    requireAdmin();
+    const db = readSeasonDb();
+    const season = seasonById(db, seasonId);
+    assertActiveSeasonForMatchOperations(season, "Undo accidental Match start");
+    const match = db.matches.find((item) => item._id === matchId && item.seasonRef === seasonId);
+    if (!match) return fail(404, "Season fixture not found", "MATCH_NOT_FOUND");
+    const reason = input.reason.trim();
+    if (reason.length < 3 || reason.length > 1000) fail(422, "A correction reason is required.", "MATCH_AUDIT_REASON_REQUIRED");
+    const hasEvents = match.goals.length > 0 || (match.cards?.length ?? 0) > 0 || (match.eventAuditHistory ?? []).some((entry) => entry.eventType === "goal" || entry.eventType === "card");
+    const hasShootout = Boolean(match.penaltyShootout) || (match.auditHistory ?? []).some((entry) => entry.action === "shootout_update" || entry.newValue.phase === "penalty_shootout" || entry.newValue.phase === "penalty_shootout_completed");
+    const advancedPhase = (match.auditHistory ?? []).some((entry) => entry.action === "phase_transition" || entry.action === "phase_correction");
+    const initialStatus = (match.statusHistory ?? []).length === 1 && match.statusHistory?.[0]?.fromStatus === "scheduled" && match.statusHistory?.[0]?.toStatus === "live";
+    const laterProgress = match.clock.periodElapsedSecondsByPeriod.secondHalf > 0 || match.clock.periodElapsedSecondsByPeriod.extraTimeFirstHalf > 0 || match.clock.periodElapsedSecondsByPeriod.extraTimeSecondHalf > 0;
+    if (match.status !== "live" || match.phase !== "first_half" || !match.actualStartedAt || match.clock.isRunning || match.clock.clockStartedAt || hasEvents || hasShootout || advancedPhase || !initialStatus || laterProgress) fail(409, "Undo Start is only available for an accidental kickoff with the clock stopped, still in the initial First Half, and no recorded play or later-period progress.", "MATCH_START_UNDO_NOT_ALLOWED");
+    const previous = mockMatchAuditSnapshot(match);
+    const timestamp = now();
+    match.status = "scheduled";
+    match.actualStartedAt = null;
+    match.phase = null;
+    match.clock = { isRunning: false, clockStartedAt: null, periodElapsedSecondsByPeriod: { firstHalf: 0, secondHalf: 0, extraTimeFirstHalf: 0, extraTimeSecondHalf: 0 } };
+    match.winnerSeasonTeamRef = null;
+    appendMockStatusHistory(match, "live", "scheduled", reason, timestamp);
+    appendMockMatchAudit(match, "undo_start", previous, reason, timestamp);
+    match.updatedAt = timestamp;
+    commitSeasonDb(db);
+    return ok("Accidental Match start undone", populatedSeasonMatch(db, match));
   },
 
   async resumeSeasonMatchClock(seasonId: string, matchId: string) {
@@ -1932,6 +1971,7 @@ export const seasonPreviewRepository = {
         match.awaySeasonTeamRef,
         matchId,
       );
+      assertNoOtherLiveVenue(db, seasonId, match.venueRef, matchId);
       if (mockTimedPeriodForPhase(match.phase))
         match.clock = startMockMatchClock(
           match,
@@ -2335,6 +2375,7 @@ export const seasonPreviewRepository = {
         minute?: number | null;
         addedMinutes?: number | null;
       }>;
+      cards?: Array<{ _id?: string; seasonTeamRef: string; playerRef: string; cardType: "yellow_card" | "red_card" | "second_yellow"; period?: MatchTimedPeriod | null; minute?: number | null; addedMinutes?: number }>;
       penaltyShootout: MockSeasonMatch["penaltyShootout"];
     },
   ) {
@@ -2490,6 +2531,27 @@ export const seasonPreviewRepository = {
       });
     }
 
+    const reusedCardIds = new Set<string>();
+    const correctedCards = input.cards === undefined
+      ? (match.cards ?? []).map((item) => ({ ...item }))
+      : input.cards.map((item) => {
+          const previous = item._id ? match.cards?.find((candidate) => candidate._id === item._id) : undefined;
+          if (item._id && !previous) fail(409, "A corrected card no longer exists. Refresh and try again.", "MATCH_CARD_CORRECTION_CONFLICT");
+          if (previous && reusedCardIds.has(previous._id)) fail(422, "A card cannot appear more than once in the correction.", "DUPLICATE_CORRECTED_CARD");
+          if (previous) reusedCardIds.add(previous._id);
+          if (item.seasonTeamRef !== match.homeSeasonTeamRef && item.seasonTeamRef !== match.awaySeasonTeamRef) fail(422, "Card recipient team must be one of the match participants.", "INVALID_CARD_TEAM");
+          const unchangedIdentity = previous && previous.seasonTeamRef === item.seasonTeamRef && previous.playerRef === item.playerRef;
+          if (!unchangedIdentity) {
+            const player = db.players.find((candidate) => candidate._id === item.playerRef);
+            const lot = db.auctionLots.find((candidate) => candidate.seasonRef === seasonId && candidate.playerRef === item.playerRef && candidate.auctionStatus === "sold");
+            if (!player || player.status !== "active" || !lot || lot.seasonTeamRef !== item.seasonTeamRef) fail(422, "Card recipient must be an active player registered to the selected match team.", "INVALID_CARD_PLAYER");
+          }
+          const timingSupplied = item.period != null || item.minute != null || item.addedMinutes != null;
+          const previousHasTiming = previous?.period != null || previous?.minute != null;
+          const timing = timingSupplied || previousHasTiming ? resolveMockEventTiming(match, item, fail, Date.now(), previous, true) : {};
+          return { _id: previous?._id ?? newId(), seasonTeamRef: item.seasonTeamRef, playerRef: item.playerRef, cardType: item.cardType, ...timing, createdAt: previous?.createdAt ?? now() };
+        });
+
     const shootout = input.penaltyShootout
       ? {
           ...input.penaltyShootout,
@@ -2519,6 +2581,7 @@ export const seasonPreviewRepository = {
       ...match,
       status: "completed" as const,
       goals: correctedGoals,
+      cards: correctedCards,
       penaltyShootout: shootout,
     };
     const correctedWinner = calculateMockCompletedWinner(
@@ -2585,6 +2648,17 @@ export const seasonPreviewRepository = {
           correctedAt,
         );
     }
+    const originalCards = match.cards ?? [];
+    const originalCardsById = new Map(originalCards.map((item) => [item._id, item]));
+    const correctedCardIds = new Set(correctedCards.map((item) => item._id));
+    for (const item of correctedCards) {
+      const previous = originalCardsById.get(item._id) ?? null;
+      appendMockEventAudit(match, "card", previous ? "updated" : "created", item._id, previous ? mockCardAuditValue(previous) : null, mockCardAuditValue(item), reason, correctedBy!, correctedAt);
+    }
+    for (const previous of originalCards) {
+      if (!correctedCardIds.has(previous._id)) appendMockEventAudit(match, "card", "deleted", previous._id, mockCardAuditValue(previous), null, reason, correctedBy!, correctedAt);
+    }
+    match.cards = correctedCards;
     match.goals = correctedGoals;
     match.penaltyShootout = shootout;
     match.winnerSeasonTeamRef = correctedWinner;
@@ -2908,6 +2982,7 @@ export const seasonPreviewRepository = {
     const awayId = input.awaySeasonTeamRef ?? match.awaySeasonTeamRef;
     if (match.status === "live")
       assertNoOtherLiveMatch(db, seasonId, homeId, awayId, matchId);
+      assertNoOtherLiveVenue(db, seasonId, input.venueRef ?? match.venueRef, matchId);
     const stage = input.stage ?? match.stage;
     const groupRef =
       stage === "group"

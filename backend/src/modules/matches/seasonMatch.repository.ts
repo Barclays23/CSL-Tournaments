@@ -1,5 +1,5 @@
 import mongoose, { Types } from "mongoose";
-import type { ClientSession, FilterQuery } from "mongoose";
+import type { ClientSession } from "mongoose";
 import type { SeasonMatchFields, SeasonMatchEntity, SeasonMatchListFilter, PopulatedSeasonMatch, MatchAuditHistoryEntry, MatchEventAuditHistoryEntry, SeasonMatchStatusHistoryEntry } from "./seasonMatch.types.js";
 import { SeasonMatchModel } from "./seasonMatch.model.js";
 import { SeasonModel } from "../seasons/season.model.js";
@@ -400,7 +400,7 @@ export class SeasonMatchRepository {
     const existing = await SeasonMatchModel.findById(id).select("seasonRef").lean<{ seasonRef: Types.ObjectId }>().exec();
     if (!existing) return null;
     return this.withSeasonWriteLock(String(existing.seasonRef), async (session) => {
-      const filter: FilterQuery<SeasonMatchEntity> = { _id: new Types.ObjectId(id), seasonRef: existing.seasonRef, status: "completed", updatedAt: expectedUpdatedAt };
+      const filter = { _id: new Types.ObjectId(id), seasonRef: existing.seasonRef, status: "completed" as const, updatedAt: expectedUpdatedAt };
       const current = await SeasonMatchModel.findOne(filter).session(session).lean<SeasonMatchEntity>().exec();
       if (!current) {
         const latest = await SeasonMatchModel.findById(id).session(session).select("status").lean<{ status: string }>().exec();
