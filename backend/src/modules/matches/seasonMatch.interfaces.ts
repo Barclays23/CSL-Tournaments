@@ -1,12 +1,13 @@
 import type { PaginatedResult } from "../../shared/types/common.types.js";
-import type { CreateSeasonMatchDto, UpdateSeasonMatchDto, SeasonMatchQueryDto, SeasonGoalDto, SeasonMatchCardDto, SeasonMatchResponseDto, RescheduleSeasonMatchDto, CorrectCompletedMatchDto, UpdateMatchDecidingRulesDto, MatchStatusActionDto, CorrectActualKickoffDto, CorrectMatchClockDto, UpdateMatchShootoutDto, CorrectMatchPhaseDto } from "./seasonMatch.dto.js";
+import type { CreateSeasonMatchDto, UpdateSeasonMatchDto, SeasonMatchQueryDto, SeasonGoalDto, SeasonMatchCardDto, SeasonMatchResponseDto, RescheduleSeasonMatchDto, CorrectCompletedMatchDto, UpdateMatchDecidingRulesDto, MatchStatusActionDto, CorrectActualKickoffDto, CorrectMatchClockDto, UpdateMatchShootoutDto, CorrectMatchPhaseDto, PauseMatchClockDto, UndoAccidentalStartDto } from "./seasonMatch.dto.js";
 export interface ISeasonMatchService {
   list(seasonId: string, query: SeasonMatchQueryDto): Promise<PaginatedResult<SeasonMatchResponseDto>>;
   get(id: string): Promise<SeasonMatchResponseDto>;
   create(seasonId: string, input: CreateSeasonMatchDto): Promise<SeasonMatchResponseDto>;
   update(id: string, input: UpdateSeasonMatchDto, changedBy?: string): Promise<SeasonMatchResponseDto>;
   startMatch(id: string, actor?: string): Promise<SeasonMatchResponseDto>;
-  pauseClock(id: string, actor?: string): Promise<SeasonMatchResponseDto>;
+  pauseClock(id: string, input: PauseMatchClockDto, actor?: string): Promise<SeasonMatchResponseDto>;
+  undoAccidentalStart(id: string, input: UndoAccidentalStartDto, actor?: string): Promise<SeasonMatchResponseDto>;
   resumeClock(id: string, actor?: string): Promise<SeasonMatchResponseDto>;
   transitionPhase(id: string, action: import("./seasonMatch.engine.js").MatchPhaseAction, actor?: string): Promise<SeasonMatchResponseDto>;
   completeMatch(id: string, actor?: string): Promise<SeasonMatchResponseDto>;
