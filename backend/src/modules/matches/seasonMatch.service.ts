@@ -969,19 +969,6 @@ export class SeasonMatchService implements ISeasonMatchService {
           value.createdAt = previous?.createdAt ?? correctedAt;
           return value;
         }));
-    const reusedCardIds = new Set<string>();
-    const correctedCards = input.cards === undefined
-      ? (existing.cards ?? []).map((card) => ({ ...card }))
-      : await Promise.all(input.cards.map(async (card) => {
-          const previous = card._id ? existing.cards?.find((candidate) => String(candidate._id) === card._id) : undefined;
-          if (card._id && !previous) throw new AppError("A corrected card no longer exists. Refresh and try again.", 409, "MATCH_CARD_CORRECTION_CONFLICT");
-          if (previous && reusedCardIds.has(String(previous._id))) throw new AppError("A card cannot appear more than once in the correction.", 422, "DUPLICATE_CORRECTED_CARD");
-          if (previous) reusedCardIds.add(String(previous._id));
-          const value = await this.buildCompletedCorrectionCard(existing, card, previous);
-          value._id = previous?._id ?? new Types.ObjectId();
-          value.createdAt = previous?.createdAt ?? correctedAt;
-          return value;
-        }));
     const shootout = input.penaltyShootout
       ? this.buildShootout(input.penaltyShootout)
       : null;
