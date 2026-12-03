@@ -21,12 +21,12 @@ import type {
   SeasonMatchWrite,
   SeasonMatchCreateWrite,
 } from "@/types/seasonMatch.types";
-import { readSeasonDb, commitSeasonDb } from "@/mocks/seasonStore";
+import { readSeasonDb, commitSeasonDb } from "./seasonStore.js";
 import {
   readDb as readPrimaryDb,
   readSession,
   requireAdmin,
-} from "@/mocks/store";
+} from "./store.js";
 import type {
   MockAuctionLot,
   MockSeason,
@@ -38,11 +38,12 @@ import type {
 } from "@/mocks/seasonSeed";
 import type { SeasonAward, SeasonAwardInput } from "@/types/seasonAward.types";
 import { ApiError } from "../utils/errorHandler.js";
-import { getMockAuctionSetupBlockers } from "@/mocks/auctionCompletionRules";
-import { createMockObjectId } from "@/mocks/objectId";
+import { getMockAuctionSetupBlockers } from "./auctionCompletionRules.js";
+import { createMockObjectId } from "./objectId.js";
 import {
   assertMockPhaseCorrectionAllowed,
   assertMockPhaseTransitionAllowed,
+  assertMockTimedPeriodMayEnd,
   getMockExtraTimeOutcome,
   getMockRegularFullTimeOutcome,
   mockTimedPeriodForPhase,
@@ -50,7 +51,7 @@ import {
   resolveMockClockCorrection,
   startMockMatchClock,
   stopMockMatchClock,
-} from "@/mocks/matchOperations";
+} from "./matchOperations.js";
 import type {
   MatchAuditAction,
   MatchAuditSnapshot,
@@ -66,13 +67,13 @@ import {
   hasMockMatchIncidents,
   isMockActiveFixtureVenue,
   resolveMockFixtureDecidingRulesForStage,
-} from "@/mocks/seasonFixtureRules";
+} from "./seasonFixtureRules.js";
 import {
   assertMockGoalManagementAllowed,
   assertMockShootoutScore,
   assertMockStatusTransition,
   calculateMockCompletedWinner,
-} from "@/mocks/matchLifecycleRules";
+} from "./matchLifecycleRules.js";
 
 const newId = () => createMockObjectId();
 const now = () => new Date().toISOString();
@@ -1576,8 +1577,29 @@ export const seasonPreviewRepository = {
       score.away,
       fail,
     );
-    const previous = mockMatchAuditSnapshot(match);
     const timestamp = now();
+    const endingPeriodByAction: Partial<Record<MatchPhaseAction, import("@/types/seasonMatch.types").MatchTimedPeriod>> = {
+      half_time: "first_half",
+      regular_full_time: "second_half",
+      extra_time_half_time: "extra_time_first_half",
+      end_extra_time: "extra_time_second_half",
+    };
+    const endingPeriod = endingPeriodByAction[action];
+    if (endingPeriod) {
+      const labels: Record<MatchPhaseAction, string> = {
+        half_time: "Half Time",
+        start_second_half: "Second Half",
+        regular_full_time: "Regular Full Time",
+        start_extra_time: "Extra Time",
+        extra_time_half_time: "Extra Time Half Time",
+        start_extra_time_second_half: "Extra Time Second Half",
+        end_extra_time: "Extra Time Full Time",
+        start_penalty_shootout: "Penalty Shootout",
+        complete_penalty_shootout: "Shootout Complete",
+      };
+      assertMockTimedPeriodMayEnd(match, endingPeriod, labels[action], fail, new Date(timestamp).getTime());
+    }
+    const previous = mockMatchAuditSnapshot(match);
     switch (action) {
       case "half_time":
         match.clock = stopMockMatchClock(match, fail, new Date(timestamp));

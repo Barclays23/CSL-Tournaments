@@ -16,6 +16,7 @@ import {
   formatMatchClock,
   formatMatchEventTime,
   getMatchPauseDetails,
+  getMatchStoppedMinuteLabel,
 } from "@/utils/matchTiming";
 import { refId } from "@/utils/refs";
 import { STATUS_LABEL, STATUS_TONE, STAGE_LABEL } from "@/utils/matchDetails";
@@ -456,12 +457,12 @@ export function MatchScoreboard(props: MatchScoreboardProps) {
               </span>
               {isLive ? (
                 <span className={`rounded-full border px-3 py-1 text-[11px] font-bold ${clockRunning ? TONES.gold.pill : "border-line bg-surface text-muted"}`}>
-                  {clockRunning ? "Clock Running" : "Clock Paused"}
+                  {clockRunning ? "Clock Running" : pauseDetails ? "Match Stopped" : "Between Periods"}
                 </span>
               ) : null}
               {pauseDetails ? (
                 <span className="text-xs text-muted">
-                  Paused · {pauseDetails.reason} · {formatDate(pauseDetails.pausedAt)} {formatTime(pauseDetails.pausedAt)}
+                  Match stopped at {getMatchStoppedMinuteLabel(match, now) ?? "the current match minute"} minute{pauseDetails.reason ? ` due to ${pauseDetails.reason}` : ""}
                 </span>
               ) : null}
             </>

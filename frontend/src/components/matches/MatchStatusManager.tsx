@@ -116,6 +116,27 @@ export function MatchStatusManager({
   const hasStartedClock = Boolean(match.actualStartedAt);
   const pausedDetails = getMatchPauseDetails(match);
   const phaseTransitions = getMatchPhaseTransitionDetails(match);
+  const auditHistory = match.auditHistory ?? [];
+  const lastPauseAuditIndex = auditHistory.map((entry) => entry.action).lastIndexOf("pause_clock");
+  const lastClockCorrectionAuditIndex = auditHistory.map((entry) => entry.action).lastIndexOf("clock_correction");
+  const lastClockCorrection = lastClockCorrectionAuditIndex > lastPauseAuditIndex ? auditHistory[lastClockCorrectionAuditIndex] : undefined;
+  const stoppedPeriodElapsedSeconds = displayedPeriod ? getPeriodElapsedSeconds(match, displayedPeriod, now) : 0;
+  const periodClockKey = displayedPeriod === "first_half" ? "firstHalf"
+    : displayedPeriod === "second_half" ? "secondHalf"
+      : displayedPeriod === "extra_time_first_half" ? "extraTimeFirstHalf"
+        : displayedPeriod === "extra_time_second_half" ? "extraTimeSecondHalf"
+          : null;
+  const previousCorrectedSeconds = periodClockKey ? lastClockCorrection?.previousValue.clock?.periodElapsedSecondsByPeriod[periodClockKey] : undefined;
+  const newCorrectedSeconds = periodClockKey ? lastClockCorrection?.newValue.clock?.periodElapsedSecondsByPeriod[periodClockKey] : undefined;
+  const correctedStoppedPeriodCanAdvance = Boolean(
+    timedPhase && !match.clock.isRunning
+    && previousCorrectedSeconds !== undefined
+    && newCorrectedSeconds !== undefined
+    && newCorrectedSeconds > previousCorrectedSeconds
+    && newCorrectedSeconds >= periodMinutes * 60
+    && stoppedPeriodElapsedSeconds >= periodMinutes * 60,
+  );
+  const canAdvanceTimedPhase = match.clock.isRunning || correctedStoppedPeriodCanAdvance;
   const hasRecordedMatchEvent = (match.goals.length + (match.cards?.length ?? 0)) > 0 || (match.eventAuditHistory ?? []).some((entry) => entry.eventType === "goal" || entry.eventType === "card");
   const hasShootoutHistory = Boolean(match.penaltyShootout) || (match.auditHistory ?? []).some((entry) => entry.action === "shootout_update" || entry.newValue.phase === "penalty_shootout" || entry.newValue.phase === "penalty_shootout_completed");
   const hasPhaseProgress = (match.auditHistory ?? []).some((entry) => entry.action === "phase_transition" || entry.action === "phase_correction");
@@ -292,7 +313,7 @@ export function MatchStatusManager({
             {match.actualStartedAt ? (
               <span>Actual kickoff · {formatDate(match.actualStartedAt)} · {formatTime(match.actualStartedAt)}</span>
             ) : null}
-            {pausedDetails ? <span className="text-gold">Clock paused · {pausedDetails.reason} · {formatTime(pausedDetails.pausedAt)}</span> : null}
+            {pausedDetails ? <span className="text-gold">Clock paused · {pausedDetails.reason ?? "Reason not recorded"} · {formatTime(pausedDetails.pausedAt)}</span> : null}
           </span>
         }
         icon={ICONS.clock}
@@ -316,7 +337,7 @@ export function MatchStatusManager({
               title="Current match clock"
             >
               {match.status === "live" || match.status === "completed" ? (hasStartedClock ? formatMatchClock(match, now) : "Not started") : match.actualStartedAt ? "Clock stopped" : "Not started"}
-              {match.status === "live" ? ` · Clock ${match.clock.isRunning ? "Running" : "Paused"}` : ""}
+              {match.status === "live" ? ` · ${match.clock.isRunning ? "Clock Running" : pausedDetails ? "Clock Paused" : "Clock Stopped"}` : ""}
             </span>
           </>
         }
@@ -422,7 +443,7 @@ export function MatchStatusManager({
                 <p className="mt-2 text-xs font-semibold text-muted">
                   Current phase · {getMatchPhaseLabel(match.phase)}
                 </p>
-                {pausedDetails ? <p className="mt-2 rounded-lg border border-gold/30 bg-gold/5 px-3 py-2 text-xs text-gold">Paused for {pausedDetails.reason} · {formatDate(pausedDetails.pausedAt)} {formatTime(pausedDetails.pausedAt)}</p> : null}
+                {pausedDetails ? <p className="mt-2 rounded-lg border border-gold/30 bg-gold/5 px-3 py-2 text-xs text-gold">Clock paused for {pausedDetails.reason ?? "Reason not recorded"} · {formatDate(pausedDetails.pausedAt)} {formatTime(pausedDetails.pausedAt)}</p> : null}
                 {match.actualStartedAt ? (
                   <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
                     {(["first_half", "second_half", "extra_time_first_half", "extra_time_second_half"] as const).map((period) => {
@@ -458,8 +479,9 @@ export function MatchStatusManager({
                       Resume Clock
                     </Button>
                   ) : null}
+                  {timedPhase && !match.clock.isRunning && !correctedStoppedPeriodCanAdvance ? <p className="self-center text-xs text-muted">Resume the clock to continue play, or use the audited Clock correction to set this period to at least {periodMinutes}:00 before changing its phase.</p> : null}
                   {phaseAction ? (
-                    <Button size="sm" variant="accent" disabled={saving} onClick={() => void runPhase(phaseAction)}>
+                    <Button size="sm" variant="accent" disabled={saving || (timedPhase && !canAdvanceTimedPhase)} onClick={() => void runPhase(phaseAction)}>
                       {PHASE_ACTION_LABEL[phaseAction]}
                     </Button>
                   ) : null}

@@ -15,7 +15,7 @@ import {
   calculateCompletedMatchWinner,
 } from "./seasonMatch.completionRules.js";
 import { assertMatchStatusTransition } from "./seasonMatch.statusRules.js";
-import { getTimedPeriodForPhase, getLastAvailablePeriodIndex, MATCH_TIMED_PERIODS, MATCH_PERIOD_CLOCK_KEYS, resolveMatchEventTiming, stopTimedPeriodClock, startTimedPeriodClock, eventElapsedSeconds, type MatchPhaseAction, type MatchEventTimingInput } from "./seasonMatch.engine.js";
+import { getTimedPeriodForPhase, getLastAvailablePeriodIndex, MATCH_TIMED_PERIODS, MATCH_PERIOD_CLOCK_KEYS, resolveMatchEventTiming, stopTimedPeriodClock, startTimedPeriodClock, eventElapsedSeconds, assertTimedPeriodMayEnd, type MatchPhaseAction, type MatchEventTimingInput } from "./seasonMatch.engine.js";
 import { assertPhaseTransitionAllowed, getRegularFullTimeOutcome, getExtraTimeOutcome } from "./seasonMatch.phaseRules.js";
 import { AppError } from "../../shared/errors/appError.js";
 import type { PaginatedResult } from "../../shared/types/common.types.js";
@@ -48,6 +48,7 @@ import type {
   MatchEventAuditValue,
   SeasonGoalFields,
   MatchClock,
+  MatchTimedPeriod,
 } from "./seasonMatch.types.js";
 
 export class SeasonMatchService implements ISeasonMatchService {
@@ -282,6 +283,27 @@ export class SeasonMatchService implements ISeasonMatchService {
     assertPhaseTransitionAllowed(match, action, score.homeScore, score.awayScore);
 
     const now = new Date();
+    const endingPeriodByAction: Partial<Record<MatchPhaseAction, MatchTimedPeriod>> = {
+      half_time: "first_half",
+      regular_full_time: "second_half",
+      extra_time_half_time: "extra_time_first_half",
+      end_extra_time: "extra_time_second_half",
+    };
+    const endingPeriod = endingPeriodByAction[action];
+    if (endingPeriod) {
+      const nextPhaseLabel: Record<MatchPhaseAction, string> = {
+        half_time: "Half Time",
+        start_second_half: "Second Half",
+        regular_full_time: "Regular Full Time",
+        start_extra_time: "Extra Time",
+        extra_time_half_time: "Extra Time Half Time",
+        start_extra_time_second_half: "Extra Time Second Half",
+        end_extra_time: "Extra Time Full Time",
+        start_penalty_shootout: "Penalty Shootout",
+        complete_penalty_shootout: "Shootout Complete",
+      };
+      assertTimedPeriodMayEnd(match, endingPeriod, nextPhaseLabel[action], now);
+    }
     let phase: SeasonMatchFields["phase"] = match.phase;
     let clock = match.clock;
     let penaltyShootout = match.penaltyShootout;

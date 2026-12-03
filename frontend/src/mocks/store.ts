@@ -5,9 +5,9 @@ import type { PlayerStatus } from "@/types/player.types";
 import type { Settings } from "@/types/settings.types";
 import type { SponsorStatus } from "@/types/sponsor.types";
 import type { TeamStatus } from "@/types/team.types";
-import { ApiError } from "@/utils/errorHandler";
-import { createSeed } from "@/mocks/seed";
-import { resetSeasonPreviewData } from "@/mocks/seasonStore";
+import { ApiError } from "../utils/errorHandler.js";
+import { createSeed } from "./seed.js";
+import { resetSeasonPreviewData } from "./seasonStore.js";
 
 export interface StoredPlayer {
   _id: string;

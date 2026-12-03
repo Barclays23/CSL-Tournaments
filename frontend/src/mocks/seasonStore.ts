@@ -1,6 +1,6 @@
-import { createSeasonDatabase, type MockVenue, type SeasonMockDatabase } from "@/mocks/seasonSeed";
+import { createSeasonDatabase, type MockVenue, type SeasonMockDatabase } from "./seasonSeed.js";
 import type { Asset } from "@/types/api.types";
-import { createMockObjectId } from "@/mocks/objectId";
+import { createMockObjectId } from "./objectId.js";
 
 const DB_KEY = "csl-season-preview-db-v4";
 let memory: SeasonMockDatabase | null = null;

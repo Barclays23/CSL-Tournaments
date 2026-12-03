@@ -2,9 +2,10 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import type { MockSeasonMatch } from "./seasonSeed.ts";
 import type { MockFail } from "./matchLifecycleRules.ts";
-import { formatMatchClock, getMatchPauseDetails } from "../utils/matchTiming.ts";
+import { formatMatchClock, getMatchPauseDetails, getMatchStoppedMinuteLabel } from "../utils/matchTiming.ts";
 import {
   assertMockPhaseTransitionAllowed,
+  assertMockTimedPeriodMayEnd,
   getMockExtraTimeOutcome,
   getMockRegularFullTimeOutcome,
   mockPeriodElapsedSeconds,
@@ -305,4 +306,66 @@ test("match pause display clears after a resume and does not show for non-live s
 test("scheduled fixtures do not expose a started clock", () => {
   const scheduled = match({ status: "scheduled", actualStartedAt: null, phase: null });
   assert.equal(formatMatchClock(scheduled), "Not started");
+});
+
+
+test("mock timed phase endings reject a manually paused clock", () => {
+  const paused = match({
+    phase: "first_half",
+    clock: { isRunning: false, clockStartedAt: null, periodElapsedSecondsByPeriod: { firstHalf: 900, secondHalf: 0, extraTimeFirstHalf: 0, extraTimeSecondHalf: 0 } },
+  });
+  expectCode(() => assertMockTimedPeriodMayEnd(paused, "first_half", "Half Time", fail), "MATCH_PHASE_CLOCK_PAUSED");
+});
+
+test("mock timed phase endings require the full scheduled duration and accept added time", () => {
+  const current = match({
+    phase: "first_half",
+    clock: { isRunning: true, clockStartedAt: start.toISOString(), periodElapsedSecondsByPeriod: { firstHalf: 0, secondHalf: 0, extraTimeFirstHalf: 0, extraTimeSecondHalf: 0 } },
+  });
+  expectCode(
+    () => assertMockTimedPeriodMayEnd(current, "first_half", "Half Time", fail, start.getTime() + (15 * 60 - 1) * 1000),
+    "MATCH_PHASE_EARLY",
+  );
+  assert.doesNotThrow(() => assertMockTimedPeriodMayEnd(current, "first_half", "Half Time", fail, start.getTime() + 15 * 60 * 1000));
+  assert.doesNotThrow(() => assertMockTimedPeriodMayEnd(current, "first_half", "Half Time", fail, start.getTime() + (15 * 60 + 180) * 1000));
+});
+
+
+test("public stopped-minute label uses ordinal current minute and added time", () => {
+  const stoppedAtTwelve = match({
+    phase: "first_half",
+    clock: { isRunning: false, clockStartedAt: null, periodElapsedSecondsByPeriod: { firstHalf: 12 * 60, secondHalf: 0, extraTimeFirstHalf: 0, extraTimeSecondHalf: 0 } },
+    auditHistory: [{ action: "pause_clock", actor: "admin", timestamp: start.toISOString(), previousValue: {}, newValue: {}, reason: null }],
+  });
+  assert.equal(getMatchStoppedMinuteLabel(stoppedAtTwelve), "12th");
+
+  const stoppedAtStoppage = {
+    ...stoppedAtTwelve,
+    clock: { ...stoppedAtTwelve.clock, periodElapsedSecondsByPeriod: { ...stoppedAtTwelve.clock.periodElapsedSecondsByPeriod, firstHalf: 15 * 60 + 80 } },
+  };
+  assert.equal(getMatchStoppedMinuteLabel(stoppedAtStoppage), "16th");
+  assert.equal(getMatchPauseDetails(stoppedAtTwelve)?.reason, null);
+});
+
+test("public pause detail remains after clock correction and clears after phase transition", () => {
+  const paused = match({
+    clock: { isRunning: false, clockStartedAt: null, periodElapsedSecondsByPeriod: { firstHalf: 12 * 60, secondHalf: 0, extraTimeFirstHalf: 0, extraTimeSecondHalf: 0 } },
+    auditHistory: [
+      { action: "pause_clock", actor: "admin", timestamp: start.toISOString(), previousValue: {}, newValue: {}, reason: "Injury" },
+      { action: "clock_correction", actor: "admin", timestamp: new Date(start.getTime() + 60_000).toISOString(), previousValue: {}, newValue: {}, reason: "Adjust to 15:00" },
+    ],
+  });
+  assert.equal(getMatchPauseDetails(paused)?.reason, "Injury");
+  const phaseChanged = {
+    ...paused,
+    auditHistory: [...paused.auditHistory, {
+      action: "phase_transition" as const,
+      actor: "admin",
+      timestamp: new Date(start.getTime() + 120_000).toISOString(),
+      previousValue: { phase: "first_half" },
+      newValue: { phase: "half_time" },
+      reason: null,
+    }],
+  };
+  assert.equal(getMatchPauseDetails(phaseChanged), null);
 });
