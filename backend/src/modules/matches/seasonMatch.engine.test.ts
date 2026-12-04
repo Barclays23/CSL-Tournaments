@@ -303,7 +303,7 @@ test("a clock correction to the nominal duration does not allow a paused phase t
     },
     auditHistory: [{
       action: "clock_correction",
-      actor: "507f1f77bcf86cd799439016" as unknown as SeasonMatchEntity["auditHistory"][number]["actor"],
+      actor: "507f1f77bcf86cd799439016" as unknown as NonNullable<SeasonMatchEntity["auditHistory"]>[number]["actor"],
       timestamp: new Date("2026-11-27T10:15:00.000Z"),
       previousValue: { phase: "first_half", clock: { isRunning: false, clockStartedAt: null, periodElapsedSecondsByPeriod: { ...zeroElapsed, firstHalf: 600 } } },
       newValue: { phase: "first_half", clock: { isRunning: false, clockStartedAt: null, periodElapsedSecondsByPeriod: { ...zeroElapsed, firstHalf: 900 } } },
