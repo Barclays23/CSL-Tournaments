@@ -13,7 +13,15 @@ export type MatchPhase=null|"first_half"|"half_time"|"second_half"|"regular_full
 export type MatchTimedPeriod="first_half"|"second_half"|"extra_time_first_half"|"extra_time_second_half";
 export interface MatchDecidingRules {extraTime:{isAllowed:boolean;durationMinutes:number};penaltyShootout:{isAllowed:boolean};}
 export interface MatchClock {isRunning:boolean;clockStartedAt:string|null;periodElapsedSecondsByPeriod:{firstHalf:number;secondHalf:number;extraTimeFirstHalf:number;extraTimeSecondHalf:number};}
-export type MatchPauseReason = "injury" | "offside_dispute" | "weather" | "referee_discussion" | "other";
+export type MatchPauseCategory =
+  | "medical"
+  | "weather_ground"
+  | "players_team_fights"
+  | "referee_decisions_disputes"
+  | "discipline_security"
+  | "officials_equipment"
+  | "other";
+export type MatchPauseReason = "player_injury" | "serious_injury" | "medical_emergency" | "heavy_rain" | "lightning_thunderstorm" | "strong_wind" | "poor_ground_conditions" | "floodlight_failure" | "player_fight" | "fight_between_teams" | "argument_between_players" | "fight_involving_substitutes_or_officials" | "goal_controversy" | "offside_controversy" | "penalty_decision_dispute" | "referee_decision_dispute" | "crowd_disturbance" | "spectator_entered_ground" | "security_issue" | "referee_consultation" | "player_equipment_issue" | "goal_net_issue" | "technical_issue" | "other";
 export interface PauseMatchClockWrite { reason: MatchPauseReason; details?: string; }
 export type SeasonMatchStatus =
   | "scheduled"
@@ -111,6 +119,9 @@ export interface MatchAuditSnapshot {
   winnerSeasonTeamRef?: string | null;
   penaltyShootout?: SeasonMatch["penaltyShootout"] | null;
   score?: { homeScore: number; awayScore: number };
+  pauseReasonCode?: MatchPauseReason;
+  pauseReasonCategory?: MatchPauseCategory;
+  pauseDetails?: string | null;
 }
 
 export interface MatchAuditHistoryEntry {
