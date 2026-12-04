@@ -571,6 +571,30 @@ test("mock repository rejects forward phase correction from Second Half to Regul
   );
 });
 
+
+test("mock repository rejects forward correction from Second Half to Regular Full Time", async () => {
+  const { seasonId, match } = seedMockSeasonMatch({
+    phase: "second_half",
+    clock: {
+      isRunning: false,
+      clockStartedAt: null,
+      periodElapsedSecondsByPeriod: {
+        firstHalf: 900,
+        secondHalf: 300,
+        extraTimeFirstHalf: 0,
+        extraTimeSecondHalf: 0,
+      },
+    },
+  });
+  await expectCode(
+    () => seasonPreviewRepository.correctSeasonMatchPhase(seasonId, match._id, {
+      phase: "regular_full_time",
+      reason: "Try to advance using phase correction",
+    }),
+    "MATCH_PHASE_CORRECTION_FORWARD_NOT_ALLOWED",
+  );
+});
+
 test("mock repository phase correction requires a reason and records previous/new phase", async () => {
   const { seasonId, match } = seedMockSeasonMatch({
     phase: "regular_full_time",
