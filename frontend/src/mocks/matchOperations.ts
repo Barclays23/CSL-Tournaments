@@ -169,25 +169,13 @@ export function assertMockTimedPeriodMayEnd(
 ): void {
   const elapsedSeconds = mockPeriodElapsedSeconds(match, period, nowMs);
   const requiredSeconds = mockPeriodLengthMinutes(match, period) * 60;
-  const history = match.auditHistory ?? [];
-  const lastPauseIndex = history.map((entry) => entry.action).lastIndexOf("pause_clock");
-  const lastClockCorrectionIndex = history.map((entry) => entry.action).lastIndexOf("clock_correction");
-  const correction = lastClockCorrectionIndex > lastPauseIndex ? history[lastClockCorrectionIndex] : undefined;
-  const clockKey: Record<MatchTimedPeriod, keyof MockSeasonMatch["clock"]["periodElapsedSecondsByPeriod"]> = {
-    first_half: "firstHalf",
-    second_half: "secondHalf",
-    extra_time_first_half: "extraTimeFirstHalf",
-    extra_time_second_half: "extraTimeSecondHalf",
-  };
-  const key = clockKey[period];
-  const previousCorrectedSeconds = correction?.previousValue.clock?.periodElapsedSecondsByPeriod[key];
-  const newCorrectedSeconds = correction?.newValue.clock?.periodElapsedSecondsByPeriod[key];
-  const currentPeriodWasCorrectedToDuration = previousCorrectedSeconds !== undefined
-    && newCorrectedSeconds !== undefined
-    && newCorrectedSeconds > previousCorrectedSeconds
-    && newCorrectedSeconds >= requiredSeconds;
-  if ((!match.clock.isRunning || !match.clock.clockStartedAt) && !currentPeriodWasCorrectedToDuration) {
-    fail(409, "Resume the Match clock before changing the phase. A manually paused Match must continue running; alternatively, use the audited Match Clock correction to increase this period to its scheduled duration first.", "MATCH_PHASE_CLOCK_PAUSED");
+
+  if (!match.clock.isRunning || !match.clock.clockStartedAt) {
+    fail(
+      409,
+      "Resume the Match clock before changing the phase. A manually paused Match must be running before any phase transition is allowed, even after an audited clock correction.",
+      "MATCH_PHASE_CLOCK_PAUSED",
+    );
   }
   if (elapsedSeconds >= requiredSeconds) return;
   const formatDuration = (seconds: number) => {
@@ -203,7 +191,11 @@ export function assertMockTimedPeriodMayEnd(
   };
   const required = formatDuration(requiredSeconds);
   const current = formatDuration(elapsedSeconds);
-  fail(409, `Cannot change to ${nextPhaseLabel} yet. ${labels[period]} must reach at least ${required}; the current elapsed time is ${current}. Let the clock run until ${required}, or use the audited Match Clock correction to adjust the elapsed time to at least ${required} first.`, "MATCH_PHASE_EARLY");
+  fail(
+    409,
+    `Cannot change to ${nextPhaseLabel} yet. ${labels[period]} must reach at least ${required}; the current elapsed time is ${current}. Let the clock run until ${required}, or correct the stored elapsed time and then resume the clock before changing the phase.`,
+    "MATCH_PHASE_EARLY",
+  );
 }
 
 export function assertMockPhaseTransitionAllowed(
