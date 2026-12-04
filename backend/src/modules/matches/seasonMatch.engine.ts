@@ -168,9 +168,11 @@ export function assertPhaseCorrectionIsRollback(
   match: Pick<SeasonMatchEntity, "phase">,
   targetPhase: Exclude<SeasonMatchFields["phase"], null | "full_time">,
 ): void {
-  const currentIndex = match.phase ? PHASE_CORRECTION_ORDER[match.phase as keyof typeof PHASE_CORRECTION_ORDER] : -1;
+  const currentIndex = match.phase && match.phase !== "full_time"
+    ? PHASE_CORRECTION_ORDER[match.phase]
+    : -1;
   const targetIndex = PHASE_CORRECTION_ORDER[targetPhase];
-  if (currentIndex < 0 || targetIndex >= currentIndex) {
+  if (currentIndex < 0 || targetIndex == null || targetIndex >= currentIndex) {
     throw new AppError(
       "Phase Correction can only move the saved Match phase backward. Use the normal Match Phase controls to move forward.",
       409,
