@@ -333,6 +333,19 @@ function assertMockPhaseCorrectionPeriodsComplete(
   }
 }
 
+const MOCK_PHASE_CORRECTION_ORDER: Record<Exclude<MockSeasonMatch["phase"], null | "full_time">, number> = {
+  first_half: 0,
+  half_time: 1,
+  second_half: 2,
+  regular_full_time: 3,
+  extra_time_first_half: 4,
+  extra_time_half_time: 5,
+  extra_time_second_half: 6,
+  extra_time_completed: 7,
+  penalty_shootout: 8,
+  penalty_shootout_completed: 9,
+};
+
 export function assertMockPhaseCorrectionAllowed(
   match: MockSeasonMatch,
   phase: Exclude<MockSeasonMatch["phase"], null | "full_time">,
@@ -342,6 +355,13 @@ export function assertMockPhaseCorrectionAllowed(
 ): void {
   if (match.status !== "live" || !match.actualStartedAt || match.clock.isRunning || match.clock.clockStartedAt) {
     fail(409, "Phase corrections require a started Live Match with its clock stopped.", "MATCH_PHASE_CORRECTION_NOT_ALLOWED");
+  }
+  const currentOrder = match.phase && match.phase !== "full_time"
+    ? MOCK_PHASE_CORRECTION_ORDER[match.phase]
+    : -1;
+  const targetOrder = MOCK_PHASE_CORRECTION_ORDER[phase];
+  if (currentOrder < 0 || targetOrder == null || targetOrder >= currentOrder) {
+    fail(409, "Phase Correction can only move the saved Match phase backward. Use the normal Match Phase controls to move forward.", "MATCH_PHASE_CORRECTION_FORWARD_NOT_ALLOWED");
   }
   const indexByPhase: Record<Exclude<MockSeasonMatch["phase"], null | "full_time">, number> = {
     first_half: 0,
