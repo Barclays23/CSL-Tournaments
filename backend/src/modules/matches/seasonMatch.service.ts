@@ -171,6 +171,7 @@ export class SeasonMatchService implements ISeasonMatchService {
     reason: string | null = null,
     serializeSeasonStart = false,
     requireAuctionCompleted = false,
+    pauseMetadata?: { code: import("./seasonMatch.types.js").MatchPauseReason; category: import("./seasonMatch.types.js").MatchPauseCategory; details: string | null },
   ): Promise<SeasonMatchResponseDto> {
     const actorRef = this.requireActor(actor);
     const timestamp = new Date();
@@ -183,6 +184,11 @@ export class SeasonMatchService implements ISeasonMatchService {
       previousValue,
       newValue: nextValue,
       reason,
+      ...(pauseMetadata ? {
+        pauseReasonCode: pauseMetadata.code,
+        pauseReasonCategory: pauseMetadata.category,
+        pauseDetails: pauseMetadata.details,
+      } : {}),
     };
     const saved = await this._seasonMatchRepo.applyOperationalUpdate(
       String(match._id),
@@ -244,11 +250,23 @@ export class SeasonMatchService implements ISeasonMatchService {
     const match = await this.requireMatchAndActiveSeason(id);
     if (match.status !== "live") throw new AppError("Only a Live Match clock can be paused.", 409, "MATCH_NOT_LIVE");
     if (!match.clock.isRunning) throw new AppError("The Match clock is already paused.", 409, "MATCH_CLOCK_NOT_RUNNING");
-    const labels: Record<import("./seasonMatch.types.js").MatchPauseReason, string> = { injury: "Injury", offside_dispute: "Offside dispute", weather: "Weather", referee_discussion: "Referee discussion", other: "Other" };
+    const definitions: Record<import("./seasonMatch.types.js").MatchPauseReason, { label: string; category: import("./seasonMatch.types.js").MatchPauseCategory }> = {"player_injury":{"label":"Player Injury","category":"medical"},"serious_injury":{"label":"Serious Injury","category":"medical"},"medical_emergency":{"label":"Medical Emergency","category":"medical"},"heavy_rain":{"label":"Heavy Rain","category":"weather_ground"},"lightning_thunderstorm":{"label":"Lightning / Thunderstorm","category":"weather_ground"},"strong_wind":{"label":"Strong Wind","category":"weather_ground"},"poor_ground_conditions":{"label":"Poor Ground Conditions","category":"weather_ground"},"floodlight_failure":{"label":"Floodlight Failure","category":"weather_ground"},"player_fight":{"label":"Player Fight","category":"players_team_fights"},"fight_between_teams":{"label":"Fight Between Teams","category":"players_team_fights"},"argument_between_players":{"label":"Argument Between Players","category":"players_team_fights"},"fight_involving_substitutes_or_officials":{"label":"Fight Involving Substitutes or Officials","category":"players_team_fights"},"goal_controversy":{"label":"Goal Controversy","category":"referee_decisions_disputes"},"offside_controversy":{"label":"Offside Controversy","category":"referee_decisions_disputes"},"penalty_decision_dispute":{"label":"Penalty Decision Dispute","category":"referee_decisions_disputes"},"referee_decision_dispute":{"label":"Referee Decision Dispute","category":"referee_decisions_disputes"},"crowd_disturbance":{"label":"Crowd Disturbance","category":"discipline_security"},"spectator_entered_ground":{"label":"Spectator Entered the Ground","category":"discipline_security"},"security_issue":{"label":"Security Issue","category":"discipline_security"},"referee_consultation":{"label":"Referee Consultation","category":"officials_equipment"},"player_equipment_issue":{"label":"Player Equipment Issue","category":"officials_equipment"},"goal_net_issue":{"label":"Goal / Net Issue","category":"officials_equipment"},"technical_issue":{"label":"Technical Issue","category":"officials_equipment"},"other":{"label":"Other Reason","category":"other"}};
+    const selected = definitions[input.reason];
+    if (!selected) throw new AppError("Choose a valid pause reason.", 422, "MATCH_PAUSE_REASON_REQUIRED");
     const details = input.details?.trim();
     if (details && (details.length < 3 || details.length > 500)) throw new AppError("Pause details must contain 3 to 500 characters.", 422, "MATCH_PAUSE_DETAILS_INVALID");
+    if (input.reason === "other" && !details) throw new AppError("Please describe the reason when Other Reason is selected.", 422, "MATCH_PAUSE_DETAILS_REQUIRED");
     const clock = stopTimedPeriodClock(match, new Date());
-    return this.persistOperation(match, { clock }, "pause_clock", actor, labels[input.reason] + (details ? " — " + details : ""));
+    return this.persistOperation(
+      match,
+      { clock },
+      "pause_clock",
+      actor,
+      selected.label + (details ? " — " + details : ""),
+      false,
+      false,
+      { code: input.reason, category: selected.category, details: details || null },
+    );
   }
 
   async undoAccidentalStart(id: string, input: import("./seasonMatch.dto.js").UndoAccidentalStartDto, actor?: string): Promise<SeasonMatchResponseDto> {
@@ -1967,6 +1985,9 @@ export class SeasonMatchService implements ISeasonMatchService {
         previousValue: this.mapAuditSnapshot(entry.previousValue),
         newValue: this.mapAuditSnapshot(entry.newValue),
         reason: entry.reason ?? null,
+        ...(entry.pauseReasonCode ? { pauseReasonCode: entry.pauseReasonCode } : {}),
+        ...(entry.pauseReasonCategory ? { pauseReasonCategory: entry.pauseReasonCategory } : {}),
+        ...(entry.pauseDetails !== undefined ? { pauseDetails: entry.pauseDetails } : {}),
       })),
       createdAt: m.createdAt.toISOString(),
       updatedAt: m.updatedAt.toISOString(),

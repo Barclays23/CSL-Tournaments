@@ -82,6 +82,9 @@ const auditHistorySchema=new Schema({
  previousValue:{type:auditSnapshotSchema,required:true},
  newValue:{type:auditSnapshotSchema,required:true},
  reason:{type:String,default:null,trim:true,maxlength:1000},
+ pauseReasonCode:{type:String,enum:["player_injury","serious_injury","medical_emergency","heavy_rain","lightning_thunderstorm","strong_wind","poor_ground_conditions","floodlight_failure","player_fight","fight_between_teams","argument_between_players","fight_involving_substitutes_or_officials","goal_controversy","offside_controversy","penalty_decision_dispute","referee_decision_dispute","crowd_disturbance","spectator_entered_ground","security_issue","referee_consultation","player_equipment_issue","goal_net_issue","technical_issue","other"],default:undefined},
+ pauseReasonCategory:{type:String,enum:["medical","weather_ground","players_team_fights","referee_decisions_disputes","discipline_security","officials_equipment","other"],default:undefined},
+ pauseDetails:{type:String,default:undefined,trim:true,maxlength:500},
 },{_id:false,timestamps:false});
 const eventAuditValueSchema = new Schema({
   eventType: { type: String, enum: ["goal", "card"], required: true },

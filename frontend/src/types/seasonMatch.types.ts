@@ -119,9 +119,6 @@ export interface MatchAuditSnapshot {
   winnerSeasonTeamRef?: string | null;
   penaltyShootout?: SeasonMatch["penaltyShootout"] | null;
   score?: { homeScore: number; awayScore: number };
-  pauseReasonCode?: MatchPauseReason;
-  pauseReasonCategory?: MatchPauseCategory;
-  pauseDetails?: string | null;
 }
 
 export interface MatchAuditHistoryEntry {
@@ -131,6 +128,9 @@ export interface MatchAuditHistoryEntry {
   previousValue: MatchAuditSnapshot;
   newValue: MatchAuditSnapshot;
   reason: string | null;
+  pauseReasonCode?: MatchPauseReason;
+  pauseReasonCategory?: MatchPauseCategory;
+  pauseDetails?: string | null;
 }
 
 export interface GoalEventAuditValue {
