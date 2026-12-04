@@ -245,7 +245,7 @@ test("completed match correction updates a card and records previous and new val
   assert.equal(getCards().length, 1);
   assert.equal(getCards()[0].cardType, "red_card");
   assert.equal(String(getCards()[0]._id), String(existingCard._id));
-  const audit = getEventAudit().find((entry: any) => entry.eventId === String(existingCard._id));
+  const audit = getEventAudit().find((entry: any) => String(entry.eventId) === String(existingCard._id));
   assert.equal(audit.operation, "updated");
   assert.equal(audit.previousValue.cardType, "yellow_card");
   assert.equal(audit.newValue.cardType, "red_card");
@@ -280,8 +280,8 @@ test("completed match correction can add and delete cards with event audit histo
   assert.equal(getCards().length, 1);
   assert.notEqual(String(getCards()[0]._id), String(existingCard._id));
   assert.equal(getCards()[0].minute, 12);
-  const deleted = getEventAudit().find((entry: any) => entry.eventId === String(existingCard._id));
-  const created = getEventAudit().find((entry: any) => entry.eventId === String(getCards()[0]._id));
+  const deleted = getEventAudit().find((entry: any) => String(entry.eventId) === String(existingCard._id));
+  const created = getEventAudit().find((entry: any) => String(entry.eventId) === String(getCards()[0]._id));
   assert.equal(deleted.operation, "deleted");
   assert.equal(deleted.previousValue.cardType, "yellow_card");
   assert.equal(created.operation, "created");
