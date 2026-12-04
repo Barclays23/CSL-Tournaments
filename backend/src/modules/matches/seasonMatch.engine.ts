@@ -151,6 +151,34 @@ export function periodLengthMinutes(
     : match.matchDurationMinutes / 2;
 }
 
+const PHASE_CORRECTION_ORDER: Record<Exclude<SeasonMatchFields["phase"], null | "full_time">, number> = {
+  first_half: 0,
+  half_time: 1,
+  second_half: 2,
+  regular_full_time: 3,
+  extra_time_first_half: 4,
+  extra_time_half_time: 5,
+  extra_time_second_half: 6,
+  extra_time_completed: 7,
+  penalty_shootout: 8,
+  penalty_shootout_completed: 9,
+};
+
+export function assertPhaseCorrectionIsRollback(
+  match: Pick<SeasonMatchEntity, "phase">,
+  targetPhase: Exclude<SeasonMatchFields["phase"], null | "full_time">,
+): void {
+  const currentIndex = match.phase ? PHASE_CORRECTION_ORDER[match.phase as keyof typeof PHASE_CORRECTION_ORDER] : -1;
+  const targetIndex = PHASE_CORRECTION_ORDER[targetPhase];
+  if (currentIndex < 0 || targetIndex >= currentIndex) {
+    throw new AppError(
+      "Phase Correction can only move the saved Match phase backward. Use the normal Match Phase controls to move forward.",
+      409,
+      "MATCH_PHASE_CORRECTION_FORWARD_NOT_ALLOWED",
+    );
+  }
+}
+
 export function assertPhaseCorrectionPeriodsComplete(
   match: Pick<SeasonMatchEntity, "matchDurationMinutes" | "decidingRules" | "clock">,
   phase: Exclude<SeasonMatchFields["phase"], null | "full_time">,
