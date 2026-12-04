@@ -111,7 +111,7 @@ export function MatchStatusManager({
   const [saving, setSaving] = useState(false);
   const [activeModal, setActiveModal] = useState<ModalAction | null>(null);
   const [reason, setReason] = useState("");
-  const [pauseReason, setPauseReason] = useState<MatchPauseReason>("injury");
+  const [pauseReason, setPauseReason] = useState<MatchPauseReason>("player_injury");
   const [pauseDetails, setPauseDetails] = useState("");
   const [newKickoff, setNewKickoff] = useState("");
   const [submitError, setSubmitError] = useState("");
@@ -243,7 +243,7 @@ export function MatchStatusManager({
   const openModal = (action: ModalAction) => {
     setActiveModal(action);
     setReason("");
-    setPauseReason("injury");
+    setPauseReason("player_injury");
     setPauseDetails("");
     setNewKickoff("");
     setSubmitError("");
@@ -259,6 +259,10 @@ export function MatchStatusManager({
       normalizedReason.length < 3
     ) {
       setSubmitError("A reason with at least 3 characters is required.");
+      return;
+    }
+    if (activeModal === "pause" && pauseReason === "other" && pauseDetails.trim().length < 3) {
+      setSubmitError("Please describe the reason (at least 3 characters).");
       return;
     }
     if (activeModal === "reschedule" && !newKickoff) {
@@ -849,22 +853,60 @@ export function MatchStatusManager({
                         setPauseReason(event.target.value as MatchPauseReason)
                       }
                     >
-                      <option value="injury">Injury</option>
-                      <option value="offside_dispute">Offside dispute</option>
-                      <option value="weather">Weather</option>
-                      <option value="referee_discussion">Referee discussion</option>
-                      <option value="other">Other</option>
+<optgroup label="Medical">
+  <option value="player_injury">Player Injury</option>
+  <option value="serious_injury">Serious Injury</option>
+  <option value="medical_emergency">Medical Emergency</option>
+</optgroup>
+<optgroup label="Weather & Ground">
+  <option value="heavy_rain">Heavy Rain</option>
+  <option value="lightning_thunderstorm">Lightning / Thunderstorm</option>
+  <option value="strong_wind">Strong Wind</option>
+  <option value="poor_ground_conditions">Poor Ground Conditions</option>
+  <option value="floodlight_failure">Floodlight Failure</option>
+</optgroup>
+<optgroup label="Players & Team Fights">
+  <option value="player_fight">Player Fight</option>
+  <option value="fight_between_teams">Fight Between Teams</option>
+  <option value="argument_between_players">Argument Between Players</option>
+  <option value="fight_involving_substitutes_or_officials">Fight Involving Substitutes or Officials</option>
+</optgroup>
+<optgroup label="Referee Decisions & Disputes">
+  <option value="goal_controversy">Goal Controversy</option>
+  <option value="offside_controversy">Offside Controversy</option>
+  <option value="penalty_decision_dispute">Penalty Decision Dispute</option>
+  <option value="referee_decision_dispute">Referee Decision Dispute</option>
+</optgroup>
+<optgroup label="Discipline & Security">
+  <option value="crowd_disturbance">Crowd Disturbance</option>
+  <option value="spectator_entered_ground">Spectator Entered the Ground</option>
+  <option value="security_issue">Security Issue</option>
+</optgroup>
+<optgroup label="Officials & Equipment">
+  <option value="referee_consultation">Referee Consultation</option>
+  <option value="player_equipment_issue">Player Equipment Issue</option>
+  <option value="goal_net_issue">Goal / Net Issue</option>
+  <option value="technical_issue">Technical Issue</option>
+</optgroup>
+<optgroup label="Other">
+  <option value="other">Other Reason</option>
+</optgroup>
                     </select>
                   </label>
                   <label className="grid gap-1.5 text-sm">
-                    Additional details (optional)
+                    Additional details {pauseReason === "other" ? "(required)" : "(optional)"}
                     <Textarea
                       className={tModal.input}
+                      required={pauseReason === "other"}
+                      minLength={pauseReason === "other" ? 3 : undefined}
                       maxLength={500}
                       value={pauseDetails}
                       onChange={(event) => setPauseDetails(event.target.value)}
-                      placeholder="Add a short explanation if needed."
+                      placeholder={pauseReason === "other" ? "Please describe the reason." : "Add a short explanation if needed."}
                     />
+                    <span className="text-xs text-muted-foreground">
+                      Add details if needed. A description is required for Other Reason.
+                    </span>
                   </label>
                 </div>
               ) : activeModal === "reschedule" ? (
