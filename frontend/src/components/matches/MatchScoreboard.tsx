@@ -17,6 +17,7 @@ import {
   formatMatchEventTime,
   getMatchPauseDetails,
   getMatchStoppedMinuteLabel,
+  isTimedPlayingMatchPhase,
 } from "@/utils/matchTiming";
 import { refId } from "@/utils/refs";
 import { STATUS_LABEL, STATUS_TONE, STAGE_LABEL } from "@/utils/matchDetails";
@@ -37,12 +38,7 @@ const EVENT_LABEL: Record<MatchEventKind, string> = {
   red_card: "Red card",
 };
 
-/* ---------- Match phase / clock helpers ----------
- * ASSUMPTION: `match.phase` is a snake_case string (e.g. "first_half",
- * "half_time", "second_half", "full_time", "extra_time", "penalty_shootout").
- * Unknown values fall back to a humanised version of the raw string.
- * Edit PHASE_LABEL / NON_TIMED_PHASE below to match your real phase values.
- */
+/* ---------- Match phase / clock labels ---------- */
 const PHASE_LABEL: Record<string, string> = {
   first_half: "First Half",
   half_time: "Half Time",
@@ -55,8 +51,6 @@ const PHASE_LABEL: Record<string, string> = {
   penalty_shootout: "Penalty Shootout",
 };
 
-// Phases where the match clock is NOT running
-const NON_TIMED_PHASE = /half_time|full_time|break|penalt|shootout|not_started|pending|ended/;
 
 const humanize = (value: string) =>
   value.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
@@ -308,8 +302,11 @@ export function MatchScoreboard(props: MatchScoreboardProps) {
   /* ----- Live clock / phase ----- */
   const phaseKey = String(match.phase ?? "").toLowerCase();
   const isLive = match.status === "live";
-  const clockRunning = isLive && match.clock.isRunning && !NON_TIMED_PHASE.test(phaseKey);
-  const clockVisible = isLive || match.status === "completed";
+  const hasTimedPlayingPhase = isTimedPlayingMatchPhase(match.phase);
+  const clockRunning = isLive && match.clock.isRunning && hasTimedPlayingPhase;
+  // Show the clock only during a timed playing period. A stopped phase (HT, FT,
+  // extra-time break/completion, or a shootout) is not a paused in-play clock.
+  const clockVisible = isLive && hasTimedPlayingPhase;
   const pauseDetails = getMatchPauseDetails(match);
   const [now, setNow] = useState(() => Date.now());
 
