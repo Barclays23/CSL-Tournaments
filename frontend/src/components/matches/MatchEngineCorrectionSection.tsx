@@ -102,31 +102,85 @@ function getScore(match: SeasonMatch) {
     ).length,
   };
 }
+const PHASE_CORRECTION_ORDER: Record<CorrectablePhase, number> = {
+  first_half: 0,
+  half_time: 1,
+  second_half: 2,
+  regular_full_time: 3,
+  extra_time_first_half: 4,
+  extra_time_half_time: 5,
+  extra_time_second_half: 6,
+  extra_time_completed: 7,
+  penalty_shootout: 8,
+  penalty_shootout_completed: 9,
+};
+
 function correctionPhases(match: SeasonMatch): CorrectablePhase[] {
+  if (match.status !== "live" || !match.phase || match.phase === "full_time") return [];
+
   const options: CorrectablePhase[] = [
     "first_half",
     "half_time",
     "second_half",
     "regular_full_time",
   ];
-  if (match.stage !== "group" && match.decidingRules.extraTime.isAllowed)
-    options.push(
-      "extra_time_first_half",
-      "extra_time_half_time",
-      "extra_time_second_half",
-      "extra_time_completed",
-    );
-  const result = getScore(match);
-  if (
-    match.stage !== "group" &&
-    match.decidingRules.penaltyShootout.isAllowed &&
-    result.home === result.away
-  ) {
-    options.push("penalty_shootout");
-    if (match.penaltyShootout?.status === "completed")
-      options.push("penalty_shootout_completed");
+  if (match.stage !== "group" && match.decidingRules.extraTime.isAllowed) {
+    options.push("extra_time_first_half", "extra_time_half_time", "extra_time_second_half", "extra_time_completed");
   }
-  return options;
+
+  const score = getScore(match);
+  if (match.stage !== "group" && match.decidingRules.penaltyShootout.isAllowed && score.home === score.away) {
+    options.push("penalty_shootout");
+    if (match.penaltyShootout?.status === "completed") options.push("penalty_shootout_completed");
+  }
+
+  const currentOrder = PHASE_CORRECTION_ORDER[match.phase as CorrectablePhase];
+  if (currentOrder == null) return [];
+
+  const periodIndex: Record<CorrectablePhase, number> = {
+    first_half: 0,
+    half_time: 0,
+    second_half: 1,
+    regular_full_time: 1,
+    extra_time_first_half: 2,
+    extra_time_half_time: 2,
+    extra_time_second_half: 3,
+    extra_time_completed: 3,
+    penalty_shootout: match.decidingRules.extraTime.isAllowed ? 3 : 1,
+    penalty_shootout_completed: match.decidingRules.extraTime.isAllowed ? 3 : 1,
+  };
+  const periods = ["first_half", "second_half", "extra_time_first_half", "extra_time_second_half"] as const;
+  const elapsedByPeriod = [
+    match.clock.periodElapsedSecondsByPeriod.firstHalf,
+    match.clock.periodElapsedSecondsByPeriod.secondHalf,
+    match.clock.periodElapsedSecondsByPeriod.extraTimeFirstHalf,
+    match.clock.periodElapsedSecondsByPeriod.extraTimeSecondHalf,
+  ];
+  const requiredForPhase: Record<CorrectablePhase, number[]> = {
+    first_half: [],
+    half_time: [0],
+    second_half: [0],
+    regular_full_time: [0, 1],
+    extra_time_first_half: [0, 1],
+    extra_time_half_time: [0, 1, 2],
+    extra_time_second_half: [0, 1, 2],
+    extra_time_completed: [0, 1, 2, 3],
+    penalty_shootout: match.decidingRules.extraTime.isAllowed ? [0, 1, 2, 3] : [0, 1],
+    penalty_shootout_completed: match.decidingRules.extraTime.isAllowed ? [0, 1, 2, 3] : [0, 1],
+  };
+  const requiredSeconds = (index: number) =>
+    (index < 2 ? match.matchDurationMinutes / 2 : match.decidingRules.extraTime.durationMinutes / 2) * 60;
+
+  return options.filter((candidate) => {
+    if (PHASE_CORRECTION_ORDER[candidate] >= currentOrder) return false;
+    const targetIndex = periodIndex[candidate];
+    if (elapsedByPeriod.some((elapsed, index) => index > targetIndex && elapsed > 0)) return false;
+    if ([...match.goals, ...(match.cards ?? [])].some((event) =>
+      event.period != null && periods.indexOf(event.period) > targetIndex,
+    )) return false;
+    if ((match.penaltyShootout?.kicks.length ?? 0) > 0 && PHASE_CORRECTION_ORDER[candidate] < PHASE_CORRECTION_ORDER.penalty_shootout) return false;
+    return requiredForPhase[candidate].every((index) => elapsedByPeriod[index] >= requiredSeconds(index));
+  });
 }
 
 export function MatchEngineCorrectionSection({
@@ -148,14 +202,13 @@ export function MatchEngineCorrectionSection({
     ...match.clock.periodElapsedSecondsByPeriod,
   });
   const [clockReason, setClockReason] = useState("");
-  const [phase, setPhase] = useState<CorrectablePhase>(() =>
-    match.phase && match.phase !== "full_time" ? match.phase : "first_half",
-  );
+  const [phase, setPhase] = useState<CorrectablePhase | null>(null);
   const [phaseReason, setPhaseReason] = useState("");
   const [saving, setSaving] = useState(false);
   const [tab, setTab] = useState<TabKey>("kickoff");
   const candidates = useMemo(() => correctionPhases(match), [match]);
-  if (!isAdmin || !match.actualStartedAt) return null;
+  const selectedCorrectionPhase = phase && candidates.includes(phase) ? phase : null;
+  if (!isAdmin || match.status !== "live" || !match.actualStartedAt) return null;
   const clockStopped = !match.clock.isRunning && !match.clock.clockStartedAt;
   const lastReachedPeriodIndex = getLastPlayedPeriodIndex(match);
   const extraTimeClockUnavailable = match.stage === "group" || !match.decidingRules.extraTime.isAllowed;
@@ -232,7 +285,7 @@ export function MatchEngineCorrectionSection({
   };
   const submitPhase = async () => {
     if (
-      !candidates.includes(phase) ||
+      !selectedCorrectionPhase ||
       phaseReason.trim().length < 3 ||
       !clockStopped
     )
@@ -240,10 +293,11 @@ export function MatchEngineCorrectionSection({
     setSaving(true);
     try {
       const response = await correctSeasonMatchPhase(seasonId, match._id, {
-        phase,
+        phase: selectedCorrectionPhase,
         reason: phaseReason.trim(),
       });
       publish(response.data, "Match phase corrected");
+      setPhase(null);
       setPhaseReason("");
     } catch (error) {
       toast.error(
@@ -265,9 +319,7 @@ export function MatchEngineCorrectionSection({
   const dirty: Record<TabKey, boolean> = {
     kickoff: kickoffReason.trim().length > 0,
     clock: clockChanged,
-    phase:
-      phase !==
-      (match.phase && match.phase !== "full_time" ? match.phase : "first_half"),
+    phase: Boolean(selectedCorrectionPhase),
   };
   const currentPhase =
     match.phase && match.phase !== "full_time"
@@ -481,58 +533,52 @@ export function MatchEngineCorrectionSection({
             {activeTab === "phase" ? (
               <>
                 <div className={`rounded-xl border p-3 text-xs leading-relaxed ${t.note}`}>
-                  <p className="font-semibold">Use Phase Correction only when the saved Match phase is incorrect.</p>
+                  <p className="font-semibold">Phase Correction is a rollback tool. Use it only to undo an incorrect or accidental phase advance.</p>
                   <ul className="mt-1 list-disc space-y-1 pl-4">
-                    <li>It is an audited correction, not the normal way to move the Match forward.</li>
-                    <li>Check the recorded elapsed time and existing goals/cards before changing the phase. Earlier periods must have reached their configured duration.</li>
-                    <li>The clock values are not changed. The clock remains stopped after this correction.</li>
-                    <li>When the corrected phase is a timed playing period, press <strong>Resume Clock</strong> before play continues. For Half Time, Regular Full Time, Extra Time breaks/completion, or a shootout phase, use the normal next-phase controls when play is ready to continue.</li>
+                    <li>Only earlier phases that do not conflict with later clock time, goals, cards, or shootout kicks are offered.</li>
+                    <li>To move forward, use the normal controls in <strong>Match Phases &amp; Clock</strong>. Do not use Phase Correction for regular match progression.</li>
+                    <li>Phase Correction does not change recorded clock values and leaves the clock stopped. If you roll back to a timed playing phase, check the elapsed time and pause reason, then use <strong>Resume Clock</strong> when play is ready.</li>
+                    <li>Breaks, Regular Full Time and shootout transitions must be handled through the normal phase controls.</li>
+                    <li>Every correction requires a reason and is recorded in the Match audit history.</li>
                   </ul>
                 </div>
-                {!clockStopped ? (
-                  <p
-                    className={`rounded-lg border px-3 py-1.5 text-xs ${t.note}`}
-                  >
-                    Phase Correction is available only while the Match clock is stopped.
+                {candidates.length === 0 ? (
+                  <p className={`rounded-lg border px-3 py-2 text-xs ${t.note}`}>
+                    There is no earlier valid phase to roll back to. Continue using the normal Match Phases &amp; Clock controls for forward progression.
                   </p>
-                ) : null}
-                <label className="grid gap-1 text-xs sm:max-w-xs">
-                  Corrected phase
-                  <select
-                    className={fieldClass("accent")}
-                    value={phase}
-                    disabled={saving || !clockStopped}
-                    onChange={(event) =>
-                      setPhase(event.target.value as CorrectablePhase)
-                    }
-                  >
-                    {candidates.map((candidate) => (
-                      <option key={candidate} value={candidate}>
-                        {PHASE_LABEL[candidate]}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
-                  {reasonField(
-                    phaseReason,
-                    setPhaseReason,
-                    "Why is the current phase incorrect?",
-                    saving || !clockStopped,
-                  )}
-                  <Button
-                    size="sm"
-                    disabled={
-                      saving ||
-                      !clockStopped ||
-                      !candidates.includes(phase) ||
-                      phaseReason.trim().length < 3
-                    }
-                    onClick={() => void submitPhase()}
-                  >
-                    {saving ? "Saving…" : "Correct phase"}
-                  </Button>
-                </div>
+                ) : (
+                  <>
+                    {!clockStopped ? (
+                      <p className={`rounded-lg border px-3 py-1.5 text-xs ${t.note}`}>
+                        Phase Correction is available only while the Match clock is stopped.
+                      </p>
+                    ) : null}
+                    <label className="grid gap-1 text-xs sm:max-w-xs">
+                      Roll back to phase
+                      <select
+                        className={fieldClass("accent")}
+                        value={selectedCorrectionPhase ?? ""}
+                        disabled={saving || !clockStopped}
+                        onChange={(event) => setPhase(event.target.value ? event.target.value as CorrectablePhase : null)}
+                      >
+                        <option value="">Choose an earlier phase</option>
+                        {candidates.map((candidate) => (
+                          <option key={candidate} value={candidate}>{PHASE_LABEL[candidate]}</option>
+                        ))}
+                      </select>
+                    </label>
+                    <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
+                      {reasonField(phaseReason, setPhaseReason, "Why must the current phase be rolled back?", saving || !clockStopped)}
+                      <Button
+                        size="sm"
+                        disabled={saving || !clockStopped || !selectedCorrectionPhase || phaseReason.trim().length < 3}
+                        onClick={() => void submitPhase()}
+                      >
+                        {saving ? "Saving…" : "Correct phase"}
+                      </Button>
+                    </div>
+                  </>
+                )}
               </>
             ) : null}
           </div>
