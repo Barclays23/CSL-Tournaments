@@ -171,6 +171,7 @@ export class SeasonMatchService implements ISeasonMatchService {
     reason: string | null = null,
     serializeSeasonStart = false,
     requireAuctionCompleted = false,
+    pauseMetadata?: { code: import("./seasonMatch.types.js").MatchPauseReason; category: import("./seasonMatch.types.js").MatchPauseCategory; details: string | null },
   ): Promise<SeasonMatchResponseDto> {
     const actorRef = this.requireActor(actor);
     const timestamp = new Date();
@@ -183,6 +184,11 @@ export class SeasonMatchService implements ISeasonMatchService {
       previousValue,
       newValue: nextValue,
       reason,
+      ...(pauseMetadata ? {
+        pauseReasonCode: pauseMetadata.code,
+        pauseReasonCategory: pauseMetadata.category,
+        pauseDetails: pauseMetadata.details,
+      } : {}),
     };
     const saved = await this._seasonMatchRepo.applyOperationalUpdate(
       String(match._id),
@@ -251,16 +257,16 @@ export class SeasonMatchService implements ISeasonMatchService {
     if (details && (details.length < 3 || details.length > 500)) throw new AppError("Pause details must contain 3 to 500 characters.", 422, "MATCH_PAUSE_DETAILS_INVALID");
     if (input.reason === "other" && !details) throw new AppError("Please describe the reason when Other Reason is selected.", 422, "MATCH_PAUSE_DETAILS_REQUIRED");
     const clock = stopTimedPeriodClock(match, new Date());
-    const result = await this.persistOperation(match, { clock }, "pause_clock", actor, selected.label + (details ? " — " + details : ""));
-    const latest = await this._seasonMatchRepo.findById(String(match._id));
-    if (latest?.auditHistory?.length) {
-      const lastEntry = latest.auditHistory[latest.auditHistory.length - 1];
-      lastEntry.pauseReasonCode = input.reason;
-      lastEntry.pauseReasonCategory = selected.category;
-      lastEntry.pauseDetails = details || null;
-      await this._seasonMatchRepo.save(latest);
-    }
-    return result;
+    return this.persistOperation(
+      match,
+      { clock },
+      "pause_clock",
+      actor,
+      selected.label + (details ? " — " + details : ""),
+      false,
+      false,
+      { code: input.reason, category: selected.category, details: details || null },
+    );
   }
 
   async undoAccidentalStart(id: string, input: import("./seasonMatch.dto.js").UndoAccidentalStartDto, actor?: string): Promise<SeasonMatchResponseDto> {
