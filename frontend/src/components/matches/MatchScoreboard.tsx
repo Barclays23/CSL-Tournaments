@@ -457,7 +457,7 @@ export function MatchScoreboard(props: MatchScoreboardProps) {
               </span>
               {isLive && pauseDetails ? (
                 <span className="rounded-full border border-warning/30 bg-warning/10 px-3 py-1 text-[11px] font-bold text-warning">
-                  Clock Paused
+                  Match Stopped Temporarily
                 </span>
               ) : null}
               {pauseDetails ? (
