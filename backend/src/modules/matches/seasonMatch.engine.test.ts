@@ -372,3 +372,26 @@ test("phase correction allows only a rollback to an earlier phase", () => {
     (error: unknown) => error instanceof AppError && error.errorCode === "MATCH_PHASE_CORRECTION_FORWARD_NOT_ALLOWED",
   );
 });
+
+test("phase correction cannot roll back before recorded penalty shootout kicks", () => {
+  const inShootout = match({
+    phase: "penalty_shootout",
+    penaltyShootout: {
+      status: "in_progress",
+      homeTeamScore: 1,
+      awayTeamScore: 0,
+      kicks: [
+        {
+          seasonTeamRef: "507f1f77bcf86cd799439014" as unknown as SeasonMatchEntity["homeSeasonTeamRef"],
+          playerRef: null,
+          result: "scored",
+        },
+      ],
+    },
+  });
+
+  errorCode(
+    () => assertPhaseCorrectionIsRollback(inShootout, "regular_full_time"),
+    "MATCH_PHASE_CORRECTION_SHOOTOUT_HISTORY",
+  );
+});

@@ -4,6 +4,7 @@ import { seasonPreviewRepository } from "./seasonRepository.js";
 import type { MockSeasonMatch } from "./seasonSeed.js";
 import { readDb, writeSession } from "./store.js";
 import { readSeasonDb } from "./seasonStore.js";
+import { getMatchPhaseCorrectionCandidates } from "../utils/matchPhaseCorrection.js";
 import {
   resetMockSeasonRepositoryState,
   seedMockSeasonMatch,
@@ -936,5 +937,100 @@ test("resuming a started Postponed match rechecks venue availability", async () 
   await expectCode(
     () => seasonPreviewRepository.changeSeasonMatchStatus(first.seasonId, first.match._id, { action: "resume" }),
     "VENUE_ALREADY_HAS_LIVE_MATCH",
+  );
+});
+
+test("phase correction UI hides candidates until configured period durations are complete", () => {
+  const { match } = seedMockSeasonMatch({
+    stage: "final",
+    phase: "second_half",
+    matchDurationMinutes: 30,
+    clock: {
+      isRunning: false,
+      clockStartedAt: null,
+      periodElapsedSecondsByPeriod: {
+        firstHalf: 899,
+        secondHalf: 0,
+        extraTimeFirstHalf: 0,
+        extraTimeSecondHalf: 0,
+      },
+    },
+  });
+
+  const candidates = getMatchPhaseCorrectionCandidates(
+    match as unknown as Parameters<typeof getMatchPhaseCorrectionCandidates>[0],
+  );
+  assert.ok(candidates.includes("first_half"));
+  assert.ok(!candidates.includes("half_time"));
+  assert.ok(!candidates.includes("second_half"));
+});
+
+test("phase correction UI hides Extra Time completion until both Extra Time halves reach duration", () => {
+  const { match } = seedMockSeasonMatch({
+    stage: "final",
+    phase: "penalty_shootout",
+    matchDurationMinutes: 30,
+    decidingRules: {
+      extraTime: { isAllowed: true, durationMinutes: 10 },
+      penaltyShootout: { isAllowed: true },
+    },
+    clock: {
+      isRunning: false,
+      clockStartedAt: null,
+      periodElapsedSecondsByPeriod: {
+        firstHalf: 900,
+        secondHalf: 900,
+        extraTimeFirstHalf: 300,
+        extraTimeSecondHalf: 299,
+      },
+    },
+  });
+
+  const candidates = getMatchPhaseCorrectionCandidates(
+    match as unknown as Parameters<typeof getMatchPhaseCorrectionCandidates>[0],
+  );
+  assert.ok(candidates.includes("extra_time_second_half"));
+  assert.ok(!candidates.includes("extra_time_completed"));
+});
+
+test("mock repository cannot roll back before recorded penalty shootout kicks", async () => {
+  const { seasonId, match } = seedMockSeasonMatch({
+    stage: "final",
+    phase: "penalty_shootout",
+    decidingRules: {
+      extraTime: { isAllowed: false, durationMinutes: 10 },
+      penaltyShootout: { isAllowed: true },
+    },
+    clock: {
+      isRunning: false,
+      clockStartedAt: null,
+      periodElapsedSecondsByPeriod: {
+        firstHalf: 900,
+        secondHalf: 900,
+        extraTimeFirstHalf: 0,
+        extraTimeSecondHalf: 0,
+      },
+    },
+    penaltyShootout: {
+      status: "pending",
+      homeTeamScore: 1,
+      awayTeamScore: 0,
+      kicks: [
+        {
+          seasonTeamRef: "mock-team",
+          playerRef: null,
+          result: "scored",
+        },
+      ],
+    },
+  });
+
+  await expectCode(
+    () =>
+      seasonPreviewRepository.correctSeasonMatchPhase(seasonId, match._id, {
+        phase: "regular_full_time",
+        reason: "Correct the saved phase",
+      }),
+    "MATCH_PHASE_CORRECTION_SHOOTOUT_HISTORY",
   );
 });
