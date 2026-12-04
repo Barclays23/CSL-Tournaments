@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { AppError } from "../../shared/errors/appError.js";
 import {
+  assertPhaseCorrectionPeriodsComplete,
   assertTimedPeriodMayEnd,
   eventElapsedSeconds,
   getPeriodElapsedSeconds,
@@ -289,4 +290,62 @@ test("Extra Time phase endings use the configured Extra Time half duration", () 
   assert.doesNotThrow(
     () => assertTimedPeriodMayEnd(running, "extra_time_first_half", "Extra Time Half Time", new Date("2026-11-27T10:35:00.000Z")),
   );
+});
+
+
+test("a clock correction to the nominal duration does not allow a paused phase transition", () => {
+  const pausedAfterCorrection = match({
+    phase: "first_half",
+    clock: {
+      isRunning: false,
+      clockStartedAt: null,
+      periodElapsedSecondsByPeriod: { ...zeroElapsed, firstHalf: 900 },
+    },
+    auditHistory: [{
+      action: "clock_correction",
+      actor: "507f1f77bcf86cd799439016" as unknown as SeasonMatchEntity["auditHistory"][number]["actor"],
+      timestamp: new Date("2026-11-27T10:15:00.000Z"),
+      previousValue: { phase: "first_half", clock: { isRunning: false, clockStartedAt: null, periodElapsedSecondsByPeriod: { ...zeroElapsed, firstHalf: 600 } } },
+      newValue: { phase: "first_half", clock: { isRunning: false, clockStartedAt: null, periodElapsedSecondsByPeriod: { ...zeroElapsed, firstHalf: 900 } } },
+      reason: "Corrected the recorded period length",
+    }],
+  });
+  errorCode(
+    () => assertTimedPeriodMayEnd(pausedAfterCorrection, "first_half", "Half Time"),
+    "MATCH_PHASE_CLOCK_PAUSED",
+  );
+});
+
+test("phase correction cannot skip any required timed period", () => {
+  const incompleteSecondHalf = match({
+    stage: "final",
+    decidingRules: { extraTime: { isAllowed: true, durationMinutes: 10 }, penaltyShootout: { isAllowed: true } },
+    clock: {
+      isRunning: false,
+      clockStartedAt: null,
+      periodElapsedSecondsByPeriod: { ...zeroElapsed, firstHalf: 900, secondHalf: 900, extraTimeFirstHalf: 300, extraTimeSecondHalf: 0 },
+    },
+  });
+  assert.throws(
+    () => assertPhaseCorrectionPeriodsComplete(incompleteSecondHalf, "extra_time_completed"),
+    (error: unknown) => error instanceof AppError && error.errorCode === "MATCH_PHASE_PERIOD_INCOMPLETE",
+  );
+  assert.throws(
+    () => assertPhaseCorrectionPeriodsComplete(incompleteSecondHalf, "penalty_shootout_completed"),
+    (error: unknown) => error instanceof AppError && error.errorCode === "MATCH_PHASE_PERIOD_INCOMPLETE",
+  );
+});
+
+test("phase correction accepts completed periods and configured Extra Time duration", () => {
+  const completedExtraTime = match({
+    stage: "final",
+    decidingRules: { extraTime: { isAllowed: true, durationMinutes: 10 }, penaltyShootout: { isAllowed: true } },
+    clock: {
+      isRunning: false,
+      clockStartedAt: null,
+      periodElapsedSecondsByPeriod: { ...zeroElapsed, firstHalf: 900, secondHalf: 900, extraTimeFirstHalf: 300, extraTimeSecondHalf: 300 },
+    },
+  });
+  assert.doesNotThrow(() => assertPhaseCorrectionPeriodsComplete(completedExtraTime, "extra_time_completed"));
+  assert.doesNotThrow(() => assertPhaseCorrectionPeriodsComplete(completedExtraTime, "penalty_shootout_completed"));
 });

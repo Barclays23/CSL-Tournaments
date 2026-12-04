@@ -169,25 +169,13 @@ export function assertMockTimedPeriodMayEnd(
 ): void {
   const elapsedSeconds = mockPeriodElapsedSeconds(match, period, nowMs);
   const requiredSeconds = mockPeriodLengthMinutes(match, period) * 60;
-  const history = match.auditHistory ?? [];
-  const lastPauseIndex = history.map((entry) => entry.action).lastIndexOf("pause_clock");
-  const lastClockCorrectionIndex = history.map((entry) => entry.action).lastIndexOf("clock_correction");
-  const correction = lastClockCorrectionIndex > lastPauseIndex ? history[lastClockCorrectionIndex] : undefined;
-  const clockKey: Record<MatchTimedPeriod, keyof MockSeasonMatch["clock"]["periodElapsedSecondsByPeriod"]> = {
-    first_half: "firstHalf",
-    second_half: "secondHalf",
-    extra_time_first_half: "extraTimeFirstHalf",
-    extra_time_second_half: "extraTimeSecondHalf",
-  };
-  const key = clockKey[period];
-  const previousCorrectedSeconds = correction?.previousValue.clock?.periodElapsedSecondsByPeriod[key];
-  const newCorrectedSeconds = correction?.newValue.clock?.periodElapsedSecondsByPeriod[key];
-  const currentPeriodWasCorrectedToDuration = previousCorrectedSeconds !== undefined
-    && newCorrectedSeconds !== undefined
-    && newCorrectedSeconds > previousCorrectedSeconds
-    && newCorrectedSeconds >= requiredSeconds;
-  if ((!match.clock.isRunning || !match.clock.clockStartedAt) && !currentPeriodWasCorrectedToDuration) {
-    fail(409, "Resume the Match clock before changing the phase. A manually paused Match must continue running; alternatively, use the audited Match Clock correction to increase this period to its scheduled duration first.", "MATCH_PHASE_CLOCK_PAUSED");
+
+  if (!match.clock.isRunning || !match.clock.clockStartedAt) {
+    fail(
+      409,
+      "Resume the Match clock before changing the phase. A manually paused Match must be running before any phase transition is allowed, even after an audited clock correction.",
+      "MATCH_PHASE_CLOCK_PAUSED",
+    );
   }
   if (elapsedSeconds >= requiredSeconds) return;
   const formatDuration = (seconds: number) => {
@@ -203,7 +191,11 @@ export function assertMockTimedPeriodMayEnd(
   };
   const required = formatDuration(requiredSeconds);
   const current = formatDuration(elapsedSeconds);
-  fail(409, `Cannot change to ${nextPhaseLabel} yet. ${labels[period]} must reach at least ${required}; the current elapsed time is ${current}. Let the clock run until ${required}, or use the audited Match Clock correction to adjust the elapsed time to at least ${required} first.`, "MATCH_PHASE_EARLY");
+  fail(
+    409,
+    `Cannot change to ${nextPhaseLabel} yet. ${labels[period]} must reach at least ${required}; the current elapsed time is ${current}. Let the clock run until ${required}, or correct the stored elapsed time and then resume the clock before changing the phase.`,
+    "MATCH_PHASE_EARLY",
+  );
 }
 
 export function assertMockPhaseTransitionAllowed(
@@ -309,6 +301,38 @@ export function resolveMockClockCorrection(
   return next;
 }
 
+function assertMockPhaseCorrectionPeriodsComplete(
+  match: MockSeasonMatch,
+  phase: Exclude<MockSeasonMatch["phase"], null | "full_time">,
+  fail: MockFail,
+): void {
+  const requiresExtraTime = match.decidingRules.extraTime.isAllowed;
+  const requiredPeriods: Record<Exclude<MockSeasonMatch["phase"], null | "full_time">, MatchTimedPeriod[]> = {
+    first_half: [],
+    half_time: ["first_half"],
+    second_half: ["first_half"],
+    regular_full_time: ["first_half", "second_half"],
+    extra_time_first_half: ["first_half", "second_half"],
+    extra_time_half_time: ["first_half", "second_half", "extra_time_first_half"],
+    extra_time_second_half: ["first_half", "second_half", "extra_time_first_half"],
+    extra_time_completed: ["first_half", "second_half", "extra_time_first_half", "extra_time_second_half"],
+    penalty_shootout: requiresExtraTime
+      ? ["first_half", "second_half", "extra_time_first_half", "extra_time_second_half"]
+      : ["first_half", "second_half"],
+    penalty_shootout_completed: requiresExtraTime
+      ? ["first_half", "second_half", "extra_time_first_half", "extra_time_second_half"]
+      : ["first_half", "second_half"],
+  };
+  for (const period of requiredPeriods[phase]) {
+    const elapsed = match.clock.periodElapsedSecondsByPeriod[CLOCK_KEY[period]];
+    const required = mockPeriodLengthMinutes(match, period) * 60;
+    if (elapsed < required) {
+      const label = period.replaceAll("_", " ").replace(/\b\w/g, (letter) => letter.toUpperCase());
+      fail(409, `${label} must reach its configured duration before the Match phase can be corrected. Required: ${required} seconds; recorded: ${elapsed} seconds.`, "MATCH_PHASE_PERIOD_INCOMPLETE");
+    }
+  }
+}
+
 export function assertMockPhaseCorrectionAllowed(
   match: MockSeasonMatch,
   phase: Exclude<MockSeasonMatch["phase"], null | "full_time">,
@@ -328,10 +352,8 @@ export function assertMockPhaseCorrectionAllowed(
     extra_time_half_time: 2,
     extra_time_second_half: 3,
     extra_time_completed: 3,
-    penalty_shootout: match.clock.periodElapsedSecondsByPeriod.extraTimeFirstHalf > 0
-      || match.clock.periodElapsedSecondsByPeriod.extraTimeSecondHalf > 0 ? 3 : 1,
-    penalty_shootout_completed: match.clock.periodElapsedSecondsByPeriod.extraTimeFirstHalf > 0
-      || match.clock.periodElapsedSecondsByPeriod.extraTimeSecondHalf > 0 ? 3 : 1,
+    penalty_shootout: match.decidingRules.extraTime.isAllowed ? 3 : 1,
+    penalty_shootout_completed: match.decidingRules.extraTime.isAllowed ? 3 : 1,
   };
   if (!Object.hasOwn(indexByPhase, phase)) {
     fail(422, "Choose a valid Match phase.", "INVALID_MATCH_PHASE");
@@ -351,6 +373,7 @@ export function assertMockPhaseCorrectionAllowed(
       fail(409, "Extra Time is not enabled for this fixture.", "EXTRA_TIME_DISABLED");
     }
   }
+  assertMockPhaseCorrectionPeriodsComplete(match, phase, fail);
   if (phase.startsWith("penalty_shootout")) {
     if (match.stage === "group" || !match.decidingRules.penaltyShootout.isAllowed || homeScore !== awayScore) {
       fail(409, "Penalty Shootout is not valid for this fixture state.", "SHOOTOUT_NOT_ALLOWED");

@@ -15,7 +15,7 @@ import {
   calculateCompletedMatchWinner,
 } from "./seasonMatch.completionRules.js";
 import { assertMatchStatusTransition } from "./seasonMatch.statusRules.js";
-import { getTimedPeriodForPhase, getLastAvailablePeriodIndex, MATCH_TIMED_PERIODS, MATCH_PERIOD_CLOCK_KEYS, resolveMatchEventTiming, stopTimedPeriodClock, startTimedPeriodClock, eventElapsedSeconds, assertTimedPeriodMayEnd, type MatchPhaseAction, type MatchEventTimingInput } from "./seasonMatch.engine.js";
+import { getTimedPeriodForPhase, getLastAvailablePeriodIndex, MATCH_TIMED_PERIODS, MATCH_PERIOD_CLOCK_KEYS, resolveMatchEventTiming, stopTimedPeriodClock, startTimedPeriodClock, eventElapsedSeconds, assertTimedPeriodMayEnd, assertPhaseCorrectionPeriodsComplete, type MatchPhaseAction, type MatchEventTimingInput } from "./seasonMatch.engine.js";
 import { assertPhaseTransitionAllowed, getRegularFullTimeOutcome, getExtraTimeOutcome } from "./seasonMatch.phaseRules.js";
 import { AppError } from "../../shared/errors/appError.js";
 import type { PaginatedResult } from "../../shared/types/common.types.js";
@@ -544,8 +544,8 @@ export class SeasonMatchService implements ISeasonMatchService {
       first_half: 0, half_time: 0, second_half: 1, regular_full_time: 1,
       extra_time_first_half: 2, extra_time_half_time: 2,
       extra_time_second_half: 3, extra_time_completed: 3,
-      penalty_shootout: match.clock.periodElapsedSecondsByPeriod.extraTimeFirstHalf > 0 || match.clock.periodElapsedSecondsByPeriod.extraTimeSecondHalf > 0 ? 3 : 1,
-      penalty_shootout_completed: match.clock.periodElapsedSecondsByPeriod.extraTimeFirstHalf > 0 || match.clock.periodElapsedSecondsByPeriod.extraTimeSecondHalf > 0 ? 3 : 1,
+      penalty_shootout: match.decidingRules.extraTime.isAllowed ? 3 : 1,
+      penalty_shootout_completed: match.decidingRules.extraTime.isAllowed ? 3 : 1,
     };
     const targetIndex = indexByPhase[phase];
     const elapsed = Object.values(match.clock.periodElapsedSecondsByPeriod);
@@ -560,6 +560,7 @@ export class SeasonMatchService implements ISeasonMatchService {
     if (phase.startsWith("extra_time_")) {
       if (match.stage === "group" || !match.decidingRules.extraTime.isAllowed) throw new AppError("Extra Time is not enabled for this fixture.", 409, "EXTRA_TIME_DISABLED");
     }
+    assertPhaseCorrectionPeriodsComplete(match, phase);
     if (phase.startsWith("penalty_shootout")) {
       const score = this.score(match);
       if (match.stage === "group" || !match.decidingRules.penaltyShootout.isAllowed || score.homeScore !== score.awayScore) {
