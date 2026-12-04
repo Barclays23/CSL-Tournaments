@@ -366,6 +366,9 @@ export function assertMockPhaseCorrectionAllowed(
   if (currentOrder < 0 || targetOrder == null || targetOrder >= currentOrder) {
     fail(409, "Phase Correction can only move the saved Match phase backward. Use the normal Match Phase controls to move forward.", "MATCH_PHASE_CORRECTION_FORWARD_NOT_ALLOWED");
   }
+  if (targetOrder < MOCK_PHASE_CORRECTION_ORDER.penalty_shootout && (match.penaltyShootout?.kicks.length ?? 0) > 0) {
+    fail(409, "The phase cannot be rolled back before the Penalty Shootout because recorded kicks already exist.", "MATCH_PHASE_CORRECTION_SHOOTOUT_HISTORY");
+  }
   const indexByPhase: Record<Exclude<MockSeasonMatch["phase"], null | "full_time">, number> = {
     first_half: 0,
     half_time: 0,
