@@ -12,6 +12,7 @@ import {
 } from "@/components/ui/Tones";
 import type { MatchPhase, SeasonMatch } from "@/types/seasonMatch.types";
 import { getLastPlayedPeriodIndex } from "@/utils/matchTiming";
+import { getMatchPhaseCorrectionCandidates } from "@/utils/matchPhaseCorrection";
 import {
   correctSeasonMatchActualKickoff,
   correctSeasonMatchClock,
@@ -78,96 +79,6 @@ function mmss(totalSeconds: number): string {
   const s = Math.floor(totalSeconds % 60);
   return `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
 }
-function getScore(match: SeasonMatch) {
-  const home =
-    typeof match.homeSeasonTeamRef === "string"
-      ? match.homeSeasonTeamRef
-      : match.homeSeasonTeamRef._id;
-  const away =
-    typeof match.awaySeasonTeamRef === "string"
-      ? match.awaySeasonTeamRef
-      : match.awaySeasonTeamRef._id;
-  return {
-    home: match.goals.filter(
-      (goal) =>
-        (typeof goal.scoringSeasonTeamRef === "string"
-          ? goal.scoringSeasonTeamRef
-          : goal.scoringSeasonTeamRef._id) === home,
-    ).length,
-    away: match.goals.filter(
-      (goal) =>
-        (typeof goal.scoringSeasonTeamRef === "string"
-          ? goal.scoringSeasonTeamRef
-          : goal.scoringSeasonTeamRef._id) === away,
-    ).length,
-  };
-}
-const PHASE_CORRECTION_ORDER: Record<CorrectablePhase, number> = {
-  first_half: 0,
-  half_time: 1,
-  second_half: 2,
-  regular_full_time: 3,
-  extra_time_first_half: 4,
-  extra_time_half_time: 5,
-  extra_time_second_half: 6,
-  extra_time_completed: 7,
-  penalty_shootout: 8,
-  penalty_shootout_completed: 9,
-};
-
-function correctionPhases(match: SeasonMatch): CorrectablePhase[] {
-  if (match.status !== "live" || !match.phase || match.phase === "full_time") return [];
-
-  const options: CorrectablePhase[] = [
-    "first_half",
-    "half_time",
-    "second_half",
-    "regular_full_time",
-  ];
-  if (match.stage !== "group" && match.decidingRules.extraTime.isAllowed) {
-    options.push(
-      "extra_time_first_half",
-      "extra_time_half_time",
-      "extra_time_second_half",
-      "extra_time_completed",
-    );
-  }
-  const result = getScore(match);
-  if (match.stage !== "group" && match.decidingRules.penaltyShootout.isAllowed && result.home === result.away) {
-    options.push("penalty_shootout");
-    if (match.penaltyShootout?.status === "completed") options.push("penalty_shootout_completed");
-  }
-
-  const currentOrder = PHASE_CORRECTION_ORDER[match.phase as CorrectablePhase];
-  if (currentOrder == null) return [];
-
-  const lastPeriodIndexByPhase: Record<CorrectablePhase, number> = {
-    first_half: 0,
-    half_time: 0,
-    second_half: 1,
-    regular_full_time: 1,
-    extra_time_first_half: 2,
-    extra_time_half_time: 2,
-    extra_time_second_half: 3,
-    extra_time_completed: 3,
-    penalty_shootout: match.decidingRules.extraTime.isAllowed ? 3 : 1,
-    penalty_shootout_completed: match.decidingRules.extraTime.isAllowed ? 3 : 1,
-  };
-  const timedPeriods = ["first_half", "second_half", "extra_time_first_half", "extra_time_second_half"] as const;
-
-  return options.filter((candidate) => {
-    if (PHASE_CORRECTION_ORDER[candidate] >= currentOrder) return false;
-    const targetPeriodIndex = lastPeriodIndexByPhase[candidate];
-    const laterElapsedTimeExists = Object.values(match.clock.periodElapsedSecondsByPeriod)
-      .some((seconds, index) => index > targetPeriodIndex && seconds > 0);
-    const laterEventExists = [...match.goals, ...(match.cards ?? [])].some((event) =>
-      event.period != null && timedPeriods.indexOf(event.period) > targetPeriodIndex,
-    );
-    const shootoutKicksExist = (match.penaltyShootout?.kicks.length ?? 0) > 0;
-    const rollsBackBeforeShootout = PHASE_CORRECTION_ORDER[candidate] < PHASE_CORRECTION_ORDER.penalty_shootout;
-    return !laterElapsedTimeExists && !laterEventExists && !(shootoutKicksExist && rollsBackBeforeShootout);
-  });
-}
 
 export function MatchEngineCorrectionSection({
   seasonId,
@@ -192,7 +103,7 @@ export function MatchEngineCorrectionSection({
   const [phaseReason, setPhaseReason] = useState("");
   const [saving, setSaving] = useState(false);
   const [tab, setTab] = useState<TabKey>("kickoff");
-  const candidates = useMemo(() => correctionPhases(match), [match]);
+  const candidates = useMemo(() => getMatchPhaseCorrectionCandidates(match), [match]);
   const selectedCorrectionPhase = phase && candidates.includes(phase) ? phase : null;
   if (!isAdmin || match.status !== "live" || !match.actualStartedAt) return null;
   const clockStopped = !match.clock.isRunning && !match.clock.clockStartedAt;
