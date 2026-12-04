@@ -143,7 +143,13 @@ export const decidingRulesUpdateSchema = z.object({
   reason: z.string().trim().min(3).max(1000).optional(),
 }).strict();
 
-export const pauseMatchClockSchema = z.object({ reason: z.enum(["injury", "offside_dispute", "weather", "referee_discussion", "other"]), details: z.string().trim().max(500).optional() }).strict();
+export const pauseMatchClockSchema = z.object({
+  reason: z.enum(["player_injury", "serious_injury", "medical_emergency", "heavy_rain", "lightning_thunderstorm", "strong_wind", "poor_ground_conditions", "floodlight_failure", "player_fight", "fight_between_teams", "argument_between_players", "fight_involving_substitutes_or_officials", "goal_controversy", "offside_controversy", "penalty_decision_dispute", "referee_decision_dispute", "crowd_disturbance", "spectator_entered_ground", "security_issue", "referee_consultation", "player_equipment_issue", "goal_net_issue", "technical_issue", "other"]),
+  details: z.string().trim().min(3).max(500).optional(),
+}).strict().refine((value) => value.reason !== "other" || Boolean(value.details?.trim()), {
+  message: "Please describe the reason when Other Reason is selected.",
+  path: ["details"],
+});
 export const undoAccidentalStartSchema = z.object({ reason: z.string().trim().min(3).max(1000) }).strict();
 
 export const matchStatusActionSchema = z.discriminatedUnion("action", [
