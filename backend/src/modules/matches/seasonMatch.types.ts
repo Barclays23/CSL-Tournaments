@@ -36,7 +36,7 @@ export interface MatchAuditSnapshot{
  pauseReasonCategory?:MatchPauseCategory;
  pauseDetails?:string|null;
 }
-export interface MatchAuditHistoryEntry{action:MatchAuditAction;actor:Types.ObjectId;timestamp:Date;previousValue:MatchAuditSnapshot;newValue:MatchAuditSnapshot;reason:string|null;}
+export interface MatchAuditHistoryEntry{action:MatchAuditAction;actor:Types.ObjectId;timestamp:Date;previousValue:MatchAuditSnapshot;newValue:MatchAuditSnapshot;reason:string|null;pauseReasonCode?:MatchPauseReason;pauseReasonCategory?:MatchPauseCategory;pauseDetails?:string|null;}
 export type MatchEventType = "goal" | "card";
 export type MatchEventOperation = "created" | "updated" | "deleted";
 export type MatchEventAuditValue =
