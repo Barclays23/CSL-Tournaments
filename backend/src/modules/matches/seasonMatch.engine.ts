@@ -165,7 +165,7 @@ const PHASE_CORRECTION_ORDER: Record<Exclude<SeasonMatchFields["phase"], null | 
 };
 
 export function assertPhaseCorrectionIsRollback(
-  match: Pick<SeasonMatchEntity, "phase">,
+  match: Pick<SeasonMatchEntity, "phase" | "penaltyShootout">,
   targetPhase: Exclude<SeasonMatchFields["phase"], null | "full_time">,
 ): void {
   const currentIndex = match.phase && match.phase !== "full_time"
@@ -177,6 +177,13 @@ export function assertPhaseCorrectionIsRollback(
       "Phase Correction can only move the saved Match phase backward. Use the normal Match Phase controls to move forward.",
       409,
       "MATCH_PHASE_CORRECTION_FORWARD_NOT_ALLOWED",
+    );
+  }
+  if (targetIndex < PHASE_CORRECTION_ORDER.penalty_shootout && (match.penaltyShootout?.kicks.length ?? 0) > 0) {
+    throw new AppError(
+      "The phase cannot be rolled back before the Penalty Shootout because recorded kicks already exist.",
+      409,
+      "MATCH_PHASE_CORRECTION_SHOOTOUT_HISTORY",
     );
   }
 }
