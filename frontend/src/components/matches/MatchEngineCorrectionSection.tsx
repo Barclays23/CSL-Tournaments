@@ -480,16 +480,20 @@ export function MatchEngineCorrectionSection({
 
             {activeTab === "phase" ? (
               <>
-                <p className="text-xs text-muted">
-                  Only phases compatible with the fixture rules are offered. The
-                  backend checks existing elapsed periods and events before
-                  saving.
-                </p>
+                <div className={`rounded-xl border p-3 text-xs leading-relaxed ${t.note}`}>
+                  <p className="font-semibold">Use Phase Correction only when the saved Match phase is incorrect.</p>
+                  <ul className="mt-1 list-disc space-y-1 pl-4">
+                    <li>It is an audited correction, not the normal way to move the Match forward.</li>
+                    <li>Check the recorded elapsed time and existing goals/cards before changing the phase. Earlier periods must have reached their configured duration.</li>
+                    <li>The clock values are not changed. The clock remains stopped after this correction.</li>
+                    <li>When the corrected phase is a timed playing period, press <strong>Resume Clock</strong> before play continues. For Half Time, Regular Full Time, Extra Time breaks/completion, or a shootout phase, use the normal next-phase controls when play is ready to continue.</li>
+                  </ul>
+                </div>
                 {!clockStopped ? (
                   <p
                     className={`rounded-lg border px-3 py-1.5 text-xs ${t.note}`}
                   >
-                    Pause the Match clock before correcting the phase.
+                    Phase Correction is available only while the Match clock is stopped.
                   </p>
                 ) : null}
                 <label className="grid gap-1 text-xs sm:max-w-xs">
