@@ -3,6 +3,7 @@ import { beforeEach, test } from "node:test";
 import { seasonPreviewRepository } from "./seasonRepository.js";
 import type { MockSeasonMatch } from "./seasonSeed.js";
 import { readDb, writeSession } from "./store.js";
+import { readSeasonDb } from "./seasonStore.js";
 import {
   resetMockSeasonRepositoryState,
   seedMockSeasonMatch,
@@ -98,6 +99,43 @@ function correctionGoal(
     goalType: "own_goal" as const,
     ...overrides,
   };
+}
+
+
+function fixtureTeamPairs(): { seasonId: string; pairs: Array<[string, string]> } {
+  const db = readSeasonDb();
+  const season = db.seasons.find((item) => item.status === "active");
+  if (!season) throw new Error("An active season is required for the venue tests.");
+  const teamIds = db.seasonTeams
+    .filter((team) => team.seasonRef === season._id && team.status === "active")
+    .map((team) => team._id);
+  if (teamIds.length < 4) throw new Error("At least four active Season Teams are required for the venue tests.");
+  return { seasonId: season._id, pairs: [[teamIds[0], teamIds[1]], [teamIds[2], teamIds[3]]] };
+}
+
+function scheduledVenueFixture(
+  homeSeasonTeamRef: string,
+  awaySeasonTeamRef: string,
+  venueRef: string,
+) {
+  return seedMockSeasonMatch({
+    status: "scheduled",
+    actualStartedAt: null,
+    phase: null,
+    homeSeasonTeamRef,
+    awaySeasonTeamRef,
+    venueRef,
+    clock: {
+      isRunning: false,
+      clockStartedAt: null,
+      periodElapsedSecondsByPeriod: {
+        firstHalf: 0,
+        secondHalf: 0,
+        extraTimeFirstHalf: 0,
+        extraTimeSecondHalf: 0,
+      },
+    },
+  });
 }
 
 beforeEach(() => {
@@ -783,5 +821,72 @@ test("completed mock correction returns matching original/corrected timing snaps
       ? audit.newValue.minute
       : null,
     15,
+  );
+});
+
+
+test("mock venue rule allows separate Live matches at different venues", async () => {
+  const { pairs } = fixtureTeamPairs();
+  const first = scheduledVenueFixture(...pairs[0], "venue-test-one");
+  const second = scheduledVenueFixture(...pairs[1], "venue-test-two");
+
+  await seasonPreviewRepository.startSeasonMatch(first.seasonId, first.match._id);
+  const startedSecond = await seasonPreviewRepository.startSeasonMatch(second.seasonId, second.match._id);
+
+  assert.equal(startedSecond.data.status, "live");
+  assert.equal(startedSecond.data.clock.isRunning, true);
+});
+
+test("mock venue rule rejects a second Live match at the same venue", async () => {
+  const { pairs } = fixtureTeamPairs();
+  const first = scheduledVenueFixture(...pairs[0], "venue-test-shared");
+  const second = scheduledVenueFixture(...pairs[1], "venue-test-shared");
+
+  await seasonPreviewRepository.startSeasonMatch(first.seasonId, first.match._id);
+  await expectCode(
+    () => seasonPreviewRepository.startSeasonMatch(second.seasonId, second.match._id),
+    "VENUE_ALREADY_HAS_LIVE_MATCH",
+  );
+});
+
+test("a paused Live match continues to occupy its venue", async () => {
+  const { pairs } = fixtureTeamPairs();
+  const first = scheduledVenueFixture(...pairs[0], "venue-test-paused");
+  const second = scheduledVenueFixture(...pairs[1], "venue-test-paused");
+
+  await seasonPreviewRepository.startSeasonMatch(first.seasonId, first.match._id);
+  await seasonPreviewRepository.pauseSeasonMatchClock(first.seasonId, first.match._id, { reason: "injury", details: "Player treatment" });
+  await expectCode(
+    () => seasonPreviewRepository.startSeasonMatch(second.seasonId, second.match._id),
+    "VENUE_ALREADY_HAS_LIVE_MATCH",
+  );
+});
+
+test("postponing a Live match frees its venue for another fixture", async () => {
+  const { pairs } = fixtureTeamPairs();
+  const first = scheduledVenueFixture(...pairs[0], "venue-test-postponed");
+  const second = scheduledVenueFixture(...pairs[1], "venue-test-postponed");
+
+  await seasonPreviewRepository.startSeasonMatch(first.seasonId, first.match._id);
+  await seasonPreviewRepository.pauseSeasonMatchClock(first.seasonId, first.match._id, { reason: "weather", details: "Heavy rain" });
+  await seasonPreviewRepository.changeSeasonMatchStatus(first.seasonId, first.match._id, { action: "postpone", reason: "Weather forced a postponement" });
+  const startedSecond = await seasonPreviewRepository.startSeasonMatch(second.seasonId, second.match._id);
+
+  assert.equal(startedSecond.data.status, "live");
+});
+
+test("resuming a started Postponed match rechecks venue availability", async () => {
+  const { pairs } = fixtureTeamPairs();
+  const first = scheduledVenueFixture(...pairs[0], "venue-test-resume");
+  const second = scheduledVenueFixture(...pairs[1], "venue-test-resume");
+
+  await seasonPreviewRepository.startSeasonMatch(first.seasonId, first.match._id);
+  await seasonPreviewRepository.pauseSeasonMatchClock(first.seasonId, first.match._id, { reason: "weather", details: "Heavy rain" });
+  await seasonPreviewRepository.changeSeasonMatchStatus(first.seasonId, first.match._id, { action: "postpone", reason: "Weather forced a postponement" });
+  await seasonPreviewRepository.startSeasonMatch(second.seasonId, second.match._id);
+
+  await expectCode(
+    () => seasonPreviewRepository.changeSeasonMatchStatus(first.seasonId, first.match._id, { action: "resume" }),
+    "VENUE_ALREADY_HAS_LIVE_MATCH",
   );
 });
