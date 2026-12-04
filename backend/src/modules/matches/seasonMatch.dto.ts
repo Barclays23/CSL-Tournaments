@@ -1,5 +1,5 @@
 import type { Asset } from "../../shared/types/common.types.js";
-import type { SeasonMatchStage, SeasonMatchStatus, SeasonGoalType, SeasonCardType, ShootoutStatus, ShootoutKickResult, MatchPhase, MatchTimedPeriod, MatchDecidingRules, MatchClock, MatchAuditHistoryEntry, MatchEventType, MatchEventOperation, MatchPauseReason } from "./seasonMatch.types.js";
+import type { SeasonMatchStage, SeasonMatchStatus, SeasonGoalType, SeasonCardType, ShootoutStatus, ShootoutKickResult, MatchPhase, MatchTimedPeriod, MatchDecidingRules, MatchClock, MatchAuditHistoryEntry, MatchEventType, MatchEventOperation, MatchPauseReason, MatchPauseCategory } from "./seasonMatch.types.js";
 
 export interface SeasonMatchResolutionDto {
   status: "cancelled" | "abandoned";
@@ -108,6 +108,9 @@ export interface MatchAuditHistoryDto {
   previousValue: MatchAuditSnapshotDto;
   newValue: MatchAuditSnapshotDto;
   reason: string | null;
+  pauseReasonCode?: MatchPauseReason;
+  pauseReasonCategory?: MatchPauseCategory;
+  pauseDetails?: string | null;
 }
 export type MatchEventAuditValueDto =
   | { eventType: "goal"; eventId: string; scoringSeasonTeamRef: string; scorerPlayerRef: string | null; playerSeasonTeamRef: string | null; goalType: SeasonGoalType; period: MatchTimedPeriod | null; minute: number | null; addedMinutes: number; createdAt: string | null }
