@@ -56,6 +56,8 @@ function completedMatch(overrides: Partial<SeasonMatchEntity> = {}): SeasonMatch
 function serviceFor(match = completedMatch(), playerStatus = "active") {
   let persistedHistory: unknown;
   let persistedGoals: unknown;
+  let persistedCards: unknown;
+  let persistedEventAudit: unknown;
   const repository = {
     findById: async () => match,
     findSeason: async () => ({
@@ -65,9 +67,11 @@ function serviceFor(match = completedMatch(), playerStatus = "active") {
     }),
     findPlayer: async () => ({ status: playerStatus }),
     findSoldLot: async () => ({ seasonTeamRef: new Types.ObjectId(ids.home) }),
-    correctCompletedMatch: async (_id: string, _updatedAt: Date, goals: unknown, _cards: unknown, _shootout: unknown, _winner: unknown, history: unknown) => {
+    correctCompletedMatch: async (_id: string, _updatedAt: Date, goals: unknown, cards: unknown, _shootout: unknown, _winner: unknown, history: unknown, _audit: unknown, eventAudit: unknown) => {
       persistedGoals = goals;
+      persistedCards = cards;
       persistedHistory = history;
+      persistedEventAudit = eventAudit;
       return match;
     },
     findPopulatedById: async () => ({
@@ -83,6 +87,8 @@ function serviceFor(match = completedMatch(), playerStatus = "active") {
     service: new SeasonMatchService(repository as unknown as SeasonMatchRepository),
     getHistory: () => persistedHistory as any,
     getGoals: () => persistedGoals as any,
+    getCards: () => persistedCards as any,
+    getEventAudit: () => persistedEventAudit as any,
   };
 }
 
@@ -186,4 +192,98 @@ test("ordinary goal CRUD and generic updates remain unavailable for completed ma
   await assert.rejects(() => service.updateGoal(ids.match, goalId, goal), (e: unknown) => e instanceof AppError && e.errorCode === "MATCH_TERMINAL");
   await assert.rejects(() => service.deleteGoal(ids.match, goalId), (e: unknown) => e instanceof AppError && e.errorCode === "MATCH_TERMINAL");
   await assert.rejects(() => service.update(ids.match, { notes: "Bypass attempt" }), (e: unknown) => e instanceof AppError && e.errorCode === "MATCH_TERMINAL");
+});
+
+
+function completedCard(overrides: Partial<NonNullable<SeasonMatchEntity["cards"]>[number]> = {}) {
+  return {
+    _id: new Types.ObjectId("507f1f77bcf86cd799439020"),
+    seasonTeamRef: new Types.ObjectId(ids.home),
+    playerRef: new Types.ObjectId(ids.player),
+    cardType: "yellow_card" as const,
+    period: "first_half" as const,
+    minute: 9,
+    addedMinutes: 0,
+    createdAt: new Date("2026-10-01T12:09:00.000Z"),
+    ...overrides,
+  };
+}
+
+const preserveGoal = {
+  scoringSeasonTeamRef: ids.home,
+  scorerPlayerRef: ids.player,
+  goalType: "normal" as const,
+};
+
+test("completed match correction updates a card and records previous and new values", async () => {
+  const existingCard = completedCard();
+  const original = completedMatch({
+    actualStartedAt: new Date("2026-10-01T12:00:00.000Z"),
+    cards: [existingCard],
+    clock: {
+      isRunning: false,
+      clockStartedAt: null,
+      periodElapsedSecondsByPeriod: { firstHalf: 900, secondHalf: 900, extraTimeFirstHalf: 0, extraTimeSecondHalf: 0 },
+    },
+  });
+  const { service, getCards, getEventAudit } = serviceFor(original);
+  await service.correctCompletedMatch(ids.match, {
+    reason: "Referee report confirms a red card.",
+    goals: [preserveGoal],
+    cards: [{
+      _id: String(existingCard._id),
+      seasonTeamRef: ids.home,
+      playerRef: ids.player,
+      cardType: "red_card",
+      period: "first_half",
+      minute: 9,
+      addedMinutes: 0,
+    }],
+    penaltyShootout: null,
+  }, ids.admin);
+
+  assert.equal(getCards().length, 1);
+  assert.equal(getCards()[0].cardType, "red_card");
+  assert.equal(String(getCards()[0]._id), String(existingCard._id));
+  const audit = getEventAudit().find((entry: any) => String(entry.eventId) === String(existingCard._id));
+  assert.equal(audit.operation, "updated");
+  assert.equal(audit.previousValue.cardType, "yellow_card");
+  assert.equal(audit.newValue.cardType, "red_card");
+});
+
+test("completed match correction can add and delete cards with event audit history", async () => {
+  const existingCard = completedCard();
+  const original = completedMatch({
+    actualStartedAt: new Date("2026-10-01T12:00:00.000Z"),
+    cards: [existingCard],
+    clock: {
+      isRunning: false,
+      clockStartedAt: null,
+      periodElapsedSecondsByPeriod: { firstHalf: 900, secondHalf: 900, extraTimeFirstHalf: 0, extraTimeSecondHalf: 0 },
+    },
+  });
+  const { service, getCards, getEventAudit } = serviceFor(original);
+  await service.correctCompletedMatch(ids.match, {
+    reason: "Correct missing and incorrectly recorded cards.",
+    goals: [preserveGoal],
+    cards: [{
+      seasonTeamRef: ids.home,
+      playerRef: ids.player,
+      cardType: "yellow_card",
+      period: "first_half",
+      minute: 12,
+      addedMinutes: 0,
+    }],
+    penaltyShootout: null,
+  }, ids.admin);
+
+  assert.equal(getCards().length, 1);
+  assert.notEqual(String(getCards()[0]._id), String(existingCard._id));
+  assert.equal(getCards()[0].minute, 12);
+  const deleted = getEventAudit().find((entry: any) => String(entry.eventId) === String(existingCard._id));
+  const created = getEventAudit().find((entry: any) => String(entry.eventId) === String(getCards()[0]._id));
+  assert.equal(deleted.operation, "deleted");
+  assert.equal(deleted.previousValue.cardType, "yellow_card");
+  assert.equal(created.operation, "created");
+  assert.equal(created.newValue.minute, 12);
 });
