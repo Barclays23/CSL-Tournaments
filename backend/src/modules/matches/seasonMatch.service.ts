@@ -15,7 +15,7 @@ import {
   calculateCompletedMatchWinner,
 } from "./seasonMatch.completionRules.js";
 import { assertMatchStatusTransition } from "./seasonMatch.statusRules.js";
-import { getTimedPeriodForPhase, getLastAvailablePeriodIndex, MATCH_TIMED_PERIODS, MATCH_PERIOD_CLOCK_KEYS, resolveMatchEventTiming, stopTimedPeriodClock, startTimedPeriodClock, eventElapsedSeconds, assertTimedPeriodMayEnd, assertPhaseCorrectionPeriodsComplete, type MatchPhaseAction, type MatchEventTimingInput } from "./seasonMatch.engine.js";
+import { getTimedPeriodForPhase, getLastAvailablePeriodIndex, MATCH_TIMED_PERIODS, MATCH_PERIOD_CLOCK_KEYS, resolveMatchEventTiming, stopTimedPeriodClock, startTimedPeriodClock, eventElapsedSeconds, assertTimedPeriodMayEnd, assertPhaseCorrectionPeriodsComplete, assertPhaseCorrectionIsRollback, type MatchPhaseAction, type MatchEventTimingInput } from "./seasonMatch.engine.js";
 import { assertPhaseTransitionAllowed, getRegularFullTimeOutcome, getExtraTimeOutcome } from "./seasonMatch.phaseRules.js";
 import { AppError } from "../../shared/errors/appError.js";
 import type { PaginatedResult } from "../../shared/types/common.types.js";
@@ -540,6 +540,7 @@ export class SeasonMatchService implements ISeasonMatchService {
       throw new AppError("Phase corrections require a started Live Match with its clock stopped.", 409, "MATCH_PHASE_CORRECTION_NOT_ALLOWED");
     }
     const phase = input.phase;
+    assertPhaseCorrectionIsRollback(match, phase);
     const indexByPhase: Record<Exclude<SeasonMatchFields["phase"], null | "full_time">, number> = {
       first_half: 0, half_time: 0, second_half: 1, regular_full_time: 1,
       extra_time_first_half: 2, extra_time_half_time: 2,
