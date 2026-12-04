@@ -1485,12 +1485,37 @@ export const seasonPreviewRepository = {
       );
     const previous = mockMatchAuditSnapshot(match);
     const timestamp = now();
-    if (!input || !["injury", "offside_dispute", "weather", "referee_discussion", "other"].includes(input.reason)) fail(422, "Choose a valid pause reason.", "MATCH_PAUSE_REASON_REQUIRED");
+    const pauseReasonLabels: Record<import("@/types/seasonMatch.types").MatchPauseReason, string> = {
+      player_injury: "Player Injury",
+      serious_injury: "Serious Injury",
+      medical_emergency: "Medical Emergency",
+      heavy_rain: "Heavy Rain",
+      lightning_thunderstorm: "Lightning / Thunderstorm",
+      strong_wind: "Strong Wind",
+      poor_ground_conditions: "Poor Ground Conditions",
+      floodlight_failure: "Floodlight Failure",
+      player_fight: "Player Fight",
+      fight_between_teams: "Fight Between Teams",
+      argument_between_players: "Argument Between Players",
+      fight_involving_substitutes_or_officials: "Fight Involving Substitutes or Officials",
+      goal_controversy: "Goal Controversy",
+      offside_controversy: "Offside Controversy",
+      penalty_decision_dispute: "Penalty Decision Dispute",
+      referee_decision_dispute: "Referee Decision Dispute",
+      crowd_disturbance: "Crowd Disturbance",
+      spectator_entered_ground: "Spectator Entered the Ground",
+      security_issue: "Security Issue",
+      referee_consultation: "Referee Consultation",
+      player_equipment_issue: "Player Equipment Issue",
+      goal_net_issue: "Goal / Net Issue",
+      technical_issue: "Technical Issue",
+      other: "Other Reason",
+    };
+    if (!input || !Object.prototype.hasOwnProperty.call(pauseReasonLabels, input.reason)) fail(422, "Choose a valid pause reason.", "MATCH_PAUSE_REASON_REQUIRED");
     const details = input.details?.trim();
     if (details && (details.length < 3 || details.length > 500)) fail(422, "Pause details must contain 3 to 500 characters.", "MATCH_PAUSE_DETAILS_INVALID");
     match.clock = stopMockMatchClock(match, fail, new Date(timestamp));
-    const labels: Record<import("@/types/seasonMatch.types").MatchPauseReason, string> = { injury: "Injury", offside_dispute: "Offside dispute", weather: "Weather", referee_discussion: "Referee discussion", other: "Other" };
-    appendMockMatchAudit(match, "pause_clock", previous, labels[input.reason] + (details ? " — " + details : ""), timestamp);
+    appendMockMatchAudit(match, "pause_clock", previous, pauseReasonLabels[input.reason] + (details ? " — " + details : ""), timestamp);
     match.updatedAt = timestamp;
     commitSeasonDb(db);
     return ok("Match clock paused", populatedSeasonMatch(db, match));
