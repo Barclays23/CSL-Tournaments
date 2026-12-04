@@ -33,7 +33,7 @@ export const TONES: Record<Tone, {
     chip: "bg-info/15 text-info",
     text: "text-info",
     labels: "[&_label]:text-info [&_label]:font-semibold",
-    input: "border-info/40 focus:border-info focus:ring-2 focus:ring-info/25 bg-info/10",
+    input: "border-info/40 focus:border-info focus:ring-2 focus:ring-info/25 bg-info/40",
     cardOff: "border-info/25 bg-info/5 hover:border-info/50",
     cardOn: "border-info/70 bg-info/15",
     chipOn: "bg-info/20 text-info",
@@ -167,6 +167,47 @@ export function ToneSection({
     <section className={"grid gap-4 rounded-2xl border p-3 sm:p-4 " + t.section + " " + t.labels}>
       <ToneHeader tone={tone} icon={icon} title={title} description={description} />
       {children}
+    </section>
+  );
+}
+
+/**
+ * Glassmorphism variant of ToneSection: blurred glass surface, soft gradient
+ * wash, icon chip header and an optional right-aligned `aside` (pill, counter…).
+ * Border, background, icon chip, labels and (via fieldClass) inputs all come
+ * from the same TONES[tone] entry, so a section stays consistent in one colour.
+ */
+export function ToneGlassSection({
+  tone,
+  icon,
+  title,
+  description,
+  aside,
+  children,
+  className = "",
+}: {
+  tone: Tone;
+  icon: ReactNode;
+  title: string;
+  description?: string;
+  aside?: ReactNode;
+  children?: ReactNode;
+  className?: string;
+}) {
+  const t = TONES[tone];
+  return (
+    <section
+      className={
+        "relative grid gap-3 overflow-hidden rounded-2xl border p-3 sm:p-4 " +
+        t.glass + " " + className
+      }
+    >
+      <div aria-hidden="true" className={"pointer-events-none absolute inset-0 " + t.glow} />
+      <div className="relative flex items-start justify-between gap-3">
+        <ToneHeader tone={tone} icon={icon} title={title} description={description} />
+        {aside ? <div className="shrink-0">{aside}</div> : null}
+      </div>
+      {children ? <div className="relative grid gap-3">{children}</div> : null}
     </section>
   );
 }

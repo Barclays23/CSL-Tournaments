@@ -190,22 +190,40 @@ function ordinalMinute(minute: number): string {
 }
 
 /** Returns the public-facing ordinal match minute for an active, manually stopped period. */
-export function getMatchStoppedMinuteLabel(match: SeasonMatch, now = Date.now()): string | null {
+/** Returns the public-facing match minute for an active, manually stopped period. */
+export function getMatchStoppedMinuteLabel(
+  match: SeasonMatch,
+  now = Date.now(),
+): string | null {
   if (match.status !== "live" || match.clock.isRunning) return null;
+
   const period: MatchTimedPeriod | null =
     match.phase === "first_half" ? "first_half"
       : match.phase === "second_half" ? "second_half"
         : match.phase === "extra_time_first_half" ? "extra_time_first_half"
           : match.phase === "extra_time_second_half" ? "extra_time_second_half"
             : null;
+
   if (!period) return null;
 
   const elapsed = getPeriodElapsedSeconds(match, period, now);
   const nominalSeconds = getPeriodLengthMinutes(match, period) * 60;
   const base = getPeriodBaseMinutes(match, period);
-  const minute = elapsed > nominalSeconds
-    ? base + getPeriodLengthMinutes(match, period) + Math.max(1, Math.floor((elapsed - nominalSeconds) / 60))
-    : base + Math.max(1, Math.floor(elapsed / 60));
+  const periodLength = getPeriodLengthMinutes(match, period);
+
+  if (elapsed > nominalSeconds) {
+    const addedMinute = Math.max(
+      1,
+      Math.floor((elapsed - nominalSeconds) / 60),
+    );
+
+    const boundaryMinute = base + periodLength;
+
+    return `${boundaryMinute} + ${ordinalMinute(addedMinute)}`;
+  }
+
+  const minute = base + Math.max(1, Math.floor(elapsed / 60));
+
   return ordinalMinute(minute);
 }
 

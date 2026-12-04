@@ -16,11 +16,7 @@ import {
   undoSeasonMatchStart,
   transitionSeasonMatchPhase,
 } from "@/services/seasonMatchService";
-import type {
-  MatchPauseReason,
-  MatchPhaseAction,
-  SeasonMatch,
-} from "@/types/seasonMatch.types";
+import type { MatchPhaseAction, SeasonMatch } from "@/types/seasonMatch.types";
 import { formatDate, formatTime, fromDateTimeInput } from "@/utils/formatDate";
 import {
   formatMatchClock,
@@ -33,9 +29,10 @@ import {
   getPeriodLabel,
 } from "@/utils/matchTiming";
 import { refId } from "@/utils/refs";
+import { PauseClockModal, type PauseClockPayload } from "./PauseClockModal";
 
 type ModalAction =
-  "postpone" | "cancel" | "abandon" | "reschedule" | "pause" | "undo_start";
+  "postpone" | "cancel" | "abandon" | "reschedule" | "undo_start";
 
 const PHASE_ACTION: Partial<
   Record<NonNullable<SeasonMatch["phase"]>, MatchPhaseAction>
@@ -111,11 +108,11 @@ export function MatchStatusManager({
   const [saving, setSaving] = useState(false);
   const [activeModal, setActiveModal] = useState<ModalAction | null>(null);
   const [reason, setReason] = useState("");
-  const [pauseReason, setPauseReason] = useState<MatchPauseReason>("player_injury");
-  const [pauseDetails, setPauseDetails] = useState("");
   const [newKickoff, setNewKickoff] = useState("");
   const [submitError, setSubmitError] = useState("");
   const [phaseError, setPhaseError] = useState("");
+  const [pauseOpen, setPauseOpen] = useState(false);
+  const [pauseError, setPauseError] = useState("");
 
   useEffect(() => {
     if (!match.clock.isRunning) return;
@@ -243,8 +240,6 @@ export function MatchStatusManager({
   const openModal = (action: ModalAction) => {
     setActiveModal(action);
     setReason("");
-    setPauseReason("player_injury");
-    setPauseDetails("");
     setNewKickoff("");
     setSubmitError("");
   };
@@ -253,16 +248,8 @@ export function MatchStatusManager({
     event.preventDefault();
     if (!activeModal) return;
     const normalizedReason = reason.trim();
-    if (
-      activeModal !== "reschedule" &&
-      activeModal !== "pause" &&
-      normalizedReason.length < 3
-    ) {
+    if (activeModal !== "reschedule" && normalizedReason.length < 3) {
       setSubmitError("A reason with at least 3 characters is required.");
-      return;
-    }
-    if (activeModal === "pause" && pauseReason === "other" && pauseDetails.trim().length < 3) {
-      setSubmitError("Please describe the reason (at least 3 characters).");
       return;
     }
     if (activeModal === "reschedule" && !newKickoff) {
@@ -277,30 +264,21 @@ export function MatchStatusManager({
           ? await rescheduleSeasonMatch(seasonId, match._id, {
               kickoffAt: fromDateTimeInput(newKickoff),
             })
-          : activeModal === "pause"
-            ? await pauseSeasonMatchClock(seasonId, match._id, {
-                reason: pauseReason,
-                ...(pauseDetails.trim()
-                  ? { details: pauseDetails.trim() }
-                  : {}),
+          : activeModal === "undo_start"
+            ? await undoSeasonMatchStart(seasonId, match._id, {
+                reason: normalizedReason,
               })
-            : activeModal === "undo_start"
-              ? await undoSeasonMatchStart(seasonId, match._id, {
-                  reason: normalizedReason,
-                })
-              : await changeSeasonMatchStatus(seasonId, match._id, {
-                  action: activeModal,
-                  reason: normalizedReason,
-                });
+            : await changeSeasonMatchStatus(seasonId, match._id, {
+                action: activeModal,
+                reason: normalizedReason,
+              });
       apply(
         response.data,
         activeModal === "reschedule"
           ? "Match rescheduled"
-          : activeModal === "pause"
-            ? "Match clock paused"
-            : activeModal === "undo_start"
-              ? "Accidental Match start undone"
-              : `Match ${activeModal}ed`,
+          : activeModal === "undo_start"
+            ? "Accidental Match start undone"
+            : `Match ${activeModal}ed`,
       );
       setActiveModal(null);
       setReason("");
@@ -311,6 +289,33 @@ export function MatchStatusManager({
           ? error.message
           : "Unable to update Match status.";
       setSubmitError(message);
+      toast.error(message);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const openPauseModal = () => {
+    setPauseError("");
+    setPauseOpen(true);
+  };
+
+  const submitPause = async ({ reason, details }: PauseClockPayload) => {
+    setSaving(true);
+    setPauseError("");
+    try {
+      const response = await pauseSeasonMatchClock(seasonId, match._id, {
+        reason,
+        ...(details ? { details } : {}),
+      });
+      apply(response.data, "Match clock paused");
+      setPauseOpen(false);
+    } catch (error) {
+      const message =
+        error instanceof Error
+          ? error.message
+          : "Unable to pause the Match clock.";
+      setPauseError(message);
       toast.error(message);
     } finally {
       setSaving(false);
@@ -718,7 +723,7 @@ export function MatchStatusManager({
                       size="sm"
                       variant="surface"
                       disabled={saving}
-                      onClick={() => openModal("pause")}
+                      onClick={openPauseModal}
                     >
                       Pause Clock
                     </Button>
@@ -810,22 +815,18 @@ export function MatchStatusManager({
         title={
           activeModal === "reschedule"
             ? "Reschedule Match"
-            : activeModal === "pause"
-              ? "Pause Match Clock"
-              : activeModal === "undo_start"
-                ? "Undo Accidental Start"
-                : activeModal
-                  ? `${activeModal[0].toUpperCase()}${activeModal.slice(1)} Match`
-                  : "Match action"
+            : activeModal === "undo_start"
+              ? "Undo Accidental Start"
+              : activeModal
+                ? `${activeModal[0].toUpperCase()}${activeModal.slice(1)} Match`
+                : "Match action"
         }
         description={
           activeModal === "reschedule"
             ? "Only a fixture postponed before kickoff can receive a new scheduled kickoff."
-            : activeModal === "pause"
-              ? "Choose why the referee has paused play. This reason and time are recorded in Match history."
-              : activeModal === "undo_start"
-                ? "This resets an accidental kickoff only when no play has progressed. The correction reason is retained in the audit history."
-                : "A reason is required and will be retained in the Match history."
+            : activeModal === "undo_start"
+              ? "This resets an accidental kickoff only when no play has progressed. The correction reason is retained in the audit history."
+              : "A reason is required and will be retained in the Match history."
         }
         onClose={() => {
           if (!saving) {
@@ -842,74 +843,7 @@ export function MatchStatusManager({
             <div
               className={`rounded-xl border p-3 ${tModal.section} ${tModal.labels}`}
             >
-              {activeModal === "pause" ? (
-                <div className="grid gap-3">
-                  <label className="grid gap-1.5 text-sm">
-                    Pause reason
-                    <select
-                      className={tModal.input}
-                      value={pauseReason}
-                      onChange={(event) =>
-                        setPauseReason(event.target.value as MatchPauseReason)
-                      }
-                    >
-<optgroup label="Medical">
-  <option value="player_injury">Player Injury</option>
-  <option value="serious_injury">Serious Injury</option>
-  <option value="medical_emergency">Medical Emergency</option>
-</optgroup>
-<optgroup label="Weather & Ground">
-  <option value="heavy_rain">Heavy Rain</option>
-  <option value="lightning_thunderstorm">Lightning / Thunderstorm</option>
-  <option value="strong_wind">Strong Wind</option>
-  <option value="poor_ground_conditions">Poor Ground Conditions</option>
-  <option value="floodlight_failure">Floodlight Failure</option>
-</optgroup>
-<optgroup label="Players & Team Fights">
-  <option value="player_fight">Player Fight</option>
-  <option value="fight_between_teams">Fight Between Teams</option>
-  <option value="argument_between_players">Argument Between Players</option>
-  <option value="fight_involving_substitutes_or_officials">Fight Involving Substitutes or Officials</option>
-</optgroup>
-<optgroup label="Referee Decisions & Disputes">
-  <option value="goal_controversy">Goal Controversy</option>
-  <option value="offside_controversy">Offside Controversy</option>
-  <option value="penalty_decision_dispute">Penalty Decision Dispute</option>
-  <option value="referee_decision_dispute">Referee Decision Dispute</option>
-</optgroup>
-<optgroup label="Discipline & Security">
-  <option value="crowd_disturbance">Crowd Disturbance</option>
-  <option value="spectator_entered_ground">Spectator Entered the Ground</option>
-  <option value="security_issue">Security Issue</option>
-</optgroup>
-<optgroup label="Officials & Equipment">
-  <option value="referee_consultation">Referee Consultation</option>
-  <option value="player_equipment_issue">Player Equipment Issue</option>
-  <option value="goal_net_issue">Goal / Net Issue</option>
-  <option value="technical_issue">Technical Issue</option>
-</optgroup>
-<optgroup label="Other">
-  <option value="other">Other Reason</option>
-</optgroup>
-                    </select>
-                  </label>
-                  <label className="grid gap-1.5 text-sm">
-                    Additional details {pauseReason === "other" ? "(required)" : "(optional)"}
-                    <Textarea
-                      className={tModal.input}
-                      required={pauseReason === "other"}
-                      minLength={pauseReason === "other" ? 3 : undefined}
-                      maxLength={500}
-                      value={pauseDetails}
-                      onChange={(event) => setPauseDetails(event.target.value)}
-                      placeholder={pauseReason === "other" ? "Please describe the reason." : "Add a short explanation if needed."}
-                    />
-                    <span className="text-xs text-muted-foreground">
-                      Add details if needed. A description is required for Other Reason.
-                    </span>
-                  </label>
-                </div>
-              ) : activeModal === "reschedule" ? (
+              {activeModal === "reschedule" ? (
                 <label className="grid gap-1.5 text-sm">
                   New kickoff
                   <Input
@@ -960,10 +894,7 @@ export function MatchStatusManager({
                   saving ||
                   (activeModal === "reschedule"
                     ? !newKickoff
-                    : activeModal === "pause"
-                      ? pauseDetails.trim().length > 0 &&
-                        pauseDetails.trim().length < 3
-                      : reason.trim().length < 3)
+                    : reason.trim().length < 3)
                 }
               >
                 {saving ? "Saving…" : "Confirm"}
@@ -972,6 +903,14 @@ export function MatchStatusManager({
           </form>
         ) : null}
       </Modal>
+
+      <PauseClockModal
+        open={pauseOpen}
+        saving={saving}
+        error={pauseError}
+        onClose={() => setPauseOpen(false)}
+        onSubmit={submitPause}
+      />
     </>
   );
 }

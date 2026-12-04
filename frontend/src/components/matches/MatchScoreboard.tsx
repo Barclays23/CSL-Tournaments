@@ -445,7 +445,9 @@ export function MatchScoreboard(props: MatchScoreboardProps) {
         </div>
 
         {/* Match status is independent from clock status. */}
-        <div className="mt-2 flex flex-col items-center gap-1.5 text-center">
+        <div className="mt-1 flex flex-col items-center gap-1.5 text-center">
+          {phaseLabel ? <span className="text-[12px] font-extrabold text-muted">{phaseLabel}</span> : null}
+
           {clockText ? (
             <>
               <span
@@ -467,10 +469,10 @@ export function MatchScoreboard(props: MatchScoreboardProps) {
               ) : null}
             </>
           ) : null}
-          {phaseLabel ? <span className="text-[11px] font-semibold text-muted">{phaseLabel}</span> : null}
+
           {match.penaltyShootout && winnerId ? (
             <span className="text-xs font-semibold text-gold">
-              {winnerId === home.id ? home.name : away.name} win on pens
+              {winnerId === home.id ? home.name : away.name} won on penalty shootout
             </span>
           ) : null}
         </div>
