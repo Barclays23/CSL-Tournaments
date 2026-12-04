@@ -238,7 +238,7 @@ test("mock clock correction rejects Extra Time values when Extra Time is disable
   expectCode(() => resolveMockClockCorrection(afterRegularTime, { extraTimeFirstHalf: 1 }, fail), "EXTRA_TIME_DISABLED");
 });
 
-test("mock phase correction enforces stopped clock, Group Stage and deciding-rule constraints", async () => {
+test("mock phase correction blocks forward movement and allows an earlier phase", async () => {
   const { assertMockPhaseCorrectionAllowed } = await import("./matchOperations.ts");
   const stoppedGroup = match({
     stage: "group",
@@ -249,8 +249,11 @@ test("mock phase correction enforces stopped clock, Group Stage and deciding-rul
     },
     decidingRules: { extraTime: { isAllowed: false, durationMinutes: 10 }, penaltyShootout: { isAllowed: false } },
   });
-  expectCode(() => assertMockPhaseCorrectionAllowed(stoppedGroup, "extra_time_first_half", 0, 0, fail), "EXTRA_TIME_DISABLED");
+  expectCode(() => assertMockPhaseCorrectionAllowed(stoppedGroup, "extra_time_first_half", 0, 0, fail), "MATCH_PHASE_CORRECTION_FORWARD_NOT_ALLOWED");
   expectCode(() => assertMockPhaseCorrectionAllowed({ ...stoppedGroup, clock: { ...stoppedGroup.clock, isRunning: true } }, "second_half", 0, 0, fail), "MATCH_PHASE_CORRECTION_NOT_ALLOWED");
+  const secondHalf = match({ phase: "second_half", clock: { isRunning: false, clockStartedAt: null, periodElapsedSecondsByPeriod: { firstHalf: 900, secondHalf: 0, extraTimeFirstHalf: 0, extraTimeSecondHalf: 0 } } });
+  assert.doesNotThrow(() => assertMockPhaseCorrectionAllowed(secondHalf, "half_time", 0, 0, fail));
+  expectCode(() => assertMockPhaseCorrectionAllowed(secondHalf, "regular_full_time", 0, 0, fail), "MATCH_PHASE_CORRECTION_FORWARD_NOT_ALLOWED");
 });
 
 
@@ -347,31 +350,58 @@ test("public stopped-minute label uses ordinal current minute and added time", (
   assert.equal(getMatchPauseDetails(stoppedAtTwelve)?.reason, null);
 });
 
-test("public pause detail remains after clock correction and phase correction until resume", () => {
+test("pause reason remains in timed phases but is hidden at Half Time and Regular Full Time", () => {
   const paused = match({
-    clock: { isRunning: false, clockStartedAt: null, periodElapsedSecondsByPeriod: { firstHalf: 12 * 60, secondHalf: 0, extraTimeFirstHalf: 0, extraTimeSecondHalf: 0 } },
+    phase: "second_half",
+    clock: { isRunning: false, clockStartedAt: null, periodElapsedSecondsByPeriod: { firstHalf: 900, secondHalf: 12 * 60, extraTimeFirstHalf: 0, extraTimeSecondHalf: 0 } },
     auditHistory: [
       { action: "pause_clock", actor: "admin", timestamp: start.toISOString(), previousValue: {}, newValue: {}, reason: "Injury" },
       { action: "clock_correction", actor: "admin", timestamp: new Date(start.getTime() + 60_000).toISOString(), previousValue: {}, newValue: {}, reason: "Adjust to 15:00" },
     ],
   });
   assert.equal(getMatchPauseDetails(paused)?.reason, "Injury");
-  const phaseChanged = {
+
+  const rolledBackToFirstHalf = {
     ...paused,
+    phase: "first_half" as const,
     auditHistory: [...paused.auditHistory, {
       action: "phase_correction" as const,
       actor: "admin",
       timestamp: new Date(start.getTime() + 120_000).toISOString(),
-      previousValue: { phase: "first_half" },
-      newValue: { phase: "half_time" },
-      reason: null,
+      previousValue: { phase: "second_half" },
+      newValue: { phase: "first_half" },
+      reason: "The saved phase was advanced by mistake",
     }],
   };
-  assert.equal(getMatchPauseDetails(phaseChanged)?.reason, "Injury");
-  const resumed = { ...phaseChanged, clock: { ...phaseChanged.clock, isRunning: true, clockStartedAt: new Date(start.getTime() + 180_000).toISOString() }, auditHistory: [...phaseChanged.auditHistory, { action: "resume_clock" as const, actor: "admin", timestamp: new Date(start.getTime() + 180_000).toISOString(), previousValue: {}, newValue: {}, reason: null }] };
+  assert.equal(getMatchPauseDetails(rolledBackToFirstHalf)?.reason, "Injury");
+
+  for (const phase of ["half_time", "regular_full_time"] as const) {
+    assert.equal(getMatchPauseDetails({ ...paused, phase }), null, phase);
+  }
+
+  const resumed = {
+    ...rolledBackToFirstHalf,
+    clock: { ...rolledBackToFirstHalf.clock, isRunning: true, clockStartedAt: new Date(start.getTime() + 180_000).toISOString() },
+    auditHistory: [...rolledBackToFirstHalf.auditHistory, { action: "resume_clock" as const, actor: "admin", timestamp: new Date(start.getTime() + 180_000).toISOString(), previousValue: {}, newValue: {}, reason: null }],
+  };
   assert.equal(getMatchPauseDetails(resumed), null);
 });
 
+test("pause details are hidden during Extra Time breaks, completion and shootout phases", () => {
+  const paused = match({
+    phase: "extra_time_second_half",
+    clock: { isRunning: false, clockStartedAt: null, periodElapsedSecondsByPeriod: { firstHalf: 900, secondHalf: 900, extraTimeFirstHalf: 300, extraTimeSecondHalf: 300 } },
+    auditHistory: [{ action: "pause_clock", actor: "admin", timestamp: start.toISOString(), previousValue: {}, newValue: {}, reason: "Weather" }],
+  });
+  for (const phase of [
+    "extra_time_half_time",
+    "extra_time_completed",
+    "penalty_shootout",
+    "penalty_shootout_completed",
+  ] as const) {
+    assert.equal(getMatchPauseDetails({ ...paused, phase }), null, phase);
+  }
+});
 
 test("mock phase transition remains blocked after a stopped clock correction reaches full duration", () => {
   const stoppedAfterCorrection = match({

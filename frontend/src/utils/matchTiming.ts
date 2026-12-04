@@ -159,8 +159,15 @@ export function formatMatchClock(match: SeasonMatch, now = Date.now()): string {
   return `${String(Math.floor(cumulativeSeconds / 60)).padStart(2, "0")}:${String(cumulativeSeconds % 60).padStart(2, "0")}`;
 }
 
+export function isTimedPlayingMatchPhase(phase: SeasonMatch["phase"]): boolean {
+  return phase === "first_half"
+    || phase === "second_half"
+    || phase === "extra_time_first_half"
+    || phase === "extra_time_second_half";
+}
+
 export function getMatchPauseDetails(match: SeasonMatch): { reason: string | null; pausedAt: string } | null {
-  if (match.status !== "live" || match.clock.isRunning) return null;
+  if (match.status !== "live" || match.clock.isRunning || !isTimedPlayingMatchPhase(match.phase)) return null;
   const history = match.auditHistory ?? [];
   const pauseIndex = history.map((entry) => entry.action).lastIndexOf("pause_clock");
   if (pauseIndex < 0) return null;

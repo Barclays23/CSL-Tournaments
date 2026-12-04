@@ -420,7 +420,7 @@ test("mock repository rejects invalid phase values at runtime", async () => {
   );
 });
 
-test("mock repository Group Stage cannot be corrected into Extra Time or Penalty Shootout", async () => {
+test("mock repository rejects forward phase corrections in Group Stage", async () => {
   const { seasonId, match } = seedMockSeasonMatch({
     stage: "group",
     phase: "regular_full_time",
@@ -441,7 +441,7 @@ test("mock repository Group Stage cannot be corrected into Extra Time or Penalty
         phase: "extra_time_first_half",
         reason: "Correct phase",
       }),
-    "EXTRA_TIME_DISABLED",
+    "MATCH_PHASE_CORRECTION_FORWARD_NOT_ALLOWED",
   );
   await expectCode(
     () =>
@@ -449,11 +449,11 @@ test("mock repository Group Stage cannot be corrected into Extra Time or Penalty
         phase: "penalty_shootout",
         reason: "Correct phase",
       }),
-    "SHOOTOUT_NOT_ALLOWED",
+    "MATCH_PHASE_CORRECTION_FORWARD_NOT_ALLOWED",
   );
 });
 
-test("mock repository rejects disabled deciding stages during phase correction", async () => {
+test("mock repository rejects forward corrections to disabled deciding stages", async () => {
   const { seasonId, match } = seedMockSeasonMatch({
     stage: "final",
     phase: "regular_full_time",
@@ -478,7 +478,7 @@ test("mock repository rejects disabled deciding stages during phase correction",
         phase: "extra_time_first_half",
         reason: "Correct phase",
       }),
-    "EXTRA_TIME_DISABLED",
+    "MATCH_PHASE_CORRECTION_FORWARD_NOT_ALLOWED",
   );
   await expectCode(
     () =>
@@ -486,7 +486,7 @@ test("mock repository rejects disabled deciding stages during phase correction",
         phase: "penalty_shootout",
         reason: "Correct phase",
       }),
-    "SHOOTOUT_NOT_ALLOWED",
+    "MATCH_PHASE_CORRECTION_FORWARD_NOT_ALLOWED",
   );
 });
 
@@ -544,6 +544,54 @@ test("mock repository prevents correcting phase before elapsed time or events in
         { phase: "second_half", reason: "Correct phase" },
       ),
     "MATCH_PHASE_BEFORE_EVENT",
+  );
+});
+
+
+test("mock repository rejects forward phase correction from Second Half to Regular Full Time", async () => {
+  const { seasonId, match } = seedMockSeasonMatch({
+    phase: "second_half",
+    clock: {
+      isRunning: false,
+      clockStartedAt: null,
+      periodElapsedSecondsByPeriod: {
+        firstHalf: 900,
+        secondHalf: 300,
+        extraTimeFirstHalf: 0,
+        extraTimeSecondHalf: 0,
+      },
+    },
+  });
+  await expectCode(
+    () => seasonPreviewRepository.correctSeasonMatchPhase(seasonId, match._id, {
+      phase: "regular_full_time",
+      reason: "Try to move forward through correction",
+    }),
+    "MATCH_PHASE_CORRECTION_FORWARD_NOT_ALLOWED",
+  );
+});
+
+
+test("mock repository rejects forward correction from Second Half to Regular Full Time", async () => {
+  const { seasonId, match } = seedMockSeasonMatch({
+    phase: "second_half",
+    clock: {
+      isRunning: false,
+      clockStartedAt: null,
+      periodElapsedSecondsByPeriod: {
+        firstHalf: 900,
+        secondHalf: 300,
+        extraTimeFirstHalf: 0,
+        extraTimeSecondHalf: 0,
+      },
+    },
+  });
+  await expectCode(
+    () => seasonPreviewRepository.correctSeasonMatchPhase(seasonId, match._id, {
+      phase: "regular_full_time",
+      reason: "Try to advance using phase correction",
+    }),
+    "MATCH_PHASE_CORRECTION_FORWARD_NOT_ALLOWED",
   );
 });
 

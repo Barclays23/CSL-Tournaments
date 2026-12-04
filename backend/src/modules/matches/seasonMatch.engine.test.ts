@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { AppError } from "../../shared/errors/appError.js";
 import {
+  assertPhaseCorrectionIsRollback,
   assertPhaseCorrectionPeriodsComplete,
   assertTimedPeriodMayEnd,
   eventElapsedSeconds,
@@ -348,4 +349,26 @@ test("phase correction accepts completed periods and configured Extra Time durat
   });
   assert.doesNotThrow(() => assertPhaseCorrectionPeriodsComplete(completedExtraTime, "extra_time_completed"));
   assert.doesNotThrow(() => assertPhaseCorrectionPeriodsComplete(completedExtraTime, "penalty_shootout_completed"));
+});
+
+
+test("phase correction allows only a rollback to an earlier phase", () => {
+  const secondHalf = match({ phase: "second_half" });
+  assert.doesNotThrow(() => assertPhaseCorrectionIsRollback(secondHalf, "half_time"));
+  assert.doesNotThrow(() => assertPhaseCorrectionIsRollback(secondHalf, "first_half"));
+  assert.throws(
+    () => assertPhaseCorrectionIsRollback(secondHalf, "second_half"),
+    (error: unknown) => error instanceof AppError && error.errorCode === "MATCH_PHASE_CORRECTION_FORWARD_NOT_ALLOWED",
+  );
+  assert.throws(
+    () => assertPhaseCorrectionIsRollback(secondHalf, "regular_full_time"),
+    (error: unknown) => error instanceof AppError && error.errorCode === "MATCH_PHASE_CORRECTION_FORWARD_NOT_ALLOWED",
+  );
+  const regularFullTime = match({ phase: "regular_full_time" });
+  assert.doesNotThrow(() => assertPhaseCorrectionIsRollback(regularFullTime, "second_half"));
+  const completed = match({ phase: "full_time" });
+  assert.throws(
+    () => assertPhaseCorrectionIsRollback(completed, "second_half"),
+    (error: unknown) => error instanceof AppError && error.errorCode === "MATCH_PHASE_CORRECTION_FORWARD_NOT_ALLOWED",
+  );
 });
