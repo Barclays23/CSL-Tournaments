@@ -165,10 +165,10 @@ export function getMatchPauseDetails(match: SeasonMatch): { reason: string | nul
   const pauseIndex = history.map((entry) => entry.action).lastIndexOf("pause_clock");
   if (pauseIndex < 0) return null;
   const pause = history[pauseIndex];
-  const resumedOrCorrectedAfterPause = history.slice(pauseIndex + 1).some((entry) =>
-    entry.action === "resume_clock" || entry.action === "phase_transition" || entry.action === "phase_correction",
+  const resumedAfterPause = history.slice(pauseIndex + 1).some(
+    (entry) => entry.action === "resume_clock",
   );
-  if (resumedOrCorrectedAfterPause) return null;
+  if (resumedAfterPause) return null;
   return { reason: pause.reason?.trim() || null, pausedAt: pause.timestamp };
 }
 
