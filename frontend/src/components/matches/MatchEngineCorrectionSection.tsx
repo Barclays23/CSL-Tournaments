@@ -140,7 +140,33 @@ function correctionPhases(match: SeasonMatch): CorrectablePhase[] {
 
   const currentOrder = PHASE_CORRECTION_ORDER[match.phase as CorrectablePhase];
   if (currentOrder == null) return [];
-  return options.filter((candidate) => PHASE_CORRECTION_ORDER[candidate] < currentOrder);
+
+  const lastPeriodIndexByPhase: Record<CorrectablePhase, number> = {
+    first_half: 0,
+    half_time: 0,
+    second_half: 1,
+    regular_full_time: 1,
+    extra_time_first_half: 2,
+    extra_time_half_time: 2,
+    extra_time_second_half: 3,
+    extra_time_completed: 3,
+    penalty_shootout: match.decidingRules.extraTime.isAllowed ? 3 : 1,
+    penalty_shootout_completed: match.decidingRules.extraTime.isAllowed ? 3 : 1,
+  };
+  const timedPeriods = ["first_half", "second_half", "extra_time_first_half", "extra_time_second_half"] as const;
+
+  return options.filter((candidate) => {
+    if (PHASE_CORRECTION_ORDER[candidate] >= currentOrder) return false;
+    const targetPeriodIndex = lastPeriodIndexByPhase[candidate];
+    const laterElapsedTimeExists = Object.values(match.clock.periodElapsedSecondsByPeriod)
+      .some((seconds, index) => index > targetPeriodIndex && seconds > 0);
+    const laterEventExists = [...match.goals, ...(match.cards ?? [])].some((event) =>
+      event.period != null && timedPeriods.indexOf(event.period) > targetPeriodIndex,
+    );
+    const shootoutKicksExist = (match.penaltyShootout?.kicks.length ?? 0) > 0;
+    const rollsBackBeforeShootout = PHASE_CORRECTION_ORDER[candidate] < PHASE_CORRECTION_ORDER.penalty_shootout;
+    return !laterElapsedTimeExists && !laterEventExists && !(shootoutKicksExist && rollsBackBeforeShootout);
+  });
 }
 
 export function MatchEngineCorrectionSection({
