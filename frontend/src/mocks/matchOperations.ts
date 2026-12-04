@@ -309,6 +309,38 @@ export function resolveMockClockCorrection(
   return next;
 }
 
+function assertMockPhaseCorrectionPeriodsComplete(
+  match: MockSeasonMatch,
+  phase: Exclude<MockSeasonMatch["phase"], null | "full_time">,
+  fail: MockFail,
+): void {
+  const requiresExtraTime = match.decidingRules.extraTime.isAllowed;
+  const requiredPeriods: Record<Exclude<MockSeasonMatch["phase"], null | "full_time">, MatchTimedPeriod[]> = {
+    first_half: [],
+    half_time: ["first_half"],
+    second_half: ["first_half"],
+    regular_full_time: ["first_half", "second_half"],
+    extra_time_first_half: ["first_half", "second_half"],
+    extra_time_half_time: ["first_half", "second_half", "extra_time_first_half"],
+    extra_time_second_half: ["first_half", "second_half", "extra_time_first_half"],
+    extra_time_completed: ["first_half", "second_half", "extra_time_first_half", "extra_time_second_half"],
+    penalty_shootout: requiresExtraTime
+      ? ["first_half", "second_half", "extra_time_first_half", "extra_time_second_half"]
+      : ["first_half", "second_half"],
+    penalty_shootout_completed: requiresExtraTime
+      ? ["first_half", "second_half", "extra_time_first_half", "extra_time_second_half"]
+      : ["first_half", "second_half"],
+  };
+  for (const period of requiredPeriods[phase]) {
+    const elapsed = match.clock.periodElapsedSecondsByPeriod[CLOCK_KEY[period]];
+    const required = mockPeriodLengthMinutes(match, period) * 60;
+    if (elapsed < required) {
+      const label = period.replaceAll("_", " ").replace(/\b\w/g, (letter) => letter.toUpperCase());
+      fail(409, `${label} must reach its configured duration before the Match phase can be corrected. Required: ${required} seconds; recorded: ${elapsed} seconds.`, "MATCH_PHASE_PERIOD_INCOMPLETE");
+    }
+  }
+}
+
 export function assertMockPhaseCorrectionAllowed(
   match: MockSeasonMatch,
   phase: Exclude<MockSeasonMatch["phase"], null | "full_time">,
@@ -328,10 +360,8 @@ export function assertMockPhaseCorrectionAllowed(
     extra_time_half_time: 2,
     extra_time_second_half: 3,
     extra_time_completed: 3,
-    penalty_shootout: match.clock.periodElapsedSecondsByPeriod.extraTimeFirstHalf > 0
-      || match.clock.periodElapsedSecondsByPeriod.extraTimeSecondHalf > 0 ? 3 : 1,
-    penalty_shootout_completed: match.clock.periodElapsedSecondsByPeriod.extraTimeFirstHalf > 0
-      || match.clock.periodElapsedSecondsByPeriod.extraTimeSecondHalf > 0 ? 3 : 1,
+    penalty_shootout: match.decidingRules.extraTime.isAllowed ? 3 : 1,
+    penalty_shootout_completed: match.decidingRules.extraTime.isAllowed ? 3 : 1,
   };
   if (!Object.hasOwn(indexByPhase, phase)) {
     fail(422, "Choose a valid Match phase.", "INVALID_MATCH_PHASE");
@@ -351,6 +381,7 @@ export function assertMockPhaseCorrectionAllowed(
       fail(409, "Extra Time is not enabled for this fixture.", "EXTRA_TIME_DISABLED");
     }
   }
+  assertMockPhaseCorrectionPeriodsComplete(match, phase, fail);
   if (phase.startsWith("penalty_shootout")) {
     if (match.stage === "group" || !match.decidingRules.penaltyShootout.isAllowed || homeScore !== awayScore) {
       fail(409, "Penalty Shootout is not valid for this fixture state.", "SHOOTOUT_NOT_ALLOWED");
