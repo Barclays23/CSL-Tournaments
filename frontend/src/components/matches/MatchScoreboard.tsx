@@ -455,9 +455,9 @@ export function MatchScoreboard(props: MatchScoreboardProps) {
                 {clockRunning ? <span className="h-2 w-2 animate-pulse rounded-full bg-success" aria-hidden="true" /> : null}
                 {clockText}
               </span>
-              {isLive ? (
-                <span className={`rounded-full border px-3 py-1 text-[11px] font-bold ${clockRunning ? TONES.gold.pill : "border-line bg-surface text-muted"}`}>
-                  {clockRunning ? "Clock Running" : pauseDetails ? "Match Stopped" : "Between Periods"}
+              {isLive && pauseDetails ? (
+                <span className="rounded-full border border-warning/30 bg-warning/10 px-3 py-1 text-[11px] font-bold text-warning">
+                  Clock Paused
                 </span>
               ) : null}
               {pauseDetails ? (
