@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { AppError } from "../../shared/errors/appError.js";
 import {
+  assertPhaseCorrectionIsRollback,
   assertPhaseCorrectionPeriodsComplete,
   assertTimedPeriodMayEnd,
   eventElapsedSeconds,
@@ -348,4 +349,38 @@ test("phase correction accepts completed periods and configured Extra Time durat
   });
   assert.doesNotThrow(() => assertPhaseCorrectionPeriodsComplete(completedExtraTime, "extra_time_completed"));
   assert.doesNotThrow(() => assertPhaseCorrectionPeriodsComplete(completedExtraTime, "penalty_shootout_completed"));
+});
+
+
+test("phase correction only allows rollback to an earlier phase", () => {
+  const secondHalf = match({ phase: "second_half" });
+  assert.doesNotThrow(() => assertPhaseCorrectionIsRollback(secondHalf, "half_time"));
+  assert.throws(
+    () => assertPhaseCorrectionIsRollback(secondHalf, "regular_full_time"),
+    (error: unknown) => error instanceof AppError && error.errorCode === "MATCH_PHASE_CORRECTION_FORWARD_NOT_ALLOWED",
+  );
+
+  const regularFullTime = match({ phase: "regular_full_time" });
+  assert.doesNotThrow(() => assertPhaseCorrectionIsRollback(regularFullTime, "second_half"));
+  assert.throws(
+    () => assertPhaseCorrectionIsRollback(regularFullTime, "regular_full_time"),
+    (error: unknown) => error instanceof AppError && error.errorCode === "MATCH_PHASE_CORRECTION_FORWARD_NOT_ALLOWED",
+  );
+});
+
+test("phase correction cannot roll back before existing penalty shootout kicks", () => {
+  const inShootout = match({
+    phase: "penalty_shootout",
+    penaltyShootout: {
+      status: "in_progress",
+      homeTeamScore: 1,
+      awayTeamScore: 0,
+      kicks: [{ seasonTeamRef: "507f1f77bcf86cd799439014" as unknown as SeasonMatchEntity["homeSeasonTeamRef"], playerRef: null, result: "scored" }],
+    },
+  });
+  assert.throws(
+    () => assertPhaseCorrectionIsRollback(inShootout, "regular_full_time"),
+    (error: unknown) => error instanceof AppError && error.errorCode === "MATCH_PHASE_CORRECTION_SHOOTOUT_HISTORY",
+  );
+  assert.doesNotThrow(() => assertPhaseCorrectionIsRollback(inShootout, "extra_time_completed"));
 });
