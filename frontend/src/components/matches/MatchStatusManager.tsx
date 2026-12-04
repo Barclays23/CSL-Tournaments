@@ -460,7 +460,7 @@ export function MatchStatusManager({
                       Resume Clock
                     </Button>
                   ) : null}
-                  {timedPhase && !match.clock.isRunning && !correctedStoppedPeriodCanAdvance ? <p className="self-center text-xs text-muted">The Match clock is paused. Resume the clock before changing the Match phase.</p> : null}
+                  {timedPhase && !match.clock.isRunning ? <p className="self-center text-xs text-muted">The Match clock is paused. Resume the clock before changing the Match phase.</p> : null}
                   {phaseAction ? (
                     <Button size="sm" variant="accent" disabled={saving || (timedPhase && !canAdvanceTimedPhase)} onClick={() => void runPhase(phaseAction)}>
                       {PHASE_ACTION_LABEL[phaseAction]}
