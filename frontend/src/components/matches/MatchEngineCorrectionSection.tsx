@@ -188,14 +188,12 @@ export function MatchEngineCorrectionSection({
     ...match.clock.periodElapsedSecondsByPeriod,
   });
   const [clockReason, setClockReason] = useState("");
-  const [phase, setPhase] = useState<CorrectablePhase>(() =>
-    match.phase && match.phase !== "full_time" ? match.phase : "first_half",
-  );
+  const [phase, setPhase] = useState<CorrectablePhase | null>(null);
   const [phaseReason, setPhaseReason] = useState("");
   const [saving, setSaving] = useState(false);
   const [tab, setTab] = useState<TabKey>("kickoff");
   const candidates = useMemo(() => correctionPhases(match), [match]);
-  const selectedCorrectionPhase = candidates.includes(phase) ? phase : candidates[0] ?? null;
+  const selectedCorrectionPhase = phase && candidates.includes(phase) ? phase : null;
   if (!isAdmin || match.status !== "live" || !match.actualStartedAt) return null;
   const clockStopped = !match.clock.isRunning && !match.clock.clockStartedAt;
   const lastReachedPeriodIndex = getLastPlayedPeriodIndex(match);
@@ -285,6 +283,7 @@ export function MatchEngineCorrectionSection({
         reason: phaseReason.trim(),
       });
       publish(response.data, "Match phase corrected");
+      setPhase(null);
       setPhaseReason("");
     } catch (error) {
       toast.error(
@@ -306,9 +305,7 @@ export function MatchEngineCorrectionSection({
   const dirty: Record<TabKey, boolean> = {
     kickoff: kickoffReason.trim().length > 0,
     clock: clockChanged,
-    phase:
-      phase !==
-      (match.phase && match.phase !== "full_time" ? match.phase : "first_half"),
+    phase: Boolean(selectedCorrectionPhase),
   };
   const currentPhase =
     match.phase && match.phase !== "full_time"
@@ -548,8 +545,9 @@ export function MatchEngineCorrectionSection({
                         className={fieldClass("accent")}
                         value={selectedCorrectionPhase ?? ""}
                         disabled={saving || !clockStopped}
-                        onChange={(event) => setPhase(event.target.value as CorrectablePhase)}
+                        onChange={(event) => setPhase(event.target.value ? event.target.value as CorrectablePhase : null)}
                       >
+                        <option value="">Choose an earlier phase</option>
                         {candidates.map((candidate) => (
                           <option key={candidate} value={candidate}>
                             {PHASE_LABEL[candidate]}
