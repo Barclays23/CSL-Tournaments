@@ -151,37 +151,57 @@ export function periodLengthMinutes(
     : match.matchDurationMinutes / 2;
 }
 
+export function assertPhaseCorrectionPeriodsComplete(
+  match: Pick<SeasonMatchEntity, "matchDurationMinutes" | "decidingRules" | "clock">,
+  phase: Exclude<SeasonMatchFields["phase"], null | "full_time">,
+): void {
+  const requiredPeriods: Record<Exclude<SeasonMatchFields["phase"], null | "full_time">, MatchTimedPeriod[]> = {
+    first_half: [],
+    half_time: ["first_half"],
+    second_half: ["first_half"],
+    regular_full_time: ["first_half", "second_half"],
+    extra_time_first_half: ["first_half", "second_half"],
+    extra_time_half_time: ["first_half", "second_half", "extra_time_first_half"],
+    extra_time_second_half: ["first_half", "second_half", "extra_time_first_half"],
+    extra_time_completed: ["first_half", "second_half", "extra_time_first_half", "extra_time_second_half"],
+    penalty_shootout: match.decidingRules.extraTime.isAllowed
+      ? ["first_half", "second_half", "extra_time_first_half", "extra_time_second_half"]
+      : ["first_half", "second_half"],
+    penalty_shootout_completed: match.decidingRules.extraTime.isAllowed
+      ? ["first_half", "second_half", "extra_time_first_half", "extra_time_second_half"]
+      : ["first_half", "second_half"],
+  };
+  const labels: Record<MatchTimedPeriod, string> = {
+    first_half: "First Half",
+    second_half: "Second Half",
+    extra_time_first_half: "Extra Time First Half",
+    extra_time_second_half: "Extra Time Second Half",
+  };
+  for (const period of requiredPeriods[phase]) {
+    const elapsedSeconds = match.clock.periodElapsedSecondsByPeriod[MATCH_PERIOD_CLOCK_KEYS[period]];
+    const requiredSeconds = periodLengthMinutes(match, period) * 60;
+    if (elapsedSeconds < requiredSeconds) {
+      throw new AppError(
+        `${labels[period]} must reach its configured duration before the Match phase can be corrected. Required: ${requiredSeconds} seconds; recorded: ${elapsedSeconds} seconds.`,
+        409,
+        "MATCH_PHASE_PERIOD_INCOMPLETE",
+        { period: `${labels[period]} is not complete` },
+      );
+    }
+  }
+}
 export function assertTimedPeriodMayEnd(
-  match: Pick<SeasonMatchEntity, "phase" | "clock" | "matchDurationMinutes" | "decidingRules"> & Partial<Pick<SeasonMatchEntity, "auditHistory">>,
+  match: Pick<SeasonMatchEntity, "phase" | "clock" | "matchDurationMinutes" | "decidingRules">,
   period: MatchTimedPeriod,
   nextPhaseLabel: string,
   now = new Date(),
 ): void {
   const elapsedSeconds = getPeriodElapsedSeconds(match, period, now);
   const requiredSeconds = periodLengthMinutes(match, period) * 60;
-  const history = match.auditHistory ?? [];
-  const lastPauseIndex = history.map((entry) => entry.action).lastIndexOf("pause_clock");
-  const lastClockCorrectionIndex = history.map((entry) => entry.action).lastIndexOf("clock_correction");
-  const correction = lastClockCorrectionIndex > lastPauseIndex
-    ? history[lastClockCorrectionIndex]
-    : undefined;
-  const clockKey: Record<MatchTimedPeriod, keyof MatchClock["periodElapsedSecondsByPeriod"]> = {
-    first_half: "firstHalf",
-    second_half: "secondHalf",
-    extra_time_first_half: "extraTimeFirstHalf",
-    extra_time_second_half: "extraTimeSecondHalf",
-  };
-  const key = clockKey[period];
-  const previousCorrectedSeconds = correction?.previousValue.clock?.periodElapsedSecondsByPeriod[key];
-  const newCorrectedSeconds = correction?.newValue.clock?.periodElapsedSecondsByPeriod[key];
-  const currentPeriodWasCorrectedToDuration = previousCorrectedSeconds !== undefined
-    && newCorrectedSeconds !== undefined
-    && newCorrectedSeconds > previousCorrectedSeconds
-    && newCorrectedSeconds >= requiredSeconds;
 
-  if ((!match.clock.isRunning || !match.clock.clockStartedAt) && !currentPeriodWasCorrectedToDuration) {
+  if (!match.clock.isRunning || !match.clock.clockStartedAt) {
     throw new AppError(
-      "Resume the Match clock before changing the phase. A manually paused Match must continue running; alternatively, use the audited Match Clock correction to increase this period to its scheduled duration first.",
+      "Resume the Match clock before changing the phase. A manually paused Match must be running before any phase transition is allowed, even after an audited clock correction.",
       409,
       "MATCH_PHASE_CLOCK_PAUSED",
     );
@@ -202,12 +222,11 @@ export function assertTimedPeriodMayEnd(
   const required = formatDuration(requiredSeconds);
   const current = formatDuration(elapsedSeconds);
   throw new AppError(
-    `Cannot change to ${nextPhaseLabel} yet. ${periodLabel[period]} must reach at least ${required}; the current elapsed time is ${current}. Let the clock run until ${required}, or use the audited Match Clock correction to adjust the elapsed time to at least ${required} first.`,
+    `Cannot change to ${nextPhaseLabel} yet. ${periodLabel[period]} must reach at least ${required}; the current elapsed time is ${current}. Let the clock run until ${required}, or correct the stored elapsed time and then resume the clock before changing the phase.`,
     409,
     "MATCH_PHASE_EARLY",
   );
 }
-
 function defaultMinuteAndAdded(
   match: Pick<SeasonMatchEntity, "matchDurationMinutes" | "decidingRules">,
   period: MatchTimedPeriod,
