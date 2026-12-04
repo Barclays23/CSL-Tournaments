@@ -531,13 +531,6 @@ export function MatchEngineCorrectionSection({
                     <li>At Half Time, Regular Full Time, Extra Time breaks/completion, or a shootout phase, use the normal next-phase controls when the match is ready to progress.</li>
                   </ul>
                 </div>
-                {!clockStopped ? (
-                  <p
-                    className={`rounded-lg border px-3 py-1.5 text-xs ${t.note}`}
-                  >
-                    Phase Correction is available only while the Match clock is stopped.
-                  </p>
-                ) : null}
                 {candidates.length === 0 ? (
                   <p className={`rounded-lg border px-3 py-2 text-xs ${t.note}`}>
                     There is no earlier valid phase to roll back to from the current phase. Use the normal Match Phases &amp; Clock controls for forward progression.
