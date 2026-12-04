@@ -347,7 +347,7 @@ test("public stopped-minute label uses ordinal current minute and added time", (
   assert.equal(getMatchPauseDetails(stoppedAtTwelve)?.reason, null);
 });
 
-test("public pause detail remains after clock correction and clears after phase transition", () => {
+test("public pause detail remains after clock correction and phase correction until resume", () => {
   const paused = match({
     clock: { isRunning: false, clockStartedAt: null, periodElapsedSecondsByPeriod: { firstHalf: 12 * 60, secondHalf: 0, extraTimeFirstHalf: 0, extraTimeSecondHalf: 0 } },
     auditHistory: [
@@ -359,7 +359,7 @@ test("public pause detail remains after clock correction and clears after phase 
   const phaseChanged = {
     ...paused,
     auditHistory: [...paused.auditHistory, {
-      action: "phase_transition" as const,
+      action: "phase_correction" as const,
       actor: "admin",
       timestamp: new Date(start.getTime() + 120_000).toISOString(),
       previousValue: { phase: "first_half" },
@@ -367,5 +367,39 @@ test("public pause detail remains after clock correction and clears after phase 
       reason: null,
     }],
   };
-  assert.equal(getMatchPauseDetails(phaseChanged), null);
+  assert.equal(getMatchPauseDetails(phaseChanged)?.reason, "Injury");
+  const resumed = { ...phaseChanged, clock: { ...phaseChanged.clock, isRunning: true, clockStartedAt: new Date(start.getTime() + 180_000).toISOString() }, auditHistory: [...phaseChanged.auditHistory, { action: "resume_clock" as const, actor: "admin", timestamp: new Date(start.getTime() + 180_000).toISOString(), previousValue: {}, newValue: {}, reason: null }] };
+  assert.equal(getMatchPauseDetails(resumed), null);
+});
+
+
+test("mock phase transition remains blocked after a stopped clock correction reaches full duration", () => {
+  const stoppedAfterCorrection = match({
+    phase: "first_half",
+    clock: {
+      isRunning: false,
+      clockStartedAt: null,
+      periodElapsedSecondsByPeriod: { firstHalf: 900, secondHalf: 0, extraTimeFirstHalf: 0, extraTimeSecondHalf: 0 },
+    },
+    auditHistory: [
+      { action: "clock_correction", actor: "admin", timestamp: start.toISOString(), previousValue: { phase: "first_half", clock: { periodElapsedSecondsByPeriod: { firstHalf: 600 } } }, newValue: { phase: "first_half", clock: { periodElapsedSecondsByPeriod: { firstHalf: 900 } } }, reason: "Correct elapsed time" },
+    ],
+  });
+  expectCode(() => assertMockTimedPeriodMayEnd(stoppedAfterCorrection, "first_half", "Half Time", fail), "MATCH_PHASE_CLOCK_PAUSED");
+});
+
+test("mock phase correction cannot skip unfinished Extra Time periods", async () => {
+  const { assertMockPhaseCorrectionAllowed } = await import("./matchOperations.ts");
+  const incompleteExtraTime = match({
+    stage: "final",
+    phase: "extra_time_second_half",
+    decidingRules: { extraTime: { isAllowed: true, durationMinutes: 10 }, penaltyShootout: { isAllowed: true } },
+    clock: {
+      isRunning: false,
+      clockStartedAt: null,
+      periodElapsedSecondsByPeriod: { firstHalf: 900, secondHalf: 900, extraTimeFirstHalf: 300, extraTimeSecondHalf: 0 },
+    },
+  });
+  expectCode(() => assertMockPhaseCorrectionAllowed(incompleteExtraTime, "extra_time_completed", 0, 0, fail), "MATCH_PHASE_PERIOD_INCOMPLETE");
+  expectCode(() => assertMockPhaseCorrectionAllowed(incompleteExtraTime, "penalty_shootout_completed", 0, 0, fail), "MATCH_PHASE_PERIOD_INCOMPLETE");
 });

@@ -123,12 +123,12 @@ test("phase transition rejects a running period before its scheduled duration", 
   }));
   await assert.rejects(
     () => harness.service.transitionPhase(matchId, "half_time", actorId),
-    (error: unknown) => error instanceof AppError && error.errorCode === "MATCH_PHASE_EARLY" && error.message.includes("at least 15:00") && error.message.includes("audited Match Clock correction"),
+    (error: unknown) => error instanceof AppError && error.errorCode === "MATCH_PHASE_EARLY" && error.message.includes("at least 15:00"),
   );
   assert.equal(harness.writes.length, 0);
 });
 
-test("an audited clock correction to the scheduled duration permits a paused Match phase transition", async () => {
+test("an audited clock correction to the scheduled duration still requires resuming before phase transition", async () => {
   const harness = makeHarness(createMatch({
     phase: "second_half",
     clock: { isRunning: false, clockStartedAt: null, periodElapsedSecondsByPeriod: { firstHalf: 900, secondHalf: 600, extraTimeFirstHalf: 0, extraTimeSecondHalf: 0 } },
@@ -147,9 +147,11 @@ test("an audited clock correction to the scheduled duration permits a paused Mat
   }, actorId);
   assert.equal(corrected.clock.isRunning, false);
   assert.equal(corrected.clock.periodElapsedSecondsByPeriod.secondHalf, 900);
-  const finishedPeriod = await harness.service.transitionPhase(matchId, "regular_full_time", actorId);
-  assert.equal(finishedPeriod.phase, "regular_full_time");
-  assert.equal(finishedPeriod.clock.isRunning, false);
+  await assert.rejects(
+    () => harness.service.transitionPhase(matchId, "regular_full_time", actorId),
+    (error: unknown) => error instanceof AppError && error.errorCode === "MATCH_PHASE_CLOCK_PAUSED",
+  );
+  assert.equal(harness.writes.length, 1);
 });
 
 test("status operations audit actor, timestamp, previous/new values and required reason", async () => {

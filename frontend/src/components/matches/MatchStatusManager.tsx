@@ -116,7 +116,6 @@ export function MatchStatusManager({
   const hasStartedClock = Boolean(match.actualStartedAt);
   const pausedDetails = getMatchPauseDetails(match);
   const phaseTransitions = getMatchPhaseTransitionDetails(match);
-  const auditHistory = match.auditHistory ?? [];
   const canAdvanceTimedPhase = match.clock.isRunning && Boolean(match.clock.clockStartedAt);
   const hasRecordedMatchEvent = (match.goals.length + (match.cards?.length ?? 0)) > 0 || (match.eventAuditHistory ?? []).some((entry) => entry.eventType === "goal" || entry.eventType === "card");
   const hasShootoutHistory = Boolean(match.penaltyShootout) || (match.auditHistory ?? []).some((entry) => entry.action === "shootout_update" || entry.newValue.phase === "penalty_shootout" || entry.newValue.phase === "penalty_shootout_completed");
