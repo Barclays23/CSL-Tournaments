@@ -356,6 +356,9 @@ export function assertMockPhaseCorrectionAllowed(
   if (match.status !== "live" || !match.actualStartedAt || match.clock.isRunning || match.clock.clockStartedAt) {
     fail(409, "Phase corrections require a started Live Match with its clock stopped.", "MATCH_PHASE_CORRECTION_NOT_ALLOWED");
   }
+  if (!Object.hasOwn(MOCK_PHASE_CORRECTION_ORDER, phase)) {
+    fail(422, "Choose a valid Match phase.", "INVALID_MATCH_PHASE");
+  }
   const currentOrder = match.phase && match.phase !== "full_time"
     ? MOCK_PHASE_CORRECTION_ORDER[match.phase]
     : -1;
