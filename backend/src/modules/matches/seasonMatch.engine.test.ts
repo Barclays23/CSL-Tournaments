@@ -377,7 +377,7 @@ test("phase correction cannot roll back before recorded penalty shootout kicks",
   const inShootout = match({
     phase: "penalty_shootout",
     penaltyShootout: {
-      status: "in_progress",
+      status: "pending",
       homeTeamScore: 1,
       awayTeamScore: 0,
       kicks: [

@@ -396,7 +396,7 @@ test("Completed, Cancelled and Abandoned matches cannot be edited through fixtur
 
 test("live Match operations remain available during unfinished auctions but not in read-only Seasons", async () => {
   const writable = makeHarness(createMatch(), "active");
-  const paused = await writable.service.pauseClock(matchId, { reason: "injury" }, actorId).catch(error => error);
+  const paused = await writable.service.pauseClock(matchId, { reason: "player_injury" }, actorId).catch(error => error);
   // The default test fixture is paused; reaching this clock-state guard proves that
   // operational controls are not rejected by the auction lifecycle.
   assert.ok(paused instanceof AppError && paused.errorCode === "MATCH_CLOCK_NOT_RUNNING");
@@ -409,7 +409,7 @@ test("live Match operations remain available during unfinished auctions but not 
     },
   }), "completed");
   await assert.rejects(
-    () => completedSeason.service.pauseClock(matchId, { reason: "injury" }, actorId),
+    () => completedSeason.service.pauseClock(matchId, { reason: "player_injury" }, actorId),
     (error: unknown) => error instanceof AppError && error.errorCode === "SEASON_WRITE_LOCKED",
   );
   assert.equal(completedSeason.writes.length, 0);
