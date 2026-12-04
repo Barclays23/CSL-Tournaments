@@ -160,7 +160,11 @@ export function formatMatchClock(match: SeasonMatch, now = Date.now()): string {
 }
 
 export function getMatchPauseDetails(match: SeasonMatch): { reason: string | null; pausedAt: string } | null {
-  if (match.status !== "live" || match.clock.isRunning) return null;
+  const isTimedPlayingPhase = match.phase === "first_half"
+    || match.phase === "second_half"
+    || match.phase === "extra_time_first_half"
+    || match.phase === "extra_time_second_half";
+  if (match.status !== "live" || match.clock.isRunning || !isTimedPlayingPhase) return null;
   const history = match.auditHistory ?? [];
   const pauseIndex = history.map((entry) => entry.action).lastIndexOf("pause_clock");
   if (pauseIndex < 0) return null;
