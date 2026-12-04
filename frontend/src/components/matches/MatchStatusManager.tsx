@@ -18,7 +18,7 @@ import {
 } from "@/services/seasonMatchService";
 import type { MatchPauseReason, MatchPhaseAction, SeasonMatch } from "@/types/seasonMatch.types";
 import { formatDate, formatTime, fromDateTimeInput } from "@/utils/formatDate";
-import { formatMatchClock, getAvailableEventPeriods, getMatchPauseDetails, getMatchPhaseLabel, getMatchPhaseTransitionDetails, getPeriodElapsedSeconds, getPeriodLabel } from "@/utils/matchTiming";
+import { formatMatchClock, getAvailableEventPeriods, getMatchPauseDetails, isTimedPlayingMatchPhase, getMatchPhaseLabel, getMatchPhaseTransitionDetails, getPeriodElapsedSeconds, getPeriodLabel } from "@/utils/matchTiming";
 import { refId } from "@/utils/refs";
 
 type ModalAction = "postpone" | "cancel" | "abandon" | "reschedule" | "pause" | "undo_start";
@@ -317,7 +317,7 @@ export function MatchStatusManager({
               title="Current match clock"
             >
               {match.status === "live" || match.status === "completed" ? (hasStartedClock ? formatMatchClock(match, now) : "Not started") : match.actualStartedAt ? "Clock stopped" : "Not started"}
-              {match.status === "live" ? ` · ${match.clock.isRunning ? "Clock Running" : pausedDetails ? "Clock Paused" : "Clock Stopped"}` : ""}
+              {match.status === "live" && isTimedPlayingMatchPhase(match.phase) ? ` · ${match.clock.isRunning ? "Clock Running" : pausedDetails ? "Clock Paused" : "Clock Stopped"}` : ""}
             </span>
           </>
         }
