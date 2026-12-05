@@ -368,12 +368,21 @@ function matchScore(
         ? match.resolution.officialResult?.awayScore ?? 0
         : 0;
   }
+  if (match.resolution?.decision === "official_result") {
+    return seasonTeamId === match.homeSeasonTeamRef
+      ? match.resolution.officialResult?.homeScore ?? 0
+      : seasonTeamId === match.awaySeasonTeamRef
+        ? match.resolution.officialResult?.awayScore ?? 0
+        : 0;
+  }
+  if (match.resolution?.decision === "void") return 0;
   return match.goals.filter(
     (goal) => goal.scoringSeasonTeamRef === seasonTeamId,
   ).length;
 }
 
 function assertLiveMatch(match: MockSeasonMatch): void {
+  if (match.status === "abandoned" && (match.resolution?.decision === "pending" || match.resolution?.decision === "resume")) return;
   assertMockGoalManagementAllowed(match.status, fail);
 }
 
@@ -845,8 +854,8 @@ function fixture(
     status: match.status,
     home: teamBrief(db, home),
     away: teamBrief(db, away),
-    homeScore: matchScore(match, home._id),
-    awayScore: matchScore(match, away._id),
+    homeScore: match.resolution?.decision === "void" ? 0 : matchScore(match, home._id),
+    awayScore: match.resolution?.decision === "void" ? 0 : matchScore(match, away._id),
     winnerSeasonTeamRef: match.winnerSeasonTeamRef,
     penaltyShootout: match.penaltyShootout
       ? {
@@ -987,6 +996,7 @@ function teamRecord(
   }
   const scorerCounts = new Map<string, number>();
   for (const match of relevant)
+    if (match.resolution?.decision !== "official_result" && match.resolution?.decision !== "void")
     for (const goal of match.goals) {
       if (
         goal.goalType === "normal" &&
