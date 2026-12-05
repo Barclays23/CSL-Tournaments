@@ -14,7 +14,7 @@ import type { CreateSeasonDto } from "./season.dto.js";
 import type { SeasonTeamEntity, SeasonTeamFields } from "../seasonTeams/seasonTeam.types.js";
 import type { SeasonMatchEntity } from "../matches/seasonMatch.types.js";
 import { AppError } from "../../shared/errors/appError.js";
-import { groupStageQualifiers } from "../matches/seasonMatch.qualification.js";
+import { groupStageQualifiers, isGroupFixtureResolved } from "../matches/seasonMatch.qualification.js";
 
 export class SeasonRepository implements ISeasonRepository {
   async findSeasons(filter: SeasonListFilter): Promise<SeasonEntity[]> {
@@ -288,8 +288,17 @@ export class SeasonRepository implements ISeasonRepository {
         ]);
         const blockers: string[] = [];
         if (!matches.length) blockers.push("Create the group-stage fixtures before finalizing the group stage.");
-        const unresolved = matches.filter((match) => match.status !== "completed");
-        if (unresolved.length) blockers.push(unresolved.map((match) => "Match " + match.matchNumber + " is " + match.status).join(", ") + ". Every group-stage fixture must have a Completed sporting result before finalization. Cancelled or Abandoned fixtures do not award standings points; resolve or replay them first.");
+        const unresolved = matches.filter((match) => !isGroupFixtureResolved(match));
+        if (unresolved.length) {
+          blockers.push(
+            unresolved.map((match) => {
+              const decision = match.resolution?.decision;
+              const suffix = decision && decision !== "pending" ? ` (decision: ${decision})` : " (resolution pending)";
+              return `Match ${match.matchNumber} is ${match.status}${suffix}`;
+            }).join(", ") +
+            ". Complete every fixture or record an Official Result / Void committee decision before finalizing the group stage.",
+          );
+        }
         if (teams.some((team) => ["registered", "active"].includes(team.status) && !team.groupRef)) blockers.push("Assign every participating team to a group before finalizing the group stage.");
         if (!season.pointsRules) blockers.push("Season points rules are missing.");
         if (!season.standingsTieBreakers?.length) blockers.push("Season standings tie-breaker rules are missing.");
