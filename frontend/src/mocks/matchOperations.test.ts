@@ -430,6 +430,6 @@ test("mock phase correction cannot skip unfinished Extra Time periods", async ()
       periodElapsedSecondsByPeriod: { firstHalf: 900, secondHalf: 900, extraTimeFirstHalf: 300, extraTimeSecondHalf: 0 },
     },
   });
-  expectCode(() => assertMockPhaseCorrectionAllowed(incompleteExtraTime, "extra_time_completed", 0, 0, fail), "MATCH_PHASE_PERIOD_INCOMPLETE");
-  expectCode(() => assertMockPhaseCorrectionAllowed(incompleteExtraTime, "penalty_shootout_completed", 0, 0, fail), "MATCH_PHASE_PERIOD_INCOMPLETE");
+  expectCode(() => assertMockPhaseCorrectionAllowed(incompleteExtraTime, "extra_time_completed", 0, 0, fail), "MATCH_PHASE_CORRECTION_FORWARD_NOT_ALLOWED");
+  expectCode(() => assertMockPhaseCorrectionAllowed(incompleteExtraTime, "penalty_shootout_completed", 0, 0, fail), "MATCH_PHASE_CORRECTION_FORWARD_NOT_ALLOWED");
 });
