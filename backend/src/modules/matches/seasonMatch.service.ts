@@ -553,6 +553,7 @@ export class SeasonMatchService implements ISeasonMatchService {
       const venue = await this._seasonMatchRepo.findVenue(input.venueRef ? input.venueRef : String(match.venueRef));
       if (!venue || venue.status !== "active") throw new AppError("Choose an active venue for the continuation.", 422, "INVALID_VENUE");
       return this.persistOperation(match, {
+        kickoffAt: input.kickoffAt,
         venueRef: new Types.ObjectId(venue._id),
         resolution: { ...baseResolution, scheduledAt: input.kickoffAt },
       }, "status_change", actor, reason);
@@ -590,21 +591,28 @@ export class SeasonMatchService implements ISeasonMatchService {
     if (match.resolution.scheduledAt.getTime() > Date.now()) {
       throw new AppError("The approved continuation kickoff time has not arrived yet.", 409, "MATCH_CONTINUATION_NOT_DUE");
     }
-    if (!match.actualStartedAt || !match.phase || !getTimedPeriodForPhase(match.phase)) {
-      throw new AppError("The saved match phase cannot be continued.", 409, "MATCH_CONTINUATION_STATE_INVALID");
+    const resumableBreakPhase = match.phase === "half_time" || match.phase === "extra_time_half_time";
+    const resumableShootoutPhase = match.phase === "penalty_shootout";
+    const timedPeriod = match.phase ? getTimedPeriodForPhase(match.phase) : null;
+    if (!match.actualStartedAt || (!timedPeriod && !resumableBreakPhase && !resumableShootoutPhase)) {
+      throw new AppError("The saved match phase cannot be continued. Correct the phase before resuming.", 409, "MATCH_CONTINUATION_STATE_INVALID");
     }
     if (match.clock.isRunning || match.clock.clockStartedAt) {
       throw new AppError("The abandoned Match clock must be stopped before continuation.", 409, "MATCH_CLOCK_INVALID");
     }
-    const clock = startTimedPeriodClock(match.clock, match.phase, new Date());
+    const clock = timedPeriod
+      ? startTimedPeriodClock(match.clock, match.phase!, new Date())
+      : { ...match.clock, isRunning: false, clockStartedAt: null };
     return this.persistOperation(match, { status: "live", clock }, "status_change", actor, "Started the committee-approved continuation from the saved match time.", true);
   }
 
   async correctActualKickoff(id: string, input: import("./seasonMatch.dto.js").CorrectActualKickoffDto, actor?: string): Promise<SeasonMatchResponseDto> {
     const match = await this.getExisting(id);
     await this.requireWritableSeason(match);
-    if (!match.actualStartedAt || !input.actualStartedAt || Number.isNaN(input.actualStartedAt.getTime())) {
-      throw new AppError("Only an existing actual kickoff can be corrected to a valid timestamp.", 409, "ACTUAL_KICKOFF_CORRECTION_NOT_ALLOWED");
+    const canCorrectInterruptedAttempt = match.status === "abandoned"
+      && (match.resolution?.decision === "pending" || match.resolution?.decision === "resume");
+    if (!match.actualStartedAt || (!canCorrectInterruptedAttempt && match.status !== "live") || !input.actualStartedAt || Number.isNaN(input.actualStartedAt.getTime())) {
+      throw new AppError("Actual kickoff can be corrected only while Live or while an abandoned attempt is awaiting / approved for continuation.", 409, "ACTUAL_KICKOFF_CORRECTION_NOT_ALLOWED");
     }
     const reason = input.reason.trim();
     if (reason.length < 3 || reason.length > 1000 || input.actualStartedAt.getTime() > Date.now()) throw new AppError("Enter a valid past actual kickoff and a correction reason.", 422, "MATCH_AUDIT_REASON_REQUIRED");
@@ -614,8 +622,10 @@ export class SeasonMatchService implements ISeasonMatchService {
   async correctClock(id: string, input: import("./seasonMatch.dto.js").CorrectMatchClockDto, actor?: string): Promise<SeasonMatchResponseDto> {
     const match = await this.getExisting(id);
     await this.requireWritableSeason(match);
-    if (!match.actualStartedAt || match.clock.isRunning || match.clock.clockStartedAt) {
-      throw new AppError("Pause the clock before correcting elapsed Match time.", 409, "MATCH_CLOCK_MUST_BE_STOPPED");
+    const canCorrectInterruptedAttempt = match.status === "abandoned"
+      && (match.resolution?.decision === "pending" || match.resolution?.decision === "resume");
+    if (!match.actualStartedAt || (match.status !== "live" && !canCorrectInterruptedAttempt) || match.clock.isRunning || match.clock.clockStartedAt) {
+      throw new AppError("Clock corrections require a stopped clock on a Live Match or an unresolved / approved abandoned attempt.", 409, "MATCH_CLOCK_MUST_BE_STOPPED");
     }
     const nextElapsed = { ...match.clock.periodElapsedSecondsByPeriod, ...input.periodElapsedSecondsByPeriod };
     const lastAvailablePeriodIndex = getLastAvailablePeriodIndex(match);
