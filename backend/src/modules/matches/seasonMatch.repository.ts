@@ -220,6 +220,10 @@ export class SeasonMatchRepository {
 
   async create(data: SeasonMatchFields, homeAndAway: boolean): Promise<SeasonMatchEntity> {
     return this.withSeasonWriteLock(String(data.seasonRef), async (session) => {
+      const season = await SeasonModel.findById(data.seasonRef).select("isGroupStageCompleted groupStageEnabled").session(session).lean<{ isGroupStageCompleted?: boolean; groupStageEnabled?: boolean } | null>().exec();
+      if (!season) throw new AppError("Season not found", 404, "SEASON_NOT_FOUND");
+      if (data.stage === "group" && season.isGroupStageCompleted === true) throw new AppError("The group stage is finalized. Reopen the group stage before creating or editing group-stage fixtures.", 409, "GROUP_STAGE_ALREADY_COMPLETED");
+      if (data.stage !== "group" && season.groupStageEnabled !== false && season.isGroupStageCompleted !== true) throw new AppError("The group stage has not been finalized. Finalize it before creating or editing knockout fixtures.", 409, "GROUP_STAGE_NOT_COMPLETED");
       await this.assertPairRules(data, homeAndAway, undefined, session);
       if (data.status === "live") await this.assertNoOtherLiveMatch(data, undefined, session);
       const [doc] = await SeasonMatchModel.create([data], { session });
@@ -289,6 +293,10 @@ export class SeasonMatchRepository {
         throw new AppError("Core fixture fields are immutable after actual kickoff, including after postponement.", 409, "FIXTURE_LOCKED_AFTER_KICKOFF");
       }
       const next = { ...current, ...data };
+      const season = await SeasonModel.findById(existing.seasonRef).select("isGroupStageCompleted groupStageEnabled").session(session).lean<{ isGroupStageCompleted?: boolean; groupStageEnabled?: boolean } | null>().exec();
+      if (!season) throw new AppError("Season not found", 404, "SEASON_NOT_FOUND");
+      if (next.stage === "group" && season.isGroupStageCompleted === true) throw new AppError("The group stage is finalized. Reopen the group stage before creating or editing group-stage fixtures.", 409, "GROUP_STAGE_ALREADY_COMPLETED");
+      if (next.stage !== "group" && season.groupStageEnabled !== false && season.isGroupStageCompleted !== true) throw new AppError("The group stage has not been finalized. Finalize it before creating or editing knockout fixtures.", 409, "GROUP_STAGE_NOT_COMPLETED");
       if (next.status === "live") await this.assertNoOtherLiveMatch(next, id, session);
       const pairChanged = String(next.homeSeasonTeamRef) !== String(current.homeSeasonTeamRef)
         || String(next.awaySeasonTeamRef) !== String(current.awaySeasonTeamRef)
