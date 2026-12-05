@@ -9,7 +9,7 @@ export function Footer() {
   return <footer className="mt-16 border-t border-line bg-glass">
     <div className="mx-auto max-w-7xl px-4 py-12 sm:px-6 lg:px-8">
       <div className="grid gap-10 sm:grid-cols-2 lg:grid-cols-[1.35fr_0.8fr_0.9fr]">
-        <div><Link to="/" className="inline-flex items-center gap-3 rounded-xl"><CslLogo variant="full" className="h-16 w-56 max-w-full" /></Link>
+        <div><Link to="/" className="inline-flex w-fit max-w-full items-center justify-start rounded-xl"><CslLogo variant="full" className="h-16 w-auto max-w-full object-left" /></Link>
           <p className="mt-4 max-w-xs text-sm leading-6 text-muted">The home of CSL Cherukunnu football — bringing fixtures, results, news and season standings together.</p>
           <div className="mt-5 inline-flex items-center gap-2 rounded-full border border-line bg-surface px-3 py-2 text-xs font-semibold text-muted"><Trophy className="h-4 w-4 text-accent" />Community football. One tournament.</div>
         </div>
