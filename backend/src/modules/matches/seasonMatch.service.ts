@@ -960,6 +960,7 @@ export class SeasonMatchService implements ISeasonMatchService {
         409,
         "SEASON_NOT_ACTIVE",
       );
+    this.assertGroupStageFixtureState(season, existing.stage);
     if (!season.matchRules)
       throw new AppError(
         "Match rules are unavailable for this historical season",
@@ -1334,6 +1335,7 @@ export class SeasonMatchService implements ISeasonMatchService {
         .filter((team) => team.status === "active")
         .map((team) => String(team._id)),
     );
+    if (season.groupStageEnabled === false) groupQualifiers = new Set(activeTeamIds);
     const previousMatches =
       stage === "quarter_final"
         ? roundOf16
