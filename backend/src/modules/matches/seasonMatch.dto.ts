@@ -14,10 +14,31 @@ export interface SeasonMatchReplayAttemptDto {
   archivedAt: string;
   actualStartedAt: string | null;
   phase: MatchPhase;
+  clock: Omit<MatchClock, "clockStartedAt"> & { clockStartedAt: string | null };
+  goals: Array<{
+    _id: string;
+    scoringSeasonTeamRef: string;
+    scorerPlayerRef: string | null;
+    playerSeasonTeamRef: string | null;
+    goalType: SeasonGoalType;
+    period?: MatchTimedPeriod | null;
+    minute?: number | null;
+    addedMinutes?: number | null;
+    createdAt: string;
+  }>;
+  cards: Array<{
+    _id: string;
+    seasonTeamRef: string;
+    playerRef: string;
+    cardType: SeasonCardType;
+    period?: MatchTimedPeriod | null;
+    minute?: number | null;
+    addedMinutes?: number | null;
+    createdAt: string;
+  }>;
+  penaltyShootout: SeasonMatchResponseDto["penaltyShootout"];
   homeScore: number;
   awayScore: number;
-  goalCount: number;
-  cardCount: number;
 }
 export type ResolveSeasonMatchDto =
   | { decision: "reschedule" | "resume" | "replay"; kickoffAt: Date; venueRef?: string; reason: string }
