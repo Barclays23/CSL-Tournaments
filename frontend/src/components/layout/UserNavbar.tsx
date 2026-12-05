@@ -31,7 +31,7 @@ export function UserNavbar() {
           />
         </Link>
         <nav
-          className="ml-4 hidden items-center gap-1 lg:flex"
+          className="ml-2 hidden items-center gap-1 xl:flex"
           aria-label="Primary"
         >
           {NAV_ITEMS.map((item) => {
