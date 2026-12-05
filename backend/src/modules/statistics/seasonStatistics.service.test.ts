@@ -122,3 +122,37 @@ test("top scorers include normal goals from live matches across all stages", asy
   assert.equal(result.items[1].player._id, ids.homePlayer);
   assert.equal(result.items[1].goals, 1);
 });
+
+
+test("official results contribute to standings without adding scorer goals and void matches do not count", async () => {
+  const officialMatch = {
+    ...match("completed", "group", []),
+    status: "abandoned",
+    resolution: { decision: "official_result", officialResult: { homeScore: 1, awayScore: 0 } },
+  };
+  const voidMatch = {
+    ...match("completed", "group", [goal(ids.awaySeasonTeam, ids.awayPlayer, away)]),
+    status: "cancelled",
+    resolution: { decision: "void", officialResult: null },
+  };
+  const repository = {
+    findSeason: async () => season,
+    findSeasonTeams: async () => [home, away],
+    findGroups: async () => [group],
+    findGroupStandingsMatches: async () => [officialMatch, voidMatch],
+    findMatchesForTopScorers: async () => [officialMatch, voidMatch],
+    findSoldLots: async () => [],
+    findPlayersByIds: async (playerIds: string[]) => players.filter(player => playerIds.includes(String(player._id))),
+  };
+  const statistics = new SeasonStatisticsService(repository as unknown as SeasonStatisticsRepository);
+  const standings = await statistics.getStandings(ids.season);
+  const homeRow = standings.groups[0].rows.find(row => row.team.teamId === ids.homeTeam)!;
+  const awayRow = standings.groups[0].rows.find(row => row.team.teamId === ids.awayTeam)!;
+  assert.equal(homeRow.played, 1);
+  assert.equal(homeRow.goalsScored, 1);
+  assert.equal(homeRow.points, 3);
+  assert.equal(awayRow.played, 1);
+  assert.equal(awayRow.goalsConceded, 1);
+  const scorers = await statistics.getTopScorers(ids.season);
+  assert.equal(scorers.items.length, 0);
+});
