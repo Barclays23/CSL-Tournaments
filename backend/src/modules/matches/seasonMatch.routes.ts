@@ -19,6 +19,8 @@ seasonMatchRouter.post("/:matchId/phase-transition", authenticate, requireAdmin,
 seasonMatchRouter.patch("/:matchId/phase/correction", authenticate, requireAdmin, seasonMatchController.correctPhase);
 seasonMatchRouter.post("/:matchId/complete", authenticate, requireAdmin, seasonMatchController.complete);
 seasonMatchRouter.patch("/:matchId/deciding-rules", authenticate, requireAdmin, seasonMatchController.updateDecidingRules);
+seasonMatchRouter.post("/:matchId/resolution", authenticate, requireAdmin, seasonMatchController.resolve);
+seasonMatchRouter.post("/:matchId/resolution/resume", authenticate, requireAdmin, seasonMatchController.resumeResolved);
 seasonMatchRouter.post("/:matchId/status", authenticate, requireAdmin, seasonMatchController.changeStatus);
 seasonMatchRouter.patch("/:matchId/timing/actual-kickoff", authenticate, requireAdmin, seasonMatchController.correctActualKickoff);
 seasonMatchRouter.patch("/:matchId/timing/clock", authenticate, requireAdmin, seasonMatchController.correctClock);
