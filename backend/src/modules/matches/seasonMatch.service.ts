@@ -1664,11 +1664,14 @@ export class SeasonMatchService implements ISeasonMatchService {
   private assertGoalManagementAllowed(match: SeasonMatchEntity): void {
     const canCorrectInterruptedAttempt = match.status === "abandoned"
       && (match.resolution?.decision === "pending" || match.resolution?.decision === "resume");
+    if (match.status === "completed" || match.status === "cancelled") {
+      throw new AppError("Completed or Cancelled match events are read-only.", 409, "MATCH_TERMINAL");
+    }
     if (match.status !== "live" && !canCorrectInterruptedAttempt) {
       throw new AppError(
         "Goals can be managed while Live, or corrected on an abandoned attempt while its decision is Pending or Resume. Settled attempts are read-only.",
         409,
-        "MATCH_GOAL_MANAGEMENT_NOT_ALLOWED",
+        match.status === "abandoned" ? "MATCH_TERMINAL" : "MATCH_GOAL_MANAGEMENT_NOT_ALLOWED",
       );
     }
   }
@@ -1676,11 +1679,13 @@ export class SeasonMatchService implements ISeasonMatchService {
   private assertCardManagementAllowed(match: SeasonMatchEntity): void {
     const canCorrectInterruptedAttempt = match.status === "abandoned"
       && (match.resolution?.decision === "pending" || match.resolution?.decision === "resume");
+    if (match.status === "completed" || match.status === "cancelled")
+      throw new AppError("Completed or Cancelled match events are read-only.", 409, "MATCH_TERMINAL");
     if (match.status !== "live" && !canCorrectInterruptedAttempt)
       throw new AppError(
         "Cards can be managed while Live, or corrected on an abandoned attempt while its decision is Pending or Resume. Settled attempts are read-only.",
         409,
-        "MATCH_CARD_MANAGEMENT_NOT_ALLOWED",
+        match.status === "abandoned" ? "MATCH_TERMINAL" : "MATCH_CARD_MANAGEMENT_NOT_ALLOWED",
       );
   }
   private async buildCompletedCorrectionCard(
