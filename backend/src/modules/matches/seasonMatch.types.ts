@@ -32,6 +32,7 @@ export interface SeasonMatchReplayAttempt {
   homeScore: number;
   awayScore: number;
 }
+export interface SeasonMatchResolutionEntry { status: "cancelled" | "abandoned"; reason: string; decidedAt: Date; }
 export interface SeasonMatchCorrectionResult{homeScore:number;awayScore:number;goals:SeasonGoalFields[];cards:SeasonMatchCardFields[];penaltyShootout:SeasonPenaltyShootout|null;winnerSeasonTeamRef:Types.ObjectId|null;}
 export type MatchPauseCategory =
   | "medical"
