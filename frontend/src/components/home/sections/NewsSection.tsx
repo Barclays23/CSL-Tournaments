@@ -7,7 +7,7 @@ import type { NewsArticle } from "@/types/news.types";
 export function NewsSection({ articles, loading, error, onRetry }: {
   articles: NewsArticle[];
   loading: boolean;
-  error?: string;
+  error?: string | null;
   onRetry: () => void;
 }) {
   return <section className="mt-10">
