@@ -197,6 +197,7 @@ export function SeasonMatchDetailsPage(props: {
   const showScore =
     match.status === "live" ||
     match.status === "completed" ||
+    match.resolution?.decision === "official_result" ||
     (match.status !== "scheduled" && match.goals.length > 0);
   const hasPreMatchGoals =
     match.status === "scheduled" && match.goals.length > 0;
