@@ -2149,6 +2149,136 @@ export const seasonPreviewRepository = {
     return ok("Match status updated", populatedSeasonMatch(db, match));
   },
 
+  async resolveSeasonMatch(
+    seasonId: string,
+    matchId: string,
+    input: import("@/types/seasonMatch.types").ResolveSeasonMatchWrite,
+  ) {
+    requireAdmin();
+    const db = readSeasonDb();
+    const season = seasonById(db, seasonId);
+    assertActiveSeasonForMatchOperations(season, "Match resolution");
+    const match = db.matches.find(item => item._id === matchId && item.seasonRef === seasonId);
+    if (!match) return fail(404, "Season fixture not found", "MATCH_NOT_FOUND");
+    assertMockGroupStageOpen(db, match);
+    if (match.status !== "cancelled" && match.status !== "abandoned")
+      fail(409, "Only Cancelled or Abandoned matches require a committee resolution.", "MATCH_RESOLUTION_NOT_REQUIRED");
+    if (match.resolution && match.resolution.decision !== "pending")
+      fail(409, "This interrupted match already has a committee decision.", "MATCH_ALREADY_RESOLVED");
+    const reason = input.reason.trim();
+    if (reason.length < 3 || reason.length > 1000)
+      fail(422, "Enter a committee decision reason between 3 and 1000 characters.", "MATCH_AUDIT_REASON_REQUIRED");
+    const actor = readSession()?._id;
+    if (!actor) fail(401, "An authenticated administrator is required.", "UNAUTHENTICATED");
+    const timestamp = now();
+    const previous = mockMatchAuditSnapshot(match);
+    const base = {
+      decision: input.decision,
+      reason,
+      decidedAt: timestamp,
+      decidedBy: actor,
+      officialResult: null,
+      scheduledAt: null,
+    } as const;
+
+    if (input.decision === "official_result") {
+      if (!Number.isSafeInteger(input.homeScore) || input.homeScore < 0 || !Number.isSafeInteger(input.awayScore) || input.awayScore < 0)
+        fail(422, "Official scores must be non-negative whole numbers.", "INVALID_OFFICIAL_RESULT");
+      match.resolution = { ...base, officialResult: { homeScore: input.homeScore, awayScore: input.awayScore } };
+      match.winnerSeasonTeamRef = input.homeScore === input.awayScore ? null : input.homeScore > input.awayScore ? match.homeSeasonTeamRef : match.awaySeasonTeamRef;
+    } else if (input.decision === "void") {
+      match.resolution = base;
+      match.winnerSeasonTeamRef = null;
+    } else if (input.decision === "reschedule" || input.decision === "resume" || input.decision === "replay") {
+      if (input.decision === "reschedule" && (match.status !== "cancelled" || match.actualStartedAt))
+        fail(409, "Only a Cancelled match that never kicked off can be rescheduled.", "MATCH_RESCHEDULE_NOT_ALLOWED");
+      if (input.decision !== "reschedule" && (match.status !== "abandoned" || !match.actualStartedAt))
+        fail(409, "Resume and Replay decisions require an Abandoned match that has kicked off.", input.decision === "resume" ? "MATCH_RESUME_NOT_ALLOWED" : "MATCH_REPLAY_NOT_ALLOWED");
+      const kickoffAt = new Date(input.kickoffAt);
+      mockValidateResolutionKickoff(season, kickoffAt);
+      const venue = mockResolutionVenue(db, match, input.venueRef);
+      if (input.decision === "resume") {
+        match.kickoffAt = kickoffAt.toISOString();
+        match.venueRef = venue._id;
+        match.venue = venue.name;
+        match.resolution = { ...base, scheduledAt: kickoffAt.toISOString() };
+      } else if (input.decision === "reschedule") {
+        const fromStatus = match.status;
+        match.status = "scheduled";
+        match.kickoffAt = kickoffAt.toISOString();
+        match.venueRef = venue._id;
+        match.venue = venue.name;
+        match.resolution = { ...base, scheduledAt: kickoffAt.toISOString() };
+        appendMockStatusHistory(match, fromStatus, "scheduled", reason, timestamp, match.kickoffAt);
+      } else {
+        const score = mockNormalScore(match);
+        match.replayHistory ??= [];
+        match.replayHistory.push({
+          reason,
+          archivedAt: timestamp,
+          actualStartedAt: match.actualStartedAt,
+          phase: match.phase,
+          homeScore: score.home,
+          awayScore: score.away,
+          goalCount: match.goals.length,
+          cardCount: (match.cards ?? []).length,
+        });
+        const fromStatus = match.status;
+        match.status = "scheduled";
+        match.kickoffAt = kickoffAt.toISOString();
+        match.venueRef = venue._id;
+        match.venue = venue.name;
+        match.actualStartedAt = null;
+        match.phase = null;
+        match.clock = { isRunning: false, clockStartedAt: null, periodElapsedSecondsByPeriod: { firstHalf: 0, secondHalf: 0, extraTimeFirstHalf: 0, extraTimeSecondHalf: 0 } };
+        match.goals = [];
+        match.cards = [];
+        match.penaltyShootout = null;
+        match.winnerSeasonTeamRef = null;
+        match.resolution = { ...base, scheduledAt: kickoffAt.toISOString() };
+        appendMockStatusHistory(match, fromStatus, "scheduled", reason, timestamp, match.kickoffAt);
+      }
+    }
+    appendMockMatchAudit(match, "status_change", previous, reason, timestamp);
+    match.updatedAt = timestamp;
+    commitSeasonDb(db);
+    return ok("Match resolution saved", populatedSeasonMatch(db, match));
+  },
+
+  async resumeResolvedSeasonMatch(seasonId: string, matchId: string) {
+    requireAdmin();
+    const db = readSeasonDb();
+    const season = seasonById(db, seasonId);
+    assertActiveSeasonForMatchOperations(season, "Match continuation");
+    const match = db.matches.find(item => item._id === matchId && item.seasonRef === seasonId);
+    if (!match) return fail(404, "Season fixture not found", "MATCH_NOT_FOUND");
+    assertMockGroupStageOpen(db, match);
+    if (match.status !== "abandoned" || match.resolution?.decision !== "resume" || !match.resolution.scheduledAt)
+      fail(409, "Only an Abandoned Match with an approved continuation can be resumed.", "MATCH_CONTINUATION_NOT_APPROVED");
+    const scheduledAt = new Date(match.resolution.scheduledAt);
+    if (scheduledAt.getTime() > Date.now())
+      fail(409, "The approved continuation kickoff time has not arrived yet.", "MATCH_CONTINUATION_NOT_DUE");
+    const timedPeriod = match.phase ? mockTimedPeriodForPhase(match.phase) : null;
+    const breakPhase = match.phase === "half_time" || match.phase === "extra_time_half_time";
+    const shootoutPhase = match.phase === "penalty_shootout";
+    if (!match.actualStartedAt || (!timedPeriod && !breakPhase && !shootoutPhase))
+      fail(409, "The saved match phase cannot be continued. Correct the phase before resuming.", "MATCH_CONTINUATION_STATE_INVALID");
+    if (match.clock.isRunning || match.clock.clockStartedAt)
+      fail(409, "The abandoned Match clock must be stopped before continuation.", "MATCH_CLOCK_INVALID");
+    assertNoOtherLiveMatch(db, seasonId, match.homeSeasonTeamRef, match.awaySeasonTeamRef, matchId);
+    assertNoOtherLiveVenue(db, seasonId, match.venueRef, matchId);
+    const previous = mockMatchAuditSnapshot(match);
+    const fromStatus = match.status;
+    if (timedPeriod) match.clock = startMockMatchClock(match, match.phase!, fail, new Date());
+    else match.clock = { ...match.clock, isRunning: false, clockStartedAt: null };
+    match.status = "live";
+    appendMockStatusHistory(match, fromStatus, "live", "Started the committee-approved continuation from the saved match time.", now());
+    appendMockMatchAudit(match, "status_change", previous, "Started the committee-approved continuation from the saved match time.");
+    match.updatedAt = now();
+    commitSeasonDb(db);
+    return ok("Match continuation started", populatedSeasonMatch(db, match));
+  },
+
   async updateSeasonMatchDecidingRules(
     seasonId: string,
     matchId: string,
