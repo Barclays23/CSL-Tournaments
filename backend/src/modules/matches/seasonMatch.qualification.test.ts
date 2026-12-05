@@ -40,12 +40,12 @@ test("previously eliminated teams are not reintroduced into group qualification"
 });
 
 test("round-of-16 entrants come from group qualifiers", () => {
-  const eligible = qualifiedTeamsForStage("round_of_16", new Set(["a1", "a2", "b1", "b2"]), new Set(["x"]), [], [], []);
+  const eligible = qualifiedTeamsForStage("round_of_16", new Set(["a1", "a2", "b1", "b2"]), [], [], []);
   assert.deepEqual([...eligible].sort(), ["a1", "a2", "b1", "b2"]);
 });
 
 test("quarter-final entrants come from completed round-of-16 winners", () => {
-  const eligible = qualifiedTeamsForStage("quarter_final", new Set(), new Set(), [
+  const eligible = qualifiedTeamsForStage("quarter_final", new Set(), [
     match("round_of_16", "a1", "a2", "a1"),
     match("round_of_16", "b1", "b2", "b2"),
   ], [], []);
@@ -53,7 +53,7 @@ test("quarter-final entrants come from completed round-of-16 winners", () => {
 });
 
 test("third-place playoff entrants are the semi-final losers", () => {
-  const eligible = qualifiedTeamsForStage("third_place", new Set(), new Set(), [], [], [
+  const eligible = qualifiedTeamsForStage("third_place", new Set(), [], [], [
     match("semi_final", "a1", "b1", "a1"),
     match("semi_final", "a2", "b2", "b2"),
   ]);
