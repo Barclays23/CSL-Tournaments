@@ -136,8 +136,8 @@ export function SeasonMatchForm({
   const selectableTeams = useMemo(
     () => stage === "group"
       ? eligibleTeams.filter((team) => team.groupRef === groupRef && Boolean(groupRef))
-      : seasonTeams.filter((team) => team.status === "active"),
-    [eligibleTeams, groupRef, seasonTeams, stage],
+      : eligibleTeams,
+    [eligibleTeams, groupRef, stage],
   );
 
   const changeGroup = (nextGroup: string) => {
