@@ -537,21 +537,34 @@ export class SeasonMatchService implements ISeasonMatchService {
       const season = await this._seasonMatchRepo.findSeason(String(match.seasonRef));
       if (!season) throw new AppError("Season not found.", 404, "SEASON_NOT_FOUND");
       this.assertKickoffWithinSeason(season, input.kickoffAt);
+      const venue = await this._seasonMatchRepo.findVenue(input.venueRef ? input.venueRef : String(match.venueRef));
+      if (!venue || venue.status !== "active") throw new AppError("Choose an active venue for the rescheduled fixture.", 422, "INVALID_VENUE");
       return this.persistOperation(match, {
-        status: "scheduled", kickoffAt: input.kickoffAt, ...(input.venueRef ? { venueRef: new Types.ObjectId(input.venueRef) } : {}),
+        status: "scheduled", kickoffAt: input.kickoffAt, venueRef: new Types.ObjectId(venue._id),
         resolution: { ...baseResolution, scheduledAt: input.kickoffAt },
       }, "status_change", actor, reason, false, true);
     }
     if (input.decision === "resume") {
       if (match.status !== "abandoned" || !match.actualStartedAt) throw new AppError("Only an Abandoned match that has kicked off can be continued.", 409, "MATCH_RESUME_NOT_ALLOWED");
       if (input.kickoffAt.getTime() <= now.getTime()) throw new AppError("Choose a future continuation kickoff.", 422, "RESUME_KICKOFF_NOT_FUTURE");
+      const season = await this._seasonMatchRepo.findSeason(String(match.seasonRef));
+      if (!season) throw new AppError("Season not found.", 404, "SEASON_NOT_FOUND");
+      this.assertKickoffWithinSeason(season, input.kickoffAt);
+      const venue = await this._seasonMatchRepo.findVenue(input.venueRef ? input.venueRef : String(match.venueRef));
+      if (!venue || venue.status !== "active") throw new AppError("Choose an active venue for the continuation.", 422, "INVALID_VENUE");
       return this.persistOperation(match, {
+        venueRef: new Types.ObjectId(venue._id),
         resolution: { ...baseResolution, scheduledAt: input.kickoffAt },
       }, "status_change", actor, reason);
     }
     if (input.decision === "replay") {
       if (match.status !== "abandoned" || !match.actualStartedAt) throw new AppError("Only an Abandoned match can be replayed.", 409, "MATCH_REPLAY_NOT_ALLOWED");
       if (input.kickoffAt.getTime() <= now.getTime()) throw new AppError("Choose a future replay kickoff.", 422, "REPLAY_KICKOFF_NOT_FUTURE");
+      const season = await this._seasonMatchRepo.findSeason(String(match.seasonRef));
+      if (!season) throw new AppError("Season not found.", 404, "SEASON_NOT_FOUND");
+      this.assertKickoffWithinSeason(season, input.kickoffAt);
+      const venue = await this._seasonMatchRepo.findVenue(input.venueRef ? input.venueRef : String(match.venueRef));
+      if (!venue || venue.status !== "active") throw new AppError("Choose an active venue for the replay.", 422, "INVALID_VENUE");
       const homeScore = match.goals.filter(g => String(g.scoringSeasonTeamRef) === String(match.homeSeasonTeamRef)).length;
       const awayScore = match.goals.filter(g => String(g.scoringSeasonTeamRef) === String(match.awaySeasonTeamRef)).length;
       const replayHistory = [...(match.replayHistory ?? []), {
@@ -560,7 +573,7 @@ export class SeasonMatchService implements ISeasonMatchService {
       }];
       const clock = { isRunning: false, clockStartedAt: null, periodElapsedSecondsByPeriod: { firstHalf: 0, secondHalf: 0, extraTimeFirstHalf: 0, extraTimeSecondHalf: 0 } };
       return this.persistOperation(match, {
-        status: "scheduled", kickoffAt: input.kickoffAt, ...(input.venueRef ? { venueRef: new Types.ObjectId(input.venueRef) } : {}),
+        status: "scheduled", kickoffAt: input.kickoffAt, venueRef: new Types.ObjectId(venue._id),
         actualStartedAt: null, phase: null, clock, goals: [], cards: [], penaltyShootout: null, winnerSeasonTeamRef: null,
         replayHistory, resolution: { ...baseResolution, scheduledAt: input.kickoffAt },
       }, "status_change", actor, reason, false, true);
@@ -644,9 +657,12 @@ export class SeasonMatchService implements ISeasonMatchService {
   }
 
   async correctPhase(id: string, input: import("./seasonMatch.dto.js").CorrectMatchPhaseDto, actor?: string): Promise<SeasonMatchResponseDto> {
-    const match = await this.requireMatchAndActiveSeason(id);
-    if (match.status !== "live" || !match.actualStartedAt || match.clock.isRunning || match.clock.clockStartedAt) {
-      throw new AppError("Phase corrections require a started Live Match with its clock stopped.", 409, "MATCH_PHASE_CORRECTION_NOT_ALLOWED");
+    const match = await this.getExisting(id);
+    await this.requireWritableSeason(match);
+    const canCorrectInterruptedAttempt = match.status === "abandoned"
+      && (match.resolution?.decision === "pending" || match.resolution?.decision === "resume");
+    if ((match.status !== "live" && !canCorrectInterruptedAttempt) || !match.actualStartedAt || match.clock.isRunning || match.clock.clockStartedAt) {
+      throw new AppError("Phase corrections require a started Live Match or an unresolved abandoned attempt, with its clock stopped.", 409, "MATCH_PHASE_CORRECTION_NOT_ALLOWED");
     }
     const phase = input.phase;
     assertPhaseCorrectionIsRollback(match, phase);
@@ -1240,7 +1256,8 @@ export class SeasonMatchService implements ISeasonMatchService {
   }
 
   async addCard(id: string, input: SeasonMatchCardDto, actor?: string): Promise<SeasonMatchResponseDto> {
-    const match = await this.requireMatchAndActiveSeason(id);
+    const match = await this.getExisting(id);
+    await this.requireWritableSeason(match);
     this.assertCardManagementAllowed(match);
     const actorId = this.requireEventActor(actor);
     const card = await this.buildCard(match, input);
@@ -1255,7 +1272,8 @@ export class SeasonMatchService implements ISeasonMatchService {
   }
 
   async updateCard(id: string, cardId: string, input: SeasonMatchCardDto, actor?: string): Promise<SeasonMatchResponseDto> {
-    const match = await this.requireMatchAndActiveSeason(id);
+    const match = await this.getExisting(id);
+    await this.requireWritableSeason(match);
     this.assertCardManagementAllowed(match);
     const actorId = this.requireEventActor(actor);
     this.id(cardId, "card");
@@ -1273,7 +1291,8 @@ export class SeasonMatchService implements ISeasonMatchService {
   }
 
   async deleteCard(id: string, cardId: string, actor?: string, reason?: string): Promise<SeasonMatchResponseDto> {
-    const match = await this.requireMatchAndActiveSeason(id);
+    const match = await this.getExisting(id);
+    await this.requireWritableSeason(match);
     this.assertCardManagementAllowed(match);
     const actorId = this.requireEventActor(actor);
     this.id(cardId, "card");
@@ -1288,7 +1307,8 @@ export class SeasonMatchService implements ISeasonMatchService {
   }
 
   async addGoal(id: string, input: SeasonGoalDto, actor?: string): Promise<SeasonMatchResponseDto> {
-    const match = await this.requireMatchAndActiveSeason(id);
+    const match = await this.getExisting(id);
+    await this.requireWritableSeason(match);
     this.assertGoalManagementAllowed(match);
     const actorId = this.requireEventActor(actor);
     const goal = await this.buildGoal(match, input);
@@ -1314,7 +1334,8 @@ export class SeasonMatchService implements ISeasonMatchService {
   }
 
   async updateGoal(id: string, goalId: string, input: SeasonGoalDto, actor?: string): Promise<SeasonMatchResponseDto> {
-    const match = await this.requireMatchAndActiveSeason(id);
+    const match = await this.getExisting(id);
+    await this.requireWritableSeason(match);
     this.assertGoalManagementAllowed(match);
     const actorId = this.requireEventActor(actor);
     this.id(goalId, "goal");
@@ -1344,7 +1365,8 @@ export class SeasonMatchService implements ISeasonMatchService {
   }
 
   async deleteGoal(id: string, goalId: string, actor?: string, reason?: string): Promise<SeasonMatchResponseDto> {
-    const match = await this.requireMatchAndActiveSeason(id);
+    const match = await this.getExisting(id);
+    await this.requireWritableSeason(match);
     this.assertGoalManagementAllowed(match);
     const actorId = this.requireEventActor(actor);
     this.id(goalId, "goal");
@@ -1630,9 +1652,11 @@ export class SeasonMatchService implements ISeasonMatchService {
     }
   }
   private assertGoalManagementAllowed(match: SeasonMatchEntity): void {
-    if (match.status !== "live") {
+    const canCorrectInterruptedAttempt = match.status === "abandoned"
+      && (match.resolution?.decision === "pending" || match.resolution?.decision === "resume");
+    if (match.status !== "live" && !canCorrectInterruptedAttempt) {
       throw new AppError(
-        "Goals can only be added, edited or removed while the match is Live. Existing goal records are preserved when a match changes status.",
+        "Goals can be managed while Live, or corrected on an abandoned attempt while its decision is Pending or Resume. Settled attempts are read-only.",
         409,
         "MATCH_GOAL_MANAGEMENT_NOT_ALLOWED",
       );
@@ -1640,9 +1664,11 @@ export class SeasonMatchService implements ISeasonMatchService {
   }
 
   private assertCardManagementAllowed(match: SeasonMatchEntity): void {
-    if (match.status !== "live")
+    const canCorrectInterruptedAttempt = match.status === "abandoned"
+      && (match.resolution?.decision === "pending" || match.resolution?.decision === "resume");
+    if (match.status !== "live" && !canCorrectInterruptedAttempt)
       throw new AppError(
-        "Cards can only be added, edited or removed while the match is Live.",
+        "Cards can be managed while Live, or corrected on an abandoned attempt while its decision is Pending or Resume. Settled attempts are read-only.",
         409,
         "MATCH_CARD_MANAGEMENT_NOT_ALLOWED",
       );
