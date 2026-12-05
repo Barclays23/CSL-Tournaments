@@ -44,7 +44,7 @@ export function groupStageQualifiers(teams: QualificationTeam[], matches: Qualif
   return qualified;
 }
 
-export function qualifiedTeamsForStage(stage: SeasonMatchStage, groupQualifiers: Set<string>, activeTeamIds: Set<string>, roundOf16: QualificationMatch[], quarterFinals: QualificationMatch[], semiFinals: QualificationMatch[]): Set<string> {
+export function qualifiedTeamsForStage(stage: SeasonMatchStage, groupQualifiers: Set<string>, roundOf16: QualificationMatch[], quarterFinals: QualificationMatch[], semiFinals: QualificationMatch[]): Set<string> {
   const winners = (matches: QualificationMatch[], losers = false) => {
     const result = new Set<string>();
     for (const match of matches) {
