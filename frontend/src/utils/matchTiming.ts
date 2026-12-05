@@ -219,7 +219,7 @@ export function getMatchStoppedMinuteLabel(
 
     const boundaryMinute = base + periodLength;
 
-    return `${boundaryMinute} + ${ordinalMinute(addedMinute)}`;
+    return ordinalMinute(boundaryMinute + addedMinute);
   }
 
   const minute = base + Math.max(1, Math.floor(elapsed / 60));
