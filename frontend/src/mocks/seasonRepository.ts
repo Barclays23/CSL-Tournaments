@@ -3741,6 +3741,63 @@ export const seasonPreviewRepository = {
       ) as unknown as Season[],
     );
   },
+  async finalizeGroupStage(id: string) {
+    requireAdmin();
+    const db = readSeasonDb();
+    const season = seasonById(db, id);
+    if (season.status !== "active") fail(409, "Only an Active season can finalize its group stage.", "SEASON_NOT_ACTIVE");
+    if (season.groupStageEnabled === false) fail(409, "Group stage is disabled for this season.", "GROUP_STAGE_DISABLED");
+    if (season.isGroupStageCompleted) fail(409, "The group stage is already finalized. Reopen it before making corrections.", "GROUP_STAGE_ALREADY_COMPLETED");
+    const matches = db.matches.filter((match) => match.seasonRef === id && match.stage === "group");
+    if (!matches.length) fail(409, "Create the group-stage fixtures before finalizing the group stage.", "GROUP_STAGE_FINALIZATION_BLOCKED");
+    const pending = matches.filter((match) => !["completed", "cancelled", "abandoned"].includes(match.status));
+    if (pending.length) fail(409, "Cannot finalize the group stage while fixtures are pending: " + pending.map((match) => "Match " + match.matchNumber + " (" + match.status + ")").join(", ") + ". Complete or formally resolve every fixture first.", "GROUP_STAGE_FINALIZATION_BLOCKED");
+    const unresolved = matches.filter((match) => ["cancelled", "abandoned"].includes(match.status) && !(match.resolutionHistory ?? []).some((entry) => entry.status === match.status && entry.reason.trim().length >= 3));
+    if (unresolved.length) fail(409, "Record an administrative resolution reason for every Cancelled or Abandoned group fixture before finalization.", "GROUP_STAGE_FINALIZATION_BLOCKED");
+    const teams = db.seasonTeams.filter((team) => team.seasonRef === id);
+    if (teams.some((team) => ["registered", "active"].includes(team.status) && !team.groupRef)) fail(409, "Assign every participating team to a group before finalizing the group stage.", "GROUP_STAGE_FINALIZATION_BLOCKED");
+    const qualified = mockGroupQualifiers(db, season);
+    const changedAt = now();
+    for (const team of teams) {
+      if (team.status !== "registered" && team.status !== "active") continue;
+      const nextStatus = qualified.has(team._id) ? "active" : "eliminated";
+      if (team.status === nextStatus) continue;
+      const reason = qualified.has(team._id) ? "Group-stage finalization: qualified for knockout stage" : "Group-stage finalization: did not qualify for knockout stage";
+      team.participationHistory ??= [];
+      team.participationHistory.push({ fromStatus: team.status, toStatus: nextStatus, reason, changedAt });
+      team.status = nextStatus;
+      team.updatedAt = changedAt;
+    }
+    season.isGroupStageCompleted = true;
+    season.updatedAt = changedAt;
+    season.auctionRevision += 1;
+    commitSeasonDb(db);
+    return ok("Group stage finalized", season as unknown as Season);
+  },
+  async reopenGroupStage(id: string) {
+    requireAdmin();
+    const db = readSeasonDb();
+    const season = seasonById(db, id);
+    if (season.status !== "active") fail(409, "Only an Active season can reopen its group stage.", "SEASON_NOT_ACTIVE");
+    if (season.groupStageEnabled === false) fail(409, "Group stage is disabled for this season.", "GROUP_STAGE_DISABLED");
+    if (season.isGroupStageCompleted !== true) fail(409, "The group stage is not finalized.", "GROUP_STAGE_NOT_COMPLETED");
+    const knockoutFixtures = db.matches.filter((match) => match.seasonRef === id && match.stage !== "group");
+    if (knockoutFixtures.length) fail(409, "Delete all knockout fixtures before reopening the group stage so they can be recreated from corrected qualification results.", "GROUP_STAGE_REOPEN_BLOCKED");
+    const changedAt = now();
+    for (const team of db.seasonTeams.filter((item) => item.seasonRef === id && item.status === "eliminated")) {
+      const last = team.participationHistory?.[team.participationHistory.length - 1];
+      if (!last || last.toStatus !== "eliminated" || !last.reason.startsWith("Group-stage finalization:")) continue;
+      team.participationHistory ??= [];
+      team.participationHistory.push({ fromStatus: "eliminated", toStatus: "active", reason: "Group-stage finalization reverted by administrator", changedAt });
+      team.status = "active";
+      team.updatedAt = changedAt;
+    }
+    season.isGroupStageCompleted = false;
+    season.updatedAt = changedAt;
+    season.auctionRevision += 1;
+    commitSeasonDb(db);
+    return ok("Group stage reopened", season as unknown as Season);
+  },
   async createSeason(input: SeasonWrite) {
     requireAdmin();
     const db = readSeasonDb();
