@@ -52,7 +52,7 @@ export function MatchResolutionSection({ seasonId, match, isAdmin, onMatchUpdate
   }, [canDecide]);
 
   useEffect(() => {
-    setVenueRef(refId(match.venueRef));
+    setVenueRef(refId(match.venueRef) ?? "");
   }, [match.venueRef]);
 
   const availableDecisions = useMemo<Decision[]>(() => match.status === "cancelled"
