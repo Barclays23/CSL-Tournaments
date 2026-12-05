@@ -332,9 +332,9 @@ export class SeasonRepository implements ISeasonRepository {
         const lock = await SeasonModel.updateOne({ _id: id, status: "active", groupStageEnabled: true, isGroupStageCompleted: true }, { $inc: { auctionRevision: 1 } }, { session }).exec();
         if (lock.matchedCount !== 1) return;
         const knockoutMatches = await SeasonMatchModel.find({ seasonRef: id, stage: { $ne: "group" } }).select("matchNumber status actualStartedAt goals cards").session(session).lean<Array<{ matchNumber: number; status: string; actualStartedAt?: Date | null; goals?: unknown[]; cards?: unknown[] }>>().exec();
-        const progressed = knockoutMatches.filter((match) => match.status !== "scheduled" || Boolean(match.actualStartedAt) || (match.goals?.length ?? 0) > 0 || (match.cards?.length ?? 0) > 0);
+        const progressed = knockoutMatches;
         if (progressed.length) {
-          result = { season: null, blockers: ["Knockout matches have already started or have recorded results/events (" + progressed.map((match) => "Match " + match.matchNumber).join(", ") + "). Correct or resolve those knockout matches before reopening the group stage."] };
+          result = { season: null, blockers: ["Knockout fixtures already exist (" + progressed.map((match) => "Match " + match.matchNumber).join(", ") + "). Delete all knockout fixtures before reopening the group stage so they can be recreated from the corrected qualification results."] };
           return;
         }
         const teams = await SeasonTeamModel.find({ seasonRef: id, status: "eliminated" }).session(session).lean<Array<{ _id: Types.ObjectId; status: string; participationHistory?: Array<{ fromStatus: string; toStatus: string; reason: string; changedAt: Date }> }>>().exec();
