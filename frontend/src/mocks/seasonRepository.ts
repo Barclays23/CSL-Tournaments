@@ -143,6 +143,8 @@ function seasonBrief(season: MockSeason) {
     seasonNumber: season.seasonNumber,
     year: season.year,
     status: season.status,
+    isGroupStageCompleted: season.isGroupStageCompleted ?? false,
+    knockoutQualifiersPerGroup: season.knockoutQualifiersPerGroup ?? 1,
   };
 }
 function teamById(db: SeasonMockDatabase, id: string) {
