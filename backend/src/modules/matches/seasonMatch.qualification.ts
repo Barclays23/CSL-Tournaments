@@ -8,7 +8,7 @@ const id = (value: unknown) => String(value);
 export function groupStageQualifiers(teams: QualificationTeam[], matches: QualificationMatch[], points: SeasonPointsRules, tieBreakers: readonly SeasonTieBreaker[] = ["points", "goalDifference", "goalsScored", "teamNameAsc"], placesPerGroup = 1): Set<string> {
   const groups = new Map<string, QualificationTeam[]>();
   for (const team of teams) {
-    if (!(team.status === "registered" || team.status === "active") || !team.groupRef) continue;
+    if (team.status === "withdrawn" || team.status === "completed" || !team.groupRef) continue;
     const key = id(team.groupRef);
     groups.set(key, [...(groups.get(key) ?? []), team]);
   }
