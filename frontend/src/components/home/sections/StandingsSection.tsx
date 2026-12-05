@@ -8,7 +8,7 @@ import type { GroupStanding } from "@/types/statistics.types";
 export function StandingsSection({ groups, loading, error, onRetry }: {
   groups: GroupStanding[];
   loading: boolean;
-  error?: string;
+  error?: string | null;
   onRetry: () => void;
 }) {
   return <section className="mt-10">
