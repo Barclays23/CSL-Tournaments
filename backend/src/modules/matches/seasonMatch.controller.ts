@@ -76,6 +76,11 @@ export class SeasonMatchController {
       res.status(200).json(ApiResponse.success("Match deciding rules updated", await this.service.updateDecidingRules(this.matchId(req), input, this.actor(req))));
     } catch (error) { next(error); }
   };
+  resumeResolved = async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      res.status(200).json(ApiResponse.success("Approved Match continuation started", await this.service.resumeResolvedMatch(this.matchId(req), this.actor(req))));
+    } catch (error) { next(error); }
+  };
   resolve = async (req: Request, res: Response, next: NextFunction) => {
     try {
       const input = resolveSeasonMatchSchema.parse(req.body);
