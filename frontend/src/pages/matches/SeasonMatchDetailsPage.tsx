@@ -319,21 +319,20 @@ export function SeasonMatchDetailsPage(props: {
       );
       return;
     }
-    const yes = await confirm({
+    const reason = await confirm.withInput({
       title: "Remove this goal?",
       description:
-        "The score, standings, winner and top-scorer statistics will be recalculated.",
+        "The score, standings, winner and top-scorer statistics will be recalculated. Enter a reason for the audit history.",
       confirmLabel: "Remove goal",
       danger: true,
+      inputLabel: "Reason for removing this goal",
+      inputPlaceholder: "Explain why this goal is being removed",
+      minLength: 3,
+      maxLength: 1000,
     });
-    if (!yes) return;
+    if (reason === null) return;
     try {
-      await deleteSeasonMatchGoal(
-        seasonId,
-        matchId,
-        goalId,
-        goalReason.trim() || undefined,
-      );
+      await deleteSeasonMatchGoal(seasonId, matchId, goalId, reason);
       toast.success("Goal removed");
       if (editingGoalId === goalId) setEditingGoalId(null);
       matchQuery.reload();
@@ -417,24 +416,20 @@ export function SeasonMatchDetailsPage(props: {
   };
   const removeCard = async (cardId: string) => {
     if (!canManageCards) return;
-    const reason = window.prompt(
-      "Reason for deleting this card (minimum 3 characters):",
-    );
-    if (reason === null) return;
-    if (reason.trim().length < 3) {
-      toast.error("A deletion reason with at least 3 characters is required.");
-      return;
-    }
-    const yes = await confirm({
+    const reason = await confirm.withInput({
       title: "Remove this card?",
       description:
-        "This removes the incident from the match timeline. The normal-time score and goals are unchanged.",
+        "This removes the incident from the match timeline. The normal-time score and goals are unchanged. Enter a reason for the audit history.",
       confirmLabel: "Remove card",
       danger: true,
+      inputLabel: "Reason for removing this card",
+      inputPlaceholder: "Explain why this card is being removed",
+      minLength: 3,
+      maxLength: 1000,
     });
-    if (!yes) return;
+    if (reason === null) return;
     try {
-      await deleteSeasonMatchCard(seasonId, matchId, cardId, reason.trim());
+      await deleteSeasonMatchCard(seasonId, matchId, cardId, reason);
       toast.success("Card removed");
       matchQuery.reload();
     } catch (error) {
