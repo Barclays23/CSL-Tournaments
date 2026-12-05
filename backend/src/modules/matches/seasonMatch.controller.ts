@@ -7,7 +7,7 @@ import {
   decidingRulesUpdateSchema, matchStatusActionSchema, actualKickoffCorrectionSchema,
   matchClockCorrectionSchema, matchShootoutUpdateSchema, matchPhaseTransitionSchema,
   matchPhaseCorrectionSchema,
-  matchEventDeleteSchema, pauseMatchClockSchema, undoAccidentalStartSchema,
+  matchEventDeleteSchema, pauseMatchClockSchema, undoAccidentalStartSchema, resolveSeasonMatchSchema,
 } from "./seasonMatch.schema.js";
 import type { ISeasonMatchService } from "./seasonMatch.interfaces.js";
 
@@ -74,6 +74,12 @@ export class SeasonMatchController {
     try {
       const input = decidingRulesUpdateSchema.parse(req.body);
       res.status(200).json(ApiResponse.success("Match deciding rules updated", await this.service.updateDecidingRules(this.matchId(req), input, this.actor(req))));
+    } catch (error) { next(error); }
+  };
+  resolve = async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const input = resolveSeasonMatchSchema.parse(req.body);
+      res.status(200).json(ApiResponse.success("Match resolution recorded", await this.service.resolveMatch(this.matchId(req), input, this.actor(req))));
     } catch (error) { next(error); }
   };
   changeStatus = async (req: Request, res: Response, next: NextFunction) => {
