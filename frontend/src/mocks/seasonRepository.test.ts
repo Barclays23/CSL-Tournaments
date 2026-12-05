@@ -223,7 +223,7 @@ test("mock pause clock records a required reason and freezes elapsed time", asyn
   const response = await seasonPreviewRepository.pauseSeasonMatchClock(seasonId, match._id, { reason: "player_injury", details: "Player treatment" });
   assert.equal(response.data.clock.isRunning, false);
   assert.equal(response.data.auditHistory?.at(-1)?.action, "pause_clock");
-  assert.equal(response.data.auditHistory?.at(-1)?.reason, "Injury — Player treatment");
+  assert.equal(response.data.auditHistory?.at(-1)?.reason, "Player Injury — Player treatment");
 });
 
 test("mock undo accidental start resets only an untouched initial kickoff and retains its audit", async () => {
@@ -917,7 +917,7 @@ test("postponing a Live match frees its venue for another fixture", async () => 
   const second = scheduledVenueFixture(...pairs[1], "venue-test-postponed");
 
   await seasonPreviewRepository.startSeasonMatch(first.seasonId, first.match._id);
-  await seasonPreviewRepository.pauseSeasonMatchClock(first.seasonId, first.match._id, { reason: "weather", details: "Heavy rain" });
+  await seasonPreviewRepository.pauseSeasonMatchClock(first.seasonId, first.match._id, { reason: "heavy_rain", details: "Heavy rain" });
   await seasonPreviewRepository.changeSeasonMatchStatus(first.seasonId, first.match._id, { action: "postpone", reason: "Weather forced a postponement" });
   const startedSecond = await seasonPreviewRepository.startSeasonMatch(second.seasonId, second.match._id);
 
@@ -930,7 +930,7 @@ test("resuming a started Postponed match rechecks venue availability", async () 
   const second = scheduledVenueFixture(...pairs[1], "venue-test-resume");
 
   await seasonPreviewRepository.startSeasonMatch(first.seasonId, first.match._id);
-  await seasonPreviewRepository.pauseSeasonMatchClock(first.seasonId, first.match._id, { reason: "weather", details: "Heavy rain" });
+  await seasonPreviewRepository.pauseSeasonMatchClock(first.seasonId, first.match._id, { reason: "heavy_rain", details: "Heavy rain" });
   await seasonPreviewRepository.changeSeasonMatchStatus(first.seasonId, first.match._id, { action: "postpone", reason: "Weather forced a postponement" });
   await seasonPreviewRepository.startSeasonMatch(second.seasonId, second.match._id);
 
