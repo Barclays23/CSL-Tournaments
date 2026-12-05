@@ -26,7 +26,7 @@ export function MatchResolutionSection({ seasonId, match, isAdmin, onMatchUpdate
   const [decision, setDecision] = useState<Decision>(match.status === "cancelled" ? "reschedule" : "resume");
   const [reason, setReason] = useState("");
   const [kickoffAt, setKickoffAt] = useState("");
-  const [venueRef, setVenueRef] = useState(refId(match.venueRef));
+  const [venueRef, setVenueRef] = useState(refId(match.venueRef) ?? "");
   const [homeScore, setHomeScore] = useState("0");
   const [awayScore, setAwayScore] = useState("0");
   const [venues, setVenues] = useState<Venue[]>([]);
