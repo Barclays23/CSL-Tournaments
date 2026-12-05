@@ -151,7 +151,7 @@ export function MatchResolutionSection({ seasonId, match, isAdmin, onMatchUpdate
               <p className="font-semibold text-fg">Archived attempts</p>
               {(match.replayHistory ?? []).map((attempt, index) => (
                 <p key={`${attempt.archivedAt}:${index}`} className="mt-1 text-xs text-muted">
-                  Attempt {index + 1}: {attempt.homeScore}–{attempt.awayScore} · {attempt.goalCount} goals · {attempt.cardCount} cards · archived {new Date(attempt.archivedAt).toLocaleString()}
+                  Attempt {index + 1}: {attempt.homeScore}–{attempt.awayScore} · {attempt.goals.length} goals · {attempt.cards.length} cards · archived {new Date(attempt.archivedAt).toLocaleString()}
                 </p>
               ))}
             </div>
