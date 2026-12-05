@@ -72,7 +72,22 @@ const replayAttemptSchema = new Schema({
   archivedAt: { type: Date, required: true },
   actualStartedAt: { type: Date, default: null },
   phase: { type: String, default: null },
-  clock: { type: new Schema({ isRunning: { type: Boolean, required: true }, clockStartedAt: { type: Date, default: null }, periodElapsedSecondsByPeriod: { type: new Schema({ firstHalf: { type: Number, default: 0 }, secondHalf: { type: Number, default: 0 }, extraTimeFirstHalf: { type: Number, default: 0 }, extraTimeSecondHalf: { type: Number, default: 0 } }, { _id: false }), required: true }, { _id: false }), required: true },
+  clock: {
+    type: new Schema({
+      isRunning: { type: Boolean, required: true },
+      clockStartedAt: { type: Date, default: null },
+      periodElapsedSecondsByPeriod: {
+        type: new Schema({
+          firstHalf: { type: Number, default: 0 },
+          secondHalf: { type: Number, default: 0 },
+          extraTimeFirstHalf: { type: Number, default: 0 },
+          extraTimeSecondHalf: { type: Number, default: 0 },
+        }, { _id: false }),
+        required: true,
+      },
+    }, { _id: false }),
+    required: true,
+  },
   goals: { type: [goalSchema], default: [] },
   cards: { type: [cardSchema], default: [] },
   penaltyShootout: { type: shootoutSchema, default: null },
