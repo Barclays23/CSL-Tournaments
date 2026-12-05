@@ -643,6 +643,13 @@ function validateMockPair(
       fail(409, "The return fixture must reverse the home and away teams.");
   }
 }
+function assertMockGroupStageOpen(db: SeasonMockDatabase, match: MockSeasonMatch) {
+  const season = db.seasons.find((item) => item._id === match.seasonRef);
+  if (match.stage === "group" && season?.isGroupStageCompleted === true) {
+    fail(409, "The group stage is finalized. Reopen it before changing group-match results, events, status or clock.", "GROUP_STAGE_ALREADY_COMPLETED");
+  }
+}
+
 function mockGroupQualifiers(db: SeasonMockDatabase, season: MockSeason) {
   const qualified = new Set<string>();
   for (const group of db.groups.filter(
@@ -1485,6 +1492,7 @@ export const seasonPreviewRepository = {
       (item) => item._id === matchId && item.seasonRef === seasonId,
     );
     if (!match) return fail(404, "Season fixture not found", "MATCH_NOT_FOUND");
+    assertMockGroupStageOpen(db, match);
     if (match.status !== "live")
       fail(409, "Only a Live Match clock can be paused.", "MATCH_NOT_LIVE");
     if (!match.clock.isRunning)
@@ -1569,6 +1577,7 @@ export const seasonPreviewRepository = {
       (item) => item._id === matchId && item.seasonRef === seasonId,
     );
     if (!match) return fail(404, "Season fixture not found", "MATCH_NOT_FOUND");
+    assertMockGroupStageOpen(db, match);
     if (match.status !== "live")
       fail(409, "Only a Live Match clock can be resumed.", "MATCH_NOT_LIVE");
     if (match.clock.isRunning)
@@ -1604,6 +1613,7 @@ export const seasonPreviewRepository = {
       (item) => item._id === matchId && item.seasonRef === seasonId,
     );
     if (!match) return fail(404, "Season fixture not found", "MATCH_NOT_FOUND");
+    assertMockGroupStageOpen(db, match);
     const score = mockNormalScore(match);
     assertMockPhaseTransitionAllowed(
       match,
@@ -2000,6 +2010,7 @@ export const seasonPreviewRepository = {
       (item) => item._id === matchId && item.seasonRef === seasonId,
     );
     if (!match) return fail(404, "Season fixture not found", "MATCH_NOT_FOUND");
+    assertMockGroupStageOpen(db, match);
     const reason = action.action === "resume" ? null : action.reason.trim();
     if (
       action.action !== "resume" &&
@@ -3255,6 +3266,7 @@ export const seasonPreviewRepository = {
       (item) => item._id === matchId && item.seasonRef === seasonId,
     );
     if (!match) return fail(404, "Season fixture not found");
+    assertMockGroupStageOpen(db, match);
     assertLiveMatch(match);
     const reason = mockAuditReason(input.reason);
     const timing = resolveMockEventTiming(match, input, fail);
@@ -3336,6 +3348,7 @@ export const seasonPreviewRepository = {
       (item) => item._id === matchId && item.seasonRef === seasonId,
     );
     if (!match) return fail(404, "Season fixture not found");
+    assertMockGroupStageOpen(db, match);
     assertLiveMatch(match);
     const index = match.goals.findIndex((goal) => goal._id === goalId);
     if (index < 0) return fail(404, "Goal not found");
@@ -3417,6 +3430,7 @@ export const seasonPreviewRepository = {
       (item) => item._id === matchId && item.seasonRef === seasonId,
     );
     if (!match) return fail(404, "Season fixture not found");
+    assertMockGroupStageOpen(db, match);
     assertLiveMatch(match);
     const index = match.goals.findIndex((goal) => goal._id === goalId);
     if (index < 0) return fail(404, "Goal not found");
@@ -3459,6 +3473,7 @@ export const seasonPreviewRepository = {
       (item) => item._id === matchId && item.seasonRef === seasonId,
     );
     if (!match) return fail(404, "Season fixture not found");
+    assertMockGroupStageOpen(db, match);
     assertLiveMatch(match);
     const reason = mockAuditReason(input.reason);
     const timing = resolveMockEventTiming(match, input, fail);
@@ -3533,6 +3548,7 @@ export const seasonPreviewRepository = {
       (item) => item._id === matchId && item.seasonRef === seasonId,
     );
     if (!match) return fail(404, "Season fixture not found");
+    assertMockGroupStageOpen(db, match);
     assertLiveMatch(match);
     const cards = match.cards ?? [];
     const index = cards.findIndex((card) => card._id === cardId);
@@ -3608,6 +3624,7 @@ export const seasonPreviewRepository = {
       (item) => item._id === matchId && item.seasonRef === seasonId,
     );
     if (!match) return fail(404, "Season fixture not found");
+    assertMockGroupStageOpen(db, match);
     assertLiveMatch(match);
     const cards = match.cards ?? [];
     const index = cards.findIndex((card) => card._id === cardId);
