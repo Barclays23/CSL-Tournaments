@@ -126,7 +126,7 @@ export function StandingsPage() {
                 <GlassCard key={group.groupName} className="min-w-0 max-w-full p-4">
                   <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
                     <h2 className="font-display text-3xl text-fg">{group.groupName}</h2>
-                    <p className="text-xs text-muted">Highlighted sides are in the top two</p>
+                    <p className="text-xs text-muted">Top {standings.data?.data.season.knockoutQualifiersPerGroup ?? 1} qualify from this group</p>
                   </div>
                   <StandingsTable group={group} />
                 </GlassCard>
