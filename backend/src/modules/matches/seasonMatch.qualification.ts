@@ -59,7 +59,7 @@ export function qualifiedTeamsForStage(stage: SeasonMatchStage, groupQualifiers:
   };
   if (stage === "round_of_16") return new Set(groupQualifiers);
   if (stage === "quarter_final") return roundOf16.length ? winners(roundOf16) : new Set(groupQualifiers);
-  if (stage === "semi_final") return quarterFinals.length ? winners(quarterFinals) : roundOf16.length ? winners(roundOf16) : new Set(groupQualifiers.size ? groupQualifiers : activeTeamIds);
+  if (stage === "semi_final") return quarterFinals.length ? winners(quarterFinals) : roundOf16.length ? winners(roundOf16) : new Set(groupQualifiers);
   if (stage === "final") return winners(semiFinals);
   if (stage === "third_place") return winners(semiFinals, true);
   return new Set();
