@@ -5523,7 +5523,7 @@ export const seasonPreviewRepository = {
     };
     const goalCounts = new Map<string, number>();
     for (const match of db.matches)
-      if (match.status === "completed")
+      if (match.status === "completed" && match.resolution?.decision !== "official_result" && match.resolution?.decision !== "void")
         for (const goal of match.goals) {
           if (goal.goalType === "normal" && goal.scorerPlayerRef === playerId)
             goalCounts.set(
@@ -5597,7 +5597,9 @@ export const seasonPreviewRepository = {
     for (const match of db.matches) {
       if (
         match.seasonRef !== seasonId ||
-        (match.status !== "completed" && match.status !== "live")
+        (match.status !== "completed" && match.status !== "live") ||
+        match.resolution?.decision === "official_result" ||
+        match.resolution?.decision === "void"
       )
         continue;
       for (const goal of match.goals) {
