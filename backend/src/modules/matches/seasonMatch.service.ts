@@ -482,16 +482,18 @@ export class SeasonMatchService implements ISeasonMatchService {
     if (input.action === "cancel") {
       assertMatchStatusTransition(match.status, "cancelled");
       if (match.actualStartedAt || (match.status !== "scheduled" && match.status !== "postponed")) throw new AppError("A Match can only be cancelled before its first kickoff.", 409, "MATCH_CANCEL_NOT_ALLOWED");
-      const resolutionHistory = [...(match.resolutionHistory ?? []), { status: "cancelled" as const, reason: reason!, decidedAt: new Date() }];
-      return this.persistOperation(match, { status: "cancelled", resolutionHistory }, "status_change", actor, reason);
+      const decidedAt = new Date();
+      const resolutionHistory = [...(match.resolutionHistory ?? []), { status: "cancelled" as const, reason: reason!, decidedAt }];
+      return this.persistOperation(match, { status: "cancelled", resolutionHistory, resolution: { decision: "pending", reason: reason!, decidedAt: null, decidedBy: null, officialResult: null, scheduledAt: null } }, "status_change", actor, reason);
     }
 
     if (input.action === "abandon") {
       assertMatchStatusTransition(match.status, "abandoned");
       if ((match.status !== "live" && match.status !== "postponed") || !match.actualStartedAt) throw new AppError("A started Match may be abandoned only while Live or Postponed.", 409, "MATCH_ABANDON_NOT_ALLOWED");
       const clock = match.clock.isRunning ? stopTimedPeriodClock(match, new Date()) : { ...match.clock, isRunning: false, clockStartedAt: null };
-      const resolutionHistory = [...(match.resolutionHistory ?? []), { status: "abandoned" as const, reason: reason!, decidedAt: new Date() }];
-      return this.persistOperation(match, { status: "abandoned", clock, resolutionHistory }, "status_change", actor, reason);
+      const decidedAt = new Date();
+      const resolutionHistory = [...(match.resolutionHistory ?? []), { status: "abandoned" as const, reason: reason!, decidedAt }];
+      return this.persistOperation(match, { status: "abandoned", clock, resolutionHistory, resolution: { decision: "pending", reason: reason!, decidedAt: null, decidedBy: null, officialResult: null, scheduledAt: null } }, "status_change", actor, reason);
     }
     throw new AppError("Unsupported Match status action.", 422, "INVALID_MATCH_STATUS_ACTION");
   }
@@ -1941,6 +1943,8 @@ export class SeasonMatchService implements ISeasonMatchService {
         extraTimeFirstHalf:m.clock?.periodElapsedSecondsByPeriod?.extraTimeFirstHalf??0,extraTimeSecondHalf:m.clock?.periodElapsedSecondsByPeriod?.extraTimeSecondHalf??0}},
       goals: m.goals.map((g) => this.mapGoal(g, m.createdAt)),
       cards: (m.cards ?? []).map((c) => this.mapCard(c, m.createdAt)),
+      resolution: m.resolution ? { decision: m.resolution.decision, reason: m.resolution.reason, decidedAt: m.resolution.decidedAt?.toISOString() ?? null, decidedBy: m.resolution.decidedBy ? String(m.resolution.decidedBy) : null, officialResult: m.resolution.officialResult ? { homeScore: m.resolution.officialResult.homeScore, awayScore: m.resolution.officialResult.awayScore } : null, scheduledAt: m.resolution.scheduledAt?.toISOString() ?? null } : ((m.status === "cancelled" || m.status === "abandoned") ? { decision: "pending", reason: m.resolutionHistory?.at(-1)?.reason ?? "Awaiting committee decision", decidedAt: null, decidedBy: null, officialResult: null, scheduledAt: null } : null),
+      replayHistory: (m.replayHistory ?? []).map((attempt) => ({ reason: attempt.reason, archivedAt: attempt.archivedAt.toISOString(), actualStartedAt: attempt.actualStartedAt?.toISOString() ?? null, phase: attempt.phase ?? null, homeScore: attempt.homeScore, awayScore: attempt.awayScore, goalCount: attempt.goals?.length ?? 0, cardCount: attempt.cards?.length ?? 0 })),
       resolutionHistory: (m.resolutionHistory ?? []).map((entry) => ({
         status: entry.status,
         reason: entry.reason,
