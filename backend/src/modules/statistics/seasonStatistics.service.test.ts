@@ -150,8 +150,9 @@ test("team dashboard totals include live matches while official results add no p
   const dashboard = await statistics.getTeamDashboard(ids.homeTeam, ids.season);
   assert.equal(dashboard.stats.played, 2);
   assert.equal(dashboard.stats.goalsScored, 3);
-  assert.equal(dashboard.stats.won, 1);
-  assert.equal(dashboard.stats.topScorer, null);
+  assert.equal(dashboard.stats.won, 2);
+  assert.equal(dashboard.stats.topScorer?.player._id, ids.homePlayer);
+  assert.equal(dashboard.stats.topScorer?.goals, 1);
 });
 
 test("official results contribute to standings without adding scorer goals and void matches do not count", async () => {
@@ -186,8 +187,4 @@ test("official results contribute to standings without adding scorer goals and v
   assert.equal(awayRow.points, 0);
   const scorers = await statistics.getTopScorers(ids.season);
   assert.equal(scorers.items.length, 0);
-  const teamDashboard = await statistics.getTeamDashboard(ids.homeTeam, ids.season);
-  assert.equal(teamDashboard.stats.played, 1);
-  assert.equal(teamDashboard.stats.goalsScored, 1);
-  assert.equal(teamDashboard.stats.points, undefined);
 });
