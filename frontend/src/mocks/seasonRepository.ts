@@ -2222,12 +2222,16 @@ export const seasonPreviewRepository = {
         match.resolution = { ...base, scheduledAt: kickoffAt.toISOString() };
       } else if (input.decision === "reschedule") {
         const fromStatus = match.status;
+        const previousKickoff = match.kickoffAt;
         match.status = "scheduled";
         match.kickoffAt = kickoffAt.toISOString();
         match.venueRef = venue._id;
         match.venue = venue.name;
         match.resolution = { ...base, scheduledAt: kickoffAt.toISOString() };
-        appendMockStatusHistory(match, fromStatus, "scheduled", reason, timestamp, match.kickoffAt);
+        match.statusHistory ??= [];
+        const actor = readSession()?._id;
+        if (!actor) fail(401, "An authenticated administrator is required to change Match status.", "UNAUTHENTICATED");
+        match.statusHistory.push({ fromStatus, toStatus: "scheduled", reason, changedBy: actor, changedAt: timestamp, fromKickoffAt: previousKickoff, toKickoffAt: match.kickoffAt });
       } else {
         const score = mockNormalScore(match);
         match.replayHistory ??= [];
