@@ -278,9 +278,9 @@ export class SeasonRepository implements ISeasonRepository {
       let result: { season: SeasonEntity | null; blockers: string[] } = { season: null, blockers: [] };
       await session.withTransaction(async () => {
         const id = new Types.ObjectId(seasonId);
-        const season = await SeasonModel.findOne({ _id: id, status: "active", groupStageEnabled: true, isGroupStageCompleted: false }).session(session).lean<SeasonEntity>().exec();
+        const season = await SeasonModel.findOne({ _id: id, status: "active", groupStageEnabled: true, isGroupStageCompleted: { $ne: true } }).session(session).lean<SeasonEntity>().exec();
         if (!season) return;
-        const lock = await SeasonModel.updateOne({ _id: id, status: "active", groupStageEnabled: true, isGroupStageCompleted: false }, { $inc: { auctionRevision: 1 } }, { session }).exec();
+        const lock = await SeasonModel.updateOne({ _id: id, status: "active", groupStageEnabled: true, isGroupStageCompleted: { $ne: true } }, { $inc: { auctionRevision: 1 } }, { session }).exec();
         if (lock.matchedCount !== 1) return;
         const [matches, teams] = await Promise.all([
           SeasonMatchModel.find({ seasonRef: id, stage: "group" }).session(session).lean().exec(),
@@ -289,7 +289,12 @@ export class SeasonRepository implements ISeasonRepository {
         const blockers: string[] = [];
         if (!matches.length) blockers.push("Create the group-stage fixtures before finalizing the group stage.");
         const pending = matches.filter((match) => !["completed", "cancelled", "abandoned"].includes(match.status));
-        if (pending.length) blockers.push(pending.map((match) => "Match " + match.matchNumber + " is " + match.status).join(", ") + ". Complete, cancel or abandon every pending group-stage fixture first.");
+        if (pending.length) blockers.push(pending.map((match) => "Match " + match.matchNumber + " is " + match.status).join(", ") + ". Complete or formally resolve every pending group-stage fixture first.");
+        const unresolvedTerminal = matches.filter((match) =>
+          ["cancelled", "abandoned"].includes(match.status)
+          && !(match.resolutionHistory ?? []).some((entry) => entry.status === match.status && entry.reason?.trim().length >= 3),
+        );
+        if (unresolvedTerminal.length) blockers.push(unresolvedTerminal.map((match) => "Match " + match.matchNumber + " is " + match.status + " without an approved resolution reason").join(", ") + ". Record the administrative resolution before finalizing standings.");
         if (teams.some((team) => ["registered", "active"].includes(team.status) && !team.groupRef)) blockers.push("Assign every participating team to a group before finalizing the group stage.");
         if (!season.pointsRules) blockers.push("Season points rules are missing.");
         if (!season.standingsTieBreakers?.length) blockers.push("Season standings tie-breaker rules are missing.");
@@ -311,7 +316,7 @@ export class SeasonRepository implements ISeasonRepository {
           ).exec();
         }
         const updated = await SeasonModel.findOneAndUpdate(
-          { _id: id, status: "active", isGroupStageCompleted: false },
+          { _id: id, status: "active", isGroupStageCompleted: { $ne: true } },
           { $set: { isGroupStageCompleted: true }, $inc: { auctionRevision: 1 } },
           { session, returnDocument: "after", runValidators: true },
         ).lean<SeasonEntity>().exec();
