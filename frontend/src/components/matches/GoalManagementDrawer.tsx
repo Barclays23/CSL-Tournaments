@@ -98,7 +98,7 @@ export function GoalManagementDrawer({
   return (
     <Drawer
       open={open}
-      title={editing ? "Edit goal" : "Record a goal"}
+      title={editing ? "Edit Goal" : "Record a Goal"}
       description="Choose the goal details and the match-clock time. The event time does not change the Match clock."
       onClose={onClose}
     >
