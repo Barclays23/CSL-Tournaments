@@ -130,8 +130,8 @@ test("editing a legacy goal without an embedded timestamp preserves its mapped f
   assert.equal(persistedGoal.createdAt?.toISOString(), matchCreatedAt.toISOString());
 });
 
-test("goal creation, editing and deletion are rejected for every non-Live status", async () => {
-  for (const status of statuses.filter((value) => value !== "live")) {
+test("goal creation, editing and deletion are rejected for every non-Live status except an unresolved abandoned attempt", async () => {
+  for (const status of statuses.filter((value) => value !== "live" && value !== "abandoned")) {
     const match = makeMatch(status, [{ _id: new Types.ObjectId(goalId) }]);
     const service = makeService(match);
     for (const [operation, run] of [
@@ -149,19 +149,19 @@ test("goal creation, editing and deletion are rejected for every non-Live status
   }
 });
 
-test("Live status is the only status accepted by the goal permission guard", async () => {
+test("unresolved abandoned attempts allow audited goal correction but settled attempts remain read-only", async () => {
   const service = makeService(makeMatch("live"));
   const internal = service as unknown as {
     assertGoalManagementAllowed: (match: SeasonMatchEntity) => void;
   };
   assert.doesNotThrow(() => internal.assertGoalManagementAllowed(makeMatch("live")));
-  for (const status of statuses.filter((value) => value !== "live")) {
-    assert.throws(
-      () => internal.assertGoalManagementAllowed(makeMatch(status)),
-      (error: unknown) => error instanceof AppError
-        && error.errorCode === "MATCH_GOAL_MANAGEMENT_NOT_ALLOWED",
-    );
-  }
+  const pending = makeMatch("abandoned");
+  pending.actualStartedAt = new Date("2027-01-01T12:00:00.000Z");
+  pending.phase = "first_half";
+  pending.resolution = { decision: "pending", reason: "Weather stopped play", decidedAt: null, decidedBy: null, officialResult: null, scheduledAt: null };
+  assert.doesNotThrow(() => internal.assertGoalManagementAllowed(pending));
+  const settled = { ...pending, resolution: { ...pending.resolution!, decision: "void" as const } };
+  assert.throws(() => internal.assertGoalManagementAllowed(settled), (error: unknown) => error instanceof AppError && error.errorCode === "MATCH_TERMINAL");
 });
 
 test("fixture scheduling fields cannot be changed once a Match has actually started", async () => {
