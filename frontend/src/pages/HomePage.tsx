@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { CalendarRange, Shield, Sparkles, Swords, Users } from "lucide-react";
 import { PageContainer } from "@/components/layout/PageContainer";
+import { CslLogo } from "@/components/brand/CslLogo";
 import { AboutSection } from "@/components/home/AboutSection";
 import { SeasonFixtureCard } from "@/components/matches/SeasonFixtureCard";
 import { NewsArticleCard } from "@/components/news/NewsArticleCard";
@@ -179,9 +180,10 @@ export function HomePage() {
           <div className="absolute inset-0 bg-linear-to-r from-bg via-bg/90 to-bg/30" />
           <div className="relative grid min-w-0 gap-8 p-6 sm:p-10 lg:grid-cols-[1.2fr_0.9fr] lg:items-center">
             <div>
-              <p className="text-xs font-semibold uppercase tracking-[0.22em] text-accent">
-                CSL Football · Cherukunnu
-              </p>
+              <CslLogo
+                variant="season"
+                className="mb-3 h-24 w-72 max-w-full object-left sm:h-28"
+              />
               <h1 className="mt-3 max-w-xl font-display text-5xl leading-none text-fg sm:text-7xl">
                 {activeSeason?.name ??
                   data?.tournamentName ??
