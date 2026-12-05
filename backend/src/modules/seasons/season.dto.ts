@@ -24,6 +24,7 @@ export interface UpdateSeasonDto {
   endDate?: Date | null;
   timeZone?: "Asia/Kolkata";
   groupStageEnabled?: boolean;
+  knockoutQualifiersPerGroup?: number;
   homeAndAwayFixtures?: boolean;
   auctionSettings?: Partial<SeasonAuctionSettings>;
   pointsRules?: Partial<SeasonPointsRules>;
