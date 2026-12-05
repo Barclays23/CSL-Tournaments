@@ -2,6 +2,7 @@ import { useEffect } from "react";
 import { createPortal } from "react-dom";
 import { Link, useRouterState } from "@tanstack/react-router";
 import { LogIn, LogOut, X } from "lucide-react";
+import { CslLogo } from "@/components/brand/CslLogo";
 import { NAV_ITEMS } from "@/components/layout/userNavItems";
 import { Button } from "@/components/ui/Button";
 import { IconButton } from "@/components/ui/IconButton";
@@ -57,7 +58,7 @@ export function MobileMenu({
         className="absolute inset-y-0 left-0 z-10 flex w-[min(22rem,88vw)] max-w-full flex-col overflow-y-auto overscroll-y-contain border border-line bg-success-fg/50 p-3 shadow-glass"
       >
         <div className="flex items-center justify-between border-b border-line pb-4">
-          <span className="font-display text-xl text-fg">CSL Menu</span>
+          <CslLogo variant="full" className="h-12 w-48 max-w-[70%]" />
           <IconButton aria-label="Close menu" onClick={onClose}>
             <X className="h-5 w-5" />
           </IconButton>

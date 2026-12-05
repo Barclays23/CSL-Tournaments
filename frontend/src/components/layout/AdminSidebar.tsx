@@ -17,7 +17,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { Link, useRouterState } from "@tanstack/react-router";
-import { CslMark } from "@/components/brand/CslMark";
+import { CslLogo } from "@/components/brand/CslLogo";
 import { useAuth } from "@/contexts/AuthContext";
 import { cn } from "@/lib/cn";
 
@@ -66,10 +66,11 @@ function SidebarContent({ collapsed, onMobileClose }: SidebarContentProps) {
     <>
       <div className="flex h-16 shrink-0 items-center border-b border-line px-4">
         <Link to="/" className="flex min-w-0 items-center gap-3">
-          <CslMark className="h-9 w-9 shrink-0" />
-          {!collapsed ? (
-            <span className="truncate font-display text-lg tracking-wide text-fg">CSL Admin</span>
-          ) : null}
+          {collapsed ? (
+            <CslLogo variant="mark" className="h-10 w-10" />
+          ) : (
+            <CslLogo variant="full" className="h-12 w-48 max-w-full" />
+          )}
         </Link>
         {onMobileClose ? (
           <button

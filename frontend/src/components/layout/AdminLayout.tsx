@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Outlet } from "@tanstack/react-router";
 import { Menu, PanelLeftClose, PanelLeftOpen } from "lucide-react";
 import { AdminSidebar } from "@/components/layout/AdminSidebar";
+import { APP_CONFIG } from "@/constants/app.constants";
 import { Footer } from "@/components/layout/Footer";
 import { ThemeToggle } from "@/components/layout/ThemeToggle";
 import { IconButton } from "@/components/ui/IconButton";
@@ -35,8 +36,10 @@ export function AdminLayout() {
             {collapsed ? <PanelLeftOpen className="h-5 w-5" /> : <PanelLeftClose className="h-5 w-5" />}
           </IconButton>
           <div className="min-w-0">
-            <p className="truncate text-sm font-semibold text-fg">CSL Admin</p>
+            <div>
+            <p className="truncate text-sm font-semibold text-fg">{APP_CONFIG.shortName} Admin</p>
             <p className="hidden text-xs text-muted sm:block">Tournament management</p>
+          </div>
           </div>
           <div className="ml-auto">
             <ThemeToggle />
