@@ -650,7 +650,7 @@ function mockGroupQualifiers(db: SeasonMockDatabase, season: MockSeason) {
       (team) =>
         team.seasonRef === season._id &&
         team.groupRef === group._id &&
-        team.status === "active",
+        (team.status === "registered" || team.status === "active"),
     );
     const rows = teams.map((team) => ({
       team,
@@ -692,7 +692,18 @@ function mockGroupQualifiers(db: SeasonMockDatabase, season: MockSeason) {
         b.goalsFor - a.goalsFor ||
         a.team.displayName.localeCompare(b.team.displayName),
     );
-    rows.slice(0, 2).forEach((row) => qualified.add(row.team._id));
+    const tieBreakers = season.standingsTieBreakers ?? ["points", "goalDifference", "goalsScored", "teamNameAsc"];
+    rows.sort((a, b) => {
+      for (const key of tieBreakers) {
+        const difference = key === "points" ? b.points - a.points
+          : key === "goalDifference" ? (b.goalsFor - b.goalsAgainst) - (a.goalsFor - a.goalsAgainst)
+          : key === "goalsScored" ? b.goalsFor - a.goalsFor
+          : a.team.displayName.localeCompare(b.team.displayName);
+        if (difference) return difference;
+      }
+      return a.team.displayName.localeCompare(b.team.displayName);
+    });
+    rows.slice(0, season.knockoutQualifiersPerGroup ?? 1).forEach((row) => qualified.add(row.team._id));
   }
   return qualified;
 }
@@ -710,7 +721,8 @@ function mockKnockoutEligibleTeams(
       .map((team) => team._id),
   );
   let groupQualifiers = new Set<string>();
-  if (season.groupStageEnabled) {
+  if (season.groupStageEnabled !== false) {
+    if (season.isGroupStageCompleted !== true) fail(409, "The group stage has not been finalized. Complete all group-stage fixtures and finalize the group stage before creating or editing knockout fixtures.", "GROUP_STAGE_NOT_COMPLETED");
     const groupMatches = db.matches.filter(
       (match) => match.seasonRef === season._id && match.stage === "group",
     );
@@ -769,22 +781,18 @@ function mockKnockoutEligibleTeams(
       409,
       "Semi-final fixtures must be recorded before creating the final or third-place playoff",
     );
-  if (stage === "round_of_16")
-    return groupQualifiers.size ? groupQualifiers : active;
+  if (season.groupStageEnabled === false) groupQualifiers = active;
+  if (stage === "round_of_16") return groupQualifiers;
   if (stage === "quarter_final")
     return stageMatches("round_of_16").length
       ? winners(stageMatches("round_of_16"))
-      : groupQualifiers.size
-        ? groupQualifiers
-        : active;
+      : groupQualifiers;
   if (stage === "semi_final")
     return stageMatches("quarter_final").length
       ? winners(stageMatches("quarter_final"))
       : stageMatches("round_of_16").length
         ? winners(stageMatches("round_of_16"))
-        : groupQualifiers.size
-          ? groupQualifiers
-          : active;
+        : groupQualifiers;
   if (stage === "final") return winners(stageMatches("semi_final"));
   if (stage === "third_place") return winners(stageMatches("semi_final"), true);
   return new Set<string>();
@@ -1035,7 +1043,7 @@ function groupStandings(db: SeasonMockDatabase, season: MockSeason) {
         rows: rows.map((row, index) => ({
           position: index + 1,
           ...row,
-          qualified: index < 2,
+          qualified: index < (season.knockoutQualifiersPerGroup ?? 1),
         })),
       };
     })
@@ -2795,6 +2803,10 @@ export const seasonPreviewRepository = {
     }
     if (input.stage === "group" && season.groupStageEnabled === false)
       fail(409, "Group-stage fixtures are disabled for this season");
+    if (input.stage === "group" && season.isGroupStageCompleted === true)
+      fail(409, "The group stage is finalized. Reopen the group stage before creating or editing group-stage fixtures.", "GROUP_STAGE_ALREADY_COMPLETED");
+    if (input.stage !== "group" && season.groupStageEnabled !== false && season.isGroupStageCompleted !== true)
+      fail(409, "The group stage has not been finalized. Finalize it before creating or editing knockout fixtures.", "GROUP_STAGE_NOT_COMPLETED");
     validateMockPair(
       db,
       season,
@@ -2942,6 +2954,8 @@ export const seasonPreviewRepository = {
       (item) => item._id === matchId && item.seasonRef === seasonId,
     );
     if (!match) return fail(404, "Season fixture not found");
+    if (match.stage === "group" && season.isGroupStageCompleted === true) fail(409, "The group stage is finalized. Reopen the group stage before creating or editing group-stage fixtures.", "GROUP_STAGE_ALREADY_COMPLETED");
+    if (match.stage !== "group" && season.groupStageEnabled !== false && season.isGroupStageCompleted !== true) fail(409, "The group stage has not been finalized. Finalize it before creating or editing knockout fixtures.", "GROUP_STAGE_NOT_COMPLETED");
     const unsupportedFields = Object.keys(input).filter((key) =>
       [
         "status",
@@ -3092,6 +3106,10 @@ export const seasonPreviewRepository = {
     }
     if (stage === "group" && season.groupStageEnabled === false)
       fail(409, "Group-stage fixtures are disabled for this season");
+    if (stage === "group" && season.isGroupStageCompleted === true)
+      fail(409, "The group stage is finalized. Reopen the group stage before creating or editing group-stage fixtures.", "GROUP_STAGE_ALREADY_COMPLETED");
+    if (stage !== "group" && season.groupStageEnabled !== false && season.isGroupStageCompleted !== true)
+      fail(409, "The group stage has not been finalized. Finalize it before creating or editing knockout fixtures.", "GROUP_STAGE_NOT_COMPLETED");
     if (stage !== "group") {
       const eligible = mockKnockoutEligibleTeams(db, season, stage);
       if (!eligible.has(homeId) || !eligible.has(awayId))
@@ -3190,6 +3208,7 @@ export const seasonPreviewRepository = {
       (item) => item._id === matchId && item.seasonRef === seasonId,
     );
     if (!match) return fail(404, "Season fixture not found");
+    if (match.stage === "group" && season.isGroupStageCompleted === true) fail(409, "The group stage is finalized. Reopen it before deleting group-stage fixtures.", "GROUP_STAGE_ALREADY_COMPLETED");
     if (hasMockMatchIncidents(match)) {
       fail(
         409,
@@ -3747,6 +3766,8 @@ export const seasonPreviewRepository = {
       endDate: input.endDate ?? null,
       timeZone: input.timeZone ?? "Asia/Kolkata",
       groupStageEnabled: input.groupStageEnabled ?? true,
+      isGroupStageCompleted: false,
+      knockoutQualifiersPerGroup: input.knockoutQualifiersPerGroup ?? 1,
       homeAndAwayFixtures: input.homeAndAwayFixtures ?? false,
       status: "draft",
       auctionLifecycleStatus: "not_started",
@@ -3831,6 +3852,7 @@ export const seasonPreviewRepository = {
         input.standingsTieBreakers ||
         input.matchRules ||
         input.groupStageEnabled !== undefined ||
+        input.knockoutQualifiersPerGroup !== undefined ||
         input.homeAndAwayFixtures !== undefined) &&
       matches.length
     ) {
