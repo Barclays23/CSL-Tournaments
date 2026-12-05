@@ -7,7 +7,7 @@ import { StatCard } from "@/components/ui/StatCard";
 export function StatsCardSection({ data, loading, error, onRetry }: {
   data?: DashboardSummary;
   loading: boolean;
-  error?: string;
+  error?: string | null;
   onRetry: () => void;
 }) {
   if (error) return <ErrorState message={error} onRetry={onRetry} />;

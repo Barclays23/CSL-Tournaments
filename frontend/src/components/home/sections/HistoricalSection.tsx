@@ -11,7 +11,7 @@ export function HistoricalSection({ seasons, selectedSeasonId, onSeasonChange, a
   onSeasonChange: (seasonId: string) => void;
   awards: SeasonAward[];
   loading: boolean;
-  error?: string;
+  error?: string | null;
   onRetry: () => void;
 }) {
   const selectedSeason = seasons.find(season => season._id === selectedSeasonId) ?? seasons[0];
