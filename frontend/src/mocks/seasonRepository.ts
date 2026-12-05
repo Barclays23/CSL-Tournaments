@@ -1426,6 +1426,7 @@ export const seasonPreviewRepository = {
       (item) => item._id === matchId && item.seasonRef === seasonId,
     );
     if (!match) return fail(404, "Season fixture not found", "MATCH_NOT_FOUND");
+    assertMockGroupStageOpen(db, match);
     if (
       match.status !== "scheduled" ||
       match.actualStartedAt ||
@@ -1546,6 +1547,7 @@ export const seasonPreviewRepository = {
     assertActiveSeasonForMatchOperations(season, "Undo accidental Match start");
     const match = db.matches.find((item) => item._id === matchId && item.seasonRef === seasonId);
     if (!match) return fail(404, "Season fixture not found", "MATCH_NOT_FOUND");
+    assertMockGroupStageOpen(db, match);
     const reason = input.reason.trim();
     if (reason.length < 3 || reason.length > 1000) fail(422, "A correction reason is required.", "MATCH_AUDIT_REASON_REQUIRED");
     const hasEvents = match.goals.length > 0 || (match.cards?.length ?? 0) > 0 || (match.eventAuditHistory ?? []).some((entry) => entry.eventType === "goal" || entry.eventType === "card");
@@ -1756,6 +1758,7 @@ export const seasonPreviewRepository = {
       (item) => item._id === matchId && item.seasonRef === seasonId,
     );
     if (!match) return fail(404, "Season fixture not found", "MATCH_NOT_FOUND");
+    assertMockGroupStageOpen(db, match);
     const parsed = new Date(input.actualStartedAt);
     const reason = input.reason.trim();
     if (!match.actualStartedAt || !Number.isFinite(parsed.getTime())) {
@@ -1809,6 +1812,7 @@ export const seasonPreviewRepository = {
       (item) => item._id === matchId && item.seasonRef === seasonId,
     );
     if (!match) return fail(404, "Season fixture not found", "MATCH_NOT_FOUND");
+    assertMockGroupStageOpen(db, match);
     const nextElapsed = resolveMockClockCorrection(
       match,
       input.periodElapsedSecondsByPeriod,
@@ -1857,6 +1861,7 @@ export const seasonPreviewRepository = {
       (item) => item._id === matchId && item.seasonRef === seasonId,
     );
     if (!match) return fail(404, "Season fixture not found", "MATCH_NOT_FOUND");
+    assertMockGroupStageOpen(db, match);
     const score = mockNormalScore(match);
     assertMockPhaseCorrectionAllowed(
       match,
@@ -1897,6 +1902,7 @@ export const seasonPreviewRepository = {
       (item) => item._id === matchId && item.seasonRef === seasonId,
     );
     if (!match) return fail(404, "Season fixture not found", "MATCH_NOT_FOUND");
+    assertMockGroupStageOpen(db, match);
     if (
       match.status !== "live" ||
       match.clock.isRunning ||
@@ -2129,6 +2135,7 @@ export const seasonPreviewRepository = {
       (item) => item._id === matchId && item.seasonRef === seasonId,
     );
     if (!match) return fail(404, "Season fixture not found", "MATCH_NOT_FOUND");
+    assertMockGroupStageOpen(db, match);
     if (match.status === "completed" || match.phase === "full_time")
       fail(
         409,
@@ -2252,6 +2259,7 @@ export const seasonPreviewRepository = {
       (item) => item._id === matchId && item.seasonRef === seasonId,
     );
     if (!match) return fail(404, "Season fixture not found", "MATCH_NOT_FOUND");
+    assertMockGroupStageOpen(db, match);
     if (
       match.status !== "live" ||
       match.phase !== "penalty_shootout" ||
@@ -2333,6 +2341,7 @@ export const seasonPreviewRepository = {
       (item) => item._id === matchId && item.seasonRef === seasonId,
     );
     if (!match) return fail(404, "Season fixture not found");
+    assertMockGroupStageOpen(db, match);
     if (match.status !== "postponed")
       fail(
         409,
@@ -2461,6 +2470,7 @@ export const seasonPreviewRepository = {
       (item) => item._id === matchId && item.seasonRef === seasonId,
     );
     if (!match) return fail(404, "Season fixture not found");
+    assertMockGroupStageOpen(db, match);
     if (match.status !== "completed")
       fail(
         409,
