@@ -145,6 +145,125 @@ function makeHarness(
   };
 }
 
+test("approved continuation preserves the abandoned score, events, phase and elapsed clock until resume", async () => {
+  const goalId = new Types.ObjectId();
+  const startedAt = new Date("2026-12-10T14:00:00.000Z");
+  const abandoned = createMatch({
+    stage: "final",
+    groupRef: null,
+    status: "abandoned",
+    actualStartedAt: startedAt,
+    phase: "first_half",
+    clock: {
+      isRunning: false,
+      clockStartedAt: null,
+      periodElapsedSecondsByPeriod: { firstHalf: 17 * 60, secondHalf: 0, extraTimeFirstHalf: 0, extraTimeSecondHalf: 0 },
+    },
+    goals: [{
+      _id: goalId,
+      scoringSeasonTeamRef: new Types.ObjectId(homeId),
+      scorerPlayerRef: new Types.ObjectId(actorId),
+      playerSeasonTeamRef: new Types.ObjectId(homeId),
+      goalType: "normal",
+      period: "first_half",
+      minute: 12,
+      addedMinutes: 0,
+      createdAt: new Date("2026-12-10T14:12:00.000Z"),
+    }],
+    resolution: {
+      decision: "pending",
+      reason: "Heavy rain",
+      decidedAt: null,
+      decidedBy: null,
+      officialResult: null,
+      scheduledAt: null,
+    },
+  });
+  const harness = makeHarness(abandoned, { isGroupStageCompleted: true });
+  const continuationAt = new Date(Date.now() + 60_000);
+
+  const approved = await harness.service.resolveMatch(matchId, {
+    decision: "resume",
+    kickoffAt: continuationAt,
+    reason: "Committee approved continuation",
+  }, actorId);
+
+  assert.equal(harness.document().status, "abandoned");
+  assert.equal(harness.document().phase, "first_half");
+  assert.equal(harness.document().actualStartedAt?.getTime(), startedAt.getTime());
+  assert.equal(harness.document().clock.periodElapsedSecondsByPeriod.firstHalf, 17 * 60);
+  assert.equal(harness.document().goals.length, 1);
+  assert.equal(approved.resolution?.decision, "resume");
+
+  harness.document().resolution!.scheduledAt = new Date(Date.now() - 1_000);
+  const resumed = await harness.service.resumeResolvedMatch(matchId, actorId);
+  assert.equal(harness.document().status, "live");
+  assert.equal(harness.document().phase, "first_half");
+  assert.equal(harness.document().actualStartedAt?.getTime(), startedAt.getTime());
+  assert.equal(harness.document().clock.periodElapsedSecondsByPeriod.firstHalf, 17 * 60);
+  assert.equal(harness.document().clock.isRunning, true);
+  assert.equal(harness.document().goals.length, 1);
+  assert.equal(resumed.goals.length, 1);
+});
+
+test("replay archives the complete abandoned attempt and resets only the active attempt", async () => {
+  const startedAt = new Date("2026-12-10T14:00:00.000Z");
+  const abandoned = createMatch({
+    stage: "final",
+    groupRef: null,
+    status: "abandoned",
+    actualStartedAt: startedAt,
+    phase: "first_half",
+    clock: {
+      isRunning: false,
+      clockStartedAt: null,
+      periodElapsedSecondsByPeriod: { firstHalf: 17 * 60, secondHalf: 0, extraTimeFirstHalf: 0, extraTimeSecondHalf: 0 },
+    },
+    goals: [{
+      _id: new Types.ObjectId(),
+      scoringSeasonTeamRef: new Types.ObjectId(homeId),
+      scorerPlayerRef: new Types.ObjectId(actorId),
+      playerSeasonTeamRef: new Types.ObjectId(homeId),
+      goalType: "normal",
+      period: "first_half",
+      minute: 12,
+      addedMinutes: 0,
+      createdAt: new Date("2026-12-10T14:12:00.000Z"),
+    }],
+    resolution: {
+      decision: "pending",
+      reason: "Heavy rain",
+      decidedAt: null,
+      decidedBy: null,
+      officialResult: null,
+      scheduledAt: null,
+    },
+  });
+  const harness = makeHarness(abandoned, { isGroupStageCompleted: true });
+  const replayKickoff = new Date(Date.now() + 60_000);
+
+  const response = await harness.service.resolveMatch(matchId, {
+    decision: "replay",
+    kickoffAt: replayKickoff,
+    reason: "Committee ordered a full replay",
+  }, actorId);
+
+  const current = harness.document();
+  assert.equal(current.status, "scheduled");
+  assert.equal(current.actualStartedAt, null);
+  assert.equal(current.phase, null);
+  assert.equal(current.clock.periodElapsedSecondsByPeriod.firstHalf, 0);
+  assert.equal(current.goals.length, 0);
+  assert.equal(current.replayHistory?.length, 1);
+  assert.equal(current.replayHistory?.[0]?.actualStartedAt?.getTime(), startedAt.getTime());
+  assert.equal(current.replayHistory?.[0]?.phase, "first_half");
+  assert.equal(current.replayHistory?.[0]?.clock.periodElapsedSecondsByPeriod.firstHalf, 17 * 60);
+  assert.equal(current.replayHistory?.[0]?.goals.length, 1);
+  assert.equal(current.replayHistory?.[0]?.homeScore, 1);
+  assert.equal(response.replayHistory[0]?.goals.length, 1);
+  assert.equal(response.replayHistory[0]?.clock.periodElapsedSecondsByPeriod.firstHalf, 17 * 60);
+});
+
 test("Scheduled matches can be postponed with a reason and preserve the original kickoff", async () => {
   const harness = makeHarness(createMatch({ status: "scheduled" }));
 
