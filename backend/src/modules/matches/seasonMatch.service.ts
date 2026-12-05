@@ -568,6 +568,25 @@ export class SeasonMatchService implements ISeasonMatchService {
     throw new AppError("Unsupported committee decision.", 422, "INVALID_MATCH_RESOLUTION");
   }
 
+  async resumeResolvedMatch(id: string, actor?: string): Promise<SeasonMatchResponseDto> {
+    const match = await this.getExisting(id);
+    await this.requireWritableSeason(match);
+    if (match.status !== "abandoned" || match.resolution?.decision !== "resume" || !match.resolution.scheduledAt) {
+      throw new AppError("Only an Abandoned Match with an approved continuation can be resumed.", 409, "MATCH_CONTINUATION_NOT_APPROVED");
+    }
+    if (match.resolution.scheduledAt.getTime() > Date.now()) {
+      throw new AppError("The approved continuation kickoff time has not arrived yet.", 409, "MATCH_CONTINUATION_NOT_DUE");
+    }
+    if (!match.actualStartedAt || !match.phase || !getTimedPeriodForPhase(match.phase)) {
+      throw new AppError("The saved match phase cannot be continued.", 409, "MATCH_CONTINUATION_STATE_INVALID");
+    }
+    if (match.clock.isRunning || match.clock.clockStartedAt) {
+      throw new AppError("The abandoned Match clock must be stopped before continuation.", 409, "MATCH_CLOCK_INVALID");
+    }
+    const clock = startTimedPeriodClock(match.clock, match.phase, new Date());
+    return this.persistOperation(match, { status: "live", clock }, "status_change", actor, "Started the committee-approved continuation from the saved match time.", true);
+  }
+
   async correctActualKickoff(id: string, input: import("./seasonMatch.dto.js").CorrectActualKickoffDto, actor?: string): Promise<SeasonMatchResponseDto> {
     const match = await this.getExisting(id);
     await this.requireWritableSeason(match);
