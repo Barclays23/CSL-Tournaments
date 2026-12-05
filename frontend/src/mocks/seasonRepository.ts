@@ -1901,6 +1901,10 @@ export const seasonPreviewRepository = {
     );
     if (!match) return fail(404, "Season fixture not found", "MATCH_NOT_FOUND");
     assertMockGroupStageOpen(db, match);
+    const canCorrectInterruptedPhase = match.status === "abandoned"
+      && (match.resolution?.decision === "pending" || match.resolution?.decision === "resume");
+    if ((match.status !== "live" && !canCorrectInterruptedPhase) || !match.actualStartedAt || match.clock.isRunning || match.clock.clockStartedAt)
+      fail(409, "Phase corrections require a stopped clock on a Live Match or an unresolved / approved abandoned attempt.", "MATCH_PHASE_CORRECTION_NOT_ALLOWED");
     const score = mockNormalScore(match);
     assertMockPhaseCorrectionAllowed(
       match,
