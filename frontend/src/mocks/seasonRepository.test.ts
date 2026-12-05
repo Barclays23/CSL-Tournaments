@@ -220,7 +220,7 @@ test("mock pause clock records a required reason and freezes elapsed time", asyn
   const { seasonId, match } = seedMockSeasonMatch({
     clock: { isRunning: true, clockStartedAt: "2026-11-20T12:00:00.000Z", periodElapsedSecondsByPeriod: { firstHalf: 300, secondHalf: 0, extraTimeFirstHalf: 0, extraTimeSecondHalf: 0 } },
   });
-  const response = await seasonPreviewRepository.pauseSeasonMatchClock(seasonId, match._id, { reason: "injury", details: "Player treatment" });
+  const response = await seasonPreviewRepository.pauseSeasonMatchClock(seasonId, match._id, { reason: "player_injury", details: "Player treatment" });
   assert.equal(response.data.clock.isRunning, false);
   assert.equal(response.data.auditHistory?.at(-1)?.action, "pause_clock");
   assert.equal(response.data.auditHistory?.at(-1)?.reason, "Injury — Player treatment");
@@ -904,7 +904,7 @@ test("a paused Live match continues to occupy its venue", async () => {
   const second = scheduledVenueFixture(...pairs[1], "venue-test-paused");
 
   await seasonPreviewRepository.startSeasonMatch(first.seasonId, first.match._id);
-  await seasonPreviewRepository.pauseSeasonMatchClock(first.seasonId, first.match._id, { reason: "injury", details: "Player treatment" });
+  await seasonPreviewRepository.pauseSeasonMatchClock(first.seasonId, first.match._id, { reason: "player_injury", details: "Player treatment" });
   await expectCode(
     () => seasonPreviewRepository.startSeasonMatch(second.seasonId, second.match._id),
     "VENUE_ALREADY_HAS_LIVE_MATCH",
