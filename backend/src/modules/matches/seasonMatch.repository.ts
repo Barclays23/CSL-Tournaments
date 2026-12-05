@@ -479,8 +479,7 @@ export class SeasonMatchRepository {
     if (!existing) return null;
     return this.withSeasonWriteLock(String(existing.seasonRef), async (session) => {
       await this.assertGroupStageOpen(session, existing.seasonRef, id);
-      return
-      SeasonMatchModel.findOneAndUpdate(
+      return SeasonMatchModel.findOneAndUpdate(
         { _id: new Types.ObjectId(id), seasonRef: existing.seasonRef, status: "live", updatedAt: expectedUpdatedAt },
         { $push: { goals: goal, eventAuditHistory: auditEntry }, $set: { winnerSeasonTeamRef } },
         { session, returnDocument: "after", runValidators: true },
@@ -493,8 +492,7 @@ export class SeasonMatchRepository {
     if (!existing) return null;
     return this.withSeasonWriteLock(String(existing.seasonRef), async (session) => {
       await this.assertGroupStageOpen(session, existing.seasonRef, id);
-      return
-      SeasonMatchModel.findOneAndUpdate(
+      return SeasonMatchModel.findOneAndUpdate(
         { _id: new Types.ObjectId(id), seasonRef: existing.seasonRef, status: "live", updatedAt: expectedUpdatedAt, "goals._id": new Types.ObjectId(goalId) },
         { $set: { "goals.$": goal, winnerSeasonTeamRef }, $push: { eventAuditHistory: auditEntry } },
         { session, returnDocument: "after", runValidators: true },
@@ -507,8 +505,7 @@ export class SeasonMatchRepository {
     if (!existing) return null;
     return this.withSeasonWriteLock(String(existing.seasonRef), async (session) => {
       await this.assertGroupStageOpen(session, existing.seasonRef, id);
-      return
-      SeasonMatchModel.findOneAndUpdate(
+      return SeasonMatchModel.findOneAndUpdate(
         { _id: new Types.ObjectId(id), seasonRef: existing.seasonRef, status: "live", updatedAt: expectedUpdatedAt, "goals._id": new Types.ObjectId(goalId) },
         { $pull: { goals: { _id: new Types.ObjectId(goalId) } }, $set: { winnerSeasonTeamRef }, $push: { eventAuditHistory: auditEntry } },
         { session, returnDocument: "after", runValidators: true },
@@ -520,8 +517,7 @@ export class SeasonMatchRepository {
     if (!existing) return null;
     return this.withSeasonWriteLock(String(existing.seasonRef), async (session) => {
       await this.assertGroupStageOpen(session, existing.seasonRef, id);
-      return
-      SeasonMatchModel.findOneAndUpdate(
+      return SeasonMatchModel.findOneAndUpdate(
         { _id: new Types.ObjectId(id), seasonRef: existing.seasonRef },
         { $push: { goals: goal } },
         { session, returnDocument: "after", runValidators: true },
@@ -534,8 +530,7 @@ export class SeasonMatchRepository {
     if (!existing) return null;
     return this.withSeasonWriteLock(String(existing.seasonRef), async (session) => {
       await this.assertGroupStageOpen(session, existing.seasonRef, id);
-      return
-      SeasonMatchModel.findOneAndUpdate(
+      return SeasonMatchModel.findOneAndUpdate(
         { _id: new Types.ObjectId(id), seasonRef: existing.seasonRef, "goals._id": new Types.ObjectId(goalId) },
         { $set: { "goals.$": goal } },
         { session, returnDocument: "after", runValidators: true },
@@ -548,8 +543,7 @@ export class SeasonMatchRepository {
     if (!existing) return null;
     return this.withSeasonWriteLock(String(existing.seasonRef), async (session) => {
       await this.assertGroupStageOpen(session, existing.seasonRef, id);
-      return
-      SeasonMatchModel.findOneAndUpdate(
+      return SeasonMatchModel.findOneAndUpdate(
         { _id: new Types.ObjectId(id), seasonRef: existing.seasonRef },
         { $pull: { goals: { _id: new Types.ObjectId(goalId) } } },
         { session, returnDocument: "after" },
@@ -561,8 +555,7 @@ export class SeasonMatchRepository {
     if (!existing) return null;
     return this.withSeasonWriteLock(String(existing.seasonRef), async (session) => {
       await this.assertGroupStageOpen(session, existing.seasonRef, id);
-      return
-      SeasonMatchModel.findOneAndUpdate(
+      return SeasonMatchModel.findOneAndUpdate(
         { _id: new Types.ObjectId(id), seasonRef: existing.seasonRef, status: "live", updatedAt: expectedUpdatedAt },
         { $push: { cards: card, eventAuditHistory: auditEntry } },
         { session, returnDocument: "after", runValidators: true },
@@ -575,8 +568,7 @@ export class SeasonMatchRepository {
     if (!existing) return null;
     return this.withSeasonWriteLock(String(existing.seasonRef), async (session) => {
       await this.assertGroupStageOpen(session, existing.seasonRef, id);
-      return
-      SeasonMatchModel.findOneAndUpdate(
+      return SeasonMatchModel.findOneAndUpdate(
         { _id: new Types.ObjectId(id), seasonRef: existing.seasonRef, status: "live", updatedAt: expectedUpdatedAt, "cards._id": new Types.ObjectId(cardId) },
         { $set: { "cards.$": card }, $push: { eventAuditHistory: auditEntry } },
         { session, returnDocument: "after", runValidators: true },
@@ -589,8 +581,7 @@ export class SeasonMatchRepository {
     if (!existing) return null;
     return this.withSeasonWriteLock(String(existing.seasonRef), async (session) => {
       await this.assertGroupStageOpen(session, existing.seasonRef, id);
-      return
-      SeasonMatchModel.findOneAndUpdate(
+      return SeasonMatchModel.findOneAndUpdate(
         { _id: new Types.ObjectId(id), seasonRef: existing.seasonRef, status: "live", updatedAt: expectedUpdatedAt, "cards._id": new Types.ObjectId(cardId) },
         { $pull: { cards: { _id: new Types.ObjectId(cardId) } }, $push: { eventAuditHistory: auditEntry } },
         { session, returnDocument: "after" },
