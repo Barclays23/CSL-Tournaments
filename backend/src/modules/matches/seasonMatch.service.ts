@@ -646,6 +646,7 @@ export class SeasonMatchService implements ISeasonMatchService {
         409,
         "AUCTION_NOT_COMPLETED",
       );
+    this.assertGroupStageFixtureState(season, input.stage);
     if (season.groupStageEnabled !== false) {
       const readiness = await this._seasonMatchRepo.getGroupReadiness(seasonId);
       const blockers = getFixtureGroupReadinessBlockers(true, readiness);
@@ -665,7 +666,6 @@ export class SeasonMatchService implements ISeasonMatchService {
         409,
         "SEASON_RULES_UNAVAILABLE",
       );
-    this.assertGroupStageFixtureState(season, input.stage);
     if (input.stage === "group" && season.groupStageEnabled === false)
       throw new AppError(
         "Group-stage fixtures are disabled for this season",
@@ -1505,15 +1505,6 @@ export class SeasonMatchService implements ISeasonMatchService {
         "Both teams must be participating in the selected season",
         422,
         "INVALID_SEASON_TEAMS",
-      );
-    if (
-      stage !== "group" &&
-      (home.status !== "active" || away.status !== "active")
-    )
-      throw new AppError(
-        "Only Active season teams can be selected for knockout fixtures",
-        422,
-        "KNOCKOUT_TEAM_NOT_ACTIVE",
       );
     if (stage === "group") {
       if (!groupId)
