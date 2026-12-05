@@ -665,6 +665,7 @@ export class SeasonMatchService implements ISeasonMatchService {
         409,
         "SEASON_RULES_UNAVAILABLE",
       );
+    this.assertGroupStageFixtureState(season, input.stage);
     if (input.stage === "group" && season.groupStageEnabled === false)
       throw new AppError(
         "Group-stage fixtures are disabled for this season",
@@ -783,6 +784,7 @@ export class SeasonMatchService implements ISeasonMatchService {
     const season = await this._seasonMatchRepo.findSeason(String(existing.seasonRef));
     if (!season) throw new AppError("Season not found", 404, "SEASON_NOT_FOUND");
     if (season.status !== "active") throw new AppError("Match management is available only while the season is Active.", 409, "SEASON_NOT_ACTIVE");
+    this.assertGroupStageFixtureState(season, input.stage ?? existing.stage);
     if (existing.status !== "scheduled" && coreMutation) {
       throw new AppError("Only not-yet-started Scheduled fixtures can be edited. Use the dedicated reschedule or Match operations for other states.", 409, "MATCH_DETAILS_EDIT_NOT_ALLOWED");
     }
@@ -1275,6 +1277,15 @@ export class SeasonMatchService implements ISeasonMatchService {
     return this.map(populated);
   }
 
+  private assertGroupStageFixtureState(season: NonNullable<Awaited<ReturnType<SeasonMatchRepository["findSeason"]>>>, stage: SeasonMatchFields["stage"]): void {
+    if (stage === "group" && season.isGroupStageCompleted === true) {
+      throw new AppError("The group stage is finalized. Reopen the group stage from the Matches page before creating or editing group-stage fixtures.", 409, "GROUP_STAGE_ALREADY_COMPLETED");
+    }
+    if (stage !== "group" && season.groupStageEnabled !== false && season.isGroupStageCompleted !== true) {
+      throw new AppError("The group stage has not been finalized. Complete all group-stage fixtures, review the standings, and finalize the group stage before creating or editing knockout fixtures.", 409, "GROUP_STAGE_NOT_COMPLETED");
+    }
+  }
+
   private async validateKnockoutQualification(
     seasonId: string,
     stage: SeasonMatchFields["stage"],
@@ -1285,6 +1296,9 @@ export class SeasonMatchService implements ISeasonMatchService {
     >,
   ): Promise<void> {
     if (stage === "group") return;
+    if (season.groupStageEnabled !== false && season.isGroupStageCompleted !== true) {
+      throw new AppError("The group stage must be finalized before knockout fixtures can be created or edited.", 409, "GROUP_STAGE_NOT_COMPLETED");
+    }
     const [teams, groupMatches, roundOf16, quarterFinals, semiFinals] =
       await Promise.all([
         this._seasonMatchRepo.findSeasonTeams(seasonId),
@@ -1301,23 +1315,18 @@ export class SeasonMatchService implements ISeasonMatchService {
           409,
           "SEASON_POINTS_RULES_UNAVAILABLE",
         );
-      if (
-        !groupMatches.length ||
-        groupMatches.some(
-          (match) =>
-            !["completed", "cancelled", "abandoned"].includes(match.status),
-        )
-      )
+      if (season.isGroupStageCompleted !== true)
         throw new AppError(
-          "All group-stage fixtures must be resolved before knockout qualification can be confirmed",
+          "The group stage has not been finalized. Complete all group-stage fixtures, review the standings, and use Finalize Group Stage before creating or editing knockout fixtures.",
           409,
-          "GROUP_STAGE_NOT_COMPLETE",
+          "GROUP_STAGE_NOT_COMPLETED",
         );
       groupQualifiers = groupStageQualifiers(
         teams,
         groupMatches,
         season.pointsRules,
-        2,
+        season.standingsTieBreakers ?? ["points", "goalDifference", "goalsScored", "teamNameAsc"],
+        season.knockoutQualifiersPerGroup ?? 1,
       );
     }
     const activeTeamIds = new Set(
