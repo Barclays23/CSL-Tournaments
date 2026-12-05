@@ -49,6 +49,16 @@ export class SeasonController {
     } catch (error) { next(error); }
   };
 
+  finalizeGroupStage = async (request: Request, response: Response, next: NextFunction): Promise<void> => {
+    try { response.status(HTTP_STATUS.OK).json(ApiResponse.success("Group stage finalized", await this.service.finalizeGroupStage(getRequiredRouteParam(request.params.id, "id")))); }
+    catch (error) { next(error); }
+  };
+
+  reopenGroupStage = async (request: Request, response: Response, next: NextFunction): Promise<void> => {
+    try { response.status(HTTP_STATUS.OK).json(ApiResponse.success("Group stage reopened", await this.service.reopenGroupStage(getRequiredRouteParam(request.params.id, "id")))); }
+    catch (error) { next(error); }
+  };
+
   startAuction = async (request: Request, response: Response, next: NextFunction): Promise<void> => {
     try {
       response.status(HTTP_STATUS.OK).json(ApiResponse.success(
