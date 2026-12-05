@@ -168,12 +168,12 @@ export function SeasonMatchDetailsPage(props: {
 
   const home = teamDetails(match.homeSeasonTeamRef);
   const away = teamDetails(match.awaySeasonTeamRef);
-  const homeScore = match.goals.filter(
-    (goal) => refId(goal.scoringSeasonTeamRef) === home.id,
-  ).length;
-  const awayScore = match.goals.filter(
-    (goal) => refId(goal.scoringSeasonTeamRef) === away.id,
-  ).length;
+  const homeScore = match.resolution?.decision === "official_result"
+    ? match.resolution.officialResult?.homeScore ?? 0
+    : match.goals.filter((goal) => refId(goal.scoringSeasonTeamRef) === home.id).length;
+  const awayScore = match.resolution?.decision === "official_result"
+    ? match.resolution.officialResult?.awayScore ?? 0
+    : match.goals.filter((goal) => refId(goal.scoringSeasonTeamRef) === away.id).length;
   const winnerId = refId(match.winnerSeasonTeamRef);
   const scoringTeamId = goalTeamId || home.id;
   const playerTeamId =
@@ -185,8 +185,10 @@ export function SeasonMatchDetailsPage(props: {
   const eligibleGoalPlayers = (lotsQuery.data?.data ?? []).filter(
     (lot) => lotTeamId(lot) === playerTeamId && lotPlayer(lot),
   );
-  const canManageGoals = canManageActiveSeason && match.status === "live";
-  const canManageCards = canManageActiveSeason && match.status === "live";
+  const canCorrectInterruptedAttempt = match.status === "abandoned"
+    && (match.resolution?.decision === "pending" || match.resolution?.decision === "resume");
+  const canManageGoals = Boolean(canManageActiveSeason && (match.status === "live" || canCorrectInterruptedAttempt));
+  const canManageCards = Boolean(canManageActiveSeason && (match.status === "live" || canCorrectInterruptedAttempt));
   const canManageShootout =
     canManageActiveSeason &&
     match.stage !== "group" &&
