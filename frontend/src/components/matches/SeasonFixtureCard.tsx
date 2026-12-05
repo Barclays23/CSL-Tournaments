@@ -2,7 +2,17 @@ import { Link } from "@tanstack/react-router";
 import { Avatar } from "@/components/ui/Avatar";
 import { Button } from "@/components/ui/Button";
 import { GlassCard } from "@/components/ui/GlassCard";
-import type { SeasonMatch, SeasonMatchTeamRef } from "@/types/seasonMatch.types";
+import {
+  ICONS,
+  TONES,
+  ToneIcon,
+  pillClass,
+  type Tone,
+} from "@/components/ui/Tones";
+import type {
+  SeasonMatch,
+  SeasonMatchTeamRef,
+} from "@/types/seasonMatch.types";
 import { formatDate, formatTime } from "@/utils/formatDate";
 import { refId } from "@/utils/refs";
 import { canEditSeasonMatch } from "@/utils/seasonMatchPermissions";
@@ -25,9 +35,97 @@ const STATUS_LABEL: Record<SeasonMatch["status"], string> = {
   abandoned: "Abandoned",
 };
 
+const STATUS_TONE: Record<SeasonMatch["status"], Tone> = {
+  scheduled: "info",
+  live: "success",
+  completed: "primary",
+  postponed: "gold",
+  cancelled: "accent",
+  abandoned: "accent",
+};
+
 function teamDetails(ref: SeasonMatchTeamRef) {
   if (typeof ref === "string") return { id: ref, name: "Team", logo: null };
-  return { id: ref._id, name: ref.displayName, logo: ref.logoSnapshot ?? ref.team?.logo ?? null };
+  return {
+    id: ref._id,
+    name: ref.displayName,
+    logo: ref.logoSnapshot ?? ref.team?.logo ?? null,
+  };
+}
+
+/** Large, faded logo used as a decorative backdrop on one side of the card. */
+function Watermark({
+  name,
+  logo,
+  side,
+}: {
+  name: string;
+  logo: ReturnType<typeof teamDetails>["logo"];
+  side: "left" | "right";
+}) {
+  return (
+    <div
+      aria-hidden="true"
+      className={`pointer-events-none absolute top-1/2 -translate-y-1/2 opacity-[0.14] saturate-150 ${
+        side === "left" ? "-left-8" : "-right-8"
+      }`}
+    >
+      <Avatar name={name} asset={logo} className="h-44 w-44 rounded-none" />
+    </div>
+  );
+}
+
+function TeamSide({
+  name,
+  logo,
+  tone,
+  align,
+  isWinner,
+  isLoser,
+}: {
+  name: string;
+  logo: ReturnType<typeof teamDetails>["logo"];
+  tone: Tone;
+  align: "end" | "start";
+  isWinner: boolean;
+  isLoser: boolean;
+}) {
+  const t = TONES[tone];
+  const logoEl = (
+    <span
+      className={`shrink-0 rounded-xl p-0.5 ${t.chip} `}
+    >
+      <Avatar name={name} asset={logo} className="h-10 w-10 rounded-[0.65rem]" />
+    </span>
+  );
+  const nameEl = (
+    <p
+      className={`line-clamp-2 min-w-0 text-sm leading-5 sm:text-base ${
+        align === "end" ? "text-right" : "text-left"
+      } ${isWinner ? `font-bold ${t.text}` : "font-semibold text-fg"}`}
+    >
+      {name}
+    </p>
+  );
+  return (
+    <div
+      className={`flex min-w-0 items-center gap-2.5 ${
+        align === "end" ? "justify-end" : "justify-start"
+      } ${isLoser ? "opacity-70" : ""}`}
+    >
+      {align === "end" ? (
+        <>
+          {nameEl}
+          {logoEl}
+        </>
+      ) : (
+        <>
+          {logoEl}
+          {nameEl}
+        </>
+      )}
+    </div>
+  );
 }
 
 export function SeasonFixtureCard({
@@ -45,45 +143,156 @@ export function SeasonFixtureCard({
 }) {
   const home = teamDetails(match.homeSeasonTeamRef);
   const away = teamDetails(match.awaySeasonTeamRef);
-  const homeScore = match.goals.filter((goal) => refId(goal.scoringSeasonTeamRef) === home.id).length;
-  const awayScore = match.goals.filter((goal) => refId(goal.scoringSeasonTeamRef) === away.id).length;
-  const showScore = match.status === "live" || match.status === "completed"
-    || (match.status !== "scheduled" && match.goals.length > 0);
+  const homeScore = match.goals.filter(
+    (goal) => refId(goal.scoringSeasonTeamRef) === home.id,
+  ).length;
+  const awayScore = match.goals.filter(
+    (goal) => refId(goal.scoringSeasonTeamRef) === away.id,
+  ).length;
+  const showScore =
+    match.status === "live" ||
+    match.status === "completed" ||
+    (match.status !== "scheduled" && match.goals.length > 0);
+
+  // Display-only winner highlight.
+  const pens = match.penaltyShootout;
+  const decided = match.status === "completed";
+  const homeWins =
+    decided &&
+    (homeScore > awayScore ||
+      (homeScore === awayScore &&
+        !!pens &&
+        pens.homeTeamScore > pens.awayTeamScore));
+  const awayWins =
+    decided &&
+    (awayScore > homeScore ||
+      (homeScore === awayScore &&
+        !!pens &&
+        pens.awayTeamScore > pens.homeTeamScore));
+
+  const tone = STATUS_TONE[match.status] ?? "primary";
+  const t = TONES[tone];
 
   return (
-    <GlassCard className="p-4 transition duration-200 hover:border-accent">
-      <div className="mb-3 flex flex-wrap items-center justify-between gap-2 text-xs font-semibold uppercase tracking-wide text-muted">
-        <span>Match {match.matchNumber} · Round {match.roundNumber} · {STAGE_LABEL[match.stage]}{groupName ? ` · ${groupName}` : ""}</span>
-        <span>{STATUS_LABEL[match.status]}</span>
-      </div>
-      <Link
-        to={managementMode ? "/admin/matches/$matchId" : "/matches/$matchId"}
-        params={{ matchId: match._id }}
-        search={{ seasonId: match.seasonRef }}
-        className="block rounded-lg focus-visible:outline-2 focus-visible:outline-accent"
-      >
-        <div className="grid grid-cols-[auto_1fr_auto] items-center gap-3">
-          <Avatar name={home.name} asset={home.logo} className="h-12 w-12 rounded-xl" />
-          <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-3 text-center">
-            <p className="truncate text-right font-semibold text-fg">{home.name}</p>
-            <p className="font-display text-3xl tabular text-fg">{showScore ? `${homeScore} – ${awayScore}` : "vs"}</p>
-            <p className="truncate text-left font-semibold text-fg">{away.name}</p>
+    <GlassCard
+      className={`relative overflow-hidden p-4 backdrop-blur-xl shadow-glass transition duration-200 ${t.cardOff}`}
+    >
+      <div
+        aria-hidden="true"
+        className={`pointer-events-none absolute inset-0 ${t.glow}`}
+      />
+      <Watermark name={home.name} logo={home.logo} side="left" />
+      <Watermark name={away.name} logo={away.logo} side="right" />
+
+      <div className="relative">
+        {/* header: match details left, status right */}
+        <div className="mb-4 flex items-start justify-between gap-3">
+          {/* Match information - top left */}
+          <div className="min-w-0 text-left">
+            <p className="text-xs font-semibold uppercase tracking-wide text-muted">
+              Match {match.matchNumber} · Round {match.roundNumber} ·{" "}
+              {STAGE_LABEL[match.stage]}
+              {groupName ? ` · ${groupName}` : ""}
+            </p>
           </div>
-          <Avatar name={away.name} asset={away.logo} className="h-12 w-12 rounded-xl" />
+
+          {/* Match status - top right */}
+          <span className={`${pillClass(tone)} shrink-0`}>
+            <span className="relative flex h-2 w-2">
+              {match.status === "live" ? (
+                <span
+                  aria-hidden="true"
+                  className={`absolute inline-flex h-full w-full animate-ping rounded-full opacity-60 motion-reduce:animate-none ${t.dot}`}
+                />
+              ) : null}
+              <span
+                aria-hidden="true"
+                className={`relative inline-flex h-2 w-2 rounded-full ${t.dot}`}
+              />
+            </span>
+            {STATUS_LABEL[match.status]}
+          </span>
         </div>
-        {match.penaltyShootout ? (
-          <p className="mt-2 text-center text-sm text-gold">
-            Penalties {match.penaltyShootout.homeTeamScore} – {match.penaltyShootout.awayTeamScore}
+
+        <Link
+          to={managementMode ? "/admin/matches/$matchId" : "/matches/$matchId"}
+          params={{ matchId: match._id }}
+          search={{ seasonId: match.seasonRef }}
+          className="block rounded-lg focus-visible:outline-2 focus-visible:outline-accent"
+        >
+          <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-3">
+            <TeamSide
+              name={home.name}
+              logo={home.logo}
+              tone={tone}
+              align="end"
+              isWinner={homeWins}
+              isLoser={awayWins}
+            />
+            <p
+              className={`tabular font-display text-4xl leading-none sm:text-5xl ${
+                showScore ? t.text : "text-muted"
+              }`}
+            >
+              {showScore ? `${homeScore} – ${awayScore}` : "vs"}
+            </p>
+            <TeamSide
+              name={away.name}
+              logo={away.logo}
+              tone={tone}
+              align="start"
+              isWinner={awayWins}
+              isLoser={homeWins}
+            />
+          </div>
+
+          {pens ? (
+            <p className="mt-3 flex justify-center">
+              <span className={pillClass("gold")}>
+                Penalties {pens.homeTeamScore} – {pens.awayTeamScore}
+              </span>
+            </p>
+          ) : null}
+
+          <p className="mt-4 flex flex-wrap items-center justify-center gap-x-4 gap-y-1 text-xs text-muted">
+            <span className="inline-flex items-center gap-1.5">
+              <span className={t.text}>
+                <ToneIcon d={ICONS.clock} />
+              </span>
+              {formatDate(match.kickoffAt)} · {formatTime(match.kickoffAt)}
+            </span>
+            {match.venue ? (
+              <span className="inline-flex items-center gap-1.5">
+                <span className={t.text}>
+                  <ToneIcon d={ICONS.flag} />
+                </span>
+                {match.venue}
+              </span>
+            ) : null}
           </p>
+        </Link>
+
+        {onEdit || onDelete ? (
+          <div
+            className={`mt-4 flex justify-end gap-2 border-t pt-3 ${t.divider}`}
+          >
+            {onEdit && canEditSeasonMatch(match) ? (
+              <Button size="sm" variant="surface" onClick={() => onEdit(match)}>
+                Edit Fixture
+              </Button>
+            ) : null}
+            {onDelete ? (
+              <Button
+                size="sm"
+                variant="danger"
+                onClick={() => onDelete(match)}
+              >
+                Delete Fixture
+              </Button>
+            ) : null}
+          </div>
         ) : null}
-        <p className="mt-3 text-center text-xs text-muted">
-          {formatDate(match.kickoffAt)} · {formatTime(match.kickoffAt)}{match.venue ? ` · ${match.venue}` : ""}
-        </p>
-      </Link>
-      {onEdit || onDelete ? <div className="mt-3 flex justify-end gap-2 border-t border-line pt-3">
-{onEdit && canEditSeasonMatch(match) ? <Button size="sm" variant="surface" onClick={() => onEdit(match)}>Edit fixture</Button> : null}
-{onDelete ? <Button size="sm" variant="danger" onClick={() => onDelete(match)}>Delete fixture</Button> : null}
-</div> : null}
+      </div>
     </GlassCard>
   );
 }
