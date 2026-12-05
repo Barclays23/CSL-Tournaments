@@ -4,6 +4,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { useNavigate } from "@tanstack/react-router";
 import { toast } from "sonner";
 import { FormField } from "@/components/forms/FormField";
+import { CslLogo } from "@/components/brand/CslLogo";
 import { PageContainer } from "@/components/layout/PageContainer";
 import { Button } from "@/components/ui/Button";
 import { GlassCard } from "@/components/ui/GlassCard";
@@ -36,6 +37,7 @@ export function LoginPage() {
   return (
     <PageContainer className="max-w-lg">
       <GlassCard className="p-6">
+        <CslLogo variant="full" className="mx-auto mb-6 h-20 w-64 max-w-full" />
         <p className="text-xs font-semibold uppercase tracking-[0.18em] text-accent">Account access</p>
         <h1 className="mt-2 font-display text-5xl text-fg">Sign in</h1>
         <p className="mt-2 text-sm text-muted">Use the account details provided by the tournament administrator. Public tournament information remains available without signing in.</p>
