@@ -13,14 +13,6 @@ import { refId } from "@/utils/refs";
 
 type Decision = ResolveSeasonMatchWrite["decision"];
 
-function localDateTime(value?: string | null): string {
-  if (!value) return "";
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return "";
-  const offset = date.getTimezoneOffset();
-  return new Date(date.getTime() - offset * 60_000).toISOString().slice(0, 16);
-}
-
 function decisionLabel(decision: string): string {
   return decision.split("_").map(part => part[0]?.toUpperCase() + part.slice(1)).join(" ");
 }
@@ -47,7 +39,6 @@ export function MatchResolutionSection({ seasonId, match, isAdmin, onMatchUpdate
   const canDecide = isAdmin && isInterrupted && (!resolution || resolution.decision === "pending");
   const canResume = isAdmin && match.status === "abandoned" && resolution?.decision === "resume" && Boolean(resolution.scheduledAt);
   const isScheduleDecision = decision === "reschedule" || decision === "resume" || decision === "replay";
-  const t = TONES.info;
 
   useEffect(() => {
     if (!canDecide) return;
@@ -155,10 +146,10 @@ export function MatchResolutionSection({ seasonId, match, isAdmin, onMatchUpdate
           <p><span className="font-semibold text-fg">Committee reason:</span> {resolution.reason}</p>
           {resolution.scheduledAt ? <p><span className="font-semibold text-fg">Approved restart:</span> {new Date(resolution.scheduledAt).toLocaleString()}</p> : null}
           {resolution.officialResult ? <p><span className="font-semibold text-fg">Official score:</span> {resolution.officialResult.homeScore} – {resolution.officialResult.awayScore}</p> : null}
-          {match.replayHistory.length ? (
+          {(match.replayHistory ?? []).length ? (
             <div className="mt-2 border-t border-line pt-2">
               <p className="font-semibold text-fg">Archived attempts</p>
-              {match.replayHistory.map((attempt, index) => (
+              {(match.replayHistory ?? []).map((attempt, index) => (
                 <p key={`${attempt.archivedAt}:${index}`} className="mt-1 text-xs text-muted">
                   Attempt {index + 1}: {attempt.homeScore}–{attempt.awayScore} · {attempt.goalCount} goals · {attempt.cardCount} cards · archived {new Date(attempt.archivedAt).toLocaleString()}
                 </p>
