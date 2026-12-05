@@ -54,6 +54,20 @@ test("goal and card event timing validates period, minute and added minutes",()=
   assert.equal(seasonGoalSchema.safeParse({...goal,period:"break"}).success,false);
   assert.equal(seasonMatchCardSchema.safeParse({...validCard,period:"second_half",minute:90,addedMinutes:4}).success,true);
 });
+test("goal schema accepts a valid correction reason and rejects invalid reasons or unknown fields", () => {
+  const goal = {
+    scoringSeasonTeamRef: objectId,
+    scorerPlayerRef: otherObjectId,
+    goalType: "normal",
+  };
+  const result = seasonGoalSchema.safeParse({ ...goal, reason: " Correct the recorded scorer " });
+
+  assert.equal(result.success, true);
+  if (result.success) assert.equal(result.data.reason, "Correct the recorded scorer");
+
+  assert.equal(seasonGoalSchema.safeParse({ ...goal, reason: "no" }).success, false);
+  assert.equal(seasonGoalSchema.safeParse({ ...goal, unexpected: true }).success, false);
+});
 test("season match create schema accepts a valid group fixture", () => {
   assert.equal(seasonMatchCreateSchema.safeParse(validFixture).success,true);
 });
