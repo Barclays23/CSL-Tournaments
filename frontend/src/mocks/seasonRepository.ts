@@ -3754,8 +3754,8 @@ export const seasonPreviewRepository = {
     if (!matches.length) fail(409, "Create the group-stage fixtures before finalizing the group stage.", "GROUP_STAGE_FINALIZATION_BLOCKED");
     const pending = matches.filter((match) => !["completed", "cancelled", "abandoned"].includes(match.status));
     if (pending.length) fail(409, "Cannot finalize the group stage while fixtures are pending: " + pending.map((match) => "Match " + match.matchNumber + " (" + match.status + ")").join(", ") + ". Complete or formally resolve every fixture first.", "GROUP_STAGE_FINALIZATION_BLOCKED");
-    const unresolved = matches.filter((match) => ["cancelled", "abandoned"].includes(match.status) && !(match.resolutionHistory ?? []).some((entry) => entry.status === match.status && entry.reason.trim().length >= 3));
-    if (unresolved.length) fail(409, "Record an administrative resolution reason for every Cancelled or Abandoned group fixture before finalization.", "GROUP_STAGE_FINALIZATION_BLOCKED");
+    const unresolved = matches.filter((match) => match.status !== "completed");
+    if (unresolved.length) fail(409, "Every group-stage fixture must have a Completed sporting result before finalization. Cancelled or Abandoned fixtures do not award standings points; resolve or replay them first.", "GROUP_STAGE_FINALIZATION_BLOCKED");
     const teams = db.seasonTeams.filter((team) => team.seasonRef === id);
     if (teams.some((team) => ["registered", "active"].includes(team.status) && !team.groupRef)) fail(409, "Assign every participating team to a group before finalizing the group stage.", "GROUP_STAGE_FINALIZATION_BLOCKED");
     const qualified = mockGroupQualifiers(db, season);
