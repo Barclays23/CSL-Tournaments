@@ -496,6 +496,76 @@ export class SeasonMatchService implements ISeasonMatchService {
     throw new AppError("Unsupported Match status action.", 422, "INVALID_MATCH_STATUS_ACTION");
   }
 
+  async resolveMatch(
+    id: string,
+    input: import("./seasonMatch.dto.js").ResolveSeasonMatchDto,
+    actor?: string,
+  ): Promise<SeasonMatchResponseDto> {
+    this.id(id, "match");
+    const match = await this.getExisting(id);
+    await this.requireWritableSeason(match);
+    if (match.status !== "cancelled" && match.status !== "abandoned") {
+      throw new AppError("Only Cancelled or Abandoned matches require a committee resolution.", 409, "MATCH_RESOLUTION_NOT_REQUIRED");
+    }
+    if (match.resolution && match.resolution.decision !== "pending") {
+      throw new AppError("This interrupted match already has a committee decision.", 409, "MATCH_ALREADY_RESOLVED");
+    }
+    if (!actor || !Types.ObjectId.isValid(actor)) {
+      throw new AppError("An authenticated administrator is required.", 401, "UNAUTHENTICATED");
+    }
+    const reason = input.reason.trim();
+    const now = new Date();
+    const baseResolution = { decision: input.decision, reason, decidedAt: now, decidedBy: new Types.ObjectId(actor), officialResult: null, scheduledAt: null };
+    if (input.decision === "official_result") {
+      if (!Number.isInteger(input.homeScore) || input.homeScore < 0 || !Number.isInteger(input.awayScore) || input.awayScore < 0) {
+        throw new AppError("Official scores must be non-negative whole numbers.", 422, "INVALID_OFFICIAL_RESULT");
+      }
+      return this.persistOperation(match, {
+        resolution: { ...baseResolution, officialResult: { homeScore: input.homeScore, awayScore: input.awayScore } },
+      }, "status_change", actor, reason);
+    }
+    if (input.decision === "void") {
+      return this.persistOperation(match, { resolution: baseResolution }, "status_change", actor, reason);
+    }
+    if (input.decision === "reschedule") {
+      if (match.status !== "cancelled" || match.actualStartedAt) {
+        throw new AppError("Only a Cancelled match that never kicked off can be rescheduled.", 409, "MATCH_RESCHEDULE_NOT_ALLOWED");
+      }
+      if (input.kickoffAt.getTime() <= now.getTime()) throw new AppError("Choose a future kickoff.", 422, "RESCHEDULE_KICKOFF_NOT_FUTURE");
+      const season = await this._seasonMatchRepo.findSeason(String(match.seasonRef));
+      if (!season) throw new AppError("Season not found.", 404, "SEASON_NOT_FOUND");
+      this.assertKickoffWithinSeason(season, input.kickoffAt);
+      return this.persistOperation(match, {
+        status: "scheduled", kickoffAt: input.kickoffAt, ...(input.venueRef ? { venueRef: new Types.ObjectId(input.venueRef) } : {}),
+        resolution: { ...baseResolution, scheduledAt: input.kickoffAt },
+      }, "status_change", actor, reason, false, true);
+    }
+    if (input.decision === "resume") {
+      if (match.status !== "abandoned" || !match.actualStartedAt) throw new AppError("Only an Abandoned match that has kicked off can be continued.", 409, "MATCH_RESUME_NOT_ALLOWED");
+      if (input.kickoffAt.getTime() <= now.getTime()) throw new AppError("Choose a future continuation kickoff.", 422, "RESUME_KICKOFF_NOT_FUTURE");
+      return this.persistOperation(match, {
+        resolution: { ...baseResolution, scheduledAt: input.kickoffAt },
+      }, "status_change", actor, reason);
+    }
+    if (input.decision === "replay") {
+      if (match.status !== "abandoned" || !match.actualStartedAt) throw new AppError("Only an Abandoned match can be replayed.", 409, "MATCH_REPLAY_NOT_ALLOWED");
+      if (input.kickoffAt.getTime() <= now.getTime()) throw new AppError("Choose a future replay kickoff.", 422, "REPLAY_KICKOFF_NOT_FUTURE");
+      const homeScore = match.goals.filter(g => String(g.scoringSeasonTeamRef) === String(match.homeSeasonTeamRef)).length;
+      const awayScore = match.goals.filter(g => String(g.scoringSeasonTeamRef) === String(match.awaySeasonTeamRef)).length;
+      const replayHistory = [...(match.replayHistory ?? []), {
+        reason, archivedAt: now, actualStartedAt: match.actualStartedAt, phase: match.phase, clock: match.clock,
+        goals: match.goals, cards: match.cards ?? [], penaltyShootout: match.penaltyShootout ?? null, homeScore, awayScore,
+      }];
+      const clock = { isRunning: false, clockStartedAt: null, periodElapsedSecondsByPeriod: { firstHalf: 0, secondHalf: 0, extraTimeFirstHalf: 0, extraTimeSecondHalf: 0 } };
+      return this.persistOperation(match, {
+        status: "scheduled", kickoffAt: input.kickoffAt, ...(input.venueRef ? { venueRef: new Types.ObjectId(input.venueRef) } : {}),
+        actualStartedAt: null, phase: null, clock, goals: [], cards: [], penaltyShootout: null, winnerSeasonTeamRef: null,
+        replayHistory, resolution: { ...baseResolution, scheduledAt: input.kickoffAt },
+      }, "status_change", actor, reason, false, true);
+    }
+    throw new AppError("Unsupported committee decision.", 422, "INVALID_MATCH_RESOLUTION");
+  }
+
   async correctActualKickoff(id: string, input: import("./seasonMatch.dto.js").CorrectActualKickoffDto, actor?: string): Promise<SeasonMatchResponseDto> {
     const match = await this.getExisting(id);
     await this.requireWritableSeason(match);
