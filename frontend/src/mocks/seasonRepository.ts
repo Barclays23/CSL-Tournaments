@@ -1796,7 +1796,9 @@ export const seasonPreviewRepository = {
     assertMockGroupStageOpen(db, match);
     const parsed = new Date(input.actualStartedAt);
     const reason = input.reason.trim();
-    if (!match.actualStartedAt || !Number.isFinite(parsed.getTime())) {
+    const canCorrectInterruptedAttempt = match.status === "abandoned"
+      && (match.resolution?.decision === "pending" || match.resolution?.decision === "resume");
+    if (!match.actualStartedAt || (match.status !== "live" && !canCorrectInterruptedAttempt) || !Number.isFinite(parsed.getTime())) {
       fail(
         409,
         "Only an existing actual kickoff can be corrected to a valid timestamp.",
