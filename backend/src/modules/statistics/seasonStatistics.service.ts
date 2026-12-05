@@ -17,7 +17,7 @@ export class SeasonStatisticsService implements ISeasonStatisticsService{
   for(const match of matches){
    const home=this.refId(match.homeSeasonTeamRef),away=this.refId(match.awaySeasonTeamRef),h=standings.get(home),a=standings.get(away);if(!h||!a)continue;
    const resolution = (match.status === "cancelled" || match.status === "abandoned") ? match.resolution : null;
-   if (resolution?.decision === "void" || (match.status !== "completed" && resolution?.decision !== "official_result")) continue;
+   if (resolution?.decision === "void" || (match.status !== "completed" && match.status !== "live" && resolution?.decision !== "official_result")) continue;
    const hg=resolution?.decision === "official_result" ? resolution.officialResult?.homeScore ?? 0 : this.score(match,home),ag=resolution?.decision === "official_result" ? resolution.officialResult?.awayScore ?? 0 : this.score(match,away);h.played++;a.played++;h.goalsScored+=hg;h.goalsConceded+=ag;a.goalsScored+=ag;a.goalsConceded+=hg;
    if(hg>ag){h.won++;a.lost++;h.points+=season.pointsRules.win;a.points+=season.pointsRules.loss;}
    else if(ag>hg){a.won++;h.lost++;a.points+=season.pointsRules.win;h.points+=season.pointsRules.loss;}
