@@ -1,6 +1,5 @@
 import type { Asset } from "../../shared/types/common.types.js";
-import type { MatchResolutionDecision, MatchPhase } from "./seasonMatch.types.js";
-import type { SeasonMatchStage, SeasonMatchStatus, SeasonGoalType, SeasonCardType, ShootoutStatus, ShootoutKickResult, MatchPhase, MatchTimedPeriod, MatchDecidingRules, MatchClock, MatchAuditHistoryEntry, MatchEventType, MatchEventOperation, MatchPauseReason, MatchPauseCategory } from "./seasonMatch.types.js";
+import type { SeasonMatchStage, SeasonMatchStatus, SeasonGoalType, SeasonCardType, ShootoutStatus, ShootoutKickResult, MatchPhase, MatchTimedPeriod, MatchDecidingRules, MatchClock, MatchAuditHistoryEntry, MatchEventType, MatchEventOperation, MatchPauseReason, MatchPauseCategory, MatchResolutionDecision } from "./seasonMatch.types.js";
 
 export interface SeasonMatchResolutionDto {
   decision: MatchResolutionDecision;
@@ -189,8 +188,8 @@ export interface SeasonMatchResponseDto {
   winnerSeasonTeamRef: SeasonMatchTeamDto | string | null;
   notes: string | null;
   resolutionHistory: Array<{ status: "cancelled" | "abandoned"; reason: string; decidedAt: string }>;
-  resolution?: SeasonMatchResolutionDto | null;
-  replayHistory?: SeasonMatchReplayAttemptDto[];
+  resolution: SeasonMatchResolutionDto | null;
+  replayHistory: SeasonMatchReplayAttemptDto[];
   statusHistory: SeasonMatchStatusHistoryDto[];
   correctionHistory: SeasonMatchCorrectionHistoryDto[];
   auditHistory: MatchAuditHistoryDto[];
