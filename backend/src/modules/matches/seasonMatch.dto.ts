@@ -170,7 +170,7 @@ export interface SeasonMatchResponseDto {
   } | null;
   winnerSeasonTeamRef: SeasonMatchTeamDto | string | null;
   notes: string | null;
-  resolutionHistory: SeasonMatchResolutionDto[];
+  resolutionHistory: Array<{ status: "cancelled" | "abandoned"; reason: string; decidedAt: string }>;\n  resolution: SeasonMatchResolutionDto | null;\n  replayHistory: SeasonMatchReplayAttemptDto[];
   statusHistory: SeasonMatchStatusHistoryDto[];
   correctionHistory: SeasonMatchCorrectionHistoryDto[];
   auditHistory: MatchAuditHistoryDto[];
