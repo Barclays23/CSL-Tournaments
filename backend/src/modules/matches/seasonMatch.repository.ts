@@ -346,8 +346,15 @@ export class SeasonMatchRepository {
       SeasonModel.findById(seasonId).select("isGroupStageCompleted").session(session).lean<{ isGroupStageCompleted?: boolean } | null>().exec(),
       SeasonMatchModel.findById(matchId).select("stage").session(session).lean<{ stage: string } | null>().exec(),
     ]);
-    if (match?.stage === "group" && season?.isGroupStageCompleted === true) {
-      throw new AppError("The group stage is finalized. Reopen the group stage before changing group-match results, events, status or clock.", 409, "GROUP_STAGE_ALREADY_COMPLETED");
+    if (match?.stage === "group") {
+      const lock = await SeasonModel.updateOne(
+        { _id: seasonId, isGroupStageCompleted: { $ne: true } },
+        { $inc: { matchOperationRevision: 1 } },
+        { session },
+      ).exec();
+      if (lock.matchedCount !== 1) {
+        throw new AppError("The group stage is finalized. Reopen the group stage before changing group-match results, events, status or clock.", 409, "GROUP_STAGE_ALREADY_COMPLETED");
+      }
     }
   }
 
@@ -419,11 +426,7 @@ export class SeasonMatchRepository {
     const existing = await SeasonMatchModel.findById(id).select("seasonRef").lean<{ seasonRef: Types.ObjectId }>().exec();
     if (!existing) return null;
     return this.withSeasonWriteLock(String(existing.seasonRef), async (session) => {
-      const season = await SeasonModel.findById(existing.seasonRef).select("isGroupStageCompleted").session(session).lean<{ isGroupStageCompleted?: boolean } | null>().exec();
-      const currentStage = await SeasonMatchModel.findById(id).select("stage").session(session).lean<{ stage: string } | null>().exec();
-      if (currentStage?.stage === "group" && season?.isGroupStageCompleted === true) {
-        throw new AppError("The group stage is finalized. Reopen the group stage before correcting group-stage match results.", 409, "GROUP_STAGE_ALREADY_COMPLETED");
-      }
+      await this.assertGroupStageOpen(session, existing.seasonRef, id);
       const filter = { _id: new Types.ObjectId(id), seasonRef: existing.seasonRef, status: "completed" as const, updatedAt: expectedUpdatedAt };
       const current = await SeasonMatchModel.findOne(filter).session(session).lean<SeasonMatchEntity>().exec();
       if (!current) {
