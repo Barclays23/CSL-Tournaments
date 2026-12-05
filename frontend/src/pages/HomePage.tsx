@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Link } from "@tanstack/react-router";
-import { CalendarRange, Flag, Radio, Shield, Sparkles, Swords, Users } from "lucide-react";
+import { CalendarRange, Shield, Sparkles, Swords, Users } from "lucide-react";
 import { PageContainer } from "@/components/layout/PageContainer";
 import { CslLogo } from "@/components/brand/CslLogo";
 import { AboutSection } from "@/components/home/AboutSection";
@@ -592,7 +592,7 @@ export function HomePage() {
             ) : null}
           </section>
         ) : null}
-        
+
       </PageContainer>
       <AboutSection />
     </div>
