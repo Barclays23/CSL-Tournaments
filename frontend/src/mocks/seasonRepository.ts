@@ -409,14 +409,7 @@ function mockMatchAuditSnapshot(match: MockSeasonMatch): MatchAuditSnapshot {
           kicks: match.penaltyShootout.kicks.map((kick) => ({ ...kick })),
         }
       : null,
-    score: {
-      homeScore: match.goals.filter(
-        (goal) => goal.scoringSeasonTeamRef === match.homeSeasonTeamRef,
-      ).length,
-      awayScore: match.goals.filter(
-        (goal) => goal.scoringSeasonTeamRef === match.awaySeasonTeamRef,
-      ).length,
-    },
+    score: mockNormalScore(match),
   };
 }
 
@@ -772,8 +765,7 @@ function mockKnockoutEligibleTeams(
     if (
       !groupMatches.length ||
       groupMatches.some(
-        (match) =>
-          !["completed", "cancelled", "abandoned"].includes(match.status),
+        (match) => !mockGroupFixtureResolved(match),
       )
     ) {
       fail(
@@ -888,6 +880,10 @@ function populatedSeasonMatch(
 ): SeasonMatch {
   return {
     ...match,
+    resolution: match.resolution ?? null,
+    replayHistory: match.replayHistory ?? [],
+    resolutionHistory: match.resolutionHistory ?? [],
+    statusHistory: match.statusHistory ?? [],
     venueRef: (() => {
       const venue = db.venues.find((item) => item._id === match.venueRef);
       return venue
