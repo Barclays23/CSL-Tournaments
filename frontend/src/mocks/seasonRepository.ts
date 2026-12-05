@@ -369,7 +369,6 @@ function matchScore(
         ? match.resolution.officialResult?.awayScore ?? 0
         : 0;
   }
-  if (match.resolution?.decision === "void") return 0;
   return match.goals.filter(
     (goal) => goal.scoringSeasonTeamRef === seasonTeamId,
   ).length;
