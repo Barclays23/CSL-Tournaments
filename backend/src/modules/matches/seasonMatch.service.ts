@@ -509,6 +509,9 @@ export class SeasonMatchService implements ISeasonMatchService {
     if (match.status !== "cancelled" && match.status !== "abandoned") {
       throw new AppError("Only Cancelled or Abandoned matches require a committee resolution.", 409, "MATCH_RESOLUTION_NOT_REQUIRED");
     }
+    const seasonForLock = await this._seasonMatchRepo.findSeason(String(match.seasonRef));
+    if (!seasonForLock) throw new AppError("Season not found.", 404, "SEASON_NOT_FOUND");
+    this.assertGroupStageFixtureState(seasonForLock, match.stage);
     if (match.resolution && match.resolution.decision !== "pending") {
       throw new AppError("This interrupted match already has a committee decision.", 409, "MATCH_ALREADY_RESOLVED");
     }
@@ -585,6 +588,9 @@ export class SeasonMatchService implements ISeasonMatchService {
   async resumeResolvedMatch(id: string, actor?: string): Promise<SeasonMatchResponseDto> {
     const match = await this.getExisting(id);
     await this.requireWritableSeason(match);
+    const seasonForLock = await this._seasonMatchRepo.findSeason(String(match.seasonRef));
+    if (!seasonForLock) throw new AppError("Season not found.", 404, "SEASON_NOT_FOUND");
+    this.assertGroupStageFixtureState(seasonForLock, match.stage);
     if (match.status !== "abandoned" || match.resolution?.decision !== "resume" || !match.resolution.scheduledAt) {
       throw new AppError("Only an Abandoned Match with an approved continuation can be resumed.", 409, "MATCH_CONTINUATION_NOT_APPROVED");
     }
