@@ -1313,16 +1313,24 @@ export class SeasonMatchService implements ISeasonMatchService {
           409,
           "GROUP_STAGE_NOT_COMPLETE",
         );
+      if (!season.standingsTieBreakers?.length) {
+        throw new AppError(
+          "Season standings tie-breaker rules are required to validate knockout qualification",
+          409,
+          "SEASON_STANDINGS_RULES_UNAVAILABLE",
+        );
+      }
       groupQualifiers = groupStageQualifiers(
         teams,
         groupMatches,
         season.pointsRules,
+        season.standingsTieBreakers,
         2,
       );
     }
-    const activeTeamIds = new Set(
+    const eligibleSeasonTeamIds = new Set(
       teams
-        .filter((team) => team.status === "active")
+        .filter((team) => team.status === "registered" || team.status === "active")
         .map((team) => String(team._id)),
     );
     const previousMatches =
@@ -1366,7 +1374,8 @@ export class SeasonMatchService implements ISeasonMatchService {
     const eligible = qualifiedTeamsForStage(
       stage,
       groupQualifiers,
-      activeTeamIds,
+      eligibleSeasonTeamIds,
+      season.groupStageEnabled !== false,
       roundOf16,
       quarterFinals,
       semiFinals,
@@ -1497,15 +1506,7 @@ export class SeasonMatchService implements ISeasonMatchService {
         422,
         "INVALID_SEASON_TEAMS",
       );
-    if (
-      stage !== "group" &&
-      (home.status !== "active" || away.status !== "active")
-    )
-      throw new AppError(
-        "Only Active season teams can be selected for knockout fixtures",
-        422,
-        "KNOCKOUT_TEAM_NOT_ACTIVE",
-      );
+
     if (stage === "group") {
       if (!groupId)
         throw new AppError(
