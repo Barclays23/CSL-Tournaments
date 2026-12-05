@@ -180,6 +180,8 @@ export interface SeasonBriefDto {
   seasonNumber: number;
   year: number;
   status: SeasonStatus;
+  isGroupStageCompleted?: boolean;
+  knockoutQualifiersPerGroup?: number;
 }
 
 export interface SeasonTeamBriefDto {
