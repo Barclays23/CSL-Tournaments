@@ -288,13 +288,8 @@ export class SeasonRepository implements ISeasonRepository {
         ]);
         const blockers: string[] = [];
         if (!matches.length) blockers.push("Create the group-stage fixtures before finalizing the group stage.");
-        const pending = matches.filter((match) => !["completed", "cancelled", "abandoned"].includes(match.status));
-        if (pending.length) blockers.push(pending.map((match) => "Match " + match.matchNumber + " is " + match.status).join(", ") + ". Complete or formally resolve every pending group-stage fixture first.");
-        const unresolvedTerminal = matches.filter((match) =>
-          ["cancelled", "abandoned"].includes(match.status)
-          && !(match.resolutionHistory ?? []).some((entry) => entry.status === match.status && entry.reason?.trim().length >= 3),
-        );
-        if (unresolvedTerminal.length) blockers.push(unresolvedTerminal.map((match) => "Match " + match.matchNumber + " is " + match.status + " without an approved resolution reason").join(", ") + ". Record the administrative resolution before finalizing standings.");
+        const unresolved = matches.filter((match) => match.status !== "completed");
+        if (unresolved.length) blockers.push(unresolved.map((match) => "Match " + match.matchNumber + " is " + match.status).join(", ") + ". Every group-stage fixture must have a Completed sporting result before finalization. Cancelled or Abandoned fixtures do not award standings points; resolve or replay them first.");
         if (teams.some((team) => ["registered", "active"].includes(team.status) && !team.groupRef)) blockers.push("Assign every participating team to a group before finalizing the group stage.");
         if (!season.pointsRules) blockers.push("Season points rules are missing.");
         if (!season.standingsTieBreakers?.length) blockers.push("Season standings tie-breaker rules are missing.");
