@@ -1,14 +1,14 @@
-import type { SeasonPointsRules } from "../seasons/season.types.js";
+import type { SeasonPointsRules, SeasonTieBreaker } from "../seasons/season.types.js";
 import type { SeasonMatchStage } from "./seasonMatch.types.js";
 
 type QualificationTeam = { _id: unknown; displayName: string; groupRef: unknown; status: string };
 type QualificationMatch = { stage: SeasonMatchStage; status: string; homeSeasonTeamRef: unknown; awaySeasonTeamRef: unknown; goals: Array<{ scoringSeasonTeamRef: unknown }>; winnerSeasonTeamRef: unknown };
 const id = (value: unknown) => String(value);
 
-export function groupStageQualifiers(teams: QualificationTeam[], matches: QualificationMatch[], points: SeasonPointsRules, placesPerGroup = 2): Set<string> {
+export function groupStageQualifiers(teams: QualificationTeam[], matches: QualificationMatch[], points: SeasonPointsRules, tieBreakers: readonly SeasonTieBreaker[] = ["points", "goalDifference", "goalsScored", "teamNameAsc"], placesPerGroup = 1): Set<string> {
   const groups = new Map<string, QualificationTeam[]>();
   for (const team of teams) {
-    if (team.status !== "active" || !team.groupRef) continue;
+    if (!(team.status === "registered" || team.status === "active") || !team.groupRef) continue;
     const key = id(team.groupRef);
     groups.set(key, [...(groups.get(key) ?? []), team]);
   }
@@ -29,9 +29,16 @@ export function groupStageQualifiers(teams: QualificationTeam[], matches: Qualif
       else if (homeGoals < awayGoals) { away.points += points.win; home.points += points.loss; }
       else { home.points += points.draw; away.points += points.draw; }
     }
-    standings.sort((a, b) => b.points - a.points ||
-      (b.goalsFor - b.goalsAgainst) - (a.goalsFor - a.goalsAgainst) ||
-      b.goalsFor - a.goalsFor || a.team.displayName.localeCompare(b.team.displayName));
+    standings.sort((a, b) => {
+      for (const key of tieBreakers) {
+        const difference = key === "points" ? b.points - a.points
+          : key === "goalDifference" ? (b.goalsFor - b.goalsAgainst) - (a.goalsFor - a.goalsAgainst)
+          : key === "goalsScored" ? b.goalsFor - a.goalsFor
+          : a.team.displayName.localeCompare(b.team.displayName);
+        if (difference) return difference;
+      }
+      return a.team.displayName.localeCompare(b.team.displayName);
+    });
     for (const row of standings.slice(0, placesPerGroup)) qualified.add(id(row.team._id));
   }
   return qualified;
@@ -50,8 +57,8 @@ export function qualifiedTeamsForStage(stage: SeasonMatchStage, groupQualifiers:
     }
     return result;
   };
-  if (stage === "round_of_16") return new Set(groupQualifiers.size ? groupQualifiers : activeTeamIds);
-  if (stage === "quarter_final") return roundOf16.length ? winners(roundOf16) : new Set(groupQualifiers.size ? groupQualifiers : activeTeamIds);
+  if (stage === "round_of_16") return new Set(groupQualifiers);
+  if (stage === "quarter_final") return roundOf16.length ? winners(roundOf16) : new Set(groupQualifiers);
   if (stage === "semi_final") return quarterFinals.length ? winners(quarterFinals) : roundOf16.length ? winners(roundOf16) : new Set(groupQualifiers.size ? groupQualifiers : activeTeamIds);
   if (stage === "final") return winners(semiFinals);
   if (stage === "third_place") return winners(semiFinals, true);
