@@ -1500,12 +1500,30 @@ export class SeasonMatchService implements ISeasonMatchService {
     if (
       stage !== "group" &&
       (home.status !== "active" || away.status !== "active")
-    )
+    ) {
+      const inactiveTeamDetails = [
+        home.status !== "active"
+          ? `${home.displayName} has ${home.status} participation status; Active is required.`
+          : null,
+        away.status !== "active"
+          ? `${away.displayName} has ${away.status} participation status; Active is required.`
+          : null,
+      ].filter((detail): detail is string => detail !== null);
+
       throw new AppError(
-        "Only Active season teams can be selected for knockout fixtures",
+        `Knockout fixtures require Active season-team participation. ${inactiveTeamDetails.join(" ")} Refresh the season teams list and select teams whose Season Participation status is Active.`,
         422,
         "KNOCKOUT_TEAM_NOT_ACTIVE",
+        {
+          ...(home.status !== "active"
+            ? { homeSeasonTeamRef: `${home.displayName}: ${home.status} (Active required)` }
+            : {}),
+          ...(away.status !== "active"
+            ? { awaySeasonTeamRef: `${away.displayName}: ${away.status} (Active required)` }
+            : {}),
+        },
       );
+    }
     if (stage === "group") {
       if (!groupId)
         throw new AppError(
