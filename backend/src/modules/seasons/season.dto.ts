@@ -8,6 +8,7 @@ export interface CreateSeasonDto {
   endDate?: Date | null;
   timeZone?: "Asia/Kolkata";
   groupStageEnabled?: boolean;
+  knockoutQualifiersPerGroup?: number;
   homeAndAwayFixtures?: boolean;
   auctionSettings: SeasonAuctionSettings;
   pointsRules?: SeasonPointsRules;
@@ -46,6 +47,8 @@ export interface SeasonResponseDto {
   endDate: string | null;
   timeZone: "Asia/Kolkata";
   groupStageEnabled: boolean;
+  isGroupStageCompleted: boolean;
+  knockoutQualifiersPerGroup: number;
   homeAndAwayFixtures: boolean;
   status: SeasonStatus;
   historyCompleteness: import("./season.types.js").SeasonHistoryCompleteness;
