@@ -23,9 +23,14 @@ test("group qualification ranks active teams by points, goal difference and goal
     match("group", "a2", "a3", "a2"),
     match("group", "b1", "b2", "b1"),
   ];
-  const qualified = groupStageQualifiers(teams, matches, { win: 3, draw: 1, loss: 0 });
+  const qualified = groupStageQualifiers(teams, matches, { win: 3, draw: 1, loss: 0 }, ["points", "goalDifference", "goalsScored", "teamNameAsc"]);
   assert.deepEqual([...qualified].sort(), ["a1", "a2", "b1", "b2"]);
   assert.equal(qualified.has("b3"), false);
+});
+
+test("registered SeasonTeams are included in qualification and qualifier count is configurable", () => {
+  const qualified = groupStageQualifiers(teams, [], { win: 3, draw: 1, loss: 0 }, ["points", "goalDifference", "goalsScored", "teamNameAsc"], 3);
+  assert.deepEqual([...qualified].sort(), ["a1", "a2", "a3", "b1", "b2"]);
 });
 
 test("round-of-16 entrants come from group qualifiers", () => {
