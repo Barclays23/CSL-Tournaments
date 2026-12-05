@@ -132,7 +132,7 @@ const schema = new Schema<SeasonMatchFields>({
   penaltyShootout: { type: shootoutSchema, default: null },
   winnerSeasonTeamRef: { type: Schema.Types.ObjectId, ref: "SeasonTeam", default: null },
   notes: { type: String, default: null, trim: true },
-  resolutionHistory: { type: [resolutionSchema], default: [] },
+  resolutionHistory: { type: [resolutionSchema], default: [] },\n  resolution: { type: matchResolutionSchema, default: null },\n  replayHistory: { type: [replayAttemptSchema], default: [] },
   statusHistory: { type: [statusHistorySchema], default: [] },
   correctionHistory: { type: [correctionHistorySchema], default: [] },
   auditHistory: { type: [auditHistorySchema], default: [] },
