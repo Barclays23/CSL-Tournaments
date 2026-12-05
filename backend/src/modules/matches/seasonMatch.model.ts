@@ -55,6 +55,30 @@ const correctionHistorySchema = new Schema({
   originalResult: { type: correctionResultSchema, required: true },
   correctedResult: { type: correctionResultSchema, required: true },
 }, { _id: false, timestamps: false });
+const officialResultSchema = new Schema({
+  homeScore: { type: Number, required: true, min: 0, validate: Number.isInteger },
+  awayScore: { type: Number, required: true, min: 0, validate: Number.isInteger },
+}, { _id: false });
+const matchResolutionSchema = new Schema({
+  decision: { type: String, enum: ["pending", "reschedule", "resume", "replay", "official_result", "void"], required: true },
+  reason: { type: String, required: true, trim: true, minlength: 3, maxlength: 1000 },
+  decidedAt: { type: Date, default: null },
+  decidedBy: { type: Schema.Types.ObjectId, ref: "User", default: null },
+  officialResult: { type: officialResultSchema, default: null },
+  scheduledAt: { type: Date, default: null },
+}, { _id: false, timestamps: false });
+const replayAttemptSchema = new Schema({
+  reason: { type: String, required: true, trim: true, minlength: 3, maxlength: 1000 },
+  archivedAt: { type: Date, required: true },
+  actualStartedAt: { type: Date, default: null },
+  phase: { type: String, default: null },
+  clock: { type: clockSchema, required: true },
+  goals: { type: [goalSchema], default: [] },
+  cards: { type: [cardSchema], default: [] },
+  penaltyShootout: { type: shootoutSchema, default: null },
+  homeScore: { type: Number, required: true, min: 0 },
+  awayScore: { type: Number, required: true, min: 0 },
+}, { _id: false, timestamps: false });
 const resolutionSchema = new Schema({
   status: { type: String, enum: ["cancelled", "abandoned"], required: true },
   reason: { type: String, required: true, trim: true, minlength: 3, maxlength: 500 },
