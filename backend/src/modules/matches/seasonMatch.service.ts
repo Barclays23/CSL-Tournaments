@@ -1377,7 +1377,6 @@ export class SeasonMatchService implements ISeasonMatchService {
     const eligible = qualifiedTeamsForStage(
       stage,
       groupQualifiers,
-      activeTeamIds,
       roundOf16,
       quarterFinals,
       semiFinals,
