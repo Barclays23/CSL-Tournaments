@@ -2235,10 +2235,17 @@ export const seasonPreviewRepository = {
           archivedAt: timestamp,
           actualStartedAt: match.actualStartedAt,
           phase: match.phase,
+          clock: {
+            ...match.clock,
+            periodElapsedSecondsByPeriod: { ...match.clock.periodElapsedSecondsByPeriod },
+          },
+          goals: match.goals.map(goal => ({ ...goal })),
+          cards: (match.cards ?? []).map(card => ({ ...card })),
+          penaltyShootout: match.penaltyShootout
+            ? { ...match.penaltyShootout, kicks: match.penaltyShootout.kicks.map(kick => ({ ...kick })) }
+            : null,
           homeScore: score.home,
           awayScore: score.away,
-          goalCount: match.goals.length,
-          cardCount: (match.cards ?? []).length,
         });
         const fromStatus = match.status;
         match.status = "scheduled";
