@@ -48,13 +48,13 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
   const [inputValue, setInputValue] = useState("");
 
   const confirm = Object.assign(
-    (options: ConfirmOptions) =>
+    (options: ConfirmOptions): Promise<boolean> =>
       new Promise<boolean>((resolve) => {
         setInputValue("");
         setPending({ kind: "confirm", options, resolve });
       }),
     {
-      withInput: (options: ConfirmWithInputOptions) =>
+      withInput: (options: ConfirmWithInputOptions): Promise<string | null> =>
         new Promise<string | null>((resolve) => {
           setInputValue("");
           setPending({ kind: "input", options, resolve });
