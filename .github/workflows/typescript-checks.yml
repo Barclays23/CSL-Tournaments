@@ -22,6 +22,7 @@ on:
       - fix/auction-lot-management-actions
       - feature/csl-public-admin-layout-refactor
       - fix/match-engine-audit-followups
+      - feature/interrupted-match-resolution
   pull_request:
     branches:
       - main
