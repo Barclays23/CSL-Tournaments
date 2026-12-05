@@ -1,11 +1,29 @@
 import type { Asset } from "../../shared/types/common.types.js";
+import type { MatchResolutionDecision, MatchPhase } from "./seasonMatch.types.js";
 import type { SeasonMatchStage, SeasonMatchStatus, SeasonGoalType, SeasonCardType, ShootoutStatus, ShootoutKickResult, MatchPhase, MatchTimedPeriod, MatchDecidingRules, MatchClock, MatchAuditHistoryEntry, MatchEventType, MatchEventOperation, MatchPauseReason, MatchPauseCategory } from "./seasonMatch.types.js";
 
 export interface SeasonMatchResolutionDto {
-  status: "cancelled" | "abandoned";
+  decision: MatchResolutionDecision;
   reason: string;
-  decidedAt: string;
+  decidedAt: string | null;
+  decidedBy: string | null;
+  officialResult: { homeScore: number; awayScore: number } | null;
+  scheduledAt: string | null;
 }
+export interface SeasonMatchReplayAttemptDto {
+  reason: string;
+  archivedAt: string;
+  actualStartedAt: string | null;
+  phase: MatchPhase;
+  homeScore: number;
+  awayScore: number;
+  goalCount: number;
+  cardCount: number;
+}
+export type ResolveSeasonMatchDto =
+  | { decision: "reschedule" | "resume" | "replay"; kickoffAt: Date; venueRef?: string; reason: string }
+  | { decision: "official_result"; homeScore: number; awayScore: number; reason: string }
+  | { decision: "void"; reason: string };
 export interface SeasonMatchStatusHistoryDto {
   fromStatus: SeasonMatchStatus;
   toStatus: SeasonMatchStatus;
@@ -170,7 +188,9 @@ export interface SeasonMatchResponseDto {
   } | null;
   winnerSeasonTeamRef: SeasonMatchTeamDto | string | null;
   notes: string | null;
-  resolutionHistory: Array<{ status: "cancelled" | "abandoned"; reason: string; decidedAt: string }>;\n  resolution: SeasonMatchResolutionDto | null;\n  replayHistory: SeasonMatchReplayAttemptDto[];
+  resolutionHistory: Array<{ status: "cancelled" | "abandoned"; reason: string; decidedAt: string }>;
+  resolution?: SeasonMatchResolutionDto | null;
+  replayHistory?: SeasonMatchReplayAttemptDto[];
   statusHistory: SeasonMatchStatusHistoryDto[];
   correctionHistory: SeasonMatchCorrectionHistoryDto[];
   auditHistory: MatchAuditHistoryDto[];
