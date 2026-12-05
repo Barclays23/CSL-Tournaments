@@ -7,7 +7,7 @@ const asset = (url: string, publicId: string): Asset => ({ url, publicId });
 
 export interface MockSeason {
   _id: string; seasonNumber: number; name: string; year: number;
-  startDate: string | null; endDate: string | null; timeZone: "Asia/Kolkata"; groupStageEnabled?: boolean; homeAndAwayFixtures?: boolean;
+  startDate: string | null; endDate: string | null; timeZone: "Asia/Kolkata"; groupStageEnabled?: boolean; isGroupStageCompleted?: boolean; knockoutQualifiersPerGroup?: number; homeAndAwayFixtures?: boolean;
   status: "draft" | "upcoming" | "active" | "completed" | "archived";
   auctionLifecycleStatus: "not_started" | "in_progress" | "completed";
   auctionSettings: { currency: "INR"; budgetPerTeam: number; playersCount: number; seasonTeamCount: number; teamSquadSize: number; iconPlayerLimit: number; goalkeeperLimit: number };

@@ -10,6 +10,7 @@ export type SeasonFormState = {
   startDate: string;
   endDate: string;
   groupStageEnabled: boolean;
+  knockoutQualifiersPerGroup: number;
   homeAndAwayFixtures: boolean;
   budgetPerTeam: number;
   playersCount: number;
@@ -158,6 +159,7 @@ export function SeasonConfigurationFields({
         <div className="grid gap-3 sm:grid-cols-2">
           <ToggleField label="Group stage enabled" description="Organise participating teams into groups before knockout rounds." checked={value.groupStageEnabled} disabled={matchDisabled}
             onChange={(next) => onChange("groupStageEnabled", next)} />
+          {value.groupStageEnabled ? <NumberField label="Teams qualifying from each group" value={value.knockoutQualifiersPerGroup} min={1} max={64} step={1} required disabled={matchDisabled} onChange={(next) => onChange("knockoutQualifiersPerGroup", next)} /> : null}
           <ToggleField label="Home and away fixtures" description="Allow up to two meetings between a team pair, with the return fixture reversing home and away." checked={value.homeAndAwayFixtures} disabled={matchDisabled}
             onChange={(next) => onChange("homeAndAwayFixtures", next)} />
         </div>

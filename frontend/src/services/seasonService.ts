@@ -26,6 +26,12 @@ export function updateSeason(id: string, data: SeasonPatch) {
 export function transitionSeason(id: string, status: Extract<SeasonStatus, "draft" | "upcoming" | "active">) {
   return run(() => USE_MOCK_API ? seasonPreviewRepository.transitionSeason(id, status) : api.patch<ApiResponse<Season>>("/seasons/" + id + "/lifecycle", { status }).then((r) => r.data));
 }
+export function finalizeSeasonGroupStage(id: string) {
+  return run(() => USE_MOCK_API ? seasonPreviewRepository.finalizeGroupStage(id) : api.post<ApiResponse<Season>>("/seasons/" + id + "/group-stage/finalize").then((r) => r.data));
+}
+export function reopenSeasonGroupStage(id: string) {
+  return run(() => USE_MOCK_API ? seasonPreviewRepository.reopenGroupStage(id) : api.post<ApiResponse<Season>>("/seasons/" + id + "/group-stage/reopen").then((r) => r.data));
+}
 export function startSeasonAuction(id: string) {
   return run(() => USE_MOCK_API
     ? seasonPreviewRepository.startSeasonAuction(id)

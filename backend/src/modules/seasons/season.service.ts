@@ -108,12 +108,13 @@ export class SeasonService implements ISeasonService {
         "auctionSettings.goalkeeperLimit": "Reduce the Goalkeeper limit or increase the squad size",
       });
     }
-    if ((input.pointsRules || input.standingsTieBreakers || input.matchRules || input.groupStageEnabled !== undefined || input.homeAndAwayFixtures !== undefined) && matchCount > 0) {
+    if ((input.pointsRules || input.standingsTieBreakers || input.matchRules || input.groupStageEnabled !== undefined || input.knockoutQualifiersPerGroup !== undefined || input.homeAndAwayFixtures !== undefined) && matchCount > 0) {
       throw new AppError("Points, tiebreaker, match and group-stage rules are locked after the first fixture is created", 409, "SEASON_MATCH_RULES_LOCKED", {
         pointsRules: "Fixtures already exist",
         standingsTieBreakers: "Fixtures already exist",
         matchRules: "Fixtures already exist",
         groupStageEnabled: "Fixtures already exist",
+        knockoutQualifiersPerGroup: "Fixtures already exist",
         homeAndAwayFixtures: "Fixtures already exist",
       });
     }
@@ -163,6 +164,7 @@ export class SeasonService implements ISeasonService {
     if (input.endDate !== undefined) update.endDate = input.endDate;
     if (input.timeZone !== undefined) update.timeZone = input.timeZone;
     if (input.groupStageEnabled !== undefined) update.groupStageEnabled = input.groupStageEnabled;
+    if (input.knockoutQualifiersPerGroup !== undefined) update.knockoutQualifiersPerGroup = input.knockoutQualifiersPerGroup;
     if (input.homeAndAwayFixtures !== undefined) update.homeAndAwayFixtures = input.homeAndAwayFixtures;
     if (input.auctionSettings) update.auctionSettings = { ...current.auctionSettings!, ...input.auctionSettings };
     if (input.pointsRules) update.pointsRules = { ...current.pointsRules!, ...input.pointsRules };
@@ -184,6 +186,7 @@ export class SeasonService implements ISeasonService {
           || input.standingsTieBreakers
           || input.matchRules
           || input.groupStageEnabled !== undefined
+          || input.knockoutQualifiersPerGroup !== undefined
           || input.homeAndAwayFixtures !== undefined,
         ),
       });
@@ -220,6 +223,32 @@ export class SeasonService implements ISeasonService {
       }
       throw error;
     }
+  }
+
+  async finalizeGroupStage(id: string): Promise<SeasonResponseDto> {
+    this.ensureId(id);
+    const current = await this.repo.findById(id);
+    if (!current) throw new AppError("Season not found", 404, "SEASON_NOT_FOUND");
+    if (current.status !== "active") throw new AppError("Only an Active season can finalize its group stage.", 409, "SEASON_NOT_ACTIVE");
+    if (current.groupStageEnabled === false) throw new AppError("Group stage is disabled for this season. No group-stage finalization is required.", 409, "GROUP_STAGE_DISABLED");
+    if (current.isGroupStageCompleted) throw new AppError("The group stage is already finalized. Reopen it first if corrections are required.", 409, "GROUP_STAGE_ALREADY_COMPLETED");
+    const result = await this.repo.finalizeGroupStage(id);
+    if (result.blockers.length) throw new AppError("Cannot finalize the group stage: " + result.blockers.join("; "), 409, "GROUP_STAGE_FINALIZATION_BLOCKED", Object.fromEntries(result.blockers.map((message, index) => ["blocker." + (index + 1), message])));
+    if (!result.season) throw new AppError("Season state changed while finalizing the group stage. Refresh and try again.", 409, "SEASON_STATE_CONFLICT");
+    return this.map(result.season);
+  }
+
+  async reopenGroupStage(id: string): Promise<SeasonResponseDto> {
+    this.ensureId(id);
+    const current = await this.repo.findById(id);
+    if (!current) throw new AppError("Season not found", 404, "SEASON_NOT_FOUND");
+    if (current.status !== "active") throw new AppError("Only an Active season can reopen its group stage.", 409, "SEASON_NOT_ACTIVE");
+    if (current.groupStageEnabled === false) throw new AppError("Group stage is disabled for this season.", 409, "GROUP_STAGE_DISABLED");
+    if (!current.isGroupStageCompleted) throw new AppError("The group stage is not finalized.", 409, "GROUP_STAGE_NOT_COMPLETED");
+    const result = await this.repo.reopenGroupStage(id);
+    if (result.blockers.length) throw new AppError("Cannot reopen the group stage: " + result.blockers.join("; "), 409, "GROUP_STAGE_REOPEN_BLOCKED", Object.fromEntries(result.blockers.map((message, index) => ["blocker." + (index + 1), message])));
+    if (!result.season) throw new AppError("Season state changed while reopening the group stage. Refresh and try again.", 409, "SEASON_STATE_CONFLICT");
+    return this.map(result.season);
   }
 
   async complete(id: string): Promise<SeasonResponseDto> {
@@ -389,6 +418,8 @@ export class SeasonService implements ISeasonService {
       endDate: dateOnly(season.endDate),
       timeZone: season.timeZone,
       groupStageEnabled: season.groupStageEnabled ?? true,
+      isGroupStageCompleted: season.isGroupStageCompleted ?? false,
+      knockoutQualifiersPerGroup: season.knockoutQualifiersPerGroup ?? 1,
       homeAndAwayFixtures: season.homeAndAwayFixtures ?? false,
       status: season.status,
       historyCompleteness: season.historyCompleteness ?? "not_applicable",

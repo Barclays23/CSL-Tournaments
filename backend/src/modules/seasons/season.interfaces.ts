@@ -38,6 +38,8 @@ export interface ISeasonRepository {
   getMatches(seasonId: string): Promise<SeasonMatchEntity[]>;
   getMaxSoldSquadSize(seasonId: string): Promise<number>;
   registerTeamsAtomically(seasonId: string, records: SeasonTeamFields[], limit: number): Promise<SeasonTeamEntity[]>;
+  finalizeGroupStage(seasonId: string): Promise<{ season: SeasonEntity | null; blockers: string[] }>;
+  reopenGroupStage(seasonId: string): Promise<{ season: SeasonEntity | null; blockers: string[] }>;
   deleteIfEmptyDraft(seasonId: string): Promise<boolean>;
 }
 
@@ -48,6 +50,8 @@ export interface ISeasonService {
   update(id: string, input: UpdateSeasonDto): Promise<SeasonResponseDto>;
   transition(id: string, input: SeasonLifecycleDto): Promise<SeasonResponseDto>;
   complete(id: string): Promise<SeasonResponseDto>;
+  finalizeGroupStage(id: string): Promise<SeasonResponseDto>;
+  reopenGroupStage(id: string): Promise<SeasonResponseDto>;
   startAuction(id: string): Promise<SeasonResponseDto>;
   completeAuction(id: string): Promise<SeasonResponseDto>;
   reopenAuction(id: string): Promise<SeasonResponseDto>;
@@ -63,6 +67,8 @@ export interface ISeasonController {
   update: ControllerMethod;
   transition: ControllerMethod;
   complete: ControllerMethod;
+  finalizeGroupStage: ControllerMethod;
+  reopenGroupStage: ControllerMethod;
   startAuction: ControllerMethod;
   completeAuction: ControllerMethod;
   reopenAuction: ControllerMethod;

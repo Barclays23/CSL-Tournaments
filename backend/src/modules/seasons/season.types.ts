@@ -36,6 +36,8 @@ export interface SeasonFields {
   endDate: Date | null;
   timeZone: "Asia/Kolkata";
   groupStageEnabled: boolean;
+  isGroupStageCompleted: boolean;
+  knockoutQualifiersPerGroup: number;
   homeAndAwayFixtures: boolean;
   status: SeasonStatus;
   historyCompleteness: SeasonHistoryCompleteness;

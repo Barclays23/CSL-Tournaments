@@ -220,6 +220,10 @@ export class SeasonMatchRepository {
 
   async create(data: SeasonMatchFields, homeAndAway: boolean): Promise<SeasonMatchEntity> {
     return this.withSeasonWriteLock(String(data.seasonRef), async (session) => {
+      const season = await SeasonModel.findById(data.seasonRef).select("isGroupStageCompleted groupStageEnabled").session(session).lean<{ isGroupStageCompleted?: boolean; groupStageEnabled?: boolean } | null>().exec();
+      if (!season) throw new AppError("Season not found", 404, "SEASON_NOT_FOUND");
+      if (data.stage === "group" && season.isGroupStageCompleted === true) throw new AppError("The group stage is finalized. Reopen the group stage before creating or editing group-stage fixtures.", 409, "GROUP_STAGE_ALREADY_COMPLETED");
+      if (data.stage !== "group" && season.groupStageEnabled !== false && season.isGroupStageCompleted !== true) throw new AppError("The group stage has not been finalized. Finalize it before creating or editing knockout fixtures.", 409, "GROUP_STAGE_NOT_COMPLETED");
       await this.assertPairRules(data, homeAndAway, undefined, session);
       if (data.status === "live") await this.assertNoOtherLiveMatch(data, undefined, session);
       const [doc] = await SeasonMatchModel.create([data], { session });
@@ -289,6 +293,10 @@ export class SeasonMatchRepository {
         throw new AppError("Core fixture fields are immutable after actual kickoff, including after postponement.", 409, "FIXTURE_LOCKED_AFTER_KICKOFF");
       }
       const next = { ...current, ...data };
+      const season = await SeasonModel.findById(existing.seasonRef).select("isGroupStageCompleted groupStageEnabled").session(session).lean<{ isGroupStageCompleted?: boolean; groupStageEnabled?: boolean } | null>().exec();
+      if (!season) throw new AppError("Season not found", 404, "SEASON_NOT_FOUND");
+      if (next.stage === "group" && season.isGroupStageCompleted === true) throw new AppError("The group stage is finalized. Reopen the group stage before creating or editing group-stage fixtures.", 409, "GROUP_STAGE_ALREADY_COMPLETED");
+      if (next.stage !== "group" && season.groupStageEnabled !== false && season.isGroupStageCompleted !== true) throw new AppError("The group stage has not been finalized. Finalize it before creating or editing knockout fixtures.", 409, "GROUP_STAGE_NOT_COMPLETED");
       if (next.status === "live") await this.assertNoOtherLiveMatch(next, id, session);
       const pairChanged = String(next.homeSeasonTeamRef) !== String(current.homeSeasonTeamRef)
         || String(next.awaySeasonTeamRef) !== String(current.awaySeasonTeamRef)
@@ -333,6 +341,23 @@ export class SeasonMatchRepository {
    * and updatedAt predicate prevent two admins from overwriting clock/phase changes.
    * The optional season write lock serializes simultaneous kickoff attempts.
    */
+  private async assertGroupStageOpen(session: ClientSession, seasonId: Types.ObjectId, matchId: string): Promise<void> {
+    const [season, match] = await Promise.all([
+      SeasonModel.findById(seasonId).select("isGroupStageCompleted").session(session).lean<{ isGroupStageCompleted?: boolean } | null>().exec(),
+      SeasonMatchModel.findById(matchId).select("stage").session(session).lean<{ stage: string } | null>().exec(),
+    ]);
+    if (match?.stage === "group") {
+      const lock = await SeasonModel.updateOne(
+        { _id: seasonId, isGroupStageCompleted: { $ne: true } },
+        { $inc: { matchOperationRevision: 1 } },
+        { session },
+      ).exec();
+      if (lock.matchedCount !== 1) {
+        throw new AppError("The group stage is finalized. Reopen the group stage before changing group-match results, events, status or clock.", 409, "GROUP_STAGE_ALREADY_COMPLETED");
+      }
+    }
+  }
+
   async applyOperationalUpdate(
     id: string,
     expectedUpdatedAt: Date,
@@ -369,6 +394,7 @@ export class SeasonMatchRepository {
         throw new AppError("This Match changed during the operation. Refresh and try again.", 409, "MATCH_OPERATION_CONFLICT");
       }
 
+      await this.assertGroupStageOpen(session, existing.seasonRef, id);
       if (set.status === "live") {
         const next = { ...current, ...set };
         await this.assertNoOtherLiveMatch(next, id, session);
@@ -400,6 +426,7 @@ export class SeasonMatchRepository {
     const existing = await SeasonMatchModel.findById(id).select("seasonRef").lean<{ seasonRef: Types.ObjectId }>().exec();
     if (!existing) return null;
     return this.withSeasonWriteLock(String(existing.seasonRef), async (session) => {
+      await this.assertGroupStageOpen(session, existing.seasonRef, id);
       const filter = { _id: new Types.ObjectId(id), seasonRef: existing.seasonRef, status: "completed" as const, updatedAt: expectedUpdatedAt };
       const current = await SeasonMatchModel.findOne(filter).session(session).lean<SeasonMatchEntity>().exec();
       if (!current) {
@@ -424,6 +451,7 @@ export class SeasonMatchRepository {
         seasonRef: existing.seasonRef,
       }).session(session).lean<SeasonMatchEntity>().exec();
       if (!current) return false;
+      await this.assertGroupStageOpen(session, existing.seasonRef, id);
       if (hasRecordedMatchIncidents(current)) {
         throw new AppError(
           "This match cannot be deleted because it contains recorded goals, cards or penalty-shootout events. Remove or preserve the incident history before deleting the fixture.",
@@ -452,104 +480,116 @@ export class SeasonMatchRepository {
   async appendGoalWithWinner(id: string, goal: SeasonMatchFields["goals"][number], winnerSeasonTeamRef: Types.ObjectId | null, expectedUpdatedAt: Date, auditEntry: MatchEventAuditHistoryEntry): Promise<SeasonMatchEntity | null> {
     const existing = await SeasonMatchModel.findById(id).select("seasonRef").lean<{ seasonRef: Types.ObjectId }>().exec();
     if (!existing) return null;
-    return this.withSeasonWriteLock(String(existing.seasonRef), (session) =>
-      SeasonMatchModel.findOneAndUpdate(
+    return this.withSeasonWriteLock(String(existing.seasonRef), async (session) => {
+      await this.assertGroupStageOpen(session, existing.seasonRef, id);
+      return SeasonMatchModel.findOneAndUpdate(
         { _id: new Types.ObjectId(id), seasonRef: existing.seasonRef, status: "live", updatedAt: expectedUpdatedAt },
         { $push: { goals: goal, eventAuditHistory: auditEntry }, $set: { winnerSeasonTeamRef } },
         { session, returnDocument: "after", runValidators: true },
-      ).lean<SeasonMatchEntity>().exec(),
-      false, false);
+      ).lean<SeasonMatchEntity>().exec();
+    }, false, false);
   }
 
   async updateGoalWithWinner(id: string, goalId: string, goal: SeasonMatchFields["goals"][number], winnerSeasonTeamRef: Types.ObjectId | null, expectedUpdatedAt: Date, auditEntry: MatchEventAuditHistoryEntry): Promise<SeasonMatchEntity | null> {
     const existing = await SeasonMatchModel.findById(id).select("seasonRef").lean<{ seasonRef: Types.ObjectId }>().exec();
     if (!existing) return null;
-    return this.withSeasonWriteLock(String(existing.seasonRef), (session) =>
-      SeasonMatchModel.findOneAndUpdate(
+    return this.withSeasonWriteLock(String(existing.seasonRef), async (session) => {
+      await this.assertGroupStageOpen(session, existing.seasonRef, id);
+      return SeasonMatchModel.findOneAndUpdate(
         { _id: new Types.ObjectId(id), seasonRef: existing.seasonRef, status: "live", updatedAt: expectedUpdatedAt, "goals._id": new Types.ObjectId(goalId) },
         { $set: { "goals.$": goal, winnerSeasonTeamRef }, $push: { eventAuditHistory: auditEntry } },
         { session, returnDocument: "after", runValidators: true },
-      ).lean<SeasonMatchEntity>().exec(),
-      false, false);
+      ).lean<SeasonMatchEntity>().exec();
+    }, false, false);
   }
 
   async removeGoalWithWinner(id: string, goalId: string, winnerSeasonTeamRef: Types.ObjectId | null, expectedUpdatedAt: Date, auditEntry: MatchEventAuditHistoryEntry): Promise<SeasonMatchEntity | null> {
     const existing = await SeasonMatchModel.findById(id).select("seasonRef").lean<{ seasonRef: Types.ObjectId }>().exec();
     if (!existing) return null;
-    return this.withSeasonWriteLock(String(existing.seasonRef), (session) =>
-      SeasonMatchModel.findOneAndUpdate(
+    return this.withSeasonWriteLock(String(existing.seasonRef), async (session) => {
+      await this.assertGroupStageOpen(session, existing.seasonRef, id);
+      return SeasonMatchModel.findOneAndUpdate(
         { _id: new Types.ObjectId(id), seasonRef: existing.seasonRef, status: "live", updatedAt: expectedUpdatedAt, "goals._id": new Types.ObjectId(goalId) },
         { $pull: { goals: { _id: new Types.ObjectId(goalId) } }, $set: { winnerSeasonTeamRef }, $push: { eventAuditHistory: auditEntry } },
         { session, returnDocument: "after", runValidators: true },
-      ).lean<SeasonMatchEntity>().exec(),
-      false, false);
+      ).lean<SeasonMatchEntity>().exec();
+    }, false, false);
   }
   async appendGoal(id: string, goal: SeasonMatchFields["goals"][number]): Promise<SeasonMatchEntity | null> {
     const existing = await SeasonMatchModel.findById(id).select("seasonRef").lean<{ seasonRef: Types.ObjectId }>().exec();
     if (!existing) return null;
-    return this.withSeasonWriteLock(String(existing.seasonRef), (session) =>
-      SeasonMatchModel.findOneAndUpdate(
+    return this.withSeasonWriteLock(String(existing.seasonRef), async (session) => {
+      await this.assertGroupStageOpen(session, existing.seasonRef, id);
+      return SeasonMatchModel.findOneAndUpdate(
         { _id: new Types.ObjectId(id), seasonRef: existing.seasonRef },
         { $push: { goals: goal } },
         { session, returnDocument: "after", runValidators: true },
-      ).lean<SeasonMatchEntity>().exec(),
-      false, false);
+      ).lean<SeasonMatchEntity>().exec();
+    }, false, false);
   }
 
   async updateGoal(id: string, goalId: string, goal: SeasonMatchFields["goals"][number]): Promise<SeasonMatchEntity | null> {
     const existing = await SeasonMatchModel.findById(id).select("seasonRef").lean<{ seasonRef: Types.ObjectId }>().exec();
     if (!existing) return null;
-    return this.withSeasonWriteLock(String(existing.seasonRef), (session) =>
-      SeasonMatchModel.findOneAndUpdate(
+    return this.withSeasonWriteLock(String(existing.seasonRef), async (session) => {
+      await this.assertGroupStageOpen(session, existing.seasonRef, id);
+      return SeasonMatchModel.findOneAndUpdate(
         { _id: new Types.ObjectId(id), seasonRef: existing.seasonRef, "goals._id": new Types.ObjectId(goalId) },
         { $set: { "goals.$": goal } },
         { session, returnDocument: "after", runValidators: true },
-      ).lean<SeasonMatchEntity>().exec(),
-      false, false);
+      ).lean<SeasonMatchEntity>().exec();
+    }, false, false);
   }
 
   async removeGoal(id: string, goalId: string): Promise<SeasonMatchEntity | null> {
     const existing = await SeasonMatchModel.findById(id).select("seasonRef").lean<{ seasonRef: Types.ObjectId }>().exec();
     if (!existing) return null;
-    return this.withSeasonWriteLock(String(existing.seasonRef), (session) =>
-      SeasonMatchModel.findOneAndUpdate(
+    return this.withSeasonWriteLock(String(existing.seasonRef), async (session) => {
+      await this.assertGroupStageOpen(session, existing.seasonRef, id);
+      return SeasonMatchModel.findOneAndUpdate(
         { _id: new Types.ObjectId(id), seasonRef: existing.seasonRef },
         { $pull: { goals: { _id: new Types.ObjectId(goalId) } } },
         { session, returnDocument: "after" },
-      ).lean<SeasonMatchEntity>().exec(),
-      false, false);
+      ).lean<SeasonMatchEntity>().exec();
+    }, false, false);
   }
   async appendCard(id: string, card: import("./seasonMatch.types.js").SeasonMatchCardFields, expectedUpdatedAt: Date, auditEntry: MatchEventAuditHistoryEntry): Promise<SeasonMatchEntity | null> {
     const existing = await SeasonMatchModel.findById(id).select("seasonRef").lean<{ seasonRef: Types.ObjectId }>().exec();
     if (!existing) return null;
-    return this.withSeasonWriteLock(String(existing.seasonRef), (session) =>
-      SeasonMatchModel.findOneAndUpdate(
+    return this.withSeasonWriteLock(String(existing.seasonRef), async (session) => {
+      await this.assertGroupStageOpen(session, existing.seasonRef, id);
+      return SeasonMatchModel.findOneAndUpdate(
         { _id: new Types.ObjectId(id), seasonRef: existing.seasonRef, status: "live", updatedAt: expectedUpdatedAt },
         { $push: { cards: card, eventAuditHistory: auditEntry } },
         { session, returnDocument: "after", runValidators: true },
-      ).lean<SeasonMatchEntity>().exec(), false, false);
+      ).lean<SeasonMatchEntity>().exec();
+    }, false, false);
   }
 
   async updateCard(id: string, cardId: string, card: import("./seasonMatch.types.js").SeasonMatchCardFields, expectedUpdatedAt: Date, auditEntry: MatchEventAuditHistoryEntry): Promise<SeasonMatchEntity | null> {
     const existing = await SeasonMatchModel.findById(id).select("seasonRef").lean<{ seasonRef: Types.ObjectId }>().exec();
     if (!existing) return null;
-    return this.withSeasonWriteLock(String(existing.seasonRef), (session) =>
-      SeasonMatchModel.findOneAndUpdate(
+    return this.withSeasonWriteLock(String(existing.seasonRef), async (session) => {
+      await this.assertGroupStageOpen(session, existing.seasonRef, id);
+      return SeasonMatchModel.findOneAndUpdate(
         { _id: new Types.ObjectId(id), seasonRef: existing.seasonRef, status: "live", updatedAt: expectedUpdatedAt, "cards._id": new Types.ObjectId(cardId) },
         { $set: { "cards.$": card }, $push: { eventAuditHistory: auditEntry } },
         { session, returnDocument: "after", runValidators: true },
-      ).lean<SeasonMatchEntity>().exec(), false, false);
+      ).lean<SeasonMatchEntity>().exec();
+    }, false, false);
   }
 
   async removeCard(id: string, cardId: string, expectedUpdatedAt: Date, auditEntry: MatchEventAuditHistoryEntry): Promise<SeasonMatchEntity | null> {
     const existing = await SeasonMatchModel.findById(id).select("seasonRef").lean<{ seasonRef: Types.ObjectId }>().exec();
     if (!existing) return null;
-    return this.withSeasonWriteLock(String(existing.seasonRef), (session) =>
-      SeasonMatchModel.findOneAndUpdate(
+    return this.withSeasonWriteLock(String(existing.seasonRef), async (session) => {
+      await this.assertGroupStageOpen(session, existing.seasonRef, id);
+      return SeasonMatchModel.findOneAndUpdate(
         { _id: new Types.ObjectId(id), seasonRef: existing.seasonRef, status: "live", updatedAt: expectedUpdatedAt, "cards._id": new Types.ObjectId(cardId) },
         { $pull: { cards: { _id: new Types.ObjectId(cardId) } }, $push: { eventAuditHistory: auditEntry } },
         { session, returnDocument: "after" },
-      ).lean<SeasonMatchEntity>().exec(), false, false);
+      ).lean<SeasonMatchEntity>().exec();
+    }, false, false);
   }
 
 }

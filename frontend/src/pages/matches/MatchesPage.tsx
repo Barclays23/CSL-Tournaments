@@ -28,7 +28,7 @@ import { useAuth } from "@/contexts/AuthContext";
 import { useConfirm } from "@/contexts/ConfirmContext";
 import { useDebounce } from "@/hooks/useDebounce";
 import { useServiceQuery } from "@/hooks/useServiceQuery";
-import { getSeasons, getSeasonTeams } from "@/services/seasonService";
+import { getSeasons, getSeasonTeams, finalizeSeasonGroupStage, reopenSeasonGroupStage } from "@/services/seasonService";
 import {
   createSeasonMatch,
   deleteSeasonMatch,
@@ -329,6 +329,32 @@ export function MatchesPage({
     setOpen(true);
   };
 
+  const handleGroupStageAction = async () => {
+    if (!selectedSeason) return;
+    const isFinalized = selectedSeason.isGroupStageCompleted === true;
+    const confirmed = await confirm({
+      title: isFinalized ? "Reopen group stage?" : "Finalize group stage?",
+      description: isFinalized
+        ? "Reopening allows group-stage corrections and restores teams eliminated by finalization. All knockout fixtures must be deleted first so the bracket can be recreated safely."
+        : "Finalize after every group fixture is completed or formally resolved. Standings will be recalculated, qualified teams remain Active, and non-qualified teams become Eliminated.",
+      confirmLabel: isFinalized ? "Reopen group stage" : "Finalize group stage",
+      danger: true,
+    });
+    if (!confirmed) return;
+    setSaving(true);
+    try {
+      if (isFinalized) await reopenSeasonGroupStage(selectedSeason._id);
+      else await finalizeSeasonGroupStage(selectedSeason._id);
+      toast.success(isFinalized ? "Group stage reopened" : "Group stage finalized");
+      seasons.reload();
+      seasonTeams.reload();
+      matches.reload();
+    } catch (error) {
+      toast.error(errorMessage(error));
+    } finally {
+      setSaving(false);
+    }
+  };
   const handleSaveFixture = async (values: SeasonMatchWrite): Promise<void> => {
     if (!seasonId) return;
     setSaving(true);
@@ -599,6 +625,17 @@ export function MatchesPage({
         </div>
       </section>
 
+      {managementMode && isAdmin && selectedSeason?.groupStageEnabled !== false && selectedSeason?.status === "active" && selectedSeason.auctionLifecycleStatus === "completed" ? (
+        <GlassCard className="mb-5 flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <p className="font-semibold text-fg">Group stage: {selectedSeason.isGroupStageCompleted ? "Finalized" : "Not finalized"}</p>
+            <p className="mt-1 text-sm text-muted">{selectedSeason.isGroupStageCompleted ? "Knockout fixture management is unlocked. Reopen only when group-stage corrections are needed." : "Finalize after all group fixtures are resolved to confirm qualification and eliminate non-qualifying teams."}</p>
+          </div>
+          <Button variant={selectedSeason.isGroupStageCompleted ? "surface" : "primary"} disabled={saving} onClick={() => void handleGroupStageAction()}>
+            {saving ? "Please wait…" : selectedSeason.isGroupStageCompleted ? "Reopen group stage" : "Finalize group stage"}
+          </Button>
+        </GlassCard>
+      ) : null}
       {/* Admin hint — info tone */}
       {managementMode && isAdmin && fixtureManagementHint ? (
         <GlassCard

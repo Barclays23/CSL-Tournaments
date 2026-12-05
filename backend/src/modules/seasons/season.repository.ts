@@ -14,6 +14,7 @@ import type { CreateSeasonDto } from "./season.dto.js";
 import type { SeasonTeamEntity, SeasonTeamFields } from "../seasonTeams/seasonTeam.types.js";
 import type { SeasonMatchEntity } from "../matches/seasonMatch.types.js";
 import { AppError } from "../../shared/errors/appError.js";
+import { groupStageQualifiers } from "../matches/seasonMatch.qualification.js";
 
 export class SeasonRepository implements ISeasonRepository {
   async findSeasons(filter: SeasonListFilter): Promise<SeasonEntity[]> {
@@ -46,6 +47,8 @@ export class SeasonRepository implements ISeasonRepository {
       endDate: data.endDate ?? null,
       timeZone: data.timeZone ?? "Asia/Kolkata",
       groupStageEnabled: data.groupStageEnabled ?? true,
+      isGroupStageCompleted: false,
+      knockoutQualifiersPerGroup: data.knockoutQualifiersPerGroup ?? 1,
       homeAndAwayFixtures: data.homeAndAwayFixtures ?? false,
       status: "draft",
       historyCompleteness: "not_applicable",
@@ -267,6 +270,93 @@ export class SeasonRepository implements ISeasonRepository {
     } finally {
       await session.endSession();
     }
+  }
+
+  async finalizeGroupStage(seasonId: string): Promise<{ season: SeasonEntity | null; blockers: string[] }> {
+    const session = await mongoose.startSession();
+    try {
+      let result: { season: SeasonEntity | null; blockers: string[] } = { season: null, blockers: [] };
+      await session.withTransaction(async () => {
+        const id = new Types.ObjectId(seasonId);
+        const season = await SeasonModel.findOne({ _id: id, status: "active", groupStageEnabled: true, isGroupStageCompleted: { $ne: true } }).session(session).lean<SeasonEntity>().exec();
+        if (!season) return;
+        const lock = await SeasonModel.updateOne({ _id: id, status: "active", groupStageEnabled: true, isGroupStageCompleted: { $ne: true } }, { $inc: { auctionRevision: 1 } }, { session }).exec();
+        if (lock.matchedCount !== 1) return;
+        const [matches, teams] = await Promise.all([
+          SeasonMatchModel.find({ seasonRef: id, stage: "group" }).session(session).lean().exec(),
+          SeasonTeamModel.find({ seasonRef: id }).session(session).lean().exec(),
+        ]);
+        const blockers: string[] = [];
+        if (!matches.length) blockers.push("Create the group-stage fixtures before finalizing the group stage.");
+        const unresolved = matches.filter((match) => match.status !== "completed");
+        if (unresolved.length) blockers.push(unresolved.map((match) => "Match " + match.matchNumber + " is " + match.status).join(", ") + ". Every group-stage fixture must have a Completed sporting result before finalization. Cancelled or Abandoned fixtures do not award standings points; resolve or replay them first.");
+        if (teams.some((team) => ["registered", "active"].includes(team.status) && !team.groupRef)) blockers.push("Assign every participating team to a group before finalizing the group stage.");
+        if (!season.pointsRules) blockers.push("Season points rules are missing.");
+        if (!season.standingsTieBreakers?.length) blockers.push("Season standings tie-breaker rules are missing.");
+        if (blockers.length) { result = { season: null, blockers }; return; }
+        const qualified = groupStageQualifiers(teams, matches, season.pointsRules!, season.standingsTieBreakers!, season.knockoutQualifiersPerGroup ?? 1);
+        const changedAt = new Date();
+        for (const team of teams) {
+          if (team.status !== "registered" && team.status !== "active") continue;
+          const isQualified = qualified.has(String(team._id));
+          const nextStatus = isQualified ? "active" : "eliminated";
+          if (team.status === nextStatus) continue;
+          const reason = isQualified
+            ? "Group-stage finalization: qualified for knockout stage"
+            : "Group-stage finalization: did not qualify for knockout stage";
+          await SeasonTeamModel.updateOne(
+            { _id: team._id, seasonRef: id, status: team.status },
+            { $set: { status: nextStatus }, $push: { participationHistory: { fromStatus: team.status, toStatus: nextStatus, reason, changedAt } } },
+            { session, runValidators: true },
+          ).exec();
+        }
+        const updated = await SeasonModel.findOneAndUpdate(
+          { _id: id, status: "active", isGroupStageCompleted: { $ne: true } },
+          { $set: { isGroupStageCompleted: true }, $inc: { auctionRevision: 1 } },
+          { session, returnDocument: "after", runValidators: true },
+        ).lean<SeasonEntity>().exec();
+        result = { season: updated, blockers: [] };
+      });
+      return result;
+    } finally { await session.endSession(); }
+  }
+
+  async reopenGroupStage(seasonId: string): Promise<{ season: SeasonEntity | null; blockers: string[] }> {
+    const session = await mongoose.startSession();
+    try {
+      let result: { season: SeasonEntity | null; blockers: string[] } = { season: null, blockers: [] };
+      await session.withTransaction(async () => {
+        const id = new Types.ObjectId(seasonId);
+        const season = await SeasonModel.findOne({ _id: id, status: "active", groupStageEnabled: true, isGroupStageCompleted: true }).session(session).lean<SeasonEntity>().exec();
+        if (!season) return;
+        const lock = await SeasonModel.updateOne({ _id: id, status: "active", groupStageEnabled: true, isGroupStageCompleted: true }, { $inc: { auctionRevision: 1 } }, { session }).exec();
+        if (lock.matchedCount !== 1) return;
+        const knockoutMatches = await SeasonMatchModel.find({ seasonRef: id, stage: { $ne: "group" } }).select("matchNumber status actualStartedAt goals cards").session(session).lean<Array<{ matchNumber: number; status: string; actualStartedAt?: Date | null; goals?: unknown[]; cards?: unknown[] }>>().exec();
+        const progressed = knockoutMatches;
+        if (progressed.length) {
+          result = { season: null, blockers: ["Knockout fixtures already exist (" + progressed.map((match) => "Match " + match.matchNumber).join(", ") + "). Delete all knockout fixtures before reopening the group stage so they can be recreated from the corrected qualification results."] };
+          return;
+        }
+        const teams = await SeasonTeamModel.find({ seasonRef: id, status: "eliminated" }).session(session).lean<Array<{ _id: Types.ObjectId; status: string; participationHistory?: Array<{ fromStatus: string; toStatus: string; reason: string; changedAt: Date }> }>>().exec();
+        const changedAt = new Date();
+        for (const team of teams) {
+          const last = team.participationHistory?.[team.participationHistory.length - 1];
+          if (!last || last.toStatus !== "eliminated" || !last.reason.startsWith("Group-stage finalization:")) continue;
+          await SeasonTeamModel.updateOne(
+            { _id: team._id, seasonRef: id, status: "eliminated" },
+            { $set: { status: "active" }, $push: { participationHistory: { fromStatus: "eliminated", toStatus: "active", reason: "Group-stage finalization reverted by administrator", changedAt } } },
+            { session, runValidators: true },
+          ).exec();
+        }
+        const updated = await SeasonModel.findOneAndUpdate(
+          { _id: id, status: "active", isGroupStageCompleted: true },
+          { $set: { isGroupStageCompleted: false }, $inc: { auctionRevision: 1 } },
+          { session, returnDocument: "after", runValidators: true },
+        ).lean<SeasonEntity>().exec();
+        result = { season: updated, blockers: [] };
+      });
+      return result;
+    } finally { await session.endSession(); }
   }
 
   async countLots(seasonId: string): Promise<number> {

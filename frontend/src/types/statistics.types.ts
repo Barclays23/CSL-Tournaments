@@ -2,12 +2,7 @@ import type { Match } from "@/types/match.types";
 import type { PublicPlayer } from "@/types/player.types";
 import type { TeamBrief } from "@/types/team.types";
 
-/**
- * Assumption (isolated here): standings rows include `qualified` for the
- * top two teams in each group. That is the current 6-team CSL format
- * (groups of three, top two advance). The order itself always comes from
- * the statistics API.
- */
+/** Standings qualification is calculated by the backend using each season's configured qualifier limit. */
 export interface StandingRow {
   position: number;
   team: TeamBrief;

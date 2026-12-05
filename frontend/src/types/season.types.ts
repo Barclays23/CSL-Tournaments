@@ -28,6 +28,8 @@ export interface Season {
   timeZone: "Asia/Kolkata";
   status: SeasonStatus;
   groupStageEnabled?: boolean;
+  isGroupStageCompleted?: boolean;
+  knockoutQualifiersPerGroup?: number;
   homeAndAwayFixtures?: boolean;
   historyCompleteness?: "not_applicable" | "metadata_only" | "partial" | "full";
   pointsRules?: { win: number; draw: number; loss: number } | null;
@@ -47,6 +49,7 @@ export interface SeasonWrite {
   endDate?: string | null;
   timeZone?: "Asia/Kolkata";
   groupStageEnabled?: boolean;
+  knockoutQualifiersPerGroup?: number;
   homeAndAwayFixtures?: boolean;
   auctionSettings: SeasonAuctionSettings;
   pointsRules?: { win: number; draw: number; loss: number };
@@ -177,6 +180,8 @@ export interface SeasonBriefDto {
   seasonNumber: number;
   year: number;
   status: SeasonStatus;
+  isGroupStageCompleted?: boolean;
+  knockoutQualifiersPerGroup?: number;
 }
 
 export interface SeasonTeamBriefDto {
