@@ -210,7 +210,7 @@ export function MatchEngineCorrectionSection({
   };
 
   const tabs: TabKey[] =
-    match.status === "live"
+    match.status === "live" || canCorrectInterruptedAttempt
       ? ["kickoff", "clock", "phase"]
       : ["kickoff", "clock"];
   const activeTab: TabKey = tabs.includes(tab) ? tab : "kickoff";
