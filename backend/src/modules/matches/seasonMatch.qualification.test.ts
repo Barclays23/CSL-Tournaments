@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { assertStageMatchesResolved, groupStageQualifiers, qualifiedTeamsForStage } from "./seasonMatch.qualification.js";
+import { assertGroupFixturesResolved, assertStageMatchesResolved, groupStageQualifiers, isGroupFixtureResolved, qualifiedTeamsForStage } from "./seasonMatch.qualification.js";
 
 const teams = [
   { _id: "a1", displayName: "Alpha", groupRef: "A", status: "registered" },
@@ -64,4 +64,63 @@ test("a stage cannot advance while a previous fixture remains unresolved", () =>
   assert.throws(() => assertStageMatchesResolved([
     match("round_of_16", "a1", "a2", "a1", "scheduled"),
   ], "Round of 16"), /must be completed/);
+});
+
+test("group-stage finalization accepts normal completion, official results and void decisions", () => {
+  const completed = { ...match("group", "a1", "a2", "a1"), status: "completed" };
+  const official = {
+    ...match("group", "a1", "a3", "a1", "abandoned"),
+    resolution: { decision: "official_result", officialResult: { homeScore: 1, awayScore: 0 } },
+  };
+  const voided = {
+    ...match("group", "a2", "a3", "a2", "cancelled"),
+    resolution: { decision: "void", officialResult: null },
+  };
+
+  assert.equal(isGroupFixtureResolved(completed), true);
+  assert.equal(isGroupFixtureResolved(official), true);
+  assert.equal(isGroupFixtureResolved(voided), true);
+  assert.doesNotThrow(() => assertGroupFixturesResolved([completed, official, voided]));
+});
+
+test("group-stage finalization blocks pending and scheduled interrupted fixtures", () => {
+  const pending = {
+    ...match("group", "a1", "a2", "a1", "abandoned"),
+    resolution: { decision: "pending", officialResult: null },
+  };
+  assert.equal(isGroupFixtureResolved(pending), false);
+  assert.throws(() => assertGroupFixturesResolved([pending]), /official result \/ void committee decision/);
+});
+
+test("official result affects group qualification without manufacturing goal events", () => {
+  const official = {
+    ...match("group", "a1", "a2", "a1", "cancelled"),
+    goals: [],
+    resolution: { decision: "official_result", officialResult: { homeScore: 1, awayScore: 0 } },
+  };
+  const qualified = groupStageQualifiers(
+    teams,
+    [official],
+    { win: 3, draw: 1, loss: 0 },
+    ["points", "goalDifference", "goalsScored", "teamNameAsc"],
+    1,
+  );
+  assert.equal(qualified.has("a1"), true);
+  assert.equal(official.goals.length, 0);
+});
+
+test("void group fixtures do not add standings points or goals", () => {
+  const voided = {
+    ...match("group", "a1", "a2", "a1", "abandoned"),
+    resolution: { decision: "void", officialResult: null },
+  };
+  const qualified = groupStageQualifiers(
+    teams,
+    [voided],
+    { win: 3, draw: 1, loss: 0 },
+    ["points", "goalDifference", "goalsScored", "teamNameAsc"],
+    1,
+  );
+  assert.equal(qualified.has("a1"), true);
+  assert.equal(qualified.has("a2"), false);
 });
