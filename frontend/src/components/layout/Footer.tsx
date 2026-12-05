@@ -1,6 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import { ArrowUpRight, Trophy } from "lucide-react";
-import { CslMark } from "@/components/brand/CslMark";
+import { CslLogo } from "@/components/brand/CslLogo";
 import { NAV_ITEMS } from "@/components/layout/userNavItems";
 
 export function Footer() {
@@ -8,7 +8,7 @@ export function Footer() {
   return <footer className="mt-16 border-t border-line bg-glass">
     <div className="mx-auto max-w-7xl px-4 py-12 sm:px-6 lg:px-8">
       <div className="grid gap-10 sm:grid-cols-2 lg:grid-cols-[1.35fr_0.8fr_0.9fr]">
-        <div><Link to="/" className="inline-flex items-center gap-3 rounded-xl"><CslMark className="h-11 w-11" /><span className="font-display text-2xl tracking-wide text-fg">CSL Football</span></Link>
+        <div><Link to="/" className="inline-flex items-center gap-3 rounded-xl"><CslLogo variant="full" className="h-16 w-56 max-w-full" /></Link>
           <p className="mt-4 max-w-xs text-sm leading-6 text-muted">The home of CSL Cherukunnu football — bringing fixtures, results, news and season standings together.</p>
           <div className="mt-5 inline-flex items-center gap-2 rounded-full border border-line bg-surface px-3 py-2 text-xs font-semibold text-muted"><Trophy className="h-4 w-4 text-accent" />Community football. One tournament.</div>
         </div>
