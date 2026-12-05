@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Link, useRouterState } from "@tanstack/react-router";
 import { ChevronDown, LogIn, LogOut, Menu } from "lucide-react";
-import { CslMark } from "@/components/brand/CslMark";
+import { CslLogo } from "@/components/brand/CslLogo";
 import { MobileMenu } from "@/components/layout/MobileMenu";
 import { NAV_ITEMS } from "@/components/layout/userNavItems";
 import { IconButton } from "@/components/ui/IconButton";
@@ -25,10 +25,10 @@ export function UserNavbar() {
     <header className="sticky top-0 z-40 border-b border-line bg-glass backdrop-blur-xl">
       <div className="mx-auto flex h-16 max-w-7xl items-center gap-3 px-4 sm:px-6 lg:px-8">
         <Link to="/" className="flex items-center gap-2">
-          <CslMark className="h-9 w-9" />
-          <span className="font-display text-xl leading-none tracking-wide text-fg">
-            CSL
-          </span>
+          <CslLogo
+            variant="full"
+            className="h-11 w-[clamp(8.5rem,22vw,12rem)] sm:h-12 sm:w-52"
+          />
         </Link>
         <nav
           className="ml-4 hidden items-center gap-1 lg:flex"
