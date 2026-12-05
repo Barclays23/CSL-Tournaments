@@ -1,9 +1,8 @@
 import { useState } from "react";
 import { Link } from "@tanstack/react-router";
-import { CalendarRange, Shield, Sparkles, Swords, Users } from "lucide-react";
+import { CalendarRange, Flag, Radio, Shield, Sparkles, Swords, Users } from "lucide-react";
 import { PageContainer } from "@/components/layout/PageContainer";
 import { CslLogo } from "@/components/brand/CslLogo";
-import { APP_CONFIG } from "@/constants/app.constants";
 import { AboutSection } from "@/components/home/AboutSection";
 import { SeasonFixtureCard } from "@/components/matches/SeasonFixtureCard";
 import { NewsArticleCard } from "@/components/news/NewsArticleCard";
@@ -251,6 +250,7 @@ export function HomePage() {
       </PageContainer>
 
       <PageContainer>
+
         {isAdmin ? (
           <GlassCard className="mb-6 flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between">
             <p className="text-sm text-fg">You are managing this tournament.</p>
@@ -271,9 +271,11 @@ export function HomePage() {
             </div>
           </GlassCard>
         ) : null}
+
         {dashboard.error ? (
           <ErrorState message={dashboard.error} onRetry={dashboard.reload} />
         ) : null}
+
         {dashboard.loading ? (
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
             {Array.from({ length: 4 }).map((_, i) => (
@@ -281,6 +283,7 @@ export function HomePage() {
             ))}
           </div>
         ) : null}
+
         {data ? (
           <section
             aria-label="Tournament statistics"
@@ -290,22 +293,26 @@ export function HomePage() {
               icon={Swords}
               label="Matches played"
               value={data.totalMatchesPlayed}
+              tone="info"
             />
             <StatCard
               icon={Sparkles}
               label="Goals"
               value={data.totalGoals}
               hint="Normal goals and own goals"
+              tone="accent"
             />
             <StatCard
               icon={Shield}
               label="Active teams"
               value={data.activeTeams}
+              tone="gold"
             />
             <StatCard
               icon={Users}
               label="Active players"
               value={data.activePlayers}
+              tone="success"
             />
           </section>
         ) : null}
@@ -349,9 +356,9 @@ export function HomePage() {
 
         <section className="mt-10">
           <div className="mb-4 flex items-end justify-between">
-            <h2 className="font-display text-3xl text-fg">Standings preview</h2>
+            <h2 className="font-display text-3xl text-fg">Standings Preview</h2>
             <Link to="/standings" className="text-sm font-semibold text-accent">
-              Full standings
+              Full Standings
             </Link>
           </div>
           {standings.loading ? (
@@ -383,9 +390,9 @@ export function HomePage() {
 
         <section className="mt-10">
           <div className="mb-4 flex items-end justify-between">
-            <h2 className="font-display text-3xl text-fg">Top scorers</h2>
+            <h2 className="font-display text-3xl text-fg">Top Scorers</h2>
             <Link to="/standings" className="text-sm font-semibold text-accent">
-              All scorers
+              All Scorers
             </Link>
           </div>
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
@@ -406,10 +413,10 @@ export function HomePage() {
               <p className="text-xs font-semibold uppercase tracking-wide text-accent">
                 From the tournament
               </p>
-              <h2 className="font-display text-3xl text-fg">Latest news</h2>
+              <h2 className="font-display text-3xl text-fg">Latest News</h2>
             </div>
             <Link to="/news" className="text-sm font-semibold text-accent">
-              All news
+              All News
             </Link>
           </div>
           {latestNews.loading ? (
@@ -443,7 +450,7 @@ export function HomePage() {
               The people behind CSL
             </p>
             <h2 id="home-organizers" className="font-display text-3xl text-fg">
-              Tournament organizers
+              Tournament Organizers
             </h2>
           </div>
           {organizers.loading ? (
@@ -482,7 +489,7 @@ export function HomePage() {
             <p className="text-xs font-semibold uppercase tracking-wide text-accent">
               With thanks to our partners
             </p>
-            <h2 className="font-display text-3xl text-fg">Active sponsors</h2>
+            <h2 className="font-display text-3xl text-fg">Active Sponsors</h2>
           </div>
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
             {(sponsors.data?.data ?? [])
@@ -585,6 +592,7 @@ export function HomePage() {
             ) : null}
           </section>
         ) : null}
+        
       </PageContainer>
       <AboutSection />
     </div>
