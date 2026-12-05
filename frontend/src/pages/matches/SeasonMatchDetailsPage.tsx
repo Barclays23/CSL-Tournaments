@@ -168,12 +168,16 @@ export function SeasonMatchDetailsPage(props: {
 
   const home = teamDetails(match.homeSeasonTeamRef);
   const away = teamDetails(match.awaySeasonTeamRef);
-  const homeScore = match.resolution?.decision === "official_result"
-    ? match.resolution.officialResult?.homeScore ?? 0
-    : match.goals.filter((goal) => refId(goal.scoringSeasonTeamRef) === home.id).length;
-  const awayScore = match.resolution?.decision === "official_result"
-    ? match.resolution.officialResult?.awayScore ?? 0
-    : match.goals.filter((goal) => refId(goal.scoringSeasonTeamRef) === away.id).length;
+  const homeScore = match.resolution?.decision === "void"
+    ? 0
+    : match.resolution?.decision === "official_result"
+      ? match.resolution.officialResult?.homeScore ?? 0
+      : match.goals.filter((goal) => refId(goal.scoringSeasonTeamRef) === home.id).length;
+  const awayScore = match.resolution?.decision === "void"
+    ? 0
+    : match.resolution?.decision === "official_result"
+      ? match.resolution.officialResult?.awayScore ?? 0
+      : match.goals.filter((goal) => refId(goal.scoringSeasonTeamRef) === away.id).length;
   const winnerId = refId(match.winnerSeasonTeamRef);
   const scoringTeamId = goalTeamId || home.id;
   const playerTeamId =
