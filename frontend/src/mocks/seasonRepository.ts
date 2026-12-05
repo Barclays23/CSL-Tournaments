@@ -693,7 +693,7 @@ function mockGroupQualifiers(db: SeasonMockDatabase, season: MockSeason) {
       (item) =>
         item.seasonRef === season._id &&
         item.stage === "group" &&
-        (item.status === "completed" || ((item.status === "cancelled" || item.status === "abandoned") && item.resolution?.decision === "official_result")),
+        (item.status === "completed" || item.status === "live" || ((item.status === "cancelled" || item.status === "abandoned") && item.resolution?.decision === "official_result")),
     )) {
       const home = byId.get(match.homeSeasonTeamRef),
         away = byId.get(match.awaySeasonTeamRef);
