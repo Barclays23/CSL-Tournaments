@@ -361,13 +361,7 @@ function matchScore(
   match: SeasonMockDatabase["matches"][number],
   seasonTeamId: string,
 ) {
-  if (match.resolution?.decision === "official_result") {
-    return seasonTeamId === match.homeSeasonTeamRef
-      ? match.resolution.officialResult?.homeScore ?? 0
-      : seasonTeamId === match.awaySeasonTeamRef
-        ? match.resolution.officialResult?.awayScore ?? 0
-        : 0;
-  }
+  if (match.resolution?.decision === "void") return 0;
   if (match.resolution?.decision === "official_result") {
     return seasonTeamId === match.homeSeasonTeamRef
       ? match.resolution.officialResult?.homeScore ?? 0
@@ -409,7 +403,7 @@ function mockMatchAuditSnapshot(match: MockSeasonMatch): MatchAuditSnapshot {
           kicks: match.penaltyShootout.kicks.map((kick) => ({ ...kick })),
         }
       : null,
-    score: mockNormalScore(match),
+    score: { homeScore: mockNormalScore(match).home, awayScore: mockNormalScore(match).away },
   };
 }
 
