@@ -3,6 +3,7 @@ import { Link } from "@tanstack/react-router";
 import { CalendarRange, Shield, Sparkles, Swords, Users } from "lucide-react";
 import { PageContainer } from "@/components/layout/PageContainer";
 import { CslLogo } from "@/components/brand/CslLogo";
+import { APP_CONFIG } from "@/constants/app.constants";
 import { AboutSection } from "@/components/home/AboutSection";
 import { SeasonFixtureCard } from "@/components/matches/SeasonFixtureCard";
 import { NewsArticleCard } from "@/components/news/NewsArticleCard";
@@ -181,8 +182,8 @@ export function HomePage() {
           <div className="relative grid min-w-0 gap-8 p-6 sm:p-10 lg:grid-cols-[1.2fr_0.9fr] lg:items-center">
             <div>
               <CslLogo
-                variant="season"
-                className="mb-3 h-24 w-72 max-w-full object-left sm:h-28"
+                variant="full"
+                className="mb-3 h-20 w-64 max-w-full object-left sm:h-24 sm:w-72"
               />
               <h1 className="mt-3 max-w-xl font-display text-5xl leading-none text-fg sm:text-7xl">
                 {activeSeason?.name ??
