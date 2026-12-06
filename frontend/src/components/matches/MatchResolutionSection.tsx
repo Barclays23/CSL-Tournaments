@@ -18,6 +18,7 @@ import { resolveSeasonMatch, resumeResolvedSeasonMatch } from "@/services/season
 import type { Venue } from "@/types/venue.types";
 import type { ResolveSeasonMatchWrite, SeasonMatch } from "@/types/seasonMatch.types";
 import { refId } from "@/utils/refs";
+import { readTeam, TeamBadge } from "@/components/matches/MatchTeamBadge";
 
 type Decision = ResolveSeasonMatchWrite["decision"];
 
@@ -29,82 +30,6 @@ function decisionLabel(decision: string): string {
 /* Team helpers                                                        */
 /* ------------------------------------------------------------------ */
 
-/** A logo can be a plain URL string or an object like { url, publicId }. */
-type LogoLike = string | { url?: string | null; secure_url?: string | null } | null | undefined;
-
-function logoUrl(value: LogoLike): string | undefined {
-  if (!value) return undefined;
-  if (typeof value === "string") return value || undefined;
-  return value.url || value.secure_url || undefined;
-}
-
-/**
- * Asks Cloudinary for a small, auto-format, auto-quality crop of the crest.
- * URLs that are not Cloudinary "/upload/" URLs are returned unchanged.
- */
-function optimizeCloudinary(url: string, px: number): string {
-  if (!url.includes("/upload/") || url.includes("/upload/f_auto")) return url;
-  return url.replace("/upload/", `/upload/f_auto,q_auto,c_fit,w_${px * 2},h_${px * 2}/`);
-}
-
-type SeasonTeamLike = {
-  displayName?: string;
-  logo?: LogoLike;
-  logoSnapshot?: LogoLike;
-  team?: { name?: string; logo?: LogoLike } | string | null;
-};
-
-/**
- * Reads name + logo from a season-team ref.
- * Order: logoSnapshot.url → team.logo (string or { url }) → ref.logo
- */
-function readTeam(ref: unknown, fallback: string): { name: string; logo?: string } {
-  if (!ref || typeof ref === "string") return { name: fallback };
-  const t = ref as SeasonTeamLike;
-  const team = t.team && typeof t.team === "object" ? t.team : undefined;
-  return {
-    name: t.displayName ?? team?.name ?? fallback,
-    logo: logoUrl(t.logoSnapshot) ?? logoUrl(team?.logo) ?? logoUrl(t.logo),
-  };
-}
-
-const BADGE_SIZES = {
-  sm: { cls: "h-7 w-7 text-[10px]", px: 28 },
-  md: { cls: "h-10 w-10 text-xs", px: 40 },
-  lg: { cls: "h-16 w-16 text-lg", px: 64 },
-} as const;
-
-function TeamBadge({ name, logo, tone, size = "md" }: {
-  name: string;
-  logo?: string;
-  tone: Tone;
-  size?: keyof typeof BADGE_SIZES;
-}) {
-  const [failed, setFailed] = useState(false);
-  useEffect(() => setFailed(false), [logo]);
-  const { cls, px } = BADGE_SIZES[size];
-  const initials = name.split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0]?.toUpperCase()).join("") || "?";
-  return (
-    <span
-      className={
-        "inline-flex shrink-0 items-center justify-center overflow-hidden rounded-full border font-bold " +
-        cls + " " + TONES[tone].chip + " " + TONES[tone].divider
-      }
-    >
-      {logo && !failed ? (
-        <img
-          src={optimizeCloudinary(logo, px)}
-          alt={`${name} logo`}
-          loading="lazy"
-          onError={() => setFailed(true)}
-          className="h-full w-full object-contain p-1"
-        />
-      ) : (
-        initials
-      )}
-    </span>
-  );
-}
 
 function TeamInline({ name, logo, tone }: { name: string; logo?: string; tone: Tone }) {
   return (
@@ -258,6 +183,16 @@ export function MatchResolutionSection({ seasonId, match, isAdmin, onMatchUpdate
   const meta = DECISION_META[decision];
   const t = TONES[meta.tone];
   const hasReplayHistory = (match.replayHistory ?? []).length > 0;
+  const recordTone: Tone =
+  (DECISION_META as Partial<Record<string, { tone: Tone; icon: string }>>)[
+    resolution?.decision ?? ""
+  ]?.tone ?? "gold";
+  const recordIcon =
+    (DECISION_META as Partial<Record<string, { tone: Tone; icon: string }>>)[
+      resolution?.decision ?? ""
+    ]?.icon ?? ICONS.note;
+  const rt = TONES[recordTone];
+
   const errorBox = error ? (
     <p role="alert" className="rounded-xl border border-danger/40 bg-danger/10 p-3 text-sm font-semibold text-danger">
       {error}
@@ -278,73 +213,125 @@ export function MatchResolutionSection({ seasonId, match, isAdmin, onMatchUpdate
       }
     >
       <div className="grid gap-5">
-        {/* ── Fixture banner: logos + names ─────────────────────────── */}
-        <div className={glassBase + TONES.primary.glass}>
-          <Glow tone="primary" />
-          <div className="relative grid grid-cols-[1fr_auto_1fr] items-center gap-3">
-            <div className="flex min-w-0 flex-col items-center gap-2 text-center sm:flex-row sm:text-left">
-              <TeamBadge name={home.name} logo={home.logo} tone="primary" size="lg" />
-              <p className="min-w-0 wrap-break-word font-display text-sm text-fg sm:text-base">{home.name}</p>
-            </div>
-            <div className="flex flex-col items-center gap-1.5">
-              <span className={"text-xs font-bold uppercase tracking-[0.2em] " + TONES.primary.text}>VS</span>
-              <span className={pillClass(match.status === "cancelled" ? "gold" : "accent")}>
-                {decisionLabel(match.status)}
-              </span>
-            </div>
-            <div className="flex min-w-0 flex-col items-center gap-2 text-center sm:flex-row-reverse sm:text-right">
-              <TeamBadge name={away.name} logo={away.logo} tone="primary" size="lg" />
-              <p className="min-w-0 wrap-break-wordfont-display text-sm text-fg sm:text-base">{away.name}</p>
-            </div>
-          </div>
-        </div>
-
-        {/* ── Recorded decision (gold) ──────────────────────────────── */}
+        {/* ── Recorded decision: ruling card ────────────────────────── */}
         {resolution ? (
-          <div className={glassBase + TONES.gold.glass}>
-            <Glow tone="gold" />
-            <div className="relative grid gap-4">
-              <div className="flex items-start justify-between gap-3">
-                <ToneHeader tone="gold" icon={<ToneIcon d={ICONS.note} />} title="Committee Record" description="Saved in the match history" />
-                <span className={pillClass("gold")}>{decisionLabel(resolution.decision)}</span>
-              </div>
-              <div className="grid gap-2 sm:grid-cols-2">
-                <Stat tone="gold" label="Decision">{decisionLabel(resolution.decision)}</Stat>
+          <article
+            aria-label="Committee ruling"
+            className={"relative overflow-hidden rounded-2xl border backdrop-blur-xl " + rt.section}
+          >
+            <Glow tone={recordTone} />
+            {/* accent strip */}
+            <span aria-hidden="true" className={"absolute inset-y-0 left-0 w-1.5 " + rt.dot} />
+
+            <div className="relative grid gap-5 p-4 pl-5 sm:p-6 sm:pl-7">
+              {/* Header */}
+              <header className="flex flex-wrap items-center justify-between gap-3">
+                <div className="flex items-center gap-3">
+                  <span className={"flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl " + rt.chip}>
+                    <ToneIcon d={recordIcon} />
+                  </span>
+                  <div className="min-w-0">
+                    <p className={"text-[11px] font-semibold uppercase tracking-[0.18em] " + rt.text}>
+                      Committee Ruling Decision
+                    </p>
+                    <h3 className="font-display text-xl text-fg sm:text-2xl">
+                      {decisionLabel(resolution.decision)}
+                    </h3>
+                  </div>
+                </div>
+                <span className={pillClass(recordTone)}>
+                  <span aria-hidden="true" className={"h-1.5 w-1.5 rounded-full " + rt.dot} />
+                  Saved in match history
+                </span>
+              </header>
+
+              {/* Official score: scoreboard */}
+              {resolution.officialResult ? (
+                <div className={"grid grid-cols-[1fr_auto_1fr] items-center gap-3 rounded-2xl border p-4 " + rt.cardOff}>
+                  <div className="flex min-w-0 flex-col items-center gap-2 text-center">
+                    <TeamBadge name={home.name} logo={home.logo} tone={recordTone} size="lg" />
+                    <p className="wrap-break-word text-sm font-semibold text-fg">{home.name}</p>
+                  </div>
+                  <div className="flex flex-col items-center gap-1">
+                    <span className={"text-[10px] font-bold uppercase tracking-[0.2em] " + rt.text}>
+                      Official Score
+                    </span>
+                    <p className="font-display text-4xl tabular-nums text-fg sm:text-5xl">
+                      {resolution.officialResult.homeScore}
+                      <span className="mx-2 text-faint">–</span>
+                      {resolution.officialResult.awayScore}
+                    </p>
+                  </div>
+                  <div className="flex min-w-0 flex-col items-center gap-2 text-center">
+                    <TeamBadge name={away.name} logo={away.logo} tone={recordTone} size="lg" />
+                    <p className="wrap-break-word text-sm font-semibold text-fg">{away.name}</p>
+                  </div>
+                </div>
+              ) : null}
+
+              {/* Key details */}
+              <dl className={"grid divide-y rounded-xl border " + rt.divider + " " + rt.divider.replace("border-", "divide-")}>
+                <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-3">
+                  <dt className="text-xs font-semibold uppercase tracking-[0.14em] text-muted">Decision</dt>
+                  <dd className={"text-sm font-semibold " + rt.text}>{decisionLabel(resolution.decision)}</dd>
+                </div>
                 {resolution.scheduledAt ? (
-                  <Stat tone="gold" label="Approved restart">{new Date(resolution.scheduledAt).toLocaleString()}</Stat>
-                ) : null}
-                {resolution.officialResult ? (
-                  <div className="sm:col-span-2">
-                    <Stat tone="gold" label="Official score">
-                      <div className="flex flex-wrap items-center justify-between gap-3">
-                        <TeamInline name={home.name} logo={home.logo} tone="gold" />
-                        <span className={"font-display text-2xl tabular " + TONES.gold.text}>
-                          {resolution.officialResult.homeScore} – {resolution.officialResult.awayScore}
-                        </span>
-                        <TeamInline name={away.name} logo={away.logo} tone="gold" />
-                      </div>
-                    </Stat>
+                  <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-3">
+                    <dt className="text-xs font-semibold uppercase tracking-[0.14em] text-muted">Approved Restart</dt>
+                    <dd className="text-sm font-semibold text-fg">
+                      {new Date(resolution.scheduledAt).toLocaleString()}
+                    </dd>
                   </div>
                 ) : null}
-                <div className="sm:col-span-2">
-                  <Stat tone="gold" label="Committee reason">{resolution.reason}</Stat>
-                </div>
-              </div>
+              </dl>
+
+              {/* Reason as a quote */}
+              <figure className={"relative rounded-xl border-l-4 py-1 pl-4 " + rt.divider}>
+                <figcaption className={"text-[11px] font-semibold uppercase tracking-[0.14em] " + rt.text}>
+                  Committee Decision Reason
+                </figcaption>
+                <blockquote className="mt-1 text-sm leading-relaxed text-fg">
+                  “{resolution.reason}”
+                </blockquote>
+              </figure>
+
+              {/* Archived attempts: timeline */}
               {hasReplayHistory ? (
-                <div className={"grid gap-1.5 border-t pt-3 " + TONES.gold.divider}>
-                  <p className={"text-[11px] font-semibold uppercase tracking-[0.14em] " + TONES.gold.text}>Archived attempts</p>
-                  {(match.replayHistory ?? []).map((attempt, index) => (
-                    <p
-                      key={`${attempt.archivedAt}:${index}`}
-                      className={"rounded-lg border px-2.5 py-1.5 text-xs text-muted " + TONES.gold.cardOff}
-                    >
-                      Attempt {index + 1}: {attempt.homeScore}–{attempt.awayScore} · {attempt.goals.length} goals · {attempt.cards.length} cards · archived {new Date(attempt.archivedAt).toLocaleString()}
-                    </p>
-                  ))}
+                <div className="grid gap-3">
+                  <p className={"text-[11px] font-semibold uppercase tracking-[0.14em] " + rt.text}>
+                    Archived attempts
+                  </p>
+                  <ol className={"grid gap-3 border-l-2 pl-5 " + rt.divider}>
+                    {(match.replayHistory ?? []).map((attempt, index) => (
+                      <li key={`${attempt.archivedAt}:${index}`} className="relative">
+                        <span
+                          aria-hidden="true"
+                          className={
+                            "absolute -left-7.25 top-1 flex h-4 w-4 items-center justify-center rounded-full border text-[9px] font-bold " +
+                            rt.checkOn
+                          }
+                        >
+                          {index + 1}
+                        </span>
+                        <div className={"flex flex-wrap items-center justify-between gap-2 rounded-xl border px-3 py-2 " + rt.cardOff}>
+                          <p className="font-display text-lg tabular-nums text-fg">
+                            {attempt.homeScore} – {attempt.awayScore}
+                          </p>
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span className={pillClass(recordTone)}>{attempt.goals.length} goals</span>
+                            <span className={pillClass(recordTone)}>{attempt.cards.length} cards</span>
+                          </div>
+                          <p className="w-full text-xs text-muted">
+                            Archived {new Date(attempt.archivedAt).toLocaleString()}
+                          </p>
+                        </div>
+                      </li>
+                    ))}
+                  </ol>
                 </div>
               ) : null}
             </div>
-          </div>
+          </article>
         ) : isInterrupted ? (
           <div className={"rounded-2xl border p-4 text-sm backdrop-blur-xl " + TONES.gold.note}>
             <span className="font-semibold">Committee decision pending.</span>{" "}
@@ -407,7 +394,7 @@ export function MatchResolutionSection({ seasonId, match, isAdmin, onMatchUpdate
                     <>
                       <div className="grid gap-3 sm:grid-cols-2">
                         <label className="grid gap-1.5 text-sm">
-                          New restart date and time
+                          New Rescheduled Date and Time
                           <Input
                             type="datetime-local"
                             className={t.input}
@@ -423,7 +410,7 @@ export function MatchResolutionSection({ seasonId, match, isAdmin, onMatchUpdate
                             onChange={event => setVenueRef(event.target.value)}
                             disabled={loadingVenues}
                           >
-                            <option value="">Select active venue</option>
+                            <option value="">Select Active Venue</option>
                             {venues.map(venue => <option key={venue._id} value={venue._id}>{venue.name}{venue.location ? ` · ${venue.location}` : ""}</option>)}
                           </select>
                         </label>
@@ -443,7 +430,7 @@ export function MatchResolutionSection({ seasonId, match, isAdmin, onMatchUpdate
                       <div className="grid grid-cols-[1fr_auto_1fr] items-end gap-3">
                         <label className="grid justify-items-center gap-2 text-center text-sm">
                           <TeamBadge name={home.name} logo={home.logo} tone="gold" size="lg" />
-                          <span className="break-words">{home.name} score</span>
+                          <span className="wrap-break-word">{home.name} score</span>
                           <Input
                             type="number"
                             min={0}
@@ -456,7 +443,7 @@ export function MatchResolutionSection({ seasonId, match, isAdmin, onMatchUpdate
                         <span className={"pb-3 font-display text-3xl " + t.text}>–</span>
                         <label className="grid justify-items-center gap-2 text-center text-sm">
                           <TeamBadge name={away.name} logo={away.logo} tone="gold" size="lg" />
-                          <span className="break-words">{away.name} score</span>
+                          <span className="wrap-break-word">{away.name} score</span>
                           <Input
                             type="number"
                             min={0}
@@ -480,7 +467,7 @@ export function MatchResolutionSection({ seasonId, match, isAdmin, onMatchUpdate
                   ) : null}
 
                   <label className="grid gap-1.5 text-sm">
-                    Committee decision reason
+                    Committee Decision Reason
                     <Textarea
                       className={t.input}
                       value={reason}

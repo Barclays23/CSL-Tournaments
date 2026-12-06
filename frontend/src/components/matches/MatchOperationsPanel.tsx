@@ -2,8 +2,10 @@ import { useState } from "react";
 import { Tabs } from "@/components/ui/Tabs";
 import type { Tone } from "@/components/ui/Tones";
 import { MatchAuditHistory } from "@/components/matches/MatchAuditHistory";
+import { MatchResultCorrectionSection } from "@/components/matches/MatchResultCorrectionSection";
 import { MatchDecidingRulesSection } from "@/components/matches/MatchDecidingRulesSection";
 import { MatchEngineCorrectionSection } from "@/components/matches/MatchEngineCorrectionSection";
+import { MatchFixtureBanner } from "@/components/matches/MatchFixtureBanner";
 import { MatchResolutionHistory } from "@/components/matches/MatchResolutionHistory";
 import { MatchStatusManager } from "@/components/matches/MatchStatusManager";
 import { MatchResolutionSection } from "@/components/matches/MatchResolutionSection";
@@ -12,9 +14,10 @@ import type { SeasonMatch } from "@/types/seasonMatch.types";
 
 type OperationsTab =
   | "status"
-  | "corrections"
-  | "resolution"
+  | "live_corrections"
+  | "completed_correction"
   | "rules"
+  | "resolution"
   | "resolution_history"
   | "audit_history";
 
@@ -24,6 +27,7 @@ interface MatchOperationsPanelProps {
   match: SeasonMatch;
   isAdmin: boolean;
   onMatchUpdated: (match: SeasonMatch) => void;
+  onCorrectCompletedResult: () => void;
 }
 
 export function MatchOperationsPanel({
@@ -32,18 +36,31 @@ export function MatchOperationsPanel({
   match,
   isAdmin,
   onMatchUpdated,
+  onCorrectCompletedResult,
 }: MatchOperationsPanelProps) {
   const [activeTab, setActiveTab] = useState<OperationsTab>("status");
 
-  // Same condition under which MatchResolutionSection renders (it returns null otherwise)
   const isInterrupted = match.status === "cancelled" || match.status === "abandoned";
   const showResolution = isInterrupted || Boolean(match.resolution);
   const showResolutionHistory = (match.resolutionHistory?.length ?? 0) > 0;
 
+  // Same conditions under which MatchEngineCorrectionSection renders (it returns null otherwise)
+  const canCorrectInterruptedAttempt =
+    match.status === "abandoned" &&
+    (match.resolution?.decision === "pending" || match.resolution?.decision === "resume");
+  const showLiveCorrections =
+    isAdmin &&
+    (match.status === "live" || canCorrectInterruptedAttempt) &&
+    Boolean(match.actualStartedAt);
+  const showCompletedCorrection = isAdmin && match.status === "completed";
+
   const tabs: { value: OperationsTab; label: string; tone: Tone }[] = [
     { value: "status", label: "Status & Clock", tone: "success" },
-    { value: "corrections", label: "Match Corrections", tone: "accent" },
   ];
+  if (showLiveCorrections)
+    tabs.push({ value: "live_corrections", label: "Live Match Corrections", tone: "accent" });
+  if (showCompletedCorrection)
+    tabs.push({ value: "completed_correction", label: "Completed Result Correction", tone: "gold" });
   if (season) tabs.push({ value: "rules", label: "Deciding Rules", tone: "gold" });
   if (showResolution) tabs.push({ value: "resolution", label: "Match Resolution", tone: "info" });
   if (showResolutionHistory)
@@ -57,10 +74,12 @@ export function MatchOperationsPanel({
 
   return (
     <>
+      <MatchFixtureBanner match={match} className="mt-4" />
+
       <div className="mt-4">
         <Tabs
           variant="switcher"
-          ariaLabel="Match operations"
+          ariaLabel="Match Operations"
           tabs={tabs}
           value={current}
           onChange={(value) => setActiveTab(value as OperationsTab)}
@@ -77,7 +96,7 @@ export function MatchOperationsPanel({
           />
         ) : null}
 
-        {current === "corrections" ? (
+        {current === "live_corrections" ? (
           <MatchEngineCorrectionSection
             key={`${match._id}:corrections:${match.updatedAt}`}
             seasonId={seasonId}
@@ -87,6 +106,12 @@ export function MatchOperationsPanel({
           />
         ) : null}
 
+        {current === "completed_correction" ? (
+          <MatchResultCorrectionSection
+            className="mt-4"
+            onCorrect={onCorrectCompletedResult}
+          />
+        ) : null}
 
         {current === "rules" && season ? (
           <MatchDecidingRulesSection
@@ -109,9 +134,9 @@ export function MatchOperationsPanel({
           />
         ) : null}
 
-        {current === "audit_history" ? <MatchAuditHistory match={match} /> : null}
-
         {current === "resolution_history" ? <MatchResolutionHistory match={match} /> : null}
+
+        {current === "audit_history" ? <MatchAuditHistory match={match} /> : null}
       </div>
     </>
   );

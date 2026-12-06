@@ -548,13 +548,10 @@ export function SeasonMatchDetailsPage(props: {
         seasonId={seasonId}
         adminMode={adminMode}
         isAdmin={isAdmin}
-        canManageActiveSeason={Boolean(canManageActiveSeason)}
         fixtureManagementHint={fixtureManagementHint}
         seasonDateRange={seasonDateRange}
         showEdit={Boolean(showEdit)}
-        match={match}
         onEditFixture={() => setEditing(true)}
-        onCorrectCompletedResult={() => setCorrectionOpen(true)}
       />
 
       {canAccessAdminTools ? (
@@ -564,6 +561,7 @@ export function SeasonMatchDetailsPage(props: {
           match={match}
           isAdmin={Boolean(canManageActiveSeason)}
           onMatchUpdated={updateMatchData}
+          onCorrectCompletedResult={() => setCorrectionOpen(true)}
         />
       ) : null}
 

@@ -5,7 +5,13 @@ import { CollapsibleSection } from "@/components/ui/CollapsibleSection";
 import { Input } from "@/components/ui/Input";
 import { Modal } from "@/components/ui/Modal";
 import { Textarea } from "@/components/ui/Textarea";
-import { ICONS, TONES, ToneIcon } from "@/components/ui/Tones";
+import {
+  ICONS,
+  TONES,
+  ToneHeader,
+  ToneIcon,
+  pillClass,
+} from "@/components/ui/Tones";
 import {
   changeSeasonMatchStatus,
   completeSeasonMatch,
@@ -78,6 +84,18 @@ function isTimedPhase(phase: SeasonMatch["phase"]): boolean {
     phase === "extra_time_first_half" ||
     phase === "extra_time_second_half"
   );
+}
+
+/** Maps the saved phase to a step index in the progress track. */
+function phaseStepIndex(phase: SeasonMatch["phase"]): number {
+  if (!phase) return -1;
+  if (phase === "first_half") return 0;
+  if (phase === "half_time") return 1;
+  if (phase === "second_half") return 2;
+  if (phase === "regular_full_time" || phase === "full_time") return 3;
+  if (phase.startsWith("extra_time")) return 4;
+  if (phase.startsWith("penalty_shootout")) return 5;
+  return -1;
 }
 
 function scoreOf(match: SeasonMatch): { home: number; away: number } {
@@ -384,8 +402,7 @@ export function MatchStatusManager({
   const canResumePostponed =
     match.status === "postponed" && Boolean(match.actualStartedAt);
 
-  // Tones: card = success, clock readout = gold, guidance = info, modal = primary
-  const tGuide = TONES.info;
+  // Tones: modal = primary
   const tModal = TONES.primary;
 
   const periodSummary =
@@ -396,24 +413,82 @@ export function MatchStatusManager({
         ? `Period · ${getPeriodLabel(displayedPeriod)} · ${periodMinutes} minutes`
         : `Regular Match · ${match.matchDurationMinutes} minutes total`;
 
+  const running = match.status === "live" && match.clock.isRunning;
+  const clockLabel =
+    match.status === "live" || match.status === "completed"
+      ? hasStartedClock
+        ? formatMatchClock(match, now)
+        : "Not Started"
+      : match.actualStartedAt
+        ? "Clock stopped"
+        : "Not Started";
+  const clockState =
+    match.status === "live" && isTimedPlayingMatchPhase(match.phase)
+      ? running
+        ? "Running"
+        : pausedDetails
+          ? "Paused"
+          : "Stopped"
+      : null;
+  const heroTone = running
+    ? TONES.success
+    : match.status === "postponed"
+      ? TONES.gold
+      : TONES.primary;
+
+  const stepIndex = phaseStepIndex(match.phase);
+  const steps = [
+    { label: "1st Half", index: 0 },
+    { label: "Half Time", index: 1 },
+    { label: "2nd Half", index: 2 },
+    { label: "Full Time", index: 3 },
+    ...(match.stage !== "group" &&
+    (match.decidingRules.extraTime.isAllowed || stepIndex >= 4)
+      ? [{ label: "Extra Time", index: 4 }]
+      : []),
+    ...(match.stage !== "group" &&
+    (match.decidingRules.penaltyShootout.isAllowed || stepIndex >= 5)
+      ? [{ label: "Penalties", index: 5 }]
+      : []),
+  ];
+
+  const periodCards = (
+    [
+      "first_half",
+      "second_half",
+      "extra_time_first_half",
+      "extra_time_second_half",
+    ] as const
+  ).flatMap((period) => {
+    const isExtra = period.startsWith("extra_time_");
+    const extraApplicable =
+      match.stage !== "group" && match.decidingRules.extraTime.isAllowed;
+    const periodReached = getAvailableEventPeriods(match).includes(period);
+    if (isExtra && !extraApplicable && !periodReached) return [];
+    const elapsed = getPeriodElapsedSeconds(match, period, now);
+    const visible =
+      periodReached ||
+      elapsed > 0 ||
+      (match.clock.isRunning && match.phase === period);
+    if (!visible) return [];
+    const text =
+      String(Math.floor(elapsed / 60)).padStart(2, "0") +
+      ":" +
+      String(Math.floor(elapsed % 60)).padStart(2, "0");
+    return [{ period, text, active: match.phase === period }];
+  });
+
   return (
     <>
       <CollapsibleSection
         title="Match Status & Clock"
         description={
           <span className="flex flex-col gap-0.5">
-            <span>Match status · {statusLabel(match.status)}</span>
-            <span>Phase · {getMatchPhaseLabel(match.phase)}</span>
-            <span>{periodSummary}</span>
-            {match.actualStartedAt ? (
-              <span>
-                Actual kickoff · {formatDate(match.actualStartedAt)} ·{" "}
-                {formatTime(match.actualStartedAt)}
-              </span>
-            ) : null}
+            <span>Match Status · {statusLabel(match.status)}</span>
+            <span>Match Phase · {getMatchPhaseLabel(match.phase)}</span>
             {pausedDetails ? (
               <span className="text-gold">
-                Clock paused · {pausedDetails.reason ?? "Reason not recorded"} ·{" "}
+                Clock Paused · {pausedDetails.reason ?? "Reason not recorded"} ·{" "}
                 {formatTime(pausedDetails.pausedAt)}
               </span>
             ) : null}
@@ -425,79 +500,220 @@ export function MatchStatusManager({
         meta={
           <>
             <span
-              className={`rounded-full border px-3 py-1 text-xs font-bold ${
+              className={pillClass(
                 match.status === "live"
-                  ? TONES.success.pill
+                  ? "success"
                   : match.status === "postponed"
-                    ? TONES.gold.pill
-                    : "border-line bg-surface text-muted"
-              }`}
+                    ? "gold"
+                    : "primary",
+              )}
             >
               {statusLabel(match.status)}
             </span>
             <span
-              className={`rounded-full border px-3 py-2 font-display text-xl font-bold tabular-nums sm:text-2xl ${match.status === "live" && match.clock.isRunning ? TONES.gold.pill : "border-line bg-surface text-muted"}`}
               title="Current match clock"
+              className={`rounded-full border px-3 py-1 font-display text-lg font-bold tabular-nums ${
+                running ? TONES.gold.pill : "border-line bg-surface text-muted"
+              }`}
             >
-              {match.status === "live" || match.status === "completed"
-                ? hasStartedClock
-                  ? formatMatchClock(match, now)
-                  : "Not Started"
-                : match.actualStartedAt
-                  ? "Clock stopped"
-                  : "Not Started"}
-              {match.status === "live" && isTimedPlayingMatchPhase(match.phase)
-                ? ` · ${match.clock.isRunning ? "Clock Running" : pausedDetails ? "Clock Paused" : "Clock Stopped"}`
-                : ""}
+              {clockLabel}
             </span>
           </>
         }
       >
-        <div className="grid gap-4 lg:grid-cols-2">
+        <div className="grid gap-4">
+          {/* ── Hero: status + live clock ───────────────────────────── */}
           <section
-            className={`rounded-xl border p-4 backdrop-blur-md ${TONES.success.section}`}
+            className={`relative overflow-hidden rounded-2xl border p-4 sm:p-6 ${heroTone.glass}`}
+            aria-label="Match status and clock"
           >
-            <div className="mb-4">
-              <h3 className="font-display text-base font-semibold text-fg">
-                Match Status
-              </h3>
-              <p className="mt-1 text-xs text-muted">
-                Manage the fixture lifecycle: start, postpone, resume,
-                reschedule, cancel or abandon.
-              </p>
+            <div
+              aria-hidden="true"
+              className={`pointer-events-none absolute inset-0 ${heroTone.glow}`}
+            />
+            <div className="relative grid gap-5 lg:grid-cols-[1fr_auto] lg:items-start">
+              <div className="grid gap-3">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span
+                    className={pillClass(
+                      match.status === "live"
+                        ? "success"
+                        : match.status === "postponed"
+                          ? "gold"
+                          : "primary",
+                    )}
+                  >
+                    {match.status === "live" ? (
+                      <span
+                        className="h-1.5 w-1.5 animate-pulse rounded-full bg-success"
+                        aria-hidden="true"
+                      />
+                    ) : null}
+                    {statusLabel(match.status)}
+                  </span>
+                  <span className={pillClass("accent")}>
+                    {getMatchPhaseLabel(match.phase)}
+                  </span>
+                  {clockState ? (
+                    <span
+                      className={pillClass(
+                        running ? "success" : pausedDetails ? "gold" : "info",
+                      )}
+                    >
+                      Clock {clockState}
+                    </span>
+                  ) : null}
+                </div>
+
+                <div className="grid gap-1 text-sm text-muted">
+                  <p>{periodSummary}</p>
+                  {match.actualStartedAt ? (
+                    <p>
+                      Actual kickoff ·{" "}
+                      <span className="font-semibold text-fg">
+                        {formatDate(match.actualStartedAt)} ·{" "}
+                        {formatTime(match.actualStartedAt)}
+                      </span>
+                    </p>
+                  ) : null}
+                </div>
+
+                {pausedDetails ? (
+                  <p
+                    className={`relative mt-4 rounded-xl border px-3 py-2 text-xs ${TONES.gold.note}`}
+                    role="status"
+                  >
+                    Clock paused · {pausedDetails.reason ?? "Reason not recorded"} ·{" "}
+                    {formatTime(pausedDetails.pausedAt)}
+                  </p>
+                ) : null}
+              </div>
+
+              <div
+                role={running ? "timer" : undefined}
+                title="Current match clock"
+                className={`flex min-w-48 flex-col items-center justify-center rounded-2xl border px-5 py-3 backdrop-blur-md ${
+                  running ? TONES.success.cardOn : "border-line bg-surface/60"
+                }`}
+              >
+                <span className="text-[11px] font-semibold uppercase tracking-[0.18em] text-muted">
+                  Match clock
+                </span>
+                <span
+                  className={`mt-0.5 font-display text-4xl font-bold tabular-nums ${
+                    running ? TONES.success.text : "text-fg"
+                  }`}
+                >
+                  {clockLabel}
+                </span>
+              </div>
             </div>
 
-            {match.status === "scheduled" && canManage ? (
-              <div className="flex flex-wrap gap-2">
-                <Button
-                  size="sm"
-                  disabled={saving}
-                  onClick={() => void runSimple("start")}
-                >
-                  Start Match
-                </Button>
-                <Button
-                  size="sm"
-                  variant="surface"
-                  disabled={saving}
-                  onClick={() => openModal("postpone")}
-                >
-                  Postpone Match
-                </Button>
-                <Button
-                  size="sm"
-                  variant="danger"
-                  disabled={saving}
-                  onClick={() => openModal("cancel")}
-                >
-                  Cancel Match
-                </Button>
-              </div>
+            {/* Phase progress track */}
+            {match.actualStartedAt ? (
+              <ol
+                className="relative mt-6 flex items-start gap-1 overflow-x-auto pb-1"
+                aria-label="Match progress"
+              >
+                {steps.map((step, i) => {
+                  const done = stepIndex > step.index;
+                  const current = stepIndex === step.index;
+                  return (
+                    <li
+                      key={step.label}
+                      className="flex min-w-20 flex-1 flex-col items-center gap-1.5"
+                    >
+                      <div className="flex w-full items-center">
+                        <span
+                          aria-hidden="true"
+                          className={`h-0.5 flex-1 ${
+                            i === 0
+                              ? "bg-transparent"
+                              : done || current
+                                ? "bg-primary"
+                                : "bg-line"
+                          }`}
+                        />
+                        <span
+                          className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full border text-[10px] font-bold ${
+                            current
+                              ? `${TONES.success.checkOn} ring-4 ring-success/20`
+                              : done
+                                ? TONES.primary.checkOn
+                                : "border-line bg-surface text-muted"
+                          }`}
+                        >
+                          {done ? "✓" : i + 1}
+                        </span>
+                        <span
+                          aria-hidden="true"
+                          className={`h-0.5 flex-1 ${
+                            i === steps.length - 1
+                              ? "bg-transparent"
+                              : done
+                                ? "bg-primary"
+                                : "bg-line"
+                          }`}
+                        />
+                      </div>
+                      <span
+                        aria-current={current ? "step" : undefined}
+                        className={`text-center text-[11px] font-semibold ${
+                          current ? "text-fg" : "text-muted"
+                        }`}
+                      >
+                        {step.label}
+                      </span>
+                    </li>
+                  );
+                })}
+              </ol>
             ) : null}
 
-            {match.status === "live" && canManage ? (
-              <div className="flex flex-wrap items-center gap-2">
-                {canPostpone ? (
+            {/* Period timers */}
+            {periodCards.length ? (
+              <div className="relative mt-4 grid grid-cols-2 gap-2 sm:grid-cols-4">
+                {periodCards.map(({ period, text, active }) => (
+                  <div
+                    key={period}
+                    className={`rounded-xl border px-3 py-2 backdrop-blur-md ${
+                      active ? TONES.gold.cardOn : "border-line/70 bg-surface/50"
+                    }`}
+                  >
+                    <span className="block text-[10px] font-semibold uppercase tracking-wide text-muted">
+                      {getPeriodLabel(period)}
+                    </span>
+                    <span className="font-display text-lg tabular-nums text-fg">
+                      {text}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            ) : null}
+          </section>
+
+          {/* ── Action cards ────────────────────────────────────────── */}
+          <div className="grid gap-4 lg:grid-cols-2">
+            {/* Match status actions */}
+            <section
+              className={`grid content-start gap-4 rounded-2xl border p-4 backdrop-blur-md ${TONES.success.section}`}
+            >
+              <ToneHeader
+                tone="success"
+                icon={<ToneIcon d={ICONS.flag} />}
+                title="Match Status"
+                description="Start, postpone, resume, reschedule, cancel or abandon."
+              />
+
+              {match.status === "scheduled" && canManage ? (
+                <div className="flex flex-wrap gap-2">
+                  <Button
+                    size="sm"
+                    disabled={saving}
+                    onClick={() => void runSimple("start")}
+                  >
+                    Start Match
+                  </Button>
                   <Button
                     size="sm"
                     variant="surface"
@@ -506,68 +722,6 @@ export function MatchStatusManager({
                   >
                     Postpone Match
                   </Button>
-                ) : null}
-                {canUndoStart ? (
-                  <Button
-                    size="sm"
-                    variant="surface"
-                    disabled={saving}
-                    onClick={() => openModal("undo_start")}
-                  >
-                    Undo accidental start
-                  </Button>
-                ) : null}
-                {canAbandon ? (
-                  <Button
-                    size="sm"
-                    variant="danger"
-                    disabled={saving}
-                    onClick={() => openModal("abandon")}
-                  >
-                    Abandon Match
-                  </Button>
-                ) : null}
-                {canComplete ? (
-                  <Button
-                    size="sm"
-                    variant="accent"
-                    disabled={saving}
-                    onClick={() => void runSimple("complete")}
-                  >
-                    Complete Match
-                  </Button>
-                ) : null}
-                {!canPostpone ? (
-                  <p className="self-center text-xs text-muted">
-                    Pause the clock in Match Phases & Clock before postponing
-                    this Match.
-                  </p>
-                ) : null}
-              </div>
-            ) : null}
-
-            {match.status === "postponed" && canManage ? (
-              <div className="flex flex-wrap gap-2">
-                {canResumePostponed ? (
-                  <Button
-                    size="sm"
-                    disabled={saving}
-                    onClick={() => void runSimple("resume_postponed")}
-                  >
-                    Resume same Match
-                  </Button>
-                ) : null}
-                {canReschedule ? (
-                  <Button
-                    size="sm"
-                    variant="surface"
-                    disabled={saving}
-                    onClick={() => openModal("reschedule")}
-                  >
-                    Reschedule Match
-                  </Button>
-                ) : null}
-                {canCancel ? (
                   <Button
                     size="sm"
                     variant="danger"
@@ -576,238 +730,262 @@ export function MatchStatusManager({
                   >
                     Cancel Match
                   </Button>
-                ) : null}
-                {canAbandon ? (
-                  <Button
-                    size="sm"
-                    variant="danger"
-                    disabled={saving}
-                    onClick={() => openModal("abandon")}
-                  >
-                    Abandon Match
-                  </Button>
-                ) : null}
-              </div>
-            ) : null}
+                </div>
+              ) : null}
 
-            {match.status === "completed" ? (
-              <p className="text-sm text-muted">
-                This Match is completed. Its status cannot be changed through
-                normal controls.
-              </p>
-            ) : null}
-            {match.status === "abandoned" || match.status === "cancelled" ? (
-              <p className="text-sm text-muted">
-                This Match is terminal and cannot be reopened through normal
-                controls.
-              </p>
-            ) : null}
-            {!canManage &&
-            !["completed", "abandoned", "cancelled"].includes(match.status) ? (
-              <p className="text-sm text-muted">
-                Match status operations are unavailable for this season in its
-                current lifecycle state.
-              </p>
-            ) : null}
-          </section>
-
-          <section
-            className={`rounded-xl border p-4 backdrop-blur-md ${TONES.gold.section}`}
-          >
-            <div className="flex flex-wrap items-start justify-between gap-3">
-              <div>
-                <h3 className="font-display text-base font-semibold text-fg">
-                  Match Phases & Clock
-                </h3>
-                <p className="mt-1 text-xs text-muted">
-                  Control the match clock and progress through each playing
-                  phase.
-                </p>
-                <p className="mt-2 text-xs font-semibold text-muted">
-                  Current phase · {getMatchPhaseLabel(match.phase)}
-                </p>
-                {pausedDetails ? (
-                  <p className="mt-2 rounded-lg border border-gold/30 bg-gold/5 px-3 py-2 text-xs text-gold">
-                    Clock paused for{" "}
-                    {pausedDetails.reason ?? "Reason not recorded"} ·{" "}
-                    {formatDate(pausedDetails.pausedAt)}{" "}
-                    {formatTime(pausedDetails.pausedAt)}
-                  </p>
-                ) : null}
-                {match.actualStartedAt ? (
-                  <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
-                    {(
-                      [
-                        "first_half",
-                        "second_half",
-                        "extra_time_first_half",
-                        "extra_time_second_half",
-                      ] as const
-                    ).map((period) => {
-                      const isExtra = period.startsWith("extra_time_");
-                      const extraApplicable =
-                        match.stage !== "group" &&
-                        match.decidingRules.extraTime.isAllowed;
-                      const periodReached =
-                        getAvailableEventPeriods(match).includes(period);
-                      if (isExtra && !extraApplicable && !periodReached)
-                        return null;
-                      const elapsed = getPeriodElapsedSeconds(
-                        match,
-                        period,
-                        now,
-                      );
-                      const visible =
-                        periodReached ||
-                        elapsed > 0 ||
-                        (match.clock.isRunning && match.phase === period);
-                      if (!visible) return null;
-                      const total =
-                        Math.floor(elapsed / 60)
-                          .toString()
-                          .padStart(2, "0") +
-                        ":" +
-                        Math.floor(elapsed % 60)
-                          .toString()
-                          .padStart(2, "0");
-                      return (
-                        <div
-                          key={period}
-                          className="rounded-lg border border-line/70 bg-surface/50 px-2.5 py-2"
-                        >
-                          <span className="block text-[10px] text-muted">
-                            {getPeriodLabel(period)}
-                          </span>
-                          <span className="font-display text-base tabular-nums text-fg">
-                            {total}
-                          </span>
-                        </div>
-                      );
-                    })}
-                  </div>
-                ) : null}
-                {match.status === "live" &&
-                match.clock.isRunning &&
-                timedPhase ? (
-                  <p
-                    role="timer"
-                    className="mt-2 font-display text-lg font-bold tabular-nums text-gold sm:text-xl"
-                  >
-                    Current running clock · {formatMatchClock(match, now)}
-                  </p>
-                ) : null}
-                {phaseTransitions.length ? (
-                  <ol className="mt-3 grid gap-1 border-l border-line pl-3 text-xs text-muted">
-                    {phaseTransitions.map((transition, index) => (
-                      <li key={`${transition.timestamp}:${index}`}>
-                        <span className="font-semibold text-fg">
-                          {transition.phase}
-                        </span>{" "}
-                        · {formatDate(transition.timestamp)}{" "}
-                        {formatTime(transition.timestamp)}
-                      </li>
-                    ))}
-                  </ol>
-                ) : null}
-              </div>
-            </div>
-
-            {match.status === "live" && canManage ? (
-              <div className="mt-4 border-t border-gold/25 pt-4">
-                <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted">
-                  Phase operations
-                </p>
-                <div className="flex flex-wrap gap-2">
-                  {timedPhase && match.clock.isRunning ? (
+              {match.status === "live" && canManage ? (
+                <div className="flex flex-wrap items-center gap-2">
+                  {canPostpone ? (
                     <Button
                       size="sm"
                       variant="surface"
                       disabled={saving}
-                      onClick={openPauseModal}
+                      onClick={() => openModal("postpone")}
                     >
-                      Pause Clock
+                      Postpone Match
                     </Button>
                   ) : null}
-                  {timedPhase && !match.clock.isRunning ? (
+                  {canUndoStart ? (
                     <Button
                       size="sm"
                       variant="surface"
                       disabled={saving}
-                      onClick={() => void runSimple("resume")}
+                      onClick={() => openModal("undo_start")}
                     >
-                      Resume Clock
+                      Undo Accidental Start
                     </Button>
                   ) : null}
-                  {timedPhase && !match.clock.isRunning ? (
-                    <p className="self-center text-xs text-muted">
-                      The Match clock is paused. Resume the clock before
-                      changing the Match phase.
-                    </p>
+                  {canAbandon ? (
+                    <Button
+                      size="sm"
+                      variant="danger"
+                      disabled={saving}
+                      onClick={() => openModal("abandon")}
+                    >
+                      Abandon Match
+                    </Button>
                   ) : null}
-                  {phaseAction ? (
+                  {canComplete ? (
                     <Button
                       size="sm"
                       variant="accent"
-                      disabled={saving || (timedPhase && !canAdvanceTimedPhase)}
-                      onClick={() => void runPhase(phaseAction)}
+                      disabled={saving}
+                      onClick={() => void runSimple("complete")}
                     >
-                      {PHASE_ACTION_LABEL[phaseAction]}
+                      Complete Match
+                    </Button>
+                  ) : null}
+                  {!canPostpone ? (
+                    <p className="self-center text-xs text-muted">
+                      Pause the clock before postponing this Match.
+                    </p>
+                  ) : null}
+                </div>
+              ) : null}
+
+              {match.status === "postponed" && canManage ? (
+                <div className="flex flex-wrap gap-2">
+                  {canResumePostponed ? (
+                    <Button
+                      size="sm"
+                      disabled={saving}
+                      onClick={() => void runSimple("resume_postponed")}
+                    >
+                      Resume Same Match
+                    </Button>
+                  ) : null}
+                  {canReschedule ? (
+                    <Button
+                      size="sm"
+                      variant="surface"
+                      disabled={saving}
+                      onClick={() => openModal("reschedule")}
+                    >
+                      Reschedule Match
+                    </Button>
+                  ) : null}
+                  {canCancel ? (
+                    <Button
+                      size="sm"
+                      variant="danger"
+                      disabled={saving}
+                      onClick={() => openModal("cancel")}
+                    >
+                      Cancel Match
+                    </Button>
+                  ) : null}
+                  {canAbandon ? (
+                    <Button
+                      size="sm"
+                      variant="danger"
+                      disabled={saving}
+                      onClick={() => openModal("abandon")}
+                    >
+                      Abandon Match
                     </Button>
                   ) : null}
                 </div>
-                {!phaseAction && !canComplete && !timedPhase ? (
-                  <p className="mt-2 text-xs text-muted">
-                    No phase transition is currently available. Check the
-                    deciding rules and shootout status.
-                  </p>
-                ) : null}
-              </div>
-            ) : (
-              <p className="mt-4 border-t border-gold/25 pt-3 text-xs text-muted">
-                Phase operations become available after the Match is started or
-                resumed.
-              </p>
-            )}
-          </section>
-        </div>
+              ) : null}
 
-        <div
-          className={`mt-4 rounded-xl border p-3 text-xs leading-relaxed backdrop-blur-md ${tGuide.section}`}
-        >
-          <p
-            className={`flex items-center gap-1.5 font-semibold ${tGuide.text}`}
+              {match.status === "completed" ? (
+                <p className="text-sm text-muted">
+                  This Match is completed. Its status cannot be changed through
+                  normal controls.
+                </p>
+              ) : null}
+              {match.status === "abandoned" || match.status === "cancelled" ? (
+                <p className="text-sm text-muted">
+                  This Match is terminal and cannot be reopened through normal
+                  controls.
+                </p>
+              ) : null}
+              {!canManage &&
+              !["completed", "abandoned", "cancelled"].includes(match.status) ? (
+                <p className="text-sm text-muted">
+                  Match status operations are unavailable for this season in its
+                  current lifecycle state.
+                </p>
+              ) : null}
+            </section>
+
+            {/* Clock & phase actions */}
+            <section
+              className={`grid content-start gap-4 rounded-2xl border p-4 backdrop-blur-md ${TONES.gold.section}`}
+            >
+              <ToneHeader
+                tone="gold"
+                icon={<ToneIcon d={ICONS.clock} />}
+                title="Clock & Phase"
+                description="Control the clock and progress through each playing phase."
+              />
+
+              {phaseTransitions.length ? (
+                <ol className="grid gap-1.5 border-l-2 border-gold/30 pl-3 text-xs text-muted">
+                  {phaseTransitions.map((transition, index) => (
+                    <li
+                      key={`${transition.timestamp}:${index}`}
+                      className="relative"
+                    >
+                      <span
+                        aria-hidden="true"
+                        className="absolute -left-4.25 top-1.5 h-2 w-2 rounded-full bg-gold"
+                      />
+                      <span className="font-semibold text-fg">
+                        {transition.phase}
+                      </span>{" "}
+                      · {formatDate(transition.timestamp)}{" "}
+                      {formatTime(transition.timestamp)}
+                    </li>
+                  ))}
+                </ol>
+              ) : null}
+
+              {match.status === "live" && canManage ? (
+                <div className={`grid gap-2 border-t pt-4 ${TONES.gold.divider}`}>
+                  <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-muted">
+                    Phase operations
+                  </p>
+                  <div className="flex flex-wrap items-center gap-2">
+                    {timedPhase && match.clock.isRunning ? (
+                      <Button
+                        size="sm"
+                        variant="surface"
+                        disabled={saving}
+                        onClick={openPauseModal}
+                      >
+                        Pause Clock
+                      </Button>
+                    ) : null}
+                    {timedPhase && !match.clock.isRunning ? (
+                      <Button
+                        size="sm"
+                        variant="surface"
+                        disabled={saving}
+                        onClick={() => void runSimple("resume")}
+                      >
+                        Resume Clock
+                      </Button>
+                    ) : null}
+                    {phaseAction ? (
+                      <Button
+                        size="sm"
+                        variant="accent"
+                        disabled={
+                          saving || (timedPhase && !canAdvanceTimedPhase)
+                        }
+                        onClick={() => void runPhase(phaseAction)}
+                      >
+                        {PHASE_ACTION_LABEL[phaseAction]}
+                      </Button>
+                    ) : null}
+                  </div>
+                  {timedPhase && !match.clock.isRunning ? (
+                    <p className="text-xs text-muted">
+                      The clock is paused. Resume it before changing the Match
+                      phase.
+                    </p>
+                  ) : null}
+                  {!phaseAction && !canComplete && !timedPhase ? (
+                    <p className="text-xs text-muted">
+                      No phase transition is currently available. Check the
+                      deciding rules and shootout status.
+                    </p>
+                  ) : null}
+                </div>
+              ) : (
+                <p
+                  className={`border-t pt-3 text-xs text-muted ${TONES.gold.divider}`}
+                >
+                  Phase operations become available after the Match is started
+                  or resumed.
+                </p>
+              )}
+            </section>
+          </div>
+
+          {phaseError ? (
+            <p
+              className="rounded-xl border border-danger/40 bg-danger/10 px-3 py-2 text-sm font-semibold text-danger"
+              role="alert"
+            >
+              {phaseError}
+            </p>
+          ) : null}
+
+          {/* ── Guidance (collapsed by default) ─────────────────────── */}
+          <details
+            className={`group rounded-2xl border p-3 text-xs backdrop-blur-md ${TONES.info.section}`}
           >
-            <ToneIcon d={ICONS.info} />
-            Administrator guidance
-          </p>
-          <ul className="mt-1 list-disc space-y-1 pl-4 text-muted marker:text-info">
-            <li>
-              Complete only after all required phases and deciding stages have
-              been resolved.
-            </li>
-            <li>
-              Postpone when the same Match will resume later or be rescheduled.
-              A running clock must be paused first.
-            </li>
-            <li>Abandon a started Match that will not resume.</li>
-            <li>Cancel only before the Match starts.</li>
-            <li>
-              Pause does not change Match status or phase. Paused time is
-              excluded when the clock resumes.
-            </li>
-          </ul>
+            <summary
+              className={`flex cursor-pointer list-none items-center gap-2 font-semibold ${TONES.info.text}`}
+            >
+              <ToneIcon d={ICONS.info} />
+              Administrator Guidance
+              <span
+                aria-hidden="true"
+                className="ml-auto transition-transform group-open:rotate-180"
+              >
+                ▾
+              </span>
+            </summary>
+            <ul className="mt-3 list-disc space-y-1 pl-5 leading-relaxed text-muted marker:text-info">
+              <li>
+                Complete only after all required phases and deciding stages have
+                been resolved.
+              </li>
+              <li>
+                Postpone when the same Match will resume later or be
+                rescheduled. A running clock must be paused first.
+              </li>
+              <li>Abandon a started Match that will not resume.</li>
+              <li>Cancel only before the Match starts.</li>
+              <li>
+                Pause does not change Match status or phase. Paused time is
+                excluded when the clock resumes.
+              </li>
+            </ul>
+          </details>
         </div>
-        {phaseError ? (
-          <p className="mt-3 text-sm text-danger" role="alert">
-            {phaseError}
-          </p>
-        ) : null}
-        {match.status === "abandoned" || match.status === "cancelled" ? (
-          <p className="mt-3 text-sm text-muted">
-            This Match is terminal and cannot be reopened through normal
-            controls.
-          </p>
-        ) : null}
       </CollapsibleSection>
 
       <Modal

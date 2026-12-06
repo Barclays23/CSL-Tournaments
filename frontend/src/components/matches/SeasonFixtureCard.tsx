@@ -29,7 +29,7 @@ const STAGE_LABEL: Record<SeasonMatch["stage"], string> = {
 const STATUS_LABEL: Record<SeasonMatch["status"], string> = {
   scheduled: "Upcoming",
   live: "Live",
-  completed: "Full time",
+  completed: "Finished",
   postponed: "Postponed",
   cancelled: "Cancelled",
   abandoned: "Abandoned",

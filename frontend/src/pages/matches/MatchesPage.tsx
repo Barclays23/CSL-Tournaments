@@ -21,6 +21,7 @@ import {
   TONES,
   ToneIcon,
   fieldClass,
+  ToneHeader,
   pillClass,
   type Tone,
 } from "@/components/ui/Tones";
@@ -333,11 +334,11 @@ export function MatchesPage({
     if (!selectedSeason) return;
     const isFinalized = selectedSeason.isGroupStageCompleted === true;
     const confirmed = await confirm({
-      title: isFinalized ? "Reopen group stage?" : "Finalize group stage?",
+      title: isFinalized ? "Reopen Group Stage?" : "Finalize Group Stage?",
       description: isFinalized
         ? "Reopening allows group-stage corrections and restores teams eliminated by finalization. All knockout fixtures must be deleted first so the bracket can be recreated safely."
         : "Finalize after every group fixture is completed or formally resolved. Standings will be recalculated, qualified teams remain Active, and non-qualified teams become Eliminated.",
-      confirmLabel: isFinalized ? "Reopen group stage" : "Finalize group stage",
+      confirmLabel: isFinalized ? "Reopen Group Stage" : "Finalize Group Stage",
       danger: true,
     });
     if (!confirmed) return;
@@ -453,6 +454,9 @@ export function MatchesPage({
   const seasonTone: Tone = selectedSeason
     ? (SEASON_TONE[selectedSeason.status] ?? HERO_TONE)
     : HERO_TONE;
+
+  const groupStageDone = Boolean(selectedSeason?.isGroupStageCompleted);
+  const gsTone = groupStageDone ? TONES.success : TONES.gold;
 
   return (
     <PageContainer>
@@ -625,17 +629,72 @@ export function MatchesPage({
         </div>
       </section>
 
-      {managementMode && isAdmin && selectedSeason?.groupStageEnabled !== false && selectedSeason?.status === "active" && selectedSeason.auctionLifecycleStatus === "completed" ? (
-        <GlassCard className="mb-5 flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between">
-          <div>
-            <p className="font-semibold text-fg">Group stage: {selectedSeason.isGroupStageCompleted ? "Finalized" : "Not finalized"}</p>
-            <p className="mt-1 text-sm text-muted">{selectedSeason.isGroupStageCompleted ? "Knockout fixture management is unlocked. Reopen only when group-stage corrections are needed." : "Finalize after all group fixtures are resolved to confirm qualification and eliminate non-qualifying teams."}</p>
+      {managementMode &&
+      isAdmin &&
+      selectedSeason?.groupStageEnabled !== false &&
+      selectedSeason?.status === "active" &&
+      selectedSeason.auctionLifecycleStatus === "completed" ? (
+        <GlassCard
+          className={`relative mb-5 overflow-hidden border p-4 sm:p-5 ${gsTone.glass}`}
+        >
+          <div
+            aria-hidden="true"
+            className={`pointer-events-none absolute inset-0 ${gsTone.glow}`}
+          />
+
+          <div className="relative grid gap-4 lg:grid-cols-[1fr_auto] lg:items-center">
+            <div className="grid gap-3">
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <ToneHeader
+                  as="h2"
+                  tone={groupStageDone ? "success" : "gold"}
+                  icon={
+                    <ToneIcon d={groupStageDone ? ICONS.shield : ICONS.flag} />
+                  }
+                  title="Group Stage"
+                  description={
+                    groupStageDone
+                      ? "Qualification is confirmed"
+                      : "Waiting for final confirmation"
+                  }
+                />
+                <span className={pillClass(groupStageDone ? "success" : "gold")}>
+                  <span
+                    aria-hidden="true"
+                    className={`h-1.5 w-1.5 rounded-full ${gsTone.dot}`}
+                  />
+                  {groupStageDone ? "Finalized" : "Not Finalized"}
+                </span>
+              </div>
+
+              <p
+                className={`rounded-xl border px-3 py-2.5 text-sm leading-relaxed ${gsTone.note}`}
+                role="status"
+              >
+                {groupStageDone
+                  ? "Knockout fixture management is unlocked. Reopen only when group-stage corrections are needed."
+                  : "Finalize after all group fixtures are resolved to confirm qualification and eliminate non-qualifying teams."}
+              </p>
+            </div>
+
+            <div className="flex lg:justify-end">
+              <Button
+                className="w-full sm:w-auto"
+                variant={groupStageDone ? "surface" : "primary"}
+                disabled={saving}
+                onClick={() => void handleGroupStageAction()}
+              >
+                {saving
+                  ? "Please wait…"
+                  : groupStageDone
+                    ? "Reopen Group Stage"
+                    : "Finalize Group Stage"}
+              </Button>
+            </div>
           </div>
-          <Button variant={selectedSeason.isGroupStageCompleted ? "surface" : "primary"} disabled={saving} onClick={() => void handleGroupStageAction()}>
-            {saving ? "Please wait…" : selectedSeason.isGroupStageCompleted ? "Reopen Group Stage" : "Finalize Group Stage"}
-          </Button>
         </GlassCard>
       ) : null}
+      
       {/* Admin hint — info tone */}
       {managementMode && isAdmin && fixtureManagementHint ? (
         <GlassCard

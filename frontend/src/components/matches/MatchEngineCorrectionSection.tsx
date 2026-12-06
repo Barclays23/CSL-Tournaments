@@ -223,7 +223,7 @@ export function MatchEngineCorrectionSection({
   const currentPhase =
     match.phase && match.phase !== "full_time"
       ? PHASE_LABEL[match.phase as CorrectablePhase]
-      : "Full time";
+      : "Full Time";
 
   const reasonField = (
     value: string,
@@ -232,7 +232,7 @@ export function MatchEngineCorrectionSection({
     disabled: boolean,
   ) => (
     <label className="grid min-w-0 flex-1 gap-1 text-xs">
-      Correction reason
+      Correction Reason
       <Input
         className={t.input}
         value={value}
@@ -322,7 +322,7 @@ export function MatchEngineCorrectionSection({
                   and is not changed.
                 </p>
                 <label className="grid gap-1 text-xs sm:max-w-xs">
-                  Recorded actual kickoff
+                  Recorded Actual Kickoff
                   <Input
                     className={t.input}
                     type="datetime-local"

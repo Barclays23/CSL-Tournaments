@@ -3,18 +3,38 @@ import { Button } from "@/components/ui/Button";
 import { GlassCard } from "@/components/ui/GlassCard";
 import { ICONS, TONES, ToneHeader, ToneIcon } from "@/components/ui/Tones";
 import type { Season } from "@/types/season.types";
-import type { SeasonMatch } from "@/types/seasonMatch.types";
+
+
 
 interface MatchDetailsHeaderProps {
-  season: Season | undefined; seasonId: string; adminMode: boolean; isAdmin: boolean;
-  canManageActiveSeason: boolean; fixtureManagementHint: string | null; seasonDateRange: string;
-  showEdit: boolean; match: SeasonMatch; onEditFixture: () => void; onCorrectCompletedResult: () => void;
+  season: Season | undefined;
+  seasonId: string;
+  adminMode: boolean;
+  isAdmin: boolean;
+  fixtureManagementHint: string | null;
+  seasonDateRange: string;
+  showEdit: boolean;
+  onEditFixture: () => void;
 }
-export function MatchDetailsHeader({ season: selectedSeason, seasonId, adminMode, isAdmin, canManageActiveSeason, fixtureManagementHint, seasonDateRange, showEdit, match, onEditFixture, onCorrectCompletedResult }: MatchDetailsHeaderProps) {
-  const tCorrection = TONES.gold, tSeason = TONES.gold, tHint = TONES.info, tFixture = TONES.primary;
+
+
+export function MatchDetailsHeader({ 
+  season: selectedSeason, 
+  seasonId, 
+  adminMode, 
+  isAdmin, 
+  fixtureManagementHint, 
+  seasonDateRange, 
+  showEdit, 
+  onEditFixture 
+}: MatchDetailsHeaderProps) {
+  const tSeason = TONES.gold,
+    tHint = TONES.info,
+    tFixture = TONES.primary;
+
   return (
     <>
-    {/* Link to Matches Page */}
+      {/* Link to Matches Page */}
       <Link
         to={adminMode ? "/admin/matches" : "/matches"}
         search={{ seasonId }}
@@ -41,12 +61,21 @@ export function MatchDetailsHeader({ season: selectedSeason, seasonId, adminMode
           aria-label="Selected season information"
           className={`relative mb-5 mt-3 overflow-hidden rounded-2xl border p-4 sm:p-5 ${tSeason.glass}`}
         >
-          <div aria-hidden="true" className={`pointer-events-none absolute inset-0 ${tSeason.glow}`} />
+          <div
+            aria-hidden="true"
+            className={`pointer-events-none absolute inset-0 ${tSeason.glow}`}
+          />
           <div className="relative flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
             <div className="flex min-w-0 items-start gap-3">
-              <span className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl ${tSeason.chip}`}><ToneIcon d={ICONS.trophy} /></span>
+              <span
+                className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl ${tSeason.chip}`}
+              >
+                <ToneIcon d={ICONS.trophy} />
+              </span>
               <div className="min-w-0">
-                <p className={`text-xs font-semibold uppercase tracking-[0.14em] ${tSeason.text}`}>
+                <p
+                  className={`text-xs font-semibold uppercase tracking-[0.14em] ${tSeason.text}`}
+                >
                   Season {selectedSeason.year} <span aria-hidden="true">·</span>{" "}
                   Edition {selectedSeason.seasonNumber}
                 </p>
@@ -81,13 +110,14 @@ export function MatchDetailsHeader({ season: selectedSeason, seasonId, adminMode
 
       {/* Fixture Management Hint (For Admin) */}
       {adminMode && isAdmin && fixtureManagementHint ? (
-        <GlassCard
-          className={`mt-3 border p-4 ${tHint.glass}`}
-          role="status"
-        >
+        <GlassCard className={`mt-3 border p-4 ${tHint.glass}`} role="status">
           <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
             <div className="flex items-start gap-3">
-              <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${tHint.chip}`}><ToneIcon d={ICONS.info} /></span>
+              <span
+                className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${tHint.chip}`}
+              >
+                <ToneIcon d={ICONS.info} />
+              </span>
               <div>
                 <p className={`font-semibold ${tHint.text}`}>
                   Fixture management is currently unavailable
@@ -112,7 +142,9 @@ export function MatchDetailsHeader({ season: selectedSeason, seasonId, adminMode
 
       {/* Edit Fixture */}
       {showEdit ? (
-        <GlassCard className={`mt-3 flex flex-wrap items-center justify-between gap-3 border p-4 ${tFixture.glass}`}>
+        <GlassCard
+          className={`mt-3 flex flex-wrap items-center justify-between gap-3 border p-4 ${tFixture.glass}`}
+        >
           <ToneHeader
             as="h2"
             tone="primary"
@@ -125,29 +157,6 @@ export function MatchDetailsHeader({ season: selectedSeason, seasonId, adminMode
           </Button>
         </GlassCard>
       ) : null}
-
-      {/* Completed Result Correction Section */}
-      {canManageActiveSeason && match.status === "completed" ? (
-        <GlassCard className={`mt-3 flex flex-wrap items-center justify-between gap-3 border p-4 ${tCorrection.glass}`}>
-          <ToneHeader
-            as="h2"
-            tone="gold"
-            icon={<ToneIcon d={ICONS.alert} />}
-            title="Completed Result Correction"
-            description="Use the audited correction workflow to amend the official result. Ordinary goal editing is disabled."
-          />
-          <Button
-            size="sm"
-            variant="surface"
-            onClick={onCorrectCompletedResult}
-          >
-            Correct Completed Result
-          </Button>
-        </GlassCard>
-      ) : null}
-
-
-  
     </>
   );
 }
