@@ -239,10 +239,6 @@ export function MatchResolutionSection({ seasonId, match, isAdmin, onMatchUpdate
                     </h3>
                   </div>
                 </div>
-                <span className={pillClass(recordTone)}>
-                  <span aria-hidden="true" className={"h-1.5 w-1.5 rounded-full " + rt.dot} />
-                  Saved in match history
-                </span>
               </header>
 
               {/* Official score: scoreboard */}
