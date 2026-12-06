@@ -353,8 +353,10 @@ export function assertMockPhaseCorrectionAllowed(
   awayScore: number,
   fail: MockFail,
 ): void {
-  if (match.status !== "live" || !match.actualStartedAt || match.clock.isRunning || match.clock.clockStartedAt) {
-    fail(409, "Phase corrections require a started Live Match with its clock stopped.", "MATCH_PHASE_CORRECTION_NOT_ALLOWED");
+  const canCorrectInterruptedAttempt = match.status === "abandoned"
+    && (match.resolution?.decision === "pending" || match.resolution?.decision === "resume");
+  if ((match.status !== "live" && !canCorrectInterruptedAttempt) || !match.actualStartedAt || match.clock.isRunning || match.clock.clockStartedAt) {
+    fail(409, "Phase corrections require a started Live Match or an unresolved / approved abandoned attempt, with its clock stopped.", "MATCH_PHASE_CORRECTION_NOT_ALLOWED");
   }
   if (!Object.hasOwn(MOCK_PHASE_CORRECTION_ORDER, phase)) {
     fail(422, "Choose a valid Match phase.", "INVALID_MATCH_PHASE");

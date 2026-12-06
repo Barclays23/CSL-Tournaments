@@ -181,6 +181,24 @@ export interface MatchPhaseCorrectionWrite {
   reason: string;
 }
 
+export type MatchResolutionDecision = "pending" | "reschedule" | "resume" | "replay" | "official_result" | "void";
+export interface SeasonMatchResolution { decision: MatchResolutionDecision; reason: string; decidedAt: string | null; decidedBy: string | null; officialResult: { homeScore: number; awayScore: number } | null; scheduledAt: string | null; }
+export interface SeasonMatchReplayAttempt {
+  reason: string;
+  archivedAt: string;
+  actualStartedAt: string | null;
+  phase: MatchPhase;
+  clock: MatchClock;
+  goals: Array<{ _id: string; scoringSeasonTeamRef: string; scorerPlayerRef: string | null; playerSeasonTeamRef: string | null; goalType: "normal" | "own_goal"; period?: MatchTimedPeriod | null; minute?: number | null; addedMinutes?: number | null; createdAt: string }>;
+  cards: Array<{ _id: string; seasonTeamRef: string; playerRef: string; cardType: SeasonMatchCardType; period?: MatchTimedPeriod | null; minute?: number | null; addedMinutes?: number | null; createdAt: string }>;
+  penaltyShootout: SeasonMatch["penaltyShootout"] | null;
+  homeScore: number;
+  awayScore: number;
+}
+export type ResolveSeasonMatchWrite =
+  | { decision: "reschedule" | "resume" | "replay"; kickoffAt: string; venueRef?: string; reason: string }
+  | { decision: "official_result"; homeScore: number; awayScore: number; reason: string }
+  | { decision: "void"; reason: string };
 export interface SeasonMatch {
   _id: string;
   seasonRef: string;
@@ -196,6 +214,8 @@ export interface SeasonMatch {
   status: SeasonMatchStatus;
   matchDurationMinutes:number;decidingRules:MatchDecidingRules;actualStartedAt:string|null;phase:MatchPhase;clock:MatchClock;
   resolutionHistory: Array<{ status: "cancelled" | "abandoned"; reason: string; decidedAt: string }>;
+  resolution: SeasonMatchResolution | null;
+  replayHistory: SeasonMatchReplayAttempt[];
   correctionHistory: SeasonMatchCorrectionHistory[];
   statusHistory: Array<{
     fromStatus: SeasonMatchStatus;

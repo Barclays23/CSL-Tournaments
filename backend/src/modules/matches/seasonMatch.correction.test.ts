@@ -62,6 +62,8 @@ function serviceFor(match = completedMatch(), playerStatus = "active") {
     findById: async () => match,
     findSeason: async () => ({
       status: "active",
+      isGroupStageCompleted: match.stage !== "group",
+      groupStageEnabled: true,
       matchRules: { groupStageDrawAllowed: true, knockoutDrawRequiresShootout: true },
       pointsRules: { win: 3, draw: 1, loss: 0 },
     }),

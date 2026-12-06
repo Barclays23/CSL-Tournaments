@@ -2,7 +2,7 @@ import type { SeasonPointsRules, SeasonTieBreaker } from "../seasons/season.type
 import type { SeasonMatchStage } from "./seasonMatch.types.js";
 
 type QualificationTeam = { _id: unknown; displayName: string; groupRef: unknown; status: string };
-type QualificationMatch = { stage: SeasonMatchStage; status: string; homeSeasonTeamRef: unknown; awaySeasonTeamRef: unknown; goals: Array<{ scoringSeasonTeamRef: unknown }>; winnerSeasonTeamRef: unknown };
+type QualificationMatch = { stage: SeasonMatchStage; status: string; homeSeasonTeamRef: unknown; awaySeasonTeamRef: unknown; goals: Array<{ scoringSeasonTeamRef: unknown }>; winnerSeasonTeamRef: unknown; resolution?: { decision?: string; officialResult?: { homeScore: number; awayScore: number } | null } | null };
 const id = (value: unknown) => String(value);
 
 export function groupStageQualifiers(teams: QualificationTeam[], matches: QualificationMatch[], points: SeasonPointsRules, tieBreakers: readonly SeasonTieBreaker[] = ["points", "goalDifference", "goalsScored", "teamNameAsc"], placesPerGroup = 1): Set<string> {
@@ -17,12 +17,15 @@ export function groupStageQualifiers(teams: QualificationTeam[], matches: Qualif
     const standings = groupTeams.map((team) => ({ team, points: 0, goalsFor: 0, goalsAgainst: 0 }));
     const rows = new Map(standings.map((row) => [id(row.team._id), row]));
     for (const match of matches) {
-      if (match.stage !== "group" || match.status !== "completed") continue;
+      if (match.stage !== "group") continue;
+      const official = match.status === "cancelled" || match.status === "abandoned" ? match.resolution : null;
+      if (match.status !== "completed" && official?.decision !== "official_result") continue;
+      if (official?.decision === "void") continue;
       const home = rows.get(id(match.homeSeasonTeamRef));
       const away = rows.get(id(match.awaySeasonTeamRef));
       if (!home || !away) continue;
-      const homeGoals = match.goals.filter((goal) => id(goal.scoringSeasonTeamRef) === id(home.team._id)).length;
-      const awayGoals = match.goals.filter((goal) => id(goal.scoringSeasonTeamRef) === id(away.team._id)).length;
+      const homeGoals = official?.decision === "official_result" ? official.officialResult?.homeScore ?? 0 : match.goals.filter((goal) => id(goal.scoringSeasonTeamRef) === id(home.team._id)).length;
+      const awayGoals = official?.decision === "official_result" ? official.officialResult?.awayScore ?? 0 : match.goals.filter((goal) => id(goal.scoringSeasonTeamRef) === id(away.team._id)).length;
       home.goalsFor += homeGoals; home.goalsAgainst += awayGoals;
       away.goalsFor += awayGoals; away.goalsAgainst += homeGoals;
       if (homeGoals > awayGoals) { home.points += points.win; away.points += points.loss; }
@@ -65,6 +68,14 @@ export function qualifiedTeamsForStage(stage: SeasonMatchStage, groupQualifiers:
   return new Set();
 }
 
+export function isGroupFixtureResolved(match: QualificationMatch): boolean {
+  return match.status === "completed" || ((match.status === "cancelled" || match.status === "abandoned") && (match.resolution?.decision === "official_result" || match.resolution?.decision === "void"));
+}
+
 export function assertStageMatchesResolved(matches: QualificationMatch[], label: string): void {
   if (matches.some((match) => match.status !== "completed")) throw new Error(`All ${label} fixtures must be completed before advancing teams`);
+}
+
+export function assertGroupFixturesResolved(matches: QualificationMatch[]): void {
+  if (matches.some((match) => !isGroupFixtureResolved(match))) throw new Error("Every group-stage fixture must be completed or have an official result / void committee decision before finalization");
 }

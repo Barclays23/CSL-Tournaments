@@ -54,6 +54,17 @@ export function getSeasonMatchById(seasonId: string, matchId: string) {
   );
 }
 
+export function resolveSeasonMatch(seasonId: string, matchId: string, data: import("@/types/seasonMatch.types").ResolveSeasonMatchWrite) {
+  return run(() => USE_MOCK_API
+    ? seasonPreviewRepository.resolveSeasonMatch(seasonId, matchId, data)
+    : api.post<ApiResponse<SeasonMatch>>("/seasons/" + seasonId + "/matches/" + matchId + "/resolution", data).then(response => response.data));
+}
+
+export function resumeResolvedSeasonMatch(seasonId: string, matchId: string) {
+  return run(() => USE_MOCK_API
+    ? seasonPreviewRepository.resumeResolvedSeasonMatch(seasonId, matchId)
+    : api.post<ApiResponse<SeasonMatch>>("/seasons/" + seasonId + "/matches/" + matchId + "/resolution/resume").then(response => response.data));
+}
 export function updateSeasonMatchResolution(seasonId: string, matchId: string, data: { status: "cancelled" | "abandoned"; resolutionReason: string }) {
   const action = data.status === "cancelled" ? "cancel" : "abandon";
   return changeSeasonMatchStatus(seasonId, matchId, { action, reason: data.resolutionReason });

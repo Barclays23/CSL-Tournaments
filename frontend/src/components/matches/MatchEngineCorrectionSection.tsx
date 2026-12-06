@@ -105,7 +105,9 @@ export function MatchEngineCorrectionSection({
   const [tab, setTab] = useState<TabKey>("kickoff");
   const candidates = useMemo(() => getMatchPhaseCorrectionCandidates(match), [match]);
   const selectedCorrectionPhase = phase && candidates.includes(phase) ? phase : null;
-  if (!isAdmin || match.status !== "live" || !match.actualStartedAt) return null;
+  const canCorrectInterruptedAttempt = match.status === "abandoned"
+    && (match.resolution?.decision === "pending" || match.resolution?.decision === "resume");
+  if (!isAdmin || (match.status !== "live" && !canCorrectInterruptedAttempt) || !match.actualStartedAt) return null;
   const clockStopped = !match.clock.isRunning && !match.clock.clockStartedAt;
   const lastReachedPeriodIndex = getLastPlayedPeriodIndex(match);
   const extraTimeClockUnavailable = match.stage === "group" || !match.decidingRules.extraTime.isAllowed;
@@ -208,7 +210,7 @@ export function MatchEngineCorrectionSection({
   };
 
   const tabs: TabKey[] =
-    match.status === "live"
+    match.status === "live" || canCorrectInterruptedAttempt
       ? ["kickoff", "clock", "phase"]
       : ["kickoff", "clock"];
   const activeTab: TabKey = tabs.includes(tab) ? tab : "kickoff";

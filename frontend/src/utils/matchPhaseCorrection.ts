@@ -4,6 +4,7 @@ type CorrectablePhase = Exclude<MatchPhase, null | "full_time">;
 type PhaseCorrectionMatch = Pick<
   SeasonMatch,
   | "status"
+  | "resolution"
   | "phase"
   | "stage"
   | "matchDurationMinutes"
@@ -57,7 +58,9 @@ function getScore(match: PhaseCorrectionMatch) {
 export function getMatchPhaseCorrectionCandidates(
   match: PhaseCorrectionMatch,
 ): CorrectablePhase[] {
-  if (match.status !== "live" || !match.phase || match.phase === "full_time") return [];
+  const canCorrectInterruptedAttempt = match.status === "abandoned"
+    && (match.resolution?.decision === "pending" || match.resolution?.decision === "resume");
+  if ((match.status !== "live" && !canCorrectInterruptedAttempt) || !match.phase || match.phase === "full_time") return [];
 
   const options: CorrectablePhase[] = [
     "first_half",
