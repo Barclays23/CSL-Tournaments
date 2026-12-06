@@ -7,7 +7,6 @@ import { Skeleton } from "@/components/ui/Skeleton";
 import { PageContainer } from "@/components/layout/PageContainer";
 import { MatchDetailsHeader } from "@/components/matches/MatchDetailsHeader";
 import { MatchScoreboard } from "@/components/matches/MatchScoreboard";
-import { MatchAuditHistory } from "@/components/matches/MatchAuditHistory";
 import { MatchDetailDrawers } from "@/components/matches/MatchDetailDrawers";
 import { MatchFixtureEditDrawer } from "@/components/matches/MatchFixtureEditDrawer";
 import { MatchOperationsPanel } from "@/components/matches/MatchOperationsPanel";
@@ -592,8 +591,6 @@ export function SeasonMatchDetailsPage(props: {
         onAddCard={openCardDrawer}
         onOpenShootout={() => setShootoutOpen(true)}
       />
-
-      {canAccessAdminTools ? <MatchAuditHistory match={match} /> : null}
 
       {canAccessAdminTools ? (
         <MatchDetailDrawers

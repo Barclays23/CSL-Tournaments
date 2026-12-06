@@ -3,7 +3,6 @@ import { Link } from "@tanstack/react-router";
 import { Avatar } from "@/components/ui/Avatar";
 import { Button } from "@/components/ui/Button";
 import { GlassCard } from "@/components/ui/GlassCard";
-import { CollapsibleSection } from "@/components/ui/CollapsibleSection";
 import { ICONS, TONES, ToneIcon, type Tone } from "@/components/ui/Tones";
 import {
   MatchEventIcon,
@@ -296,7 +295,6 @@ export function MatchScoreboard(props: MatchScoreboardProps) {
 
   const tFixture = TONES.primary;
   const tShootout = TONES.accent;
-  const tResolution = TONES.gold;
   const canManageEvents = canManageGoals || canManageCards;
 
   /* ----- Live clock / phase ----- */
@@ -552,33 +550,6 @@ export function MatchScoreboard(props: MatchScoreboardProps) {
             </div>
           ) : null}
         </div>
-
-        {/* Match Resolution History */}
-        {match.resolutionHistory?.length ? (
-          <CollapsibleSection
-            title="Fixture Resolution History"
-            description="Recorded postponement, cancellation and abandonment decisions."
-            icon={ICONS.list}
-            tone="gold"
-            className="mt-8"
-            meta={
-              <span className={`rounded-full border px-2.5 py-0.5 text-xs font-semibold ${TONES.gold.pill}`}>
-                {match.resolutionHistory.length} {match.resolutionHistory.length === 1 ? "record" : "records"}
-              </span>
-            }
-          >
-            <ul className="space-y-2">
-              {match.resolutionHistory.map((entry, index) => (
-                <li key={entry.decidedAt + entry.status + index} className={`rounded-control border p-3 text-sm backdrop-blur-md ${tResolution.cardOff}`}>
-                  <p className="font-medium text-fg">
-                    {entry.status === "cancelled" ? "Cancelled" : "Abandoned"} · {formatDate(entry.decidedAt)}
-                  </p>
-                  <p className="mt-1 text-muted">{entry.reason}</p>
-                </li>
-              ))}
-            </ul>
-          </CollapsibleSection>
-        ) : null}
       </div>
     </GlassCard>
   );

@@ -120,11 +120,11 @@ function TeamInline({ name, logo, tone }: { name: string; logo?: string; tone: T
 /* ------------------------------------------------------------------ */
 
 const DECISION_META: Record<Decision, { tone: Tone; icon: string; title: string; hint: string }> = {
-  reschedule: { tone: "info", icon: ICONS.calendar, title: "Reschedule", hint: "Give the cancelled fixture a new kickoff" },
+  reschedule: { tone: "info", icon: ICONS.calendar, title: "Reschedule Match", hint: "Give the cancelled fixture a new kickoff" },
   resume: { tone: "primary", icon: ICONS.clock, title: "Resume", hint: "Continue from the saved score and clock" },
   replay: { tone: "accent", icon: ICONS.flag, title: "Replay", hint: "Archive this attempt and restart at 0–0" },
-  official_result: { tone: "gold", icon: ICONS.trophy, title: "Official result", hint: "Committee awards a final score" },
-  void: { tone: "success", icon: ICONS.alert, title: "Void", hint: "No points, goals or stats awarded" },
+  official_result: { tone: "gold", icon: ICONS.trophy, title: "Official Result", hint: "Committee awards a final score" },
+  void: { tone: "success", icon: ICONS.alert, title: "Void Match", hint: "No points, goals or stats awarded" },
 };
 
 const glassBase = "relative overflow-hidden rounded-2xl border p-4 sm:p-5 ";
@@ -305,7 +305,7 @@ export function MatchResolutionSection({ seasonId, match, isAdmin, onMatchUpdate
             <Glow tone="gold" />
             <div className="relative grid gap-4">
               <div className="flex items-start justify-between gap-3">
-                <ToneHeader tone="gold" icon={<ToneIcon d={ICONS.note} />} title="Committee record" description="Saved in the match history" />
+                <ToneHeader tone="gold" icon={<ToneIcon d={ICONS.note} />} title="Committee Record" description="Saved in the match history" />
                 <span className={pillClass("gold")}>{decisionLabel(resolution.decision)}</span>
               </div>
               <div className="grid gap-2 sm:grid-cols-2">
