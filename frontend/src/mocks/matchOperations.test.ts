@@ -308,7 +308,7 @@ test("match pause display clears after a resume and does not show for non-live s
 
 test("scheduled fixtures do not expose a started clock", () => {
   const scheduled = match({ status: "scheduled", actualStartedAt: null, phase: null });
-  assert.equal(formatMatchClock(scheduled), "Not started");
+  assert.equal(formatMatchClock(scheduled), "Not Started");
 });
 
 

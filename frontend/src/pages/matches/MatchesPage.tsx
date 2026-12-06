@@ -473,7 +473,7 @@ export function MatchesPage({
                 <Button onClick={openCreate}>
                   <span className="inline-flex items-center gap-1.5">
                     <PlusIcon />
-                    Create fixture
+                    Create Fixture
                   </span>
                 </Button>
               ) : null}
@@ -490,7 +490,7 @@ export function MatchesPage({
               <Button onClick={openCreate}>
                 <span className="inline-flex items-center gap-1.5">
                   <PlusIcon />
-                  Create fixture
+                  Create Fixture
                 </span>
               </Button>
             ) : undefined
@@ -632,7 +632,7 @@ export function MatchesPage({
             <p className="mt-1 text-sm text-muted">{selectedSeason.isGroupStageCompleted ? "Knockout fixture management is unlocked. Reopen only when group-stage corrections are needed." : "Finalize after all group fixtures are resolved to confirm qualification and eliminate non-qualifying teams."}</p>
           </div>
           <Button variant={selectedSeason.isGroupStageCompleted ? "surface" : "primary"} disabled={saving} onClick={() => void handleGroupStageAction()}>
-            {saving ? "Please wait…" : selectedSeason.isGroupStageCompleted ? "Reopen group stage" : "Finalize group stage"}
+            {saving ? "Please wait…" : selectedSeason.isGroupStageCompleted ? "Reopen Group Stage" : "Finalize Group Stage"}
           </Button>
         </GlassCard>
       ) : null}
@@ -857,7 +857,7 @@ export function MatchesPage({
       <Drawer
         open={open}
         tone={HERO_TONE}
-        title={`${editingMatch ? "Edit fixture" : "Create fixture"} · ${selectedSeason?.name ?? ""}`}
+        title={`${editingMatch ? "Edit Fixture" : "Create Fixture"} · ${selectedSeason?.name ?? ""}`}
         onClose={() => {
           setOpen(false);
           setEditingMatch(null);

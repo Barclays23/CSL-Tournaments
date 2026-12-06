@@ -144,7 +144,7 @@ export function formatMatchClock(match: SeasonMatch, now = Date.now()): string {
     if (phase === "penalty_shootout") return "Penalty Shootout";
     if (phase === "penalty_shootout_completed") return "Shootout Complete";
     if (phase === "full_time") return "Full Time";
-    return "Not started";
+    return "Not Started";
   }
   const elapsed = getPeriodElapsedSeconds(match, finalPeriod, now);
   const nominal = getPeriodLengthMinutes(match, finalPeriod) * 60;
@@ -251,7 +251,7 @@ export function formatMatchEventTime(
 
 export function getMatchPhaseLabel(phase: SeasonMatch["phase"]): string {
   switch (phase) {
-    case null: return "Not started";
+    case null: return "Not Started";
     case "first_half": return "First Half";
     case "half_time": return "Half Time";
     case "second_half": return "Second Half";

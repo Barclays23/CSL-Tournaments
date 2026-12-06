@@ -3,6 +3,8 @@ import { useNavigate } from "@tanstack/react-router";
 import { LoadingSpinner } from "@/components/ui/LoadingSpinner";
 import { useAuth } from "@/contexts/AuthContext";
 
+
+
 export function AdminRoute({ children }: { children: ReactNode }) {
   const { user, isLoading } = useAuth();
   const navigate = useNavigate();

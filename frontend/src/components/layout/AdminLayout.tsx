@@ -6,6 +6,9 @@ import { APP_CONFIG } from "@/constants/app.constants";
 import { Footer } from "@/components/layout/Footer";
 import { ThemeToggle } from "@/components/layout/ThemeToggle";
 import { IconButton } from "@/components/ui/IconButton";
+import { Footer2 } from "@/components/layout/Footer2";
+
+
 
 export function AdminLayout() {
   const [collapsed, setCollapsed] = useState(false);
@@ -53,6 +56,7 @@ export function AdminLayout() {
         </main>
 
         <Footer />
+        <Footer2 />
       </div>
     </div>
   );

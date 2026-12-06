@@ -442,10 +442,10 @@ export function MatchStatusManager({
               {match.status === "live" || match.status === "completed"
                 ? hasStartedClock
                   ? formatMatchClock(match, now)
-                  : "Not started"
+                  : "Not Started"
                 : match.actualStartedAt
                   ? "Clock stopped"
-                  : "Not started"}
+                  : "Not Started"}
               {match.status === "live" && isTimedPlayingMatchPhase(match.phase)
                 ? ` · ${match.clock.isRunning ? "Clock Running" : pausedDetails ? "Clock Paused" : "Clock Stopped"}`
                 : ""}

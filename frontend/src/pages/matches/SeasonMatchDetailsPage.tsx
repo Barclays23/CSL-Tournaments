@@ -406,6 +406,7 @@ export function SeasonMatchDetailsPage(props: {
       setSavingCard(false);
     }
   };
+  
   const beginCardEdit = (cardId: string) => {
     if (!canManageCards) return;
     const card = (match.cards ?? []).find((item) => item._id === cardId);
@@ -421,6 +422,7 @@ export function SeasonMatchDetailsPage(props: {
     setCardAddedMinutes(card.addedMinutes ?? timing.addedMinutes);
     setCardOpen(true);
   };
+  
   const removeCard = async (cardId: string) => {
     if (!canManageCards) return;
     const reason = await confirm.withInput({
@@ -445,6 +447,7 @@ export function SeasonMatchDetailsPage(props: {
       );
     }
   };
+
   const saveShootout = async (value: MatchShootoutWrite) => {
     if (!canManageShootout) return;
     setSavingShootout(true);
@@ -481,6 +484,7 @@ export function SeasonMatchDetailsPage(props: {
     setGoalAddedMinutes(timing.addedMinutes);
     setGoalOpen(true);
   };
+
   const openCardDrawer = () => {
     setEditingCardId(null);
     setCardTeamId(home.id);
@@ -492,6 +496,7 @@ export function SeasonMatchDetailsPage(props: {
     setCardAddedMinutes(timing.addedMinutes);
     setCardOpen(true);
   };
+
   const saveCorrection = async (data: SeasonMatchCorrectionWrite) => {
     if (!canAccessAdminTools || !canManageActiveSeason) return;
     setSavingCorrection(true);
@@ -512,6 +517,7 @@ export function SeasonMatchDetailsPage(props: {
       setSavingCorrection(false);
     }
   };
+
   const saveFixture = async (values: SeasonMatchWrite) => {
     if (!canAccessAdminTools || !showEdit) return;
     setSavingMatch(true);
@@ -529,6 +535,7 @@ export function SeasonMatchDetailsPage(props: {
       setSavingMatch(false);
     }
   };
+
   const updateMatchData = (updatedMatch: SeasonMatch) => {
     matchQuery.setData((current) =>
       current ? { ...current, data: updatedMatch } : current,
@@ -590,185 +597,185 @@ export function SeasonMatchDetailsPage(props: {
 
       {canAccessAdminTools ? (
         <MatchDetailDrawers
-        goalProps={{
-          open: goalOpen,
-          onClose: () => {
-            setGoalReason("");
-            setGoalOpen(false);
-            setEditingGoalId(null);
-            setGoalTeamId("");
-            setGoalPlayerId("");
-            setGoalType("normal");
-            setGoalPeriod(null);
-            setGoalAddedMinutes(0);
-          },
-          editing: editingGoalId !== null,
-          home,
-          away,
-          scoringTeamId,
-          onScoringTeamChange: (id) => {
-            setGoalTeamId(id);
-            setGoalPlayerId("");
-          },
-          goalType,
-          onGoalTypeChange: (type) => {
-            setGoalType(type);
-            setGoalPlayerId("");
-          },
-          selectedPlayerId: goalPlayerId,
-          onPlayerChange: setGoalPlayerId,
-          period: goalPeriod,
-          periodOptions: availableEventPeriods,
-          onPeriodChange: (value) => {
-            const timing = getDefaultEventTiming(match, Date.now());
-            setGoalPeriod(value);
-            setGoalMinute(
-              value === timing.period
-                ? timing.minute
-                : getPeriodBoundaryMinute(match, value),
-            );
-            setGoalAddedMinutes(0);
-          },
-          minute: goalMinute,
-          onMinuteChange: (value) => {
-            setGoalMinute(value);
-            setGoalAddedMinutes(0);
-          },
-          addedMinutes: goalAddedMinutes,
-          onAddedMinutesChange: setGoalAddedMinutes,
-          reason: goalReason,
-          onReasonChange: setGoalReason,
-          match,
-          stoppageTimeAllowed: goalStoppageTimeAllowed,
-          players: eligibleGoalPlayers
-            .map((lot) => {
-              const player = lotPlayer(lot);
-              return player
-                ? {
-                    id: player._id,
-                    name: player.name,
-                    profilePic: player.profilePic,
-                    jerseyNo: lot.jerseyNo,
-                  }
-                : null;
-            })
-            .filter(
-              (player): player is NonNullable<typeof player> => player !== null,
-            ),
-          saving: savingGoal,
-          error: lotsQuery.error,
-          onSubmit: saveGoal,
-        }}
-        cardProps={{
-          open: cardOpen,
-          onClose: () => {
-            setCardReason("");
-            setCardOpen(false);
-            setEditingCardId(null);
-            setCardTeamId("");
-            setCardPlayerId("");
-            setCardType("yellow_card");
-            setCardPeriod(null);
-            setCardAddedMinutes(0);
-          },
-          editing: editingCardId !== null,
-          home: { id: home.id, name: home.name },
-          away: { id: away.id, name: away.name },
-          teamId: cardTeamId || home.id,
-          onTeamChange: setCardTeamId,
-          cardType,
-          onCardTypeChange: setCardType,
-          playerId: cardPlayerId,
-          onPlayerChange: setCardPlayerId,
-          period: cardPeriod,
-          periodOptions: availableEventPeriods,
-          onPeriodChange: (value) => {
-            const timing = getDefaultEventTiming(match, Date.now());
-            setCardPeriod(value);
-            setCardMinute(
-              value === timing.period
-                ? timing.minute
-                : getPeriodBoundaryMinute(match, value),
-            );
-            setCardAddedMinutes(0);
-          },
-          minute: cardMinute,
-          onMinuteChange: (value) => {
-            setCardMinute(value);
-            setCardAddedMinutes(0);
-          },
-          addedMinutes: cardAddedMinutes,
-          onAddedMinutesChange: setCardAddedMinutes,
-          reason: cardReason,
-          onReasonChange: setCardReason,
-          match,
-          stoppageTimeAllowed: cardStoppageTimeAllowed,
-          players: eligibleCardPlayers
-            .map((lot) => {
-              const player = lotPlayer(lot);
-              return player
-                ? { id: player._id, name: player.name, jerseyNo: lot.jerseyNo }
-                : null;
-            })
-            .filter(
-              (player): player is NonNullable<typeof player> => player !== null,
-            ),
-          saving: savingCard,
-          error: lotsQuery.error,
-          onSubmit: saveCard,
-        }}
-        shootoutProps={{
-          open: shootoutOpen,
-          onClose: () => setShootoutOpen(false),
-          home: { id: home.id, name: home.name },
-          away: { id: away.id, name: away.name },
-          shootout: match.penaltyShootout,
-          players: shootoutPlayers,
-          saving: savingShootout,
-          onSubmit: (value) => void saveShootout(value),
-        }}
-        correctionProps={
-          correctionOpen
-            ? {
-                open: true,
-                onClose: () => setCorrectionOpen(false),
-                match,
-                home: { id: home.id, name: home.name },
-                away: { id: away.id, name: away.name },
-                players: (lotsQuery.data?.data ?? []).flatMap((lot) => {
-                  const player = lotPlayer(lot);
-                  return player
-                    ? [
-                        {
-                          id: player._id,
-                          name: player.name,
-                          seasonTeamId: lotTeamId(lot),
-                        },
-                      ]
-                    : [];
-                }),
-                saving: savingCorrection,
-                onSubmit: saveCorrection,
-              }
-            : null
-        }
+          goalProps={{
+            open: goalOpen,
+            onClose: () => {
+              setGoalReason("");
+              setGoalOpen(false);
+              setEditingGoalId(null);
+              setGoalTeamId("");
+              setGoalPlayerId("");
+              setGoalType("normal");
+              setGoalPeriod(null);
+              setGoalAddedMinutes(0);
+            },
+            editing: editingGoalId !== null,
+            home,
+            away,
+            scoringTeamId,
+            onScoringTeamChange: (id) => {
+              setGoalTeamId(id);
+              setGoalPlayerId("");
+            },
+            goalType,
+            onGoalTypeChange: (type) => {
+              setGoalType(type);
+              setGoalPlayerId("");
+            },
+            selectedPlayerId: goalPlayerId,
+            onPlayerChange: setGoalPlayerId,
+            period: goalPeriod,
+            periodOptions: availableEventPeriods,
+            onPeriodChange: (value) => {
+              const timing = getDefaultEventTiming(match, Date.now());
+              setGoalPeriod(value);
+              setGoalMinute(
+                value === timing.period
+                  ? timing.minute
+                  : getPeriodBoundaryMinute(match, value),
+              );
+              setGoalAddedMinutes(0);
+            },
+            minute: goalMinute,
+            onMinuteChange: (value) => {
+              setGoalMinute(value);
+              setGoalAddedMinutes(0);
+            },
+            addedMinutes: goalAddedMinutes,
+            onAddedMinutesChange: setGoalAddedMinutes,
+            reason: goalReason,
+            onReasonChange: setGoalReason,
+            match,
+            stoppageTimeAllowed: goalStoppageTimeAllowed,
+            players: eligibleGoalPlayers
+              .map((lot) => {
+                const player = lotPlayer(lot);
+                return player
+                  ? {
+                      id: player._id,
+                      name: player.name,
+                      profilePic: player.profilePic,
+                      jerseyNo: lot.jerseyNo,
+                    }
+                  : null;
+              })
+              .filter(
+                (player): player is NonNullable<typeof player> => player !== null,
+              ),
+            saving: savingGoal,
+            error: lotsQuery.error,
+            onSubmit: saveGoal,
+          }}
+          cardProps={{
+            open: cardOpen,
+            onClose: () => {
+              setCardReason("");
+              setCardOpen(false);
+              setEditingCardId(null);
+              setCardTeamId("");
+              setCardPlayerId("");
+              setCardType("yellow_card");
+              setCardPeriod(null);
+              setCardAddedMinutes(0);
+            },
+            editing: editingCardId !== null,
+            home: { id: home.id, name: home.name },
+            away: { id: away.id, name: away.name },
+            teamId: cardTeamId || home.id,
+            onTeamChange: setCardTeamId,
+            cardType,
+            onCardTypeChange: setCardType,
+            playerId: cardPlayerId,
+            onPlayerChange: setCardPlayerId,
+            period: cardPeriod,
+            periodOptions: availableEventPeriods,
+            onPeriodChange: (value) => {
+              const timing = getDefaultEventTiming(match, Date.now());
+              setCardPeriod(value);
+              setCardMinute(
+                value === timing.period
+                  ? timing.minute
+                  : getPeriodBoundaryMinute(match, value),
+              );
+              setCardAddedMinutes(0);
+            },
+            minute: cardMinute,
+            onMinuteChange: (value) => {
+              setCardMinute(value);
+              setCardAddedMinutes(0);
+            },
+            addedMinutes: cardAddedMinutes,
+            onAddedMinutesChange: setCardAddedMinutes,
+            reason: cardReason,
+            onReasonChange: setCardReason,
+            match,
+            stoppageTimeAllowed: cardStoppageTimeAllowed,
+            players: eligibleCardPlayers
+              .map((lot) => {
+                const player = lotPlayer(lot);
+                return player
+                  ? { id: player._id, name: player.name, jerseyNo: lot.jerseyNo }
+                  : null;
+              })
+              .filter(
+                (player): player is NonNullable<typeof player> => player !== null,
+              ),
+            saving: savingCard,
+            error: lotsQuery.error,
+            onSubmit: saveCard,
+          }}
+          shootoutProps={{
+            open: shootoutOpen,
+            onClose: () => setShootoutOpen(false),
+            home: { id: home.id, name: home.name },
+            away: { id: away.id, name: away.name },
+            shootout: match.penaltyShootout,
+            players: shootoutPlayers,
+            saving: savingShootout,
+            onSubmit: (value) => void saveShootout(value),
+          }}
+          correctionProps={
+            correctionOpen
+              ? {
+                  open: true,
+                  onClose: () => setCorrectionOpen(false),
+                  match,
+                  home: { id: home.id, name: home.name },
+                  away: { id: away.id, name: away.name },
+                  players: (lotsQuery.data?.data ?? []).flatMap((lot) => {
+                    const player = lotPlayer(lot);
+                    return player
+                      ? [
+                          {
+                            id: player._id,
+                            name: player.name,
+                            seasonTeamId: lotTeamId(lot),
+                          },
+                        ]
+                      : [];
+                  }),
+                  saving: savingCorrection,
+                  onSubmit: saveCorrection,
+                }
+              : null
+          }
         />
       ) : null}
 
       {canAccessAdminTools ? (
         <MatchFixtureEditDrawer
-        open={editing}
-        saving={savingMatch}
-        onClose={() => setEditing(false)}
-        formProps={{
-          season: selectedSeason,
-          seasonTeams: teamsQuery.data?.data ?? [],
-          groups: groupsQuery.data?.data ?? [],
-          venues: venuesQuery.data?.data ?? [],
-          match,
-          submitting: savingMatch,
-          onSubmit: saveFixture,
-        }}
+          open={editing}
+          saving={savingMatch}
+          onClose={() => setEditing(false)}
+          formProps={{
+            season: selectedSeason,
+            seasonTeams: teamsQuery.data?.data ?? [],
+            groups: groupsQuery.data?.data ?? [],
+            venues: venuesQuery.data?.data ?? [],
+            match,
+            submitting: savingMatch,
+            onSubmit: saveFixture,
+          }}
         />
       ) : null}
     </PageContainer>

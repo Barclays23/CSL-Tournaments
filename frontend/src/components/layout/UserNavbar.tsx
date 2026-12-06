@@ -21,6 +21,8 @@ export function UserNavbar() {
   });
   const hash = useRouterState({ select: (state) => state.location.hash });
   const { isAuthenticated, isAdmin, user } = useAuth();
+
+  
   return (
     <header className="sticky top-0 z-40 border-b border-line bg-glass backdrop-blur-xl">
       <div className="mx-auto flex h-16 max-w-7xl items-center gap-3 px-4 sm:px-6 lg:px-8">

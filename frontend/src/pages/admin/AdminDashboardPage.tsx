@@ -40,11 +40,11 @@ function DashboardBody() {
             <StatCard label="Goals" value={data.totalGoals} />
           </div>
           <div className="mt-6 flex flex-wrap gap-2">
-            <Link to="/admin/players"><Button size="sm">Add player</Button></Link>
-            <Link to="/admin/teams"><Button size="sm" variant="surface">Add team</Button></Link>
-            <Link to="/admin/managers"><Button size="sm" variant="surface">Add manager</Button></Link>
-            <Link to="/admin/sponsors"><Button size="sm" variant="surface">Add sponsor</Button></Link>
-            <Link to="/admin/matches"><Button size="sm" variant="surface">Create fixture</Button></Link>
+            <Link to="/admin/players"><Button size="sm">Add Player</Button></Link>
+            <Link to="/admin/teams"><Button size="sm" variant="surface">Add Team</Button></Link>
+            <Link to="/admin/managers"><Button size="sm" variant="surface">Add Manager</Button></Link>
+            <Link to="/admin/sponsors"><Button size="sm" variant="surface">Add Sponsor</Button></Link>
+            <Link to="/admin/matches"><Button size="sm" variant="surface">Create Fixture</Button></Link>
             <Link to="/admin/seasons"><Button size="sm" variant="surface">Seasons</Button></Link>
             <Link to="/admin/users"><Button size="sm" variant="surface">Users</Button></Link>
             <Link to="/admin/organizers"><Button size="sm" variant="surface">Organizers</Button></Link>
