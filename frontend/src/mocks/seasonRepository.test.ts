@@ -1437,7 +1437,7 @@ function seedTossEligibleMockFixture(stage: MockSeasonMatch["stage"] = "quarter_
     goal({ _id: "e00000000000000000000032", scoringSeasonTeamRef: stored.awaySeasonTeamRef, minute: 24 }),
   ];
   commitSeasonDb(db);
-  return seeded;
+  return { ...seeded, match: stored };
 }
 
 test("mock Toss decision completes an eligible knockout, preserves goals and eliminates the loser", async () => {
