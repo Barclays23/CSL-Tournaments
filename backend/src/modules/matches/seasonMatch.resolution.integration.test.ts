@@ -249,6 +249,11 @@ test("Toss completes a tied knockout match, preserves its score/events and elimi
   assert.equal(response.tossDecision?.reason, "The competition committee resolved the tied knockout match by Toss.");
   assert.equal(response.goals.length, 2);
   assert.equal(response.cards.length, 1);
+  assert.deepEqual(response.clock, initial.clock);
+  assert.equal(response.phase, initial.phase);
+  assert.deepEqual(response.resolutionHistory, initial.resolutionHistory);
+  assert.equal(h.writes[0].action, "toss_decision");
+  assert.equal(h.writes[0].reason, "The competition committee resolved the tied knockout match by Toss.");
   assert.deepEqual((h.writes[0].options as { seasonTeamStatusChanges?: unknown[] }).seasonTeamStatusChanges, [{
     seasonTeamId: id.away,
     reason: "Knockout result: eliminated after Match 12 (quarter_final). Decision: Toss.",
@@ -308,4 +313,17 @@ test("Toss is disabled for group fixtures and duplicate Toss decisions are rejec
     tossDecision: { winnerSeasonTeamRef: new Types.ObjectId(id.home), reason: "Already decided", decidedAt: new Date(), decidedBy: new Types.ObjectId(id.admin) },
   } as SeasonMatchEntity);
   await expectError(() => completed.service.decideByToss(id.match, { winnerSeasonTeamRef: id.home, reason: "Repeat Toss" }, id.admin), "MATCH_ALREADY_DECIDED_BY_TOSS");
+});
+
+test("Toss in a semifinal keeps the loser eligible for the third-place match", async () => {
+  const initial = {
+    ...interruptedMatch("semi_final"),
+    status: "live" as const,
+    phase: "regular_full_time" as const,
+    tieBreakingRules: { extraTime: { isAllowed: false, durationMinutes: 10 }, penaltyShootout: { isAllowed: false } },
+  };
+  const h = harness(initial);
+  const response = await h.service.decideByToss(id.match, { winnerSeasonTeamRef: id.home, reason: "Semifinal Toss decision" }, id.admin);
+  assert.equal(response.winnerSeasonTeamRef, id.home);
+  assert.deepEqual((h.writes[0].options as { seasonTeamStatusChanges?: unknown[] }).seasonTeamStatusChanges, []);
 });
