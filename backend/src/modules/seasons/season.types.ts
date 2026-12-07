@@ -39,8 +39,8 @@ export interface SeasonFields {
   groupStageEnabled: boolean;
   isGroupStageCompleted: boolean;
   knockoutQualifiersPerGroup: number;
-  knockoutStages: SeasonKnockoutStage[];
-  thirdPlaceMatchEnabled: boolean;
+  knockoutStages?: SeasonKnockoutStage[];
+  thirdPlaceMatchEnabled?: boolean;
   homeAndAwayFixtures: boolean;
   status: SeasonStatus;
   historyCompleteness: SeasonHistoryCompleteness;
