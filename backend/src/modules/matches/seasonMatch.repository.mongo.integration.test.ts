@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import mongoose, { Types } from "mongoose";
+import { MongoServerError } from "mongodb";
 import test from "node:test";
 import { AppError } from "../../shared/errors/appError.js";
 import { SeasonMatchRepository } from "./seasonMatch.repository.js";
@@ -242,13 +243,14 @@ test("MongoDB repository resolution and correction transactions", { skip: skipRe
     assert.ok(existing);
     const originalUpdateOne = SeasonTeamModel.updateOne;
     let attempts = 0;
-    class TransientTransactionTestError extends Error {
-      hasErrorLabel(label: string): boolean { return label === "TransientTransactionError"; }
-    }
     (SeasonTeamModel as any).updateOne = function (...args: any[]) {
       attempts += 1;
       if (attempts === 1) {
-        return { exec: async () => { throw new TransientTransactionTestError("Injected transient transaction error"); } };
+        return { exec: async () => {
+          const error = new MongoServerError({ message: "Injected transient transaction error", errmsg: "Injected transient transaction error" });
+          error.addErrorLabel("TransientTransactionError");
+          throw error;
+        } };
       }
       return originalUpdateOne.apply(SeasonTeamModel, args as Parameters<typeof SeasonTeamModel.updateOne>);
     };
