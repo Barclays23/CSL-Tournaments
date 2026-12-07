@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/Button";
 import { CollapsibleSection } from "@/components/ui/CollapsibleSection";
@@ -27,20 +27,6 @@ function decisionLabel(decision: string): string {
 }
 
 /* ------------------------------------------------------------------ */
-/* Team helpers                                                        */
-/* ------------------------------------------------------------------ */
-
-
-function TeamInline({ name, logo, tone }: { name: string; logo?: string; tone: Tone }) {
-  return (
-    <span className="inline-flex items-center gap-2">
-      <TeamBadge name={name} logo={logo} tone={tone} size="sm" />
-      <span className="font-semibold text-fg">{name}</span>
-    </span>
-  );
-}
-
-/* ------------------------------------------------------------------ */
 /* Decision metadata — each choice owns a tone                         */
 /* ------------------------------------------------------------------ */
 
@@ -58,14 +44,7 @@ function Glow({ tone }: { tone: Tone }) {
   return <div aria-hidden="true" className={"pointer-events-none absolute inset-0 " + TONES[tone].glow} />;
 }
 
-function Stat({ tone, label, children }: { tone: Tone; label: string; children: ReactNode }) {
-  return (
-    <div className={"grid gap-1 rounded-xl border px-3 py-2.5 " + TONES[tone].cardOff}>
-      <p className={"text-[11px] font-semibold uppercase tracking-[0.14em] " + TONES[tone].text}>{label}</p>
-      <div className="text-sm text-fg">{children}</div>
-    </div>
-  );
-}
+
 
 /* ------------------------------------------------------------------ */
 /* Main component                                                      */
