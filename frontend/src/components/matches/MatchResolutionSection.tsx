@@ -100,6 +100,7 @@ export function MatchResolutionSection({ seasonId, match, isAdmin, onMatchUpdate
   }, [match.status, match.stage]);
 
   if (!isAdmin && !resolution && !isInterrupted) return null;
+  if (match.tossDecision) return null;
   if (!isAdmin && !resolution && isInterrupted) return null;
   if (!isInterrupted && !resolution) return null;
 
