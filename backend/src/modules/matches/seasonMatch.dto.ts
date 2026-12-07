@@ -18,7 +18,7 @@ import type {
   MatchResolutionDecision,
 } from "./seasonMatch.types.js";
 
-export interface SeasonMatchTossDecisionDto { winnerSeasonTeamRef: string; reason: string; decidedAt: string; decidedBy: string; }
+export interface SeasonMatchTossDecisionDto { decision: "toss"; winnerSeasonTeamRef: string; reason: string; decidedAt: string; decidedBy: string; }
 export interface SeasonMatchResolutionDto {
   decision: MatchResolutionDecision;
   reason: string;
