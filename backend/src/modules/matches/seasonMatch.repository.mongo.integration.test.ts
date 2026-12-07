@@ -8,6 +8,7 @@ import { SeasonMatchModel } from "./seasonMatch.model.js";
 import type { SeasonMatchEntity, SeasonMatchFields, MatchAuditHistoryEntry } from "./seasonMatch.types.js";
 import { SeasonModel } from "../seasons/season.model.js";
 import { SeasonTeamModel } from "../seasonTeams/seasonTeam.model.js";
+import { VenueModel } from "../venues/venue.model.js";
 import type { SeasonTeamStatus } from "../seasonTeams/seasonTeam.types.js";
 import { knockoutEliminationReason } from "./seasonMatch.eliminationRules.js";
 import { SeasonMatchService } from "./seasonMatch.service.js";
@@ -136,8 +137,19 @@ async function clearAndSeed() {
     SeasonMatchModel.deleteMany({}).exec(),
     SeasonTeamModel.deleteMany({}).exec(),
     SeasonModel.deleteMany({}).exec(),
+    VenueModel.deleteMany({}).exec(),
   ]);
   await SeasonModel.collection.insertOne(rawSeason());
+  await VenueModel.collection.insertOne({
+    _id: ids.venue,
+    name: "Integration Test Venue",
+    normalizedName: "integration-test-venue",
+    location: null,
+    notes: null,
+    status: "active",
+    createdAt: new Date("2026-11-20T10:00:00.000Z"),
+    updatedAt: new Date("2026-11-20T10:00:00.000Z"),
+  });
   await SeasonTeamModel.collection.insertMany([
     rawTeam(ids.home, "active"),
     rawTeam(ids.away, "eliminated", [{
