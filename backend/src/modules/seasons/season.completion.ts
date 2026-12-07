@@ -86,13 +86,24 @@ export function getSeasonCompletionBlockers(snapshot: SeasonCompletionSnapshot):
     blockers.push(`${invalidKnockout.length} completed knockout match(es) are missing a valid participant winner`);
   }
 
+  const verifiedFinalLosers = new Set<string>();
+  for (const match of snapshot.matches) {
+    if (match.stage !== "final" || match.status !== "completed") continue;
+    const home = id(match.homeSeasonTeamRef);
+    const away = id(match.awaySeasonTeamRef);
+    const winner = id(match.winnerSeasonTeamRef);
+    if (!winner || (winner !== home && winner !== away)) continue;
+    verifiedFinalLosers.add(winner === home ? away : home);
+  }
+
   const mandatoryAward = (type: "champions" | "runner_up"): string | null => {
     const records = snapshot.awards.filter((award) => award.awardType === type);
     if (records.length !== 1 || records[0]?.recipients.length !== 1) return null;
     const recipient = records[0].recipients[0];
     if (!recipient || recipient.recipientType !== "season_team" || id(recipient.playerRef)) return null;
     const teamId = id(recipient.seasonTeamRef);
-    return teamId && eligibleTeamIds.has(teamId) ? teamId : null;
+    const eligible = eligibleTeamIds.has(teamId) || (type === "runner_up" && verifiedFinalLosers.has(teamId));
+    return teamId && eligible ? teamId : null;
   };
 
   const champion = mandatoryAward("champions");
