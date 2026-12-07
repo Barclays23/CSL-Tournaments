@@ -235,16 +235,16 @@ export function assertMockPhaseTransitionAllowed(
   }
 }
 
-export function getMockRegularFullTimeOutcome(match: MockSeasonMatch, homeScore: number, awayScore: number): "complete" | "extra_time" | "penalty_shootout" {
+export function getMockRegularFullTimeOutcome(match: MockSeasonMatch, homeScore: number, awayScore: number): "complete" | "extra_time" | "penalty_shootout" | "unresolved" {
   if (homeScore !== awayScore || match.stage === "group") return "complete";
   if (match.tieBreakingRules.extraTime.isAllowed) return "extra_time";
   if (match.tieBreakingRules.penaltyShootout.isAllowed) return "penalty_shootout";
-  return "complete";
+  return "unresolved";
 }
 
-export function getMockExtraTimeOutcome(match: MockSeasonMatch, homeScore: number, awayScore: number): "complete" | "penalty_shootout" {
+export function getMockExtraTimeOutcome(match: MockSeasonMatch, homeScore: number, awayScore: number): "complete" | "penalty_shootout" | "unresolved" {
   if (homeScore !== awayScore) return "complete";
-  return match.tieBreakingRules.penaltyShootout.isAllowed ? "penalty_shootout" : "complete";
+  return match.tieBreakingRules.penaltyShootout.isAllowed ? "penalty_shootout" : "unresolved";
 }
 
 
