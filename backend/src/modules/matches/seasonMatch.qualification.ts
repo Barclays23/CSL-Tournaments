@@ -18,9 +18,9 @@ export function groupStageQualifiers(teams: QualificationTeam[], matches: Qualif
     const rows = new Map(standings.map((row) => [id(row.team._id), row]));
     for (const match of matches) {
       if (match.stage !== "group") continue;
-      const official = match.status === "cancelled" || match.status === "abandoned" ? match.resolution : null;
+      const official = match.resolution?.decision === "official_result" ? match.resolution : null;
+      if (match.resolution?.decision === "void") continue;
       if (match.status !== "completed" && official?.decision !== "official_result") continue;
-      if (official?.decision === "void") continue;
       const home = rows.get(id(match.homeSeasonTeamRef));
       const away = rows.get(id(match.awaySeasonTeamRef));
       if (!home || !away) continue;
