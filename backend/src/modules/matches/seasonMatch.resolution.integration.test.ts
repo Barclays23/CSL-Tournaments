@@ -284,7 +284,7 @@ test("Toss rejects an existing winner, a non-tied score, and a match that never 
   });
   await expectError(() => notTied.service.decideByToss(id.match, { winnerSeasonTeamRef: id.home, reason: "Not tied" }, id.admin), "MATCH_TOSS_NOT_ELIGIBLE");
 
-  const notStarted = harness({ ...interruptedMatch("final"), actualStartedAt: null, status: "cancelled", phase: "scheduled" });
+  const notStarted = harness({ ...interruptedMatch("final"), actualStartedAt: null, status: "cancelled" });
   await expectError(() => notStarted.service.decideByToss(id.match, { winnerSeasonTeamRef: id.home, reason: "Never started" }, id.admin), "MATCH_TOSS_NOT_ELIGIBLE");
 });
 
