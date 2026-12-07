@@ -750,7 +750,7 @@ function mockKnockoutEligibleTeams(
     fail(409, "This knockout stage is not configured for the season.", "KNOCKOUT_STAGE_NOT_CONFIGURED");
   }
 
-  let initialParticipants = new Set<string>();
+  let initialParticipants: Set<string>;
   if (season.groupStageEnabled !== false) {
     if (season.isGroupStageCompleted !== true) fail(409, "The group stage has not been finalized. Complete all group-stage fixtures and finalize the group stage before creating or editing knockout fixtures.", "GROUP_STAGE_NOT_COMPLETED");
     const groupMatches = db.matches.filter((match) => match.seasonRef === season._id && match.stage === "group");
