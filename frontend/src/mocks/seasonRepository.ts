@@ -3993,6 +3993,8 @@ export const seasonPreviewRepository = {
       groupStageEnabled: input.groupStageEnabled ?? true,
       isGroupStageCompleted: false,
       knockoutQualifiersPerGroup: input.knockoutQualifiersPerGroup ?? 1,
+      knockoutStages: input.knockoutStages ?? ["round_of_16", "quarter_final", "semi_final", "final"],
+      thirdPlaceMatchEnabled: input.thirdPlaceMatchEnabled ?? true,
       homeAndAwayFixtures: input.homeAndAwayFixtures ?? false,
       status: "draft",
       auctionLifecycleStatus: "not_started",
@@ -4086,6 +4088,18 @@ export const seasonPreviewRepository = {
         "Points, tiebreaker, match and group-stage rules are locked after the first fixture",
       );
     }
+    const effectiveStages = input.knockoutStages ?? season.knockoutStages ?? ["round_of_16", "quarter_final", "semi_final", "final"];
+    const effectiveThirdPlace = input.thirdPlaceMatchEnabled ?? season.thirdPlaceMatchEnabled ?? true;
+    const positions = effectiveStages.map((stage) => ["round_of_16", "quarter_final", "semi_final", "final"].indexOf(stage));
+    if (!effectiveStages.length || new Set(effectiveStages).size !== effectiveStages.length || positions.some((position, index) => position < 0 || (index > 0 && position <= positions[index - 1])) || effectiveStages.at(-1) !== "final" || (effectiveThirdPlace && !effectiveStages.includes("semi_final"))) {
+      fail(422, "Invalid knockout format. Select unique stages in the correct order, include Final, and enable third-place only with Semi-Final.", "INVALID_KNOCKOUT_FORMAT");
+    }
+    const knockoutFormatChanged =
+      (input.knockoutStages !== undefined && input.knockoutStages.join("|") !== (season.knockoutStages ?? ["round_of_16", "quarter_final", "semi_final", "final"]).join("|")) ||
+      (input.thirdPlaceMatchEnabled !== undefined && input.thirdPlaceMatchEnabled !== (season.thirdPlaceMatchEnabled ?? true));
+    if (knockoutFormatChanged && matches.some((match) => match.stage !== "group")) {
+      fail(409, "Knockout format cannot be changed while knockout fixtures exist. Existing participants and results must be preserved.", "KNOCKOUT_FORMAT_LOCKED");
+    }
     if (
       input.auctionSettings &&
       input.auctionSettings.seasonTeamCount < teams.length
@@ -4128,6 +4142,8 @@ export const seasonPreviewRepository = {
     const { matchRules, ...seasonPatch } = input;
     const patch: SeasonPatch = { ...seasonPatch };
     if (input.name !== undefined) patch.name = input.name.trim();
+    if (input.knockoutStages !== undefined) patch.knockoutStages = input.knockoutStages;
+    if (input.thirdPlaceMatchEnabled !== undefined) patch.thirdPlaceMatchEnabled = input.thirdPlaceMatchEnabled;
     if (input.auctionSettings)
       patch.auctionSettings = {
         ...season.auctionSettings,
