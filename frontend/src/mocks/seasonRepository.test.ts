@@ -1414,7 +1414,7 @@ test("mock Final winner correction is blocked while Champion or Runner-up awards
   );
 });
 
-async function seedTossEligibleMockFixture(stage: MockSeasonMatch["stage"] = "quarter_final") {
+function seedTossEligibleMockFixture(stage: MockSeasonMatch["stage"] = "quarter_final") {
   const seeded = seedMockSeasonMatch({
     stage,
     status: "live",
@@ -1441,7 +1441,7 @@ async function seedTossEligibleMockFixture(stage: MockSeasonMatch["stage"] = "qu
 }
 
 test("mock Toss decision completes an eligible knockout, preserves goals and eliminates the loser", async () => {
-  const { seasonId, match } = await seedTossEligibleMockFixture();
+  const { seasonId, match } = seedTossEligibleMockFixture();
   const goalsBefore = structuredClone(match.goals);
   const response = await seasonPreviewRepository.decideSeasonMatchByToss(seasonId, match._id, {
     winnerSeasonTeamRef: match.homeSeasonTeamRef,
@@ -1460,7 +1460,7 @@ test("mock Toss decision completes an eligible knockout, preserves goals and eli
 });
 
 test("mock Toss rejects group matches and configured deciding methods that are not complete", async () => {
-  const group = await seedTossEligibleMockFixture("group");
+  const group = seedTossEligibleMockFixture("group");
   await expectCode(() => seasonPreviewRepository.decideSeasonMatchByToss(group.seasonId, group.match._id, {
     winnerSeasonTeamRef: group.match.homeSeasonTeamRef, reason: "Group Toss",
   }), "GROUP_TOSS_NOT_CONFIGURED");
