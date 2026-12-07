@@ -207,22 +207,19 @@ export function calculateCompletedMatchWinner(
   const extraTimeAllowed=match.tieBreakingRules?.extraTime.isAllowed??false;
   const shootoutAllowed=match.tieBreakingRules?.penaltyShootout.isAllowed??false;
   if (score.homeScore === score.awayScore) {
-    if(extraTimeAllowed&&!["extra_time_completed","penalty_shootout_completed","full_time"].includes(match.phase??""))throw new AppError("This tied knockout match requires Extra Time before completion.",422,"EXTRA_TIME_REQUIRED");
-    if (!shootoutAllowed) return null;
-
-    const shootout = match.penaltyShootout;
-    if(match.tieBreakingRules?.penaltyShootout.isAllowed===false)return null;
-    if (!shootout || shootout.status !== "completed") {
-      throw new AppError(
-        "This knockout match is tied. Record and complete a penalty shootout before completing the match.",
-        422,
-        "SHOOTOUT_REQUIRED",
-        { penaltyShootout: "A completed penalty shootout is required to determine the winner." },
-      );
+    const phase = match.phase ?? null;
+    if (phase === "regular_full_time") {
+      if (extraTimeAllowed) throw new AppError("This tied knockout match must complete Extra Time before it can be decided.", 422, "EXTRA_TIME_REQUIRED");
+      if (shootoutAllowed) throw new AppError("This tied knockout match must complete a penalty shootout before it can be decided.", 422, "SHOOTOUT_REQUIRED");
     }
-
-    assertPenaltyShootoutScore(match, shootout);
-    return shootout.homeTeamScore > shootout.awayTeamScore ? homeId : awayId;
+    if (phase === "extra_time_completed" && shootoutAllowed) throw new AppError("This tied knockout match must complete a penalty shootout before it can be decided.", 422, "SHOOTOUT_REQUIRED");
+    if (phase === "penalty_shootout_completed") {
+      const shootout = match.penaltyShootout;
+      if (!shootout || shootout.status !== "completed") throw new AppError("The penalty shootout has not produced a completed result.", 422, "SHOOTOUT_REQUIRED");
+      assertPenaltyShootoutScore(match, shootout);
+      return shootout.homeTeamScore > shootout.awayTeamScore ? homeId : awayId;
+    }
+    throw new AppError("This knockout match is tied and has no remaining configured deciding method. It must remain unresolved until the Toss decision is available.", 409, "KNOCKOUT_DECISION_REQUIRED");
   }
 
   if (match.penaltyShootout) {
