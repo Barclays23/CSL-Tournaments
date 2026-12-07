@@ -1094,7 +1094,7 @@ test("mock knockout official result eliminates the losing SeasonTeam exactly onc
   assert.equal(response.data.status, "completed");
   assert.equal(responseRefId(response.data.winnerSeasonTeamRef), match.homeSeasonTeamRef);
   assert.equal(loser.status, "eliminated");
-  assert.equal(loser.participationHistory?.length, originalHistoryCount + 1);
+  assert.equal(readSeasonDb().seasonTeams.find(team => team._id === match.awaySeasonTeamRef)?.participationHistory?.length, originalHistoryCount + 1);
   assert.match(loser.participationHistory?.at(-1)?.reason ?? "", /Match 990 \(quarter_final\)/);
   await expectCode(
     () => seasonPreviewRepository.resolveSeasonMatch(seasonId, match._id, {
@@ -1121,9 +1121,12 @@ test("mock semifinal official result records the winner but keeps both semifinal
     decision: "official_result", homeScore: 2, awayScore: 1, reason: "Committee confirmed semifinal result",
   });
   assert.equal(responseRefId(response.data.winnerSeasonTeamRef), home._id);
-  assert.equal(home.status, "active");
-  assert.equal(away.status, "active");
-  assert.equal(away.participationHistory?.some(entry => entry.toStatus === "eliminated"), false);
+  const updatedTeams = readSeasonDb().seasonTeams;
+  const updatedHome = updatedTeams.find(team => team._id === match.homeSeasonTeamRef)!;
+  const updatedAway = updatedTeams.find(team => team._id === match.awaySeasonTeamRef)!;
+  assert.equal(updatedHome.status, "active");
+  assert.equal(updatedAway.status, "active");
+  assert.equal(Boolean(updatedAway.participationHistory?.some(entry => entry.toStatus === "eliminated")), false);
 });
 
 test("mock Void is accepted for group fixtures and rejected for knockout fixtures", async () => {
