@@ -763,7 +763,7 @@ export class SeasonMatchService implements ISeasonMatchService {
     return this.persistOperation(match, { penaltyShootout: shootout }, "shootout_update", actor);
   }
 
-  private score(match: { homeSeasonTeamRef: unknown; awaySeasonTeamRef: unknown; goals: Array<{ scoringSeasonTeamRef: unknown }>; resolution: SeasonMatchFields["resolution"] }): { homeScore: number; awayScore: number } {
+  private score(match: { homeSeasonTeamRef: unknown; awaySeasonTeamRef: unknown; goals: Array<{ scoringSeasonTeamRef: unknown }>; resolution?: SeasonMatchFields["resolution"] }): { homeScore: number; awayScore: number } {
     if (match.resolution?.decision === "void") return { homeScore: 0, awayScore: 0 };
     if (match.resolution?.decision === "official_result" && match.resolution.officialResult) {
       return {
