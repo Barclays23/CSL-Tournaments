@@ -481,6 +481,7 @@ export function MatchStatusManager({
 
   return (
     <>
+      <MatchTossDecisionSection seasonId={seasonId} match={match} isAdmin={isAdmin} onMatchUpdated={onMatchUpdated} />
       <CollapsibleSection
         title="Match Status & Clock"
         description={
