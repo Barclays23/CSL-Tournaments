@@ -50,7 +50,7 @@ test("Regular Full Time supports all four independent Extra Time and shootout co
   );
   assert.equal(
     getRegularFullTimeOutcome("final", rules(false, false), 1, 1),
-    "complete",
+    "unresolved",
   );
   for (const tieBreakingRules of [
     rules(true, true),
@@ -94,7 +94,7 @@ test("Group Stage always completes at regular time without Extra Time or Penalty
 
 test("after Extra Time, an unequal score completes and a tied score uses the independent shootout option", () => {
   assert.equal(getExtraTimeOutcome(rules(true, true), 2, 1), "complete");
-  assert.equal(getExtraTimeOutcome(rules(true, false), 2, 2), "complete");
+  assert.equal(getExtraTimeOutcome(rules(true, false), 2, 2), "unresolved");
   assert.equal(
     getExtraTimeOutcome(rules(true, true), 2, 2),
     "penalty_shootout",
