@@ -26,6 +26,13 @@ const ids = {
   actor: new Types.ObjectId(),
 };
 
+function mappedTeamId(value: unknown): string | null {
+  if (value && typeof value === "object" && "_id" in value) {
+    return String((value as { _id: unknown })._id);
+  }
+  return value == null ? null : String(value);
+}
+
 function rawSeason() {
   return {
     _id: ids.season,
@@ -209,7 +216,7 @@ test("MongoDB repository resolution and correction transactions", { skip: skipRe
       }, String(ids.actor));
       assert.equal(response.status, "completed");
       assert.deepEqual(response.resolution?.officialResult, { homeScore: outcome.homeScore, awayScore: outcome.awayScore });
-      assert.equal(response.winnerSeasonTeamRef, outcome.winner);
+      assert.equal(mappedTeamId(response.winnerSeasonTeamRef), outcome.winner ? String(outcome.winner) : null);
       assert.equal(response.goals.length, 0);
       const saved = await SeasonMatchModel.findById(ids.match).lean<SeasonMatchEntity>().exec();
       assert.equal(saved?.status, "completed");
@@ -240,7 +247,7 @@ test("MongoDB repository resolution and correction transactions", { skip: skipRe
       reason: "Committee confirmed the quarter-final winner",
     }, String(ids.actor));
     assert.equal(response.status, "completed");
-    assert.equal(response.winnerSeasonTeamRef, String(ids.home));
+    assert.equal(mappedTeamId(response.winnerSeasonTeamRef), String(ids.home));
     assert.deepEqual(response.resolution?.officialResult, { homeScore: 3, awayScore: 1 });
     assert.equal((await team(ids.home))?.status, "active");
     const eliminated = await team(ids.away);
@@ -281,7 +288,7 @@ test("MongoDB repository resolution and correction transactions", { skip: skipRe
       awayScore: 2,
       reason: "Committee confirmed the semifinal result",
     }, String(ids.actor));
-    assert.equal(response.winnerSeasonTeamRef, String(ids.away));
+    assert.equal(mappedTeamId(response.winnerSeasonTeamRef), String(ids.away));
     assert.equal((await team(ids.home))?.status, "active");
     assert.equal((await team(ids.away))?.status, "active");
     assert.equal((await team(ids.home))?.participationHistory?.length, 0);
