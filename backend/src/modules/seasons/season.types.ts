@@ -5,6 +5,7 @@ export type SeasonHistoryCompleteness = "not_applicable" | "metadata_only" | "pa
 export type AuctionLifecycleStatus = "not_started" | "in_progress" | "completed";
 export type SeasonPlayerPosition = "goalkeeper" | "defender" | "midfielder" | "forward";
 export type SeasonTieBreaker = "points" | "goalDifference" | "goalsScored" | "teamNameAsc";
+export type SeasonKnockoutStage = "round_of_16" | "quarter_final" | "semi_final" | "final";
 
 export interface SeasonAuctionSettings {
   currency: "INR";
@@ -38,6 +39,8 @@ export interface SeasonFields {
   groupStageEnabled: boolean;
   isGroupStageCompleted: boolean;
   knockoutQualifiersPerGroup: number;
+  knockoutStages: SeasonKnockoutStage[];
+  thirdPlaceMatchEnabled: boolean;
   homeAndAwayFixtures: boolean;
   status: SeasonStatus;
   historyCompleteness: SeasonHistoryCompleteness;
