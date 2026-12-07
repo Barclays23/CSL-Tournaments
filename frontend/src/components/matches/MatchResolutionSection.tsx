@@ -268,15 +268,7 @@ export function MatchResolutionSection({ seasonId, match, isAdmin, onMatchUpdate
                 ) : null}
               </dl>
 
-              {/* Reason as a quote */}
-              <figure className={"relative rounded-xl border-l-4 py-1 pl-4 " + rt.divider}>
-                <figcaption className={"text-[11px] font-semibold uppercase tracking-[0.14em] " + rt.text}>
-                  Committee Decision Reason
-                </figcaption>
-                <blockquote className="mt-1 text-sm leading-relaxed text-fg">
-                  “{resolution.reason}”
-                </blockquote>
-              </figure>
+              <p className="text-xs text-muted">The current decision reason is displayed in the match scoreboard notice.</p>
 
               {/* Archived attempts: timeline */}
               {hasReplayHistory ? (
@@ -317,8 +309,7 @@ export function MatchResolutionSection({ seasonId, match, isAdmin, onMatchUpdate
           </article>
         ) : isInterrupted ? (
           <div className={"rounded-2xl border p-4 text-sm backdrop-blur-xl " + TONES.gold.note}>
-            <span className="font-semibold">Committee decision pending.</span>{" "}
-            Original reason: {match.resolutionHistory.at(-1)?.reason ?? "Not recorded"}.
+            <span className="font-semibold">Committee decision pending.</span> The original interruption reason is shown in the match scoreboard notice.
           </div>
         ) : null}
 
