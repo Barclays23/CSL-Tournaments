@@ -269,6 +269,12 @@ test("MongoDB repository resolution and correction transactions", { skip: skipRe
 
   await t.test("real service and repository retain semifinal loser eligibility for third place", async () => {
     await clearAndSeed();
+    // The shared correction fixture seeds the away team as eliminated; a
+    // semifinal entrant starts eligible and must remain eligible for third place.
+    await SeasonTeamModel.updateMany(
+      { seasonRef: ids.season },
+      { $set: { status: "active", participationHistory: [] } },
+    ).exec();
     await SeasonModel.updateOne({ _id: ids.season }, { $set: { groupStageEnabled: false, isGroupStageCompleted: false } }).exec();
     await SeasonMatchModel.updateOne(
       { _id: ids.match },
