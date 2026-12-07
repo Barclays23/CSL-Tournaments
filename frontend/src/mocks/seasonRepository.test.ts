@@ -1223,21 +1223,45 @@ test("mock completed knockout correction reverses elimination safely when no lat
       penaltyShootout: { isAllowed: false },
     },
   });
-  match.goals[0].scoringSeasonTeamRef = match.homeSeasonTeamRef;
-  match.winnerSeasonTeamRef = match.homeSeasonTeamRef;
-
   const database = readSeasonDb();
-  const formerLoser = database.seasonTeams.find((team) => team._id === match.awaySeasonTeamRef)!;
+  const storedMatch = database.matches.find((item) => item._id === match._id)!;
+  storedMatch.goals[0].scoringSeasonTeamRef = storedMatch.homeSeasonTeamRef;
+  storedMatch.winnerSeasonTeamRef = storedMatch.homeSeasonTeamRef;
+
+  // This test is specifically the safe "no dependent fixture" path. The mock
+  // seed includes a pre-built bracket, so remove only later fixtures involving
+  // these participants before exercising the correction.
+  const stageOrder: Record<MockSeasonMatch["stage"], number> = {
+    group: 0,
+    round_of_16: 1,
+    quarter_final: 2,
+    semi_final: 3,
+    third_place: 4,
+    final: 5,
+  };
+  database.matches = database.matches.filter((fixture) =>
+    fixture._id === storedMatch._id
+    || stageOrder[fixture.stage] <= stageOrder[storedMatch.stage]
+    || ![
+      storedMatch.homeSeasonTeamRef,
+      storedMatch.awaySeasonTeamRef,
+    ].includes(fixture.homeSeasonTeamRef)
+      && ![
+        storedMatch.homeSeasonTeamRef,
+        storedMatch.awaySeasonTeamRef,
+      ].includes(fixture.awaySeasonTeamRef),
+  );
+  const formerLoser = database.seasonTeams.find((team) => team._id === storedMatch.awaySeasonTeamRef)!;
   formerLoser.status = "eliminated";
   formerLoser.participationHistory = [{
     fromStatus: "active",
     toStatus: "eliminated",
-    reason: `Knockout result: eliminated after Match ${match.matchNumber} (quarter_final).`,
+    reason: `Knockout result: eliminated after Match ${storedMatch.matchNumber} (quarter_final).`,
     changedAt: "2026-11-20T13:00:00.000Z",
   }];
   commitSeasonDb(database);
 
-  const response = await seasonPreviewRepository.correctCompletedSeasonMatch(seasonId, match._id, {
+  const response = await seasonPreviewRepository.correctCompletedSeasonMatch(seasonId, storedMatch._id, {
     reason: "The quarter-final winner was recorded incorrectly",
     goals: [correctionGoal(match, {
       scoringSeasonTeamRef: match.awaySeasonTeamRef,
@@ -1248,10 +1272,10 @@ test("mock completed knockout correction reverses elimination safely when no lat
     penaltyShootout: null,
   });
 
-  assert.equal(responseRefId(response.data.winnerSeasonTeamRef), match.awaySeasonTeamRef);
+  assert.equal(responseRefId(response.data.winnerSeasonTeamRef), storedMatch.awaySeasonTeamRef);
   const teams = readSeasonDb().seasonTeams;
-  const restoredFormerLoser = teams.find((team) => team._id === match.awaySeasonTeamRef)!;
-  const newlyEliminated = teams.find((team) => team._id === match.homeSeasonTeamRef)!;
+  const restoredFormerLoser = teams.find((team) => team._id === storedMatch.awaySeasonTeamRef)!;
+  const newlyEliminated = teams.find((team) => team._id === storedMatch.homeSeasonTeamRef)!;
   assert.equal(restoredFormerLoser.status, "active");
   assert.equal(restoredFormerLoser.participationHistory?.at(-1)?.fromStatus, "eliminated");
   assert.equal(restoredFormerLoser.participationHistory?.at(-1)?.toStatus, "active");
