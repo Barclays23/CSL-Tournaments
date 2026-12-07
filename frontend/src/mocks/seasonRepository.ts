@@ -55,7 +55,7 @@ import {
 import type {
   MatchAuditAction,
   MatchAuditSnapshot,
-  MatchDecidingRules,
+  MatchTieBreakingRules,
   MatchEventAuditHistoryEntry,
   MatchEventAuditValue,
   MatchPhaseAction,
@@ -391,9 +391,9 @@ function mockMatchAuditSnapshot(match: MockSeasonMatch): MatchAuditSnapshot {
         ...match.clock.periodElapsedSecondsByPeriod,
       },
     },
-    decidingRules: {
-      extraTime: { ...match.decidingRules.extraTime },
-      penaltyShootout: { ...match.decidingRules.penaltyShootout },
+    tieBreakingRules: {
+      extraTime: { ...match.tieBreakingRules.extraTime },
+      penaltyShootout: { ...match.tieBreakingRules.penaltyShootout },
     },
     winnerSeasonTeamRef: match.winnerSeasonTeamRef,
     penaltyShootout: match.penaltyShootout
@@ -1469,15 +1469,15 @@ export const seasonPreviewRepository = {
         "MATCH_CLOCK_INVALID",
       );
     if (
-      !match.decidingRules ||
+      !match.tieBreakingRules ||
       (match.stage === "group" &&
-        (match.decidingRules.extraTime.isAllowed ||
-          match.decidingRules.penaltyShootout.isAllowed))
+        (match.tieBreakingRules.extraTime.isAllowed ||
+          match.tieBreakingRules.penaltyShootout.isAllowed))
     ) {
       fail(
         409,
         "The saved deciding rules are invalid for this fixture.",
-        "MATCH_DECIDING_RULES_INVALID",
+        "MATCH_TIE-BREAKING_RULES_INVALID",
       );
     }
     assertNoOtherLiveMatch(
@@ -1962,8 +1962,8 @@ export const seasonPreviewRepository = {
     if (stage === "group") {
       if (
         match.phase !== "regular_full_time" ||
-        match.decidingRules.extraTime.isAllowed ||
-        match.decidingRules.penaltyShootout.isAllowed
+        match.tieBreakingRules.extraTime.isAllowed ||
+        match.tieBreakingRules.penaltyShootout.isAllowed
       ) {
         fail(
           409,
@@ -2303,15 +2303,15 @@ export const seasonPreviewRepository = {
     return ok("Match continuation started", populatedSeasonMatch(db, match));
   },
 
-  async updateSeasonMatchDecidingRules(
+  async updateSeasonTieBreakingRules(
     seasonId: string,
     matchId: string,
-    input: { decidingRules: MatchDecidingRules; reason?: string },
+    input: { tieBreakingRules: MatchTieBreakingRules; reason?: string },
   ) {
     requireAdmin();
     const db = readSeasonDb();
     const season = seasonById(db, seasonId);
-    assertActiveSeasonForMatchOperations(season, "Match deciding rules");
+    assertActiveSeasonForMatchOperations(season, "Match tie-breaking rules");
     const match = db.matches.find(
       (item) => item._id === matchId && item.seasonRef === seasonId,
     );
@@ -2320,10 +2320,10 @@ export const seasonPreviewRepository = {
     if (match.status === "completed" || match.phase === "full_time")
       fail(
         409,
-        "Completed Match deciding rules are read-only.",
-        "MATCH_DECIDING_RULES_LOCKED",
+        "Completed Match tie-breaking rules are read-only.",
+        "MATCH_TIE-BREAKING_RULES_LOCKED",
       );
-    const requested = input.decidingRules;
+    const requested = input.tieBreakingRules;
     if (
       match.stage === "group" &&
       (requested.extraTime.isAllowed || requested.penaltyShootout.isAllowed)
@@ -2377,9 +2377,9 @@ export const seasonPreviewRepository = {
     if (
       extraTimeStarted &&
       (requested.extraTime.isAllowed !==
-        match.decidingRules.extraTime.isAllowed ||
+        match.tieBreakingRules.extraTime.isAllowed ||
         requested.extraTime.durationMinutes !==
-          match.decidingRules.extraTime.durationMinutes)
+          match.tieBreakingRules.extraTime.durationMinutes)
     ) {
       fail(
         409,
@@ -2391,7 +2391,7 @@ export const seasonPreviewRepository = {
       fail(
         409,
         "All deciding rules are locked once a Penalty Shootout starts.",
-        "MATCH_DECIDING_RULES_LOCKED",
+        "MATCH_TIE-BREAKING_RULES_LOCKED",
       );
     const reason = input.reason?.trim() ?? "";
     if (match.actualStartedAt && reason.length < 3)
@@ -2406,7 +2406,7 @@ export const seasonPreviewRepository = {
         "The deciding-rule reason must be 1000 characters or fewer.",
         "MATCH_AUDIT_REASON_REQUIRED",
       );
-    match.decidingRules = {
+    match.tieBreakingRules = {
       extraTime: { ...requested.extraTime },
       penaltyShootout: { ...requested.penaltyShootout },
     };
@@ -2420,7 +2420,7 @@ export const seasonPreviewRepository = {
     );
     match.updatedAt = timestamp;
     commitSeasonDb(db);
-    return ok("Match deciding rules updated", populatedSeasonMatch(db, match));
+    return ok("Match tie rules updated", populatedSeasonMatch(db, match));
   },
 
   async updateSeasonMatchShootout(
@@ -2445,7 +2445,7 @@ export const seasonPreviewRepository = {
       match.status !== "live" ||
       match.phase !== "penalty_shootout" ||
       match.stage === "group" ||
-      !match.decidingRules.penaltyShootout.isAllowed
+      !match.tieBreakingRules.penaltyShootout.isAllowed
     ) {
       fail(
         409,
@@ -3066,7 +3066,7 @@ export const seasonPreviewRepository = {
         "Regular Match duration must be an even whole number from 10 to 120 minutes.",
         "INVALID_MATCH_DURATION",
       );
-    const requestedRules = input.decidingRules ?? {
+    const requestedRules = input.tieBreakingRules ?? {
       extraTime: {
         isAllowed: season.matchRules.extraTime.isAllowedByDefault,
         durationMinutes: season.matchRules.extraTime.defaultDurationMinutes,
@@ -3120,7 +3120,7 @@ export const seasonPreviewRepository = {
       awaySeasonTeamRef: away._id,
       status,
       matchDurationMinutes: effectiveDuration,
-      decidingRules: effectiveRules,
+      tieBreakingRules: effectiveRules,
       actualStartedAt: null,
       phase: null,
       clock: {
@@ -3166,7 +3166,7 @@ export const seasonPreviewRepository = {
         "phase",
         "clock",
         "actualStartedAt",
-        "decidingRules",
+        "tieBreakingRules",
         "penaltyShootout",
       ].includes(key),
     );
@@ -3366,10 +3366,10 @@ export const seasonPreviewRepository = {
 
     match.matchNumber = input.matchNumber ?? match.matchNumber;
     if (stage !== match.stage) {
-      match.decidingRules = resolveMockFixtureDecidingRulesForStage(
+      match.tieBreakingRules = resolveMockFixtureDecidingRulesForStage(
         match.stage,
         stage,
-        match.decidingRules,
+        match.tieBreakingRules,
         season.matchRules,
       );
     }

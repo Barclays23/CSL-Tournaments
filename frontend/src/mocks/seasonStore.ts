@@ -65,7 +65,7 @@ function loadDatabase(): SeasonMockDatabase {
           ...match,
           _id:matchId,
           matchDurationMinutes:Number.isInteger(match.matchDurationMinutes)&&match.matchDurationMinutes>=10&&match.matchDurationMinutes<=120&&match.matchDurationMinutes%2===0?match.matchDurationMinutes:30,
-          decidingRules:match.decidingRules??{extraTime:{isAllowed:false,durationMinutes:10},penaltyShootout:{isAllowed:match.stage!=="group"&&(match as any).legacyKnockoutShootoutRequired!==false}},
+          tieBreakingRules:match.tieBreakingRules??{extraTime:{isAllowed:false,durationMinutes:10},penaltyShootout:{isAllowed:match.stage!=="group"&&(match as any).legacyKnockoutShootoutRequired!==false}},
           actualStartedAt:match.actualStartedAt??null,phase:match.phase??null,
           clock:match.clock??{isRunning:false,clockStartedAt:null,periodElapsedSecondsByPeriod:{firstHalf:0,secondHalf:0,extraTimeFirstHalf:0,extraTimeSecondHalf:0}},
           goals:isScheduled?[]:Array.isArray(match.goals)?match.goals.map((goal:any)=>({...goal,period:goal.period??null,minute:goal.minute??null,addedMinutes:goal.addedMinutes??0})):[],

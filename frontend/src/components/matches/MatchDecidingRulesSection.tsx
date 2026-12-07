@@ -5,14 +5,15 @@ import { Input } from "@/components/ui/Input";
 import { Textarea } from "@/components/ui/Textarea";
 import { CollapsibleSection } from "@/components/ui/CollapsibleSection";
 import { ICONS, TONES, ToneHeader, ToneIcon } from "@/components/ui/Tones";
-import { updateSeasonMatchDecidingRules } from "@/services/seasonMatchService";
+import { updateSeasonTieBreakingRules } from "@/services/seasonMatchService";
 import type { Season } from "@/types/season.types";
-import type { MatchDecidingRules, SeasonMatch } from "@/types/seasonMatch.types";
+import type { MatchTieBreakingRules, SeasonMatch } from "@/types/seasonMatch.types";
 
-function sameExtraTime(a: MatchDecidingRules["extraTime"], b: MatchDecidingRules["extraTime"]) {
+
+function sameExtraTime(a: MatchTieBreakingRules["extraTime"], b: MatchTieBreakingRules["extraTime"]) {
   return a.isAllowed === b.isAllowed && a.durationMinutes === b.durationMinutes;
 }
-function sameShootout(a: MatchDecidingRules["penaltyShootout"], b: MatchDecidingRules["penaltyShootout"]) {
+function sameShootout(a: MatchTieBreakingRules["penaltyShootout"], b: MatchTieBreakingRules["penaltyShootout"]) {
   return a.isAllowed === b.isAllowed;
 }
 
@@ -30,7 +31,7 @@ export function MatchDecidingRulesSection({
   onMatchUpdated: (match: SeasonMatch) => void;
 }) {
   const defaults = season.matchRules;
-  const [draft, setDraft] = useState<MatchDecidingRules>(match.decidingRules);
+  const [draft, setDraft] = useState<MatchTieBreakingRules>(match.tieBreakingRules);
   const [reason, setReason] = useState("");
   const [saving, setSaving] = useState(false);
 
@@ -48,15 +49,15 @@ export function MatchDecidingRulesSection({
   const entireSectionLocked = !isAdmin || completed || shootoutStarted || groupStage;
   const extraTimeLocked = entireSectionLocked || extraTimeStarted;
   const shootoutLocked = entireSectionLocked;
-  const extraInherited = Boolean(defaults && sameExtraTime(match.decidingRules.extraTime, {
+  const extraInherited = Boolean(defaults && sameExtraTime(match.tieBreakingRules.extraTime, {
     isAllowed: defaults.extraTime.isAllowedByDefault,
     durationMinutes: defaults.extraTime.defaultDurationMinutes,
   }));
-  const shootoutInherited = Boolean(defaults && sameShootout(match.decidingRules.penaltyShootout, {
+  const shootoutInherited = Boolean(defaults && sameShootout(match.tieBreakingRules.penaltyShootout, {
     isAllowed: defaults.penaltyShootout.isAllowedByDefault,
   }));
-  const hasChanges = !sameExtraTime(draft.extraTime, match.decidingRules.extraTime)
-    || !sameShootout(draft.penaltyShootout, match.decidingRules.penaltyShootout);
+  const hasChanges = !sameExtraTime(draft.extraTime, match.tieBreakingRules.extraTime)
+    || !sameShootout(draft.penaltyShootout, match.tieBreakingRules.penaltyShootout);
   const validDuration = Number.isSafeInteger(draft.extraTime.durationMinutes)
     && draft.extraTime.durationMinutes > 0 && draft.extraTime.durationMinutes % 2 === 0;
   const reasonRequired = Boolean(match.actualStartedAt);
@@ -66,16 +67,16 @@ export function MatchDecidingRulesSection({
     if (groupStage || entireSectionLocked) return;
     setSaving(true);
     try {
-      const response = await updateSeasonMatchDecidingRules(seasonId, match._id, {
-        extraTime: extraTimeLocked ? match.decidingRules.extraTime : draft.extraTime,
-        penaltyShootout: shootoutLocked ? match.decidingRules.penaltyShootout : draft.penaltyShootout,
+      const response = await updateSeasonTieBreakingRules(seasonId, match._id, {
+        extraTime: extraTimeLocked ? match.tieBreakingRules.extraTime : draft.extraTime,
+        penaltyShootout: shootoutLocked ? match.tieBreakingRules.penaltyShootout : draft.penaltyShootout,
       }, reason.trim() || undefined);
       onMatchUpdated(response.data);
-      setDraft(response.data.decidingRules);
+      setDraft(response.data.tieBreakingRules);
       setReason("");
-      toast.success("Match Deciding Rules updated");
+      toast.success("Match Tie-Breaking Rules updated");
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Unable to update Match Deciding Rules");
+      toast.error(error instanceof Error ? error.message : "Unable to update Match Tie-Breaking Rules");
     } finally {
       setSaving(false);
     }
@@ -89,7 +90,7 @@ export function MatchDecidingRulesSection({
 
   return (
     <CollapsibleSection
-      title="Match Deciding Rules"
+      title="Match Tie-Breaking Rules"
       description="Effective Extra Time and Penalty Shootout rules for this fixture."
       icon={ICONS.shield}
       tone="info"
@@ -144,11 +145,11 @@ export function MatchDecidingRulesSection({
               onChange={(event) => setDraft((current) => ({ ...current, penaltyShootout: { isAllowed: event.target.checked } }))} />
             Allow Penalty Shootout for this Match
           </label>
-          {shootoutStarted ? <p className="mt-2 text-xs text-muted">The deciding-rules section is locked because the Penalty Shootout has started.</p> : null}
+          {shootoutStarted ? <p className="mt-2 text-xs text-muted">The match tie-breaking-rules section is locked because the Penalty Shootout has started.</p> : null}
         </section>
       </div>
 
-      {!isAdmin ? <p className="mt-3 text-xs text-muted">Only administrators can edit Match Deciding Rules.</p> : null}
+      {!isAdmin ? <p className="mt-3 text-xs text-muted">Only administrators can edit Match Tie-Breaking Rules.</p> : null}
       {reasonRequired && !entireSectionLocked ? (
         <div className={`mt-3 rounded-xl border p-3 ${tReason.section} ${tReason.labels}`}>
           <label className="block text-sm">

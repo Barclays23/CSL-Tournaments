@@ -69,9 +69,9 @@ function getDefaultValues(match?: SeasonMatch | null, season?: Season | null): S
     awaySeasonTeamRef: refId(match?.awaySeasonTeamRef) ?? "",
     notes: match?.notes ?? "",
     matchDurationMinutes: match?.matchDurationMinutes ?? season?.matchRules?.defaultMatchDurationMinutes ?? 30,
-    extraTimeIsAllowed: match?.decidingRules.extraTime.isAllowed ?? season?.matchRules?.extraTime.isAllowedByDefault ?? false,
-    extraTimeDurationMinutes: match?.decidingRules.extraTime.durationMinutes ?? season?.matchRules?.extraTime.defaultDurationMinutes ?? 10,
-    penaltyShootoutIsAllowed: match?.decidingRules.penaltyShootout.isAllowed ?? season?.matchRules?.penaltyShootout.isAllowedByDefault ?? false,
+    extraTimeIsAllowed: match?.tieBreakingRules.extraTime.isAllowed ?? season?.matchRules?.extraTime.isAllowedByDefault ?? false,
+    extraTimeDurationMinutes: match?.tieBreakingRules.extraTime.durationMinutes ?? season?.matchRules?.extraTime.defaultDurationMinutes ?? 10,
+    penaltyShootoutIsAllowed: match?.tieBreakingRules.penaltyShootout.isAllowed ?? season?.matchRules?.penaltyShootout.isAllowedByDefault ?? false,
   };
 }
 
@@ -169,7 +169,7 @@ export function SeasonMatchForm({
         notes: values.notes,
         matchDurationMinutes: values.matchDurationMinutes,
         ...(!match ? {
-          decidingRules: {
+          tieBreakingRules: {
             extraTime: { isAllowed: values.stage === "group" ? false : values.extraTimeIsAllowed, durationMinutes: values.extraTimeDurationMinutes },
             penaltyShootout: { isAllowed: values.stage === "group" ? false : values.penaltyShootoutIsAllowed },
           },
@@ -371,7 +371,7 @@ export function SeasonMatchForm({
       </ToneSection>
 
       {!match ? (
-        <ToneSection tone="accent" icon={<Info className="h-4 w-4" />} title="Initial Match Deciding Rules"
+        <ToneSection tone="accent" icon={<Info className="h-4 w-4" />} title="Initial Tie-Breaking Rules"
           description="Review the Season defaults copied into this fixture. Later changes are made from Match Details.">
           {stage === "group" ? (
             <p className={"rounded-xl border p-3 text-xs leading-relaxed " + TONES.accent.note}>

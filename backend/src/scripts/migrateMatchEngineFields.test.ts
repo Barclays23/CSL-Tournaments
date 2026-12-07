@@ -6,7 +6,7 @@ const updatedAt = new Date("2026-11-20T08:00:00.000Z");
 function makeSeason(): LegacySeasonDocument { return { _id:new Types.ObjectId(),updatedAt,matchRules:{defaultMatchDurationMinutes:30,extraTime:{isAllowedByDefault:false,defaultDurationMinutes:10},penaltyShootout:{isAllowedByDefault:true},shootoutCountsForMatchScore:false,shootoutCountsForPlayerGoals:false} }; }
 function makeMatch(season:LegacySeasonDocument,overrides:Partial<LegacyMatchDocument>={}):LegacyMatchDocument {
  return {_id:new Types.ObjectId(),seasonRef:season._id,status:"scheduled",stage:"final",matchDurationMinutes:30,
- decidingRules:{extraTime:{isAllowed:false,durationMinutes:10},penaltyShootout:{isAllowed:true}},actualStartedAt:null,phase:null,
+ tieBreakingRules:{extraTime:{isAllowed:false,durationMinutes:10},penaltyShootout:{isAllowed:true}},actualStartedAt:null,phase:null,
  clock:{isRunning:false,clockStartedAt:null,periodElapsedSecondsByPeriod:{firstHalf:0,secondHalf:0,extraTimeFirstHalf:0,extraTimeSecondHalf:0}},
  goals:[],cards:[],updatedAt,...overrides};
 }

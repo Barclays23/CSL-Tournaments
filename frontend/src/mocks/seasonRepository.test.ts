@@ -458,7 +458,7 @@ test("mock repository rejects forward corrections to disabled deciding stages", 
   const { seasonId, match } = seedMockSeasonMatch({
     stage: "final",
     phase: "regular_full_time",
-    decidingRules: {
+    tieBreakingRules: {
       extraTime: { isAllowed: false, durationMinutes: 10 },
       penaltyShootout: { isAllowed: false },
     },
@@ -494,7 +494,7 @@ test("mock repository rejects forward corrections to disabled deciding stages", 
 test("mock repository prevents correcting phase before elapsed time or events in a later period", async () => {
   const elapsed = seedMockSeasonMatch({
     phase: "extra_time_second_half",
-    decidingRules: {
+    tieBreakingRules: {
       extraTime: { isAllowed: true, durationMinutes: 10 },
       penaltyShootout: { isAllowed: true },
     },
@@ -521,7 +521,7 @@ test("mock repository prevents correcting phase before elapsed time or events in
 
   const laterEvent = seedMockSeasonMatch({
     phase: "extra_time_first_half",
-    decidingRules: {
+    tieBreakingRules: {
       extraTime: { isAllowed: true, durationMinutes: 10 },
       penaltyShootout: { isAllowed: true },
     },
@@ -970,7 +970,7 @@ test("phase correction UI hides Extra Time completion until both Extra Time halv
     stage: "final",
     phase: "penalty_shootout",
     matchDurationMinutes: 30,
-    decidingRules: {
+    tieBreakingRules: {
       extraTime: { isAllowed: true, durationMinutes: 10 },
       penaltyShootout: { isAllowed: true },
     },
@@ -997,7 +997,7 @@ test("mock repository cannot roll back before recorded penalty shootout kicks", 
   const { seasonId, match } = seedMockSeasonMatch({
     stage: "final",
     phase: "penalty_shootout",
-    decidingRules: {
+    tieBreakingRules: {
       extraTime: { isAllowed: false, durationMinutes: 10 },
       penaltyShootout: { isAllowed: true },
     },

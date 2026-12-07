@@ -3,7 +3,11 @@ import test from "node:test";
 import { Types } from "mongoose";
 import { AppError } from "../../shared/errors/appError.js";
 import { calculateCompletedMatchWinner } from "./seasonMatch.completionRules.js";
-import type { SeasonMatchFields, SeasonGoalFields, SeasonPenaltyShootout } from "./seasonMatch.types.js";
+import type {
+  SeasonMatchFields,
+  SeasonGoalFields,
+  SeasonPenaltyShootout,
+} from "./seasonMatch.types.js";
 import { assertMatchStatusTransition } from "./seasonMatch.statusRules.js";
 
 const home = new Types.ObjectId("507f1f77bcf86cd799439011");
@@ -28,14 +32,29 @@ function normalGoal(team: Types.ObjectId): SeasonGoalFields {
 
 function completedMatch(
   overrides: Partial<SeasonMatchFields> = {},
-): Pick<SeasonMatchFields,"status"|"stage"|"homeSeasonTeamRef"|"awaySeasonTeamRef"|"goals"|"penaltyShootout"> & Partial<Pick<SeasonMatchFields,"phase"|"decidingRules">> {
-  const stage=overrides.stage??"group";
+): Pick<
+  SeasonMatchFields,
+  | "status"
+  | "stage"
+  | "homeSeasonTeamRef"
+  | "awaySeasonTeamRef"
+  | "goals"
+  | "penaltyShootout"
+> &
+  Partial<Pick<SeasonMatchFields, "phase" | "tieBreakingRules">> {
+  const stage = overrides.stage ?? "group";
   return {
-    status:"completed",stage,
-    homeSeasonTeamRef:home,
+    status: "completed",
+    stage,
+    homeSeasonTeamRef: home,
     awaySeasonTeamRef: away,
-    goals:[],penaltyShootout:null,
-    phase:"full_time",decidingRules:{extraTime:{isAllowed:false,durationMinutes:10},penaltyShootout:{isAllowed:stage!=="group"}},
+    goals: [],
+    penaltyShootout: null,
+    phase: "full_time",
+    tieBreakingRules: {
+      extraTime: { isAllowed: false, durationMinutes: 10 },
+      penaltyShootout: { isAllowed: stage !== "group" },
+    },
     ...overrides,
   };
 }
@@ -61,7 +80,9 @@ function getErrorCode(work: () => unknown, code: string): void {
 
 test("valid group-stage completion calculates the winner from recorded goal events", () => {
   const winner = calculateCompletedMatchWinner(
-    completedMatch({ goals: [normalGoal(home), normalGoal(home), normalGoal(away)] }),
+    completedMatch({
+      goals: [normalGoal(home), normalGoal(home), normalGoal(away)],
+    }),
     matchRules,
     pointsRules,
   );
@@ -71,36 +92,41 @@ test("valid group-stage completion calculates the winner from recorded goal even
 
 test("an incomplete or inconsistent goal record blocks match completion", () => {
   getErrorCode(
-    () => calculateCompletedMatchWinner(
-      completedMatch({
-        goals: [{
-          scoringSeasonTeamRef: home,
-          scorerPlayerRef: null,
-          playerSeasonTeamRef: null,
-          goalType: "normal",
-        }],
-      }),
-      matchRules,
-      pointsRules,
-    ),
+    () =>
+      calculateCompletedMatchWinner(
+        completedMatch({
+          goals: [
+            {
+              scoringSeasonTeamRef: home,
+              scorerPlayerRef: null,
+              playerSeasonTeamRef: null,
+              goalType: "normal",
+            },
+          ],
+        }),
+        matchRules,
+        pointsRules,
+      ),
     "MATCH_SCORE_INVALID",
   );
 
   getErrorCode(
-    () => calculateCompletedMatchWinner(
-      completedMatch({ goals: [normalGoal(outsider)] }),
-      matchRules,
-      pointsRules,
-    ),
+    () =>
+      calculateCompletedMatchWinner(
+        completedMatch({ goals: [normalGoal(outsider)] }),
+        matchRules,
+        pointsRules,
+      ),
     "MATCH_SCORE_INVALID",
   );
 
   getErrorCode(
-    () => calculateCompletedMatchWinner(
-      completedMatch({ goals: undefined as unknown as SeasonGoalFields[] }),
-      matchRules,
-      pointsRules,
-    ),
+    () =>
+      calculateCompletedMatchWinner(
+        completedMatch({ goals: undefined as unknown as SeasonGoalFields[] }),
+        matchRules,
+        pointsRules,
+      ),
     "MATCH_RESULT_INCOMPLETE",
   );
 });
@@ -108,10 +134,17 @@ test("an incomplete or inconsistent goal record blocks match completion", () => 
 test("a tied Group Stage fixture completes as a draw under the Section 17 rule", () => {
   const draw = completedMatch({ goals: [normalGoal(home), normalGoal(away)] });
 
-  assert.equal(calculateCompletedMatchWinner(draw, matchRules, pointsRules), null);
+  assert.equal(
+    calculateCompletedMatchWinner(draw, matchRules, pointsRules),
+    null,
+  );
   // The legacy season toggle cannot override the authoritative Match phase rule.
   assert.equal(
-    calculateCompletedMatchWinner(draw, { ...matchRules, groupStageDrawAllowed: false }, pointsRules),
+    calculateCompletedMatchWinner(
+      draw,
+      { ...matchRules, groupStageDrawAllowed: false },
+      pointsRules,
+    ),
     null,
   );
 
@@ -137,9 +170,19 @@ test("a valid knockout win without a shootout is accepted", () => {
 
 test("a tied knockout match requires a completed shootout when configured", () => {
   getErrorCode(
-    () => calculateCompletedMatchWinner(
-      completedMatch({ stage:"semi_final",goals:[normalGoal(home),normalGoal(away)],decidingRules:{extraTime:{isAllowed:false,durationMinutes:10},penaltyShootout:{isAllowed:true}}}),
-      matchRules,pointsRules),
+    () =>
+      calculateCompletedMatchWinner(
+        completedMatch({
+          stage: "semi_final",
+          goals: [normalGoal(home), normalGoal(away)],
+          tieBreakingRules: {
+            extraTime: { isAllowed: false, durationMinutes: 10 },
+            penaltyShootout: { isAllowed: true },
+          },
+        }),
+        matchRules,
+        pointsRules,
+      ),
     "SHOOTOUT_REQUIRED",
   );
 });
@@ -147,8 +190,18 @@ test("a tied knockout match requires a completed shootout when configured", () =
 test("a knockout draw can remain unresolved only when the season does not require a shootout", () => {
   assert.equal(
     calculateCompletedMatchWinner(
-      completedMatch({stage:"semi_final",goals:[normalGoal(home),normalGoal(away)],decidingRules:{extraTime:{isAllowed:false,durationMinutes:10},penaltyShootout:{isAllowed:false}}}),
-      matchRules,pointsRules),null,
+      completedMatch({
+        stage: "semi_final",
+        goals: [normalGoal(home), normalGoal(away)],
+        tieBreakingRules: {
+          extraTime: { isAllowed: false, durationMinutes: 10 },
+          penaltyShootout: { isAllowed: false },
+        },
+      }),
+      matchRules,
+      pointsRules,
+    ),
+    null,
   );
 });
 
@@ -157,8 +210,16 @@ test("a valid knockout shootout determines the winner without changing normal-ti
     homeTeamScore: 4,
     awayTeamScore: 3,
     kicks: [
-      ...Array.from({ length: 4 }, () => ({ seasonTeamRef: home, playerRef: player, result: "scored" as const })),
-      ...Array.from({ length: 3 }, () => ({ seasonTeamRef: away, playerRef: player, result: "scored" as const })),
+      ...Array.from({ length: 4 }, () => ({
+        seasonTeamRef: home,
+        playerRef: player,
+        result: "scored" as const,
+      })),
+      ...Array.from({ length: 3 }, () => ({
+        seasonTeamRef: away,
+        playerRef: player,
+        result: "scored" as const,
+      })),
     ],
   });
 
@@ -167,7 +228,11 @@ test("a valid knockout shootout determines the winner without changing normal-ti
       completedMatch({
         stage: "final",
         goals: [normalGoal(home), normalGoal(away)],
-        penaltyShootout:recordedShootout,decidingRules:{extraTime:{isAllowed:false,durationMinutes:10},penaltyShootout:{isAllowed:true}},
+        penaltyShootout: recordedShootout,
+        tieBreakingRules: {
+          extraTime: { isAllowed: false, durationMinutes: 10 },
+          penaltyShootout: { isAllowed: true },
+        },
       }),
       matchRules,
       pointsRules,
@@ -178,50 +243,65 @@ test("a valid knockout shootout determines the winner without changing normal-ti
 
 test("invalid completed shootouts are rejected when tied or inconsistent with successful kicks", () => {
   getErrorCode(
-    () => calculateCompletedMatchWinner(
-      completedMatch({
-        stage: "final",
-        goals: [normalGoal(home), normalGoal(away)],
-        penaltyShootout:shootout({homeTeamScore:3,awayTeamScore:3}),decidingRules:{extraTime:{isAllowed:false,durationMinutes:10},penaltyShootout:{isAllowed:true}},
-      }),
-      matchRules,
-      pointsRules,
-    ),
+    () =>
+      calculateCompletedMatchWinner(
+        completedMatch({
+          stage: "final",
+          goals: [normalGoal(home), normalGoal(away)],
+          penaltyShootout: shootout({ homeTeamScore: 3, awayTeamScore: 3 }),
+          tieBreakingRules: {
+            extraTime: { isAllowed: false, durationMinutes: 10 },
+            penaltyShootout: { isAllowed: true },
+          },
+        }),
+        matchRules,
+        pointsRules,
+      ),
     "SHOOTOUT_TIED",
   );
 
   getErrorCode(
-    () => calculateCompletedMatchWinner(
-      completedMatch({
-        stage: "final",
-        goals: [normalGoal(home), normalGoal(away)],
-        penaltyShootout: shootout({
-          homeTeamScore: 4,
-          awayTeamScore: 3,
-          kicks: [
-            ...Array.from({ length: 3 }, () => ({ seasonTeamRef: home, playerRef: player, result: "scored" as const })),
-            ...Array.from({ length: 3 }, () => ({ seasonTeamRef: away, playerRef: player, result: "scored" as const })),
-          ],
+    () =>
+      calculateCompletedMatchWinner(
+        completedMatch({
+          stage: "final",
+          goals: [normalGoal(home), normalGoal(away)],
+          penaltyShootout: shootout({
+            homeTeamScore: 4,
+            awayTeamScore: 3,
+            kicks: [
+              ...Array.from({ length: 3 }, () => ({
+                seasonTeamRef: home,
+                playerRef: player,
+                result: "scored" as const,
+              })),
+              ...Array.from({ length: 3 }, () => ({
+                seasonTeamRef: away,
+                playerRef: player,
+                result: "scored" as const,
+              })),
+            ],
+          }),
         }),
-      }),
-      matchRules,
-      pointsRules,
-    ),
+        matchRules,
+        pointsRules,
+      ),
     "SHOOTOUT_SCORE_MISMATCH",
   );
 });
 
 test("shootout scores must be non-negative whole numbers", () => {
   getErrorCode(
-    () => calculateCompletedMatchWinner(
-      completedMatch({
-        stage: "final",
-        goals: [normalGoal(home), normalGoal(away)],
-        penaltyShootout: shootout({ homeTeamScore: -1 }),
-      }),
-      matchRules,
-      pointsRules,
-    ),
+    () =>
+      calculateCompletedMatchWinner(
+        completedMatch({
+          stage: "final",
+          goals: [normalGoal(home), normalGoal(away)],
+          penaltyShootout: shootout({ homeTeamScore: -1 }),
+        }),
+        matchRules,
+        pointsRules,
+      ),
     "SHOOTOUT_SCORE_INVALID",
   );
 });
@@ -230,8 +310,9 @@ test("Scheduled and Postponed fixtures cannot transition directly to Completed",
   for (const status of ["scheduled", "postponed"] as const) {
     assert.throws(
       () => assertMatchStatusTransition(status, "completed"),
-      (error: unknown) => error instanceof AppError && error.errorCode === "INVALID_MATCH_STATUS_TRANSITION",
+      (error: unknown) =>
+        error instanceof AppError &&
+        error.errorCode === "INVALID_MATCH_STATUS_TRANSITION",
     );
   }
 });
-

@@ -48,7 +48,7 @@ test("Completed, Cancelled and Abandoned statuses are terminal", () => {
 });
 
 test("generic fixture updates cannot change status, phase, clock, deciding rules or shootout", () => {
-  for (const field of ["status", "phase", "clock", "decidingRules", "penaltyShootout", "actualStartedAt"]) {
+  for (const field of ["status", "phase", "clock", "tieBreakingRules", "penaltyShootout", "actualStartedAt"]) {
     assert.equal(seasonMatchUpdateSchema.safeParse({ [field]: field === "status" ? "live" : {} }).success, false, field);
   }
 });

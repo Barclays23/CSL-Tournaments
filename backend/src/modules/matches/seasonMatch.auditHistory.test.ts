@@ -26,7 +26,7 @@ function createMatch(overrides: Partial<SeasonMatchEntity> = {}): SeasonMatchEnt
     awaySeasonTeamRef: new Types.ObjectId(awayId),
     status: "live",
     matchDurationMinutes: 30,
-    decidingRules: { extraTime: { isAllowed: false, durationMinutes: 10 }, penaltyShootout: { isAllowed: false } },
+    tieBreakingRules: { extraTime: { isAllowed: false, durationMinutes: 10 }, penaltyShootout: { isAllowed: false } },
     actualStartedAt: new Date("2026-11-28T12:00:00.000Z"),
     phase: "first_half",
     clock: {

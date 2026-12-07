@@ -110,7 +110,7 @@ export function MatchEngineCorrectionSection({
   if (!isAdmin || (match.status !== "live" && !canCorrectInterruptedAttempt) || !match.actualStartedAt) return null;
   const clockStopped = !match.clock.isRunning && !match.clock.clockStartedAt;
   const lastReachedPeriodIndex = getLastPlayedPeriodIndex(match);
-  const extraTimeClockUnavailable = match.stage === "group" || !match.decidingRules.extraTime.isAllowed;
+  const extraTimeClockUnavailable = match.stage === "group" || !match.tieBreakingRules.extraTime.isAllowed;
   const invalidClock = Object.values(clockValues).some(
     (value) => !Number.isSafeInteger(value) || value < 0,
   );

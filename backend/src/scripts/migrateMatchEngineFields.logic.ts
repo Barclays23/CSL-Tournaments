@@ -16,7 +16,7 @@ interface LegacyClock {
 export interface LegacyGoalOrCard { period?: string | null; minute?: number | null; addedMinutes?: number | null; [key: string]: unknown; }
 export interface LegacyMatchDocument {
   _id: Types.ObjectId; seasonRef: Types.ObjectId; status: MatchStatus; stage: MatchStage; matchDurationMinutes?: unknown;
-  decidingRules?: { extraTime?: { isAllowed?: unknown; durationMinutes?: unknown }; penaltyShootout?: { isAllowed?: unknown } } | null;
+  tieBreakingRules?: { extraTime?: { isAllowed?: unknown; durationMinutes?: unknown }; penaltyShootout?: { isAllowed?: unknown } } | null;
   actualStartedAt?: Date | null; phase?: string | null; clock?: LegacyClock | null;
   statusHistory?: Array<{ fromStatus?: MatchStatus; toStatus?: MatchStatus }>; auditHistory?: Array<{ action?: string }>;
   goals?: LegacyGoalOrCard[]; cards?: LegacyGoalOrCard[]; updatedAt?: Date;
@@ -80,7 +80,7 @@ function hasCompleteClock(clock: LegacyClock | null | undefined): boolean {
     && isNonNegativeWhole(elapsed.extraTimeSecondHalf) && (clock.isRunning ? clock.clockStartedAt instanceof Date : clock.clockStartedAt == null);
 }
 function matchDecidingRules(match: LegacyMatchDocument, defaults: MatchRulesDefaults) {
-  const current = isPlainObject(match.decidingRules) ? match.decidingRules : {};
+  const current = isPlainObject(match.tieBreakingRules) ? match.tieBreakingRules : {};
   const extra = isPlainObject(current.extraTime) ? current.extraTime : {};
   const penalty = isPlainObject(current.penaltyShootout) ? current.penaltyShootout : {};
   return {
@@ -90,8 +90,8 @@ function matchDecidingRules(match: LegacyMatchDocument, defaults: MatchRulesDefa
   };
 }
 function matchNeedsDecidingPatch(match: LegacyMatchDocument): boolean {
-  if (!isPlainObject(match.decidingRules)) return true;
-  const rules = match.decidingRules;
+  if (!isPlainObject(match.tieBreakingRules)) return true;
+  const rules = match.tieBreakingRules;
   return !isPlainObject(rules.extraTime) || !isPositiveEvenDuration(rules.extraTime.durationMinutes) || typeof rules.extraTime.isAllowed !== "boolean"
     || !isPlainObject(rules.penaltyShootout) || typeof rules.penaltyShootout.isAllowed !== "boolean"
     || (match.stage === "group" && (rules.extraTime.isAllowed !== false || rules.penaltyShootout.isAllowed !== false));
@@ -111,7 +111,7 @@ export function buildMatchPatch(match: LegacyMatchDocument, defaults: MatchRules
   const started = isStarted(match);
   if (match.matchDurationMinutes == null) set.matchDurationMinutes = defaults.defaultMatchDurationMinutes;
   else if (!isEvenRegularDuration(match.matchDurationMinutes)) unresolved.push("invalid existing matchDurationMinutes");
-  if (matchNeedsDecidingPatch(match)) set.decidingRules = matchDecidingRules(match, defaults);
+  if (matchNeedsDecidingPatch(match)) set.tieBreakingRules = matchDecidingRules(match, defaults);
   if (match.actualStartedAt == null) {
     if (started) unresolved.push("started Match has no actualStartedAt; historical kickoff cannot be inferred");
     else if (match.actualStartedAt === undefined) set.actualStartedAt = null;

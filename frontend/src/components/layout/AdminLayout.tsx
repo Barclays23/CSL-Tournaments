@@ -41,7 +41,7 @@ export function AdminLayout() {
           <div className="min-w-0">
             <div>
             <p className="truncate text-sm font-semibold text-fg">{APP_CONFIG.shortName} Admin</p>
-            <p className="hidden text-xs text-muted sm:block">Tournament management</p>
+            <p className="hidden text-xs text-muted sm:block">Tournament Management</p>
           </div>
           </div>
           <div className="ml-auto">

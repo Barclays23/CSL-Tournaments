@@ -1,6 +1,6 @@
 import { AppError } from "../../shared/errors/appError.js";
 import type { MatchPhaseAction } from "./seasonMatch.engine.js";
-import type { MatchDecidingRules, MatchPhase, SeasonMatchStage, SeasonMatchStatus, SeasonPenaltyShootout } from "./seasonMatch.types.js";
+import type { MatchTieBreakingRules, MatchPhase, SeasonMatchStage, SeasonMatchStatus, SeasonPenaltyShootout } from "./seasonMatch.types.js";
 
 export type MatchDecidingOutcome = "complete" | "extra_time" | "penalty_shootout";
 
@@ -8,13 +8,13 @@ export interface MatchPhaseState {
   status: SeasonMatchStatus;
   stage: SeasonMatchStage;
   phase: MatchPhase;
-  decidingRules: MatchDecidingRules;
+  tieBreakingRules: MatchTieBreakingRules;
   penaltyShootout: SeasonPenaltyShootout | null;
 }
 
 export function getRegularFullTimeOutcome(
   stage: SeasonMatchStage,
-  rules: MatchDecidingRules,
+  rules: MatchTieBreakingRules,
   homeScore: number,
   awayScore: number,
 ): MatchDecidingOutcome {
@@ -25,7 +25,7 @@ export function getRegularFullTimeOutcome(
 }
 
 export function getExtraTimeOutcome(
-  rules: MatchDecidingRules,
+  rules: MatchTieBreakingRules,
   homeScore: number,
   awayScore: number,
 ): MatchDecidingOutcome {
@@ -60,7 +60,7 @@ export function assertPhaseTransitionAllowed(
       if (match.phase !== "regular_full_time") reject("Extra Time can only start after Regular Full Time.", "INVALID_MATCH_PHASE_TRANSITION");
       if (match.stage === "group") reject("Group-stage matches cannot use Extra Time.", "GROUP_EXTRA_TIME");
       if (!tied) reject("Extra Time is only available when the regular-time score is tied.", "EXTRA_TIME_NOT_REQUIRED");
-      if (!match.decidingRules.extraTime.isAllowed) reject("Extra Time is disabled for this fixture.", "EXTRA_TIME_DISABLED");
+      if (!match.tieBreakingRules.extraTime.isAllowed) reject("Extra Time is disabled for this fixture.", "EXTRA_TIME_DISABLED");
       return;
     case "extra_time_half_time":
       if (match.phase !== "extra_time_first_half") reject("Extra Time Half Time can only follow the first Extra Time half.", "INVALID_MATCH_PHASE_TRANSITION");
@@ -77,8 +77,8 @@ export function assertPhaseTransitionAllowed(
       }
       if (match.stage === "group") reject("Group-stage matches cannot use a Penalty Shootout.", "GROUP_PENALTY_SHOOTOUT");
       if (!tied) reject("A Penalty Shootout is only available when the normal match score is tied.", "SHOOTOUT_NOT_REQUIRED");
-      if (!match.decidingRules.penaltyShootout.isAllowed) reject("Penalty Shootout is disabled for this fixture.", "SHOOTOUT_DISABLED");
-      if (match.phase === "regular_full_time" && match.decidingRules.extraTime.isAllowed) {
+      if (!match.tieBreakingRules.penaltyShootout.isAllowed) reject("Penalty Shootout is disabled for this fixture.", "SHOOTOUT_DISABLED");
+      if (match.phase === "regular_full_time" && match.tieBreakingRules.extraTime.isAllowed) {
         reject("Complete the configured Extra Time periods before starting a Penalty Shootout.", "EXTRA_TIME_REQUIRED");
       }
       return;

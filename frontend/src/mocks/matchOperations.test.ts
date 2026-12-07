@@ -34,7 +34,7 @@ function match(overrides: Partial<MockSeasonMatch> = {}): MockSeasonMatch {
     awaySeasonTeamRef: "away",
     status: "live",
     matchDurationMinutes: 30,
-    decidingRules: {
+    tieBreakingRules: {
       extraTime: { isAllowed: false, durationMinutes: 10 },
       penaltyShootout: { isAllowed: false },
     },
@@ -150,7 +150,7 @@ test("mock Regular Full Time supports all four independent Extra Time and shooto
   ] as const;
   for (const option of combinations) {
     const current = match({
-      decidingRules: {
+      tieBreakingRules: {
         extraTime: { isAllowed: option.extraTime, durationMinutes: 10 },
         penaltyShootout: { isAllowed: option.shootout },
       },
@@ -160,11 +160,11 @@ test("mock Regular Full Time supports all four independent Extra Time and shooto
 });
 
 test("mock Extra Time decides directly unless the score is tied and shootout is enabled", () => {
-  const withShootout = match({ decidingRules: {
+  const withShootout = match({ tieBreakingRules: {
     extraTime: { isAllowed: true, durationMinutes: 10 },
     penaltyShootout: { isAllowed: true },
   } });
-  const withoutShootout = match({ decidingRules: {
+  const withoutShootout = match({ tieBreakingRules: {
     extraTime: { isAllowed: true, durationMinutes: 10 },
     penaltyShootout: { isAllowed: false },
   } });
@@ -188,7 +188,7 @@ test("mock Group Stage cannot enter Extra Time even when the fixture is tied", (
         extraTimeSecondHalf: 0,
       },
     },
-    decidingRules: {
+    tieBreakingRules: {
       extraTime: { isAllowed: false, durationMinutes: 10 },
       penaltyShootout: { isAllowed: false },
     },
@@ -222,7 +222,7 @@ test("mock clock correction rejects elapsed time in a period the Match has not r
   const { resolveMockClockCorrection } = await import("./matchOperations.ts");
   const firstHalf = match({
     phase: "first_half",
-    decidingRules: { extraTime: { isAllowed: true, durationMinutes: 10 }, penaltyShootout: { isAllowed: false } },
+    tieBreakingRules: { extraTime: { isAllowed: true, durationMinutes: 10 }, penaltyShootout: { isAllowed: false } },
     clock: { isRunning: false, clockStartedAt: null, periodElapsedSecondsByPeriod: { firstHalf: 900, secondHalf: 0, extraTimeFirstHalf: 0, extraTimeSecondHalf: 0 } },
   });
   expectCode(() => resolveMockClockCorrection(firstHalf, { secondHalf: 1 }, fail), "MATCH_CLOCK_FUTURE_PERIOD");
@@ -247,7 +247,7 @@ test("mock phase correction blocks forward movement and allows an earlier phase"
       isRunning: false, clockStartedAt: null,
       periodElapsedSecondsByPeriod: { firstHalf: 900, secondHalf: 900, extraTimeFirstHalf: 0, extraTimeSecondHalf: 0 },
     },
-    decidingRules: { extraTime: { isAllowed: false, durationMinutes: 10 }, penaltyShootout: { isAllowed: false } },
+    tieBreakingRules: { extraTime: { isAllowed: false, durationMinutes: 10 }, penaltyShootout: { isAllowed: false } },
   });
   expectCode(() => assertMockPhaseCorrectionAllowed(stoppedGroup, "extra_time_first_half", 0, 0, fail), "MATCH_PHASE_CORRECTION_FORWARD_NOT_ALLOWED");
   expectCode(() => assertMockPhaseCorrectionAllowed({ ...stoppedGroup, clock: { ...stoppedGroup.clock, isRunning: true } }, "second_half", 0, 0, fail), "MATCH_PHASE_CORRECTION_NOT_ALLOWED");
@@ -423,7 +423,7 @@ test("mock phase correction cannot skip unfinished Extra Time periods", async ()
   const incompleteExtraTime = match({
     stage: "final",
     phase: "extra_time_second_half",
-    decidingRules: { extraTime: { isAllowed: true, durationMinutes: 10 }, penaltyShootout: { isAllowed: true } },
+    tieBreakingRules: { extraTime: { isAllowed: true, durationMinutes: 10 }, penaltyShootout: { isAllowed: true } },
     clock: {
       isRunning: false,
       clockStartedAt: null,

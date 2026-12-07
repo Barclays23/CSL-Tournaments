@@ -70,10 +70,10 @@ export class SeasonMatchController {
     try { res.status(200).json(ApiResponse.success("Match completed", await this.service.completeMatch(this.matchId(req), this.actor(req)))); }
     catch (error) { next(error); }
   };
-  updateDecidingRules = async (req: Request, res: Response, next: NextFunction) => {
+  updateTieBreakingRules = async (req: Request, res: Response, next: NextFunction) => {
     try {
       const input = decidingRulesUpdateSchema.parse(req.body);
-      res.status(200).json(ApiResponse.success("Match deciding rules updated", await this.service.updateDecidingRules(this.matchId(req), input, this.actor(req))));
+      res.status(200).json(ApiResponse.success("Match tie-breaking rules updated", await this.service.updateTieBreakingRules(this.matchId(req), input, this.actor(req))));
     } catch (error) { next(error); }
   };
   resumeResolved = async (req: Request, res: Response, next: NextFunction) => {

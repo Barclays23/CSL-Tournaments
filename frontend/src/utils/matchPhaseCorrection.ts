@@ -8,7 +8,7 @@ type PhaseCorrectionMatch = Pick<
   | "phase"
   | "stage"
   | "matchDurationMinutes"
-  | "decidingRules"
+  | "tieBreakingRules"
   | "clock"
   | "goals"
   | "cards"
@@ -68,7 +68,7 @@ export function getMatchPhaseCorrectionCandidates(
     "second_half",
     "regular_full_time",
   ];
-  if (match.stage !== "group" && match.decidingRules.extraTime.isAllowed) {
+  if (match.stage !== "group" && match.tieBreakingRules.extraTime.isAllowed) {
     options.push(
       "extra_time_first_half",
       "extra_time_half_time",
@@ -79,7 +79,7 @@ export function getMatchPhaseCorrectionCandidates(
   const result = getScore(match);
   if (
     match.stage !== "group" &&
-    match.decidingRules.penaltyShootout.isAllowed &&
+    match.tieBreakingRules.penaltyShootout.isAllowed &&
     result.home === result.away
   ) {
     options.push("penalty_shootout");
@@ -100,8 +100,8 @@ export function getMatchPhaseCorrectionCandidates(
     extra_time_half_time: 2,
     extra_time_second_half: 3,
     extra_time_completed: 3,
-    penalty_shootout: match.decidingRules.extraTime.isAllowed ? 3 : 1,
-    penalty_shootout_completed: match.decidingRules.extraTime.isAllowed ? 3 : 1,
+    penalty_shootout: match.tieBreakingRules.extraTime.isAllowed ? 3 : 1,
+    penalty_shootout_completed: match.tieBreakingRules.extraTime.isAllowed ? 3 : 1,
   };
   const timedPeriods = [
     "first_half",
@@ -124,17 +124,17 @@ export function getMatchPhaseCorrectionCandidates(
     extra_time_half_time: [0, 1, 2],
     extra_time_second_half: [0, 1, 2],
     extra_time_completed: [0, 1, 2, 3],
-    penalty_shootout: match.decidingRules.extraTime.isAllowed
+    penalty_shootout: match.tieBreakingRules.extraTime.isAllowed
       ? [0, 1, 2, 3]
       : [0, 1],
-    penalty_shootout_completed: match.decidingRules.extraTime.isAllowed
+    penalty_shootout_completed: match.tieBreakingRules.extraTime.isAllowed
       ? [0, 1, 2, 3]
       : [0, 1],
   };
   const requiredSeconds = (index: number) =>
     (index < 2
       ? match.matchDurationMinutes / 2
-      : match.decidingRules.extraTime.durationMinutes / 2) * 60;
+      : match.tieBreakingRules.extraTime.durationMinutes / 2) * 60;
 
   return options.filter((candidate) => {
     if (PHASE_CORRECTION_ORDER[candidate] >= currentOrder) return false;

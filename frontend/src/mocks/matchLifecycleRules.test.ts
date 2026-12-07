@@ -53,7 +53,7 @@ test("goal management is permitted only while Live for all six statuses", () => 
 });
 
 test("a tied Group Stage fixture completes as a draw regardless of legacy draw toggles", () => {
-  const base={status:"completed" as const,stage:"group",homeSeasonTeamRef:home,awaySeasonTeamRef:away,goals:[],penaltyShootout:null,decidingRules:{extraTime:{isAllowed:false,durationMinutes:10},penaltyShootout:{isAllowed:false}}};
+  const base={status:"completed" as const,stage:"group",homeSeasonTeamRef:home,awaySeasonTeamRef:away,goals:[],penaltyShootout:null,tieBreakingRules:{extraTime:{isAllowed:false,durationMinutes:10},penaltyShootout:{isAllowed:false}}};
   assert.equal(calculateMockCompletedWinner(base, season(), failure), null);
   assert.equal(calculateMockCompletedWinner(base, season({matchRules:{...season().matchRules,groupStageDrawAllowed:false}}), failure), null);
   assert.throws(() => calculateMockCompletedWinner(base, season({ pointsRules: null }), failure),
@@ -68,7 +68,7 @@ test("completed group result calculates winner from goal events only", () => {
 });
 
 test("knockout tied result requires a valid completed shootout and derives its winner", () => {
-  const match={status:"completed" as const,stage:"final",homeSeasonTeamRef:home,awaySeasonTeamRef:away,goals:[],decidingRules:{extraTime:{isAllowed:false,durationMinutes:10},penaltyShootout:{isAllowed:true}},penaltyShootout:{status:"completed" as const,homeTeamScore:4,awayTeamScore:3,kicks:[]}};
+  const match={status:"completed" as const,stage:"final",homeSeasonTeamRef:home,awaySeasonTeamRef:away,goals:[],tieBreakingRules:{extraTime:{isAllowed:false,durationMinutes:10},penaltyShootout:{isAllowed:true}},penaltyShootout:{status:"completed" as const,homeTeamScore:4,awayTeamScore:3,kicks:[]}};
   assert.equal(calculateMockCompletedWinner(match, season(), failure), home);
   assert.throws(() => calculateMockCompletedWinner({ ...match, penaltyShootout: null }, season(), failure),
     (error: unknown) => isMockError(error, 422, "SHOOTOUT_REQUIRED"));

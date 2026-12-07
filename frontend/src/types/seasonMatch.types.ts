@@ -9,10 +9,42 @@ export type SeasonMatchStage =
   | "third_place"
   | "final";
 
-export type MatchPhase=null|"first_half"|"half_time"|"second_half"|"regular_full_time"|"extra_time_first_half"|"extra_time_half_time"|"extra_time_second_half"|"extra_time_completed"|"penalty_shootout"|"penalty_shootout_completed"|"full_time";
-export type MatchTimedPeriod="first_half"|"second_half"|"extra_time_first_half"|"extra_time_second_half";
-export interface MatchDecidingRules {extraTime:{isAllowed:boolean;durationMinutes:number};penaltyShootout:{isAllowed:boolean};}
-export interface MatchClock {isRunning:boolean;clockStartedAt:string|null;periodElapsedSecondsByPeriod:{firstHalf:number;secondHalf:number;extraTimeFirstHalf:number;extraTimeSecondHalf:number};}
+export type MatchPhase =
+  | null
+  | "first_half"
+  | "half_time"
+  | "second_half"
+  | "regular_full_time"
+  | "extra_time_first_half"
+  | "extra_time_half_time"
+  | "extra_time_second_half"
+  | "extra_time_completed"
+  | "penalty_shootout"
+  | "penalty_shootout_completed"
+  | "full_time";
+
+export type MatchTimedPeriod =
+  | "first_half"
+  | "second_half"
+  | "extra_time_first_half"
+  | "extra_time_second_half";
+
+export interface MatchTieBreakingRules {
+  extraTime: { isAllowed: boolean; durationMinutes: number };
+  penaltyShootout: { isAllowed: boolean };
+}
+
+export interface MatchClock {
+  isRunning: boolean;
+  clockStartedAt: string | null;
+  periodElapsedSecondsByPeriod: {
+    firstHalf: number;
+    secondHalf: number;
+    extraTimeFirstHalf: number;
+    extraTimeSecondHalf: number;
+  };
+}
+
 export type MatchPauseCategory =
   | "medical"
   | "weather_ground"
@@ -21,15 +53,40 @@ export type MatchPauseCategory =
   | "discipline_security"
   | "officials_equipment"
   | "other";
-export type MatchPauseReason = "player_injury" | "serious_injury" | "medical_emergency" | "heavy_rain" | "lightning_thunderstorm" | "strong_wind" | "poor_ground_conditions" | "floodlight_failure" | "player_fight" | "fight_between_teams" | "argument_between_players" | "fight_involving_substitutes_or_officials" | "goal_controversy" | "offside_controversy" | "penalty_decision_dispute" | "referee_decision_dispute" | "crowd_disturbance" | "spectator_entered_ground" | "security_issue" | "referee_consultation" | "player_equipment_issue" | "goal_net_issue" | "technical_issue" | "other";
-export interface PauseMatchClockWrite { reason: MatchPauseReason; details?: string; }
+
+export type MatchPauseReason =
+  | "player_injury"
+  | "serious_injury"
+  | "medical_emergency"
+  | "heavy_rain"
+  | "lightning_thunderstorm"
+  | "strong_wind"
+  | "poor_ground_conditions"
+  | "floodlight_failure"
+  | "player_fight"
+  | "fight_between_teams"
+  | "argument_between_players"
+  | "fight_involving_substitutes_or_officials"
+  | "goal_controversy"
+  | "offside_controversy"
+  | "penalty_decision_dispute"
+  | "referee_decision_dispute"
+  | "crowd_disturbance"
+  | "spectator_entered_ground"
+  | "security_issue"
+  | "referee_consultation"
+  | "player_equipment_issue"
+  | "goal_net_issue"
+  | "technical_issue"
+  | "other";
+
+export interface PauseMatchClockWrite {
+  reason: MatchPauseReason;
+  details?: string;
+}
+
 export type SeasonMatchStatus =
-  | "scheduled"
-  | "live"
-  | "completed"
-  | "postponed"
-  | "cancelled"
-  | "abandoned";
+  "scheduled" | "live" | "completed" | "postponed" | "cancelled" | "abandoned";
 
 export interface SeasonGroup {
   _id: string;
@@ -67,8 +124,11 @@ export interface SeasonMatchCard {
   _id: string;
   seasonTeamRef: SeasonMatchTeamRef;
   playerRef: SeasonMatchPlayerRef;
-  cardType:SeasonMatchCardType;period?:MatchTimedPeriod|null;minute?:number|null;addedMinutes?:number|null;
-  createdAt:string;
+  cardType: SeasonMatchCardType;
+  period?: MatchTimedPeriod | null;
+  minute?: number | null;
+  addedMinutes?: number | null;
+  createdAt: string;
 }
 
 export interface SeasonMatchGoal {
@@ -77,15 +137,36 @@ export interface SeasonMatchGoal {
   scorerPlayerRef: SeasonMatchPlayerRef | null;
   playerSeasonTeamRef: SeasonMatchTeamRef | null;
   goalType: "normal" | "own_goal";
-  period?:MatchTimedPeriod|null;minute?:number|null;addedMinutes?:number|null;
+  period?: MatchTimedPeriod | null;
+  minute?: number | null;
+  addedMinutes?: number | null;
   createdAt: string;
 }
 
 export interface SeasonMatchCorrectionResult {
   homeScore: number;
   awayScore: number;
-  goals:Array<{_id:string;scoringSeasonTeamRef:string;scorerPlayerRef:string|null;playerSeasonTeamRef:string|null;goalType:"normal"|"own_goal";period?:MatchTimedPeriod|null;minute?:number|null;addedMinutes?:number|null;createdAt:string}>;
-  cards?: Array<{_id:string;seasonTeamRef:string;playerRef:string;cardType:SeasonMatchCardType;period?:MatchTimedPeriod|null;minute?:number|null;addedMinutes?:number|null;createdAt:string}>;
+  goals: Array<{
+    _id: string;
+    scoringSeasonTeamRef: string;
+    scorerPlayerRef: string | null;
+    playerSeasonTeamRef: string | null;
+    goalType: "normal" | "own_goal";
+    period?: MatchTimedPeriod | null;
+    minute?: number | null;
+    addedMinutes?: number | null;
+    createdAt: string;
+  }>;
+  cards?: Array<{
+    _id: string;
+    seasonTeamRef: string;
+    playerRef: string;
+    cardType: SeasonMatchCardType;
+    period?: MatchTimedPeriod | null;
+    minute?: number | null;
+    addedMinutes?: number | null;
+    createdAt: string;
+  }>;
   penaltyShootout: SeasonMatch["penaltyShootout"] | null;
   winnerSeasonTeamRef: string | null;
 }
@@ -96,25 +177,49 @@ export interface SeasonMatchCorrectionHistory {
   originalResult: SeasonMatchCorrectionResult;
   correctedResult: SeasonMatchCorrectionResult;
 }
-export interface SeasonMatchCorrectionCardWrite { _id?: string; seasonTeamRef: string; playerRef: string; cardType: SeasonMatchCardType; period?: MatchTimedPeriod | null; minute?: number | null; addedMinutes?: number; }
+export interface SeasonMatchCorrectionCardWrite {
+  _id?: string;
+  seasonTeamRef: string;
+  playerRef: string;
+  cardType: SeasonMatchCardType;
+  period?: MatchTimedPeriod | null;
+  minute?: number | null;
+  addedMinutes?: number;
+}
 export interface SeasonMatchCorrectionWrite {
   reason: string;
-  goals:Array<{scoringSeasonTeamRef:string;scorerPlayerRef?:string|null;goalType:"normal"|"own_goal";period?:MatchTimedPeriod|null;minute?:number|null;addedMinutes?:number}>;
+  goals: Array<{
+    scoringSeasonTeamRef: string;
+    scorerPlayerRef?: string | null;
+    goalType: "normal" | "own_goal";
+    period?: MatchTimedPeriod | null;
+    minute?: number | null;
+    addedMinutes?: number;
+  }>;
   cards?: SeasonMatchCorrectionCardWrite[];
   penaltyShootout: SeasonMatch["penaltyShootout"];
 }
 
 export type MatchAuditAction =
-  | "start_match" | "undo_start" | "pause_clock" | "resume_clock" | "phase_transition" | "phase_correction"
-  | "status_change" | "deciding_rules_change" | "actual_kickoff_correction" | "clock_correction"
-  | "shootout_update" | "completed_match_correction";
+  | "start_match"
+  | "undo_start"
+  | "pause_clock"
+  | "resume_clock"
+  | "phase_transition"
+  | "phase_correction"
+  | "status_change"
+  | "deciding_rules_change"
+  | "actual_kickoff_correction"
+  | "clock_correction"
+  | "shootout_update"
+  | "completed_match_correction";
 
 export interface MatchAuditSnapshot {
   status?: SeasonMatchStatus;
   phase?: MatchPhase;
   actualStartedAt?: string | null;
   clock?: MatchClock;
-  decidingRules?: MatchDecidingRules;
+  tieBreakingRules?: MatchTieBreakingRules;
   kickoffAt?: string;
   winnerSeasonTeamRef?: string | null;
   penaltyShootout?: SeasonMatch["penaltyShootout"] | null;
@@ -173,7 +278,9 @@ export interface ActualKickoffCorrectionWrite {
   reason: string;
 }
 export interface MatchClockCorrectionWrite {
-  periodElapsedSecondsByPeriod: Partial<MatchClock["periodElapsedSecondsByPeriod"]>;
+  periodElapsedSecondsByPeriod: Partial<
+    MatchClock["periodElapsedSecondsByPeriod"]
+  >;
   reason: string;
 }
 export interface MatchPhaseCorrectionWrite {
@@ -181,23 +288,60 @@ export interface MatchPhaseCorrectionWrite {
   reason: string;
 }
 
-export type MatchResolutionDecision = "pending" | "reschedule" | "resume" | "replay" | "official_result" | "void";
-export interface SeasonMatchResolution { decision: MatchResolutionDecision; reason: string; decidedAt: string | null; decidedBy: string | null; officialResult: { homeScore: number; awayScore: number } | null; scheduledAt: string | null; }
+export type MatchResolutionDecision =
+  "pending" | "reschedule" | "resume" | "replay" | "official_result" | "void";
+export interface SeasonMatchResolution {
+  decision: MatchResolutionDecision;
+  reason: string;
+  decidedAt: string | null;
+  decidedBy: string | null;
+  officialResult: { homeScore: number; awayScore: number } | null;
+  scheduledAt: string | null;
+}
 export interface SeasonMatchReplayAttempt {
   reason: string;
   archivedAt: string;
   actualStartedAt: string | null;
   phase: MatchPhase;
   clock: MatchClock;
-  goals: Array<{ _id: string; scoringSeasonTeamRef: string; scorerPlayerRef: string | null; playerSeasonTeamRef: string | null; goalType: "normal" | "own_goal"; period?: MatchTimedPeriod | null; minute?: number | null; addedMinutes?: number | null; createdAt: string }>;
-  cards: Array<{ _id: string; seasonTeamRef: string; playerRef: string; cardType: SeasonMatchCardType; period?: MatchTimedPeriod | null; minute?: number | null; addedMinutes?: number | null; createdAt: string }>;
+  goals: Array<{
+    _id: string;
+    scoringSeasonTeamRef: string;
+    scorerPlayerRef: string | null;
+    playerSeasonTeamRef: string | null;
+    goalType: "normal" | "own_goal";
+    period?: MatchTimedPeriod | null;
+    minute?: number | null;
+    addedMinutes?: number | null;
+    createdAt: string;
+  }>;
+  cards: Array<{
+    _id: string;
+    seasonTeamRef: string;
+    playerRef: string;
+    cardType: SeasonMatchCardType;
+    period?: MatchTimedPeriod | null;
+    minute?: number | null;
+    addedMinutes?: number | null;
+    createdAt: string;
+  }>;
   penaltyShootout: SeasonMatch["penaltyShootout"] | null;
   homeScore: number;
   awayScore: number;
 }
 export type ResolveSeasonMatchWrite =
-  | { decision: "reschedule" | "resume" | "replay"; kickoffAt: string; venueRef?: string; reason: string }
-  | { decision: "official_result"; homeScore: number; awayScore: number; reason: string }
+  | {
+      decision: "reschedule" | "resume" | "replay";
+      kickoffAt: string;
+      venueRef?: string;
+      reason: string;
+    }
+  | {
+      decision: "official_result";
+      homeScore: number;
+      awayScore: number;
+      reason: string;
+    }
   | { decision: "void"; reason: string };
 export interface SeasonMatch {
   _id: string;
@@ -212,8 +356,16 @@ export interface SeasonMatch {
   homeSeasonTeamRef: SeasonMatchTeamRef;
   awaySeasonTeamRef: SeasonMatchTeamRef;
   status: SeasonMatchStatus;
-  matchDurationMinutes:number;decidingRules:MatchDecidingRules;actualStartedAt:string|null;phase:MatchPhase;clock:MatchClock;
-  resolutionHistory: Array<{ status: "cancelled" | "abandoned"; reason: string; decidedAt: string }>;
+  matchDurationMinutes: number;
+  tieBreakingRules: MatchTieBreakingRules;
+  actualStartedAt: string | null;
+  phase: MatchPhase;
+  clock: MatchClock;
+  resolutionHistory: Array<{
+    status: "cancelled" | "abandoned";
+    reason: string;
+    decidedAt: string;
+  }>;
   resolution: SeasonMatchResolution | null;
   replayHistory: SeasonMatchReplayAttempt[];
   correctionHistory: SeasonMatchCorrectionHistory[];
@@ -270,11 +422,15 @@ export interface SeasonMatchWrite {
   notes?: string | null;
   matchDurationMinutes?: number;
   /** Initial values copied from Season defaults and reviewed only during fixture creation. */
-  decidingRules?: MatchDecidingRules;
+  tieBreakingRules?: MatchTieBreakingRules;
 }
 
-export type SeasonMatchCreateWrite = Omit<SeasonMatchWrite, "kickoffAt"> & { kickoffAt: string };
-export type SeasonMatchFixtureUpdate = Partial<Omit<SeasonMatchWrite, "decidingRules">>;
+export type SeasonMatchCreateWrite = Omit<SeasonMatchWrite, "kickoffAt"> & {
+  kickoffAt: string;
+};
+export type SeasonMatchFixtureUpdate = Partial<
+  Omit<SeasonMatchWrite, "tieBreakingRules">
+>;
 export type MatchPhaseAction =
   | "half_time"
   | "start_second_half"

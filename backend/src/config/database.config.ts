@@ -57,7 +57,7 @@ async function migrateMatchTimingFields():Promise<void>{
     const extraDuration=Number.isInteger(rules.extraTime?.defaultDurationMinutes)&&Number(rules.extraTime?.defaultDurationMinutes)>0&&Number(rules.extraTime?.defaultDurationMinutes)%2===0?Number(rules.extraTime?.defaultDurationMinutes):10;
     const penaltyDefault=rules.penaltyShootout?.isAllowedByDefault??rules.knockoutDrawRequiresShootout??true;
     await matches.updateMany({seasonRef:season._id,matchDurationMinutes:{$exists:false}},{$set:{matchDurationMinutes:duration}});
-    await matches.updateMany({seasonRef:season._id,decidingRules:{$exists:false}},{$set:{decidingRules:{extraTime:{isAllowed:false,durationMinutes:extraDuration},penaltyShootout:{isAllowed:penaltyDefault}}}});
+    await matches.updateMany({seasonRef:season._id,tieBreakingRules:{$exists:false}},{$set:{tieBreakingRules:{extraTime:{isAllowed:false,durationMinutes:extraDuration},penaltyShootout:{isAllowed:penaltyDefault}}}});
     await matches.updateMany({seasonRef:season._id,phase:{$exists:false}},{$set:{phase:null}});
     await matches.updateMany({seasonRef:season._id,actualStartedAt:{$exists:false}},{$set:{actualStartedAt:null}});
     await matches.updateMany({seasonRef:season._id,clock:{$exists:false}},{$set:{clock:{isRunning:false,clockStartedAt:null,periodElapsedSecondsByPeriod:{firstHalf:0,secondHalf:0,extraTimeFirstHalf:0,extraTimeSecondHalf:0}}}});

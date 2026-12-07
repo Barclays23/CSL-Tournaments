@@ -5,7 +5,7 @@ import type { SeasonPointsRules } from "../seasons/season.types.js";
 export type MatchCompletionInput = Pick<
   SeasonMatchFields,
   "status" | "stage" | "homeSeasonTeamRef" | "awaySeasonTeamRef" | "goals" | "penaltyShootout"
-> & Partial<Pick<SeasonMatchFields,"phase"|"decidingRules">>;
+> & Partial<Pick<SeasonMatchFields,"phase"|"tieBreakingRules">>;
 
 export interface MatchScore {
   homeScore: number;
@@ -195,7 +195,7 @@ export function calculateCompletedMatchWinner(
       );
     }
 
-    if (match.penaltyShootout || match.decidingRules?.extraTime.isAllowed || match.decidingRules?.penaltyShootout.isAllowed) throw new AppError("Group-stage matches cannot use Extra Time or Penalty Shootout.",422,"GROUP_DECIDING_RULES");
+    if (match.penaltyShootout || match.tieBreakingRules?.extraTime.isAllowed || match.tieBreakingRules?.penaltyShootout.isAllowed) throw new AppError("Group-stage matches cannot use Extra Time or Penalty Shootout.",422,"GROUP_DECIDING_RULES");
 
     // Section 17 makes a tied Group Stage fixture a draw. Deciding stages
     // are never used to manufacture a winner for a group-stage Match.
@@ -204,14 +204,14 @@ export function calculateCompletedMatchWinner(
     return score.homeScore > score.awayScore ? homeId : awayId;
   }
 
-  const extraTimeAllowed=match.decidingRules?.extraTime.isAllowed??false;
-  const shootoutAllowed=match.decidingRules?.penaltyShootout.isAllowed??false;
+  const extraTimeAllowed=match.tieBreakingRules?.extraTime.isAllowed??false;
+  const shootoutAllowed=match.tieBreakingRules?.penaltyShootout.isAllowed??false;
   if (score.homeScore === score.awayScore) {
     if(extraTimeAllowed&&!["extra_time_completed","penalty_shootout_completed","full_time"].includes(match.phase??""))throw new AppError("This tied knockout match requires Extra Time before completion.",422,"EXTRA_TIME_REQUIRED");
     if (!shootoutAllowed) return null;
 
     const shootout = match.penaltyShootout;
-    if(match.decidingRules?.penaltyShootout.isAllowed===false)return null;
+    if(match.tieBreakingRules?.penaltyShootout.isAllowed===false)return null;
     if (!shootout || shootout.status !== "completed") {
       throw new AppError(
         "This knockout match is tied. Record and complete a penalty shootout before completing the match.",

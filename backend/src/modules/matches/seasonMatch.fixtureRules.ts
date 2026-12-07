@@ -47,9 +47,9 @@ export interface FixtureStageDecidingDefaults {
 export function resolveFixtureDecidingRulesForStage(
   previousStage: import("./seasonMatch.types.js").SeasonMatchStage,
   nextStage: import("./seasonMatch.types.js").SeasonMatchStage,
-  current: import("./seasonMatch.types.js").MatchDecidingRules,
+  current: import("./seasonMatch.types.js").MatchTieBreakingRules,
   defaults: FixtureStageDecidingDefaults,
-): import("./seasonMatch.types.js").MatchDecidingRules {
+): import("./seasonMatch.types.js").MatchTieBreakingRules {
   if (nextStage === "group") {
     return {
       extraTime: { isAllowed: false, durationMinutes: current.extraTime.durationMinutes },

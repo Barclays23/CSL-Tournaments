@@ -1,5 +1,22 @@
 import type { Asset } from "../../shared/types/common.types.js";
-import type { SeasonMatchStage, SeasonMatchStatus, SeasonGoalType, SeasonCardType, ShootoutStatus, ShootoutKickResult, MatchPhase, MatchTimedPeriod, MatchDecidingRules, MatchClock, MatchAuditHistoryEntry, MatchEventType, MatchEventOperation, MatchPauseReason, MatchPauseCategory, MatchResolutionDecision } from "./seasonMatch.types.js";
+import type {
+  SeasonMatchStage,
+  SeasonMatchStatus,
+  SeasonGoalType,
+  SeasonCardType,
+  ShootoutStatus,
+  ShootoutKickResult,
+  MatchPhase,
+  MatchTimedPeriod,
+  MatchTieBreakingRules,
+  MatchClock,
+  MatchAuditHistoryEntry,
+  MatchEventType,
+  MatchEventOperation,
+  MatchPauseReason,
+  MatchPauseCategory,
+  MatchResolutionDecision,
+} from "./seasonMatch.types.js";
 
 export interface SeasonMatchResolutionDto {
   decision: MatchResolutionDecision;
@@ -41,8 +58,18 @@ export interface SeasonMatchReplayAttemptDto {
   awayScore: number;
 }
 export type ResolveSeasonMatchDto =
-  | { decision: "reschedule" | "resume" | "replay"; kickoffAt: Date; venueRef?: string; reason: string }
-  | { decision: "official_result"; homeScore: number; awayScore: number; reason: string }
+  | {
+      decision: "reschedule" | "resume" | "replay";
+      kickoffAt: Date;
+      venueRef?: string;
+      reason: string;
+    }
+  | {
+      decision: "official_result";
+      homeScore: number;
+      awayScore: number;
+      reason: string;
+    }
   | { decision: "void"; reason: string };
 export interface SeasonMatchStatusHistoryDto {
   fromStatus: SeasonMatchStatus;
@@ -53,33 +80,81 @@ export interface SeasonMatchStatusHistoryDto {
   fromKickoffAt: string | null;
   toKickoffAt: string | null;
 }
-export interface RescheduleSeasonMatchDto { kickoffAt: Date; reason?: string; }
+export interface RescheduleSeasonMatchDto {
+  kickoffAt: Date;
+  reason?: string;
+}
 export interface SeasonMatchShootoutInput {
   status: ShootoutStatus;
   homeTeamScore: number;
   awayTeamScore: number;
-  kicks: Array<{ seasonTeamRef: string; playerRef?: string | null; result: ShootoutKickResult }>;
+  kicks: Array<{
+    seasonTeamRef: string;
+    playerRef?: string | null;
+    result: ShootoutKickResult;
+  }>;
 }
-export interface PauseMatchClockDto { reason: MatchPauseReason; details?: string; }
-export interface UndoAccidentalStartDto { reason: string; }
-export interface CorrectCompletedMatchCardDto { _id?: string; seasonTeamRef: string; playerRef: string; cardType: SeasonCardType; period?: MatchTimedPeriod | null; minute?: number | null; addedMinutes?: number; }
-export interface CorrectCompletedMatchDto { reason: string; goals: SeasonGoalDto[]; cards?: CorrectCompletedMatchCardDto[]; penaltyShootout: SeasonMatchShootoutInput | null; }
+export interface PauseMatchClockDto {
+  reason: MatchPauseReason;
+  details?: string;
+}
+export interface UndoAccidentalStartDto {
+  reason: string;
+}
+export interface CorrectCompletedMatchCardDto {
+  _id?: string;
+  seasonTeamRef: string;
+  playerRef: string;
+  cardType: SeasonCardType;
+  period?: MatchTimedPeriod | null;
+  minute?: number | null;
+  addedMinutes?: number;
+}
+export interface CorrectCompletedMatchDto {
+  reason: string;
+  goals: SeasonGoalDto[];
+  cards?: CorrectCompletedMatchCardDto[];
+  penaltyShootout: SeasonMatchShootoutInput | null;
+}
 export interface SeasonMatchCorrectionGoalDto {
   _id: string;
   scoringSeasonTeamRef: string;
   scorerPlayerRef: string | null;
   playerSeasonTeamRef: string | null;
-  goalType:SeasonGoalType;period?:MatchTimedPeriod|null;minute?:number|null;addedMinutes?:number|null;
-  createdAt:string;
+  goalType: SeasonGoalType;
+  period?: MatchTimedPeriod | null;
+  minute?: number | null;
+  addedMinutes?: number | null;
+  createdAt: string;
 }
 export interface SeasonMatchCorrectionShootoutDto {
   status: ShootoutStatus;
   homeTeamScore: number;
   awayTeamScore: number;
-  kicks: Array<{ seasonTeamRef: string; playerRef: string | null; result: ShootoutKickResult }>;
+  kicks: Array<{
+    seasonTeamRef: string;
+    playerRef: string | null;
+    result: ShootoutKickResult;
+  }>;
 }
-export interface SeasonMatchCorrectionCardDto { _id: string; seasonTeamRef: string; playerRef: string; cardType: SeasonCardType; period?: MatchTimedPeriod | null; minute?: number | null; addedMinutes?: number; createdAt: string; }
-export interface SeasonMatchCorrectionResultDto { homeScore: number; awayScore: number; goals: SeasonMatchCorrectionGoalDto[]; cards: SeasonMatchCorrectionCardDto[]; penaltyShootout: SeasonMatchCorrectionShootoutDto | null; winnerSeasonTeamRef: string | null; }
+export interface SeasonMatchCorrectionCardDto {
+  _id: string;
+  seasonTeamRef: string;
+  playerRef: string;
+  cardType: SeasonCardType;
+  period?: MatchTimedPeriod | null;
+  minute?: number | null;
+  addedMinutes?: number;
+  createdAt: string;
+}
+export interface SeasonMatchCorrectionResultDto {
+  homeScore: number;
+  awayScore: number;
+  goals: SeasonMatchCorrectionGoalDto[];
+  cards: SeasonMatchCorrectionCardDto[];
+  penaltyShootout: SeasonMatchCorrectionShootoutDto | null;
+  winnerSeasonTeamRef: string | null;
+}
 export interface SeasonMatchCorrectionHistoryDto {
   reason: string;
   correctedBy: string;
@@ -97,10 +172,12 @@ export interface CreateSeasonMatchDto {
   homeSeasonTeamRef: string;
   awaySeasonTeamRef: string;
   notes?: string | null;
-  matchDurationMinutes?:number;
-  decidingRules?:MatchDecidingRules;
+  matchDurationMinutes?: number;
+  tieBreakingRules?: MatchTieBreakingRules;
 }
-export type UpdateSeasonMatchDto = Partial<Omit<CreateSeasonMatchDto, "decidingRules">>;
+export type UpdateSeasonMatchDto = Partial<
+  Omit<CreateSeasonMatchDto, "tieBreakingRules">
+>;
 export interface SeasonMatchQueryDto {
   page: number;
   limit: number;
@@ -112,28 +189,49 @@ export interface SeasonMatchQueryDto {
   seasonTeamRef?: string;
   search?: string;
 }
-export interface MatchEventTimingDto {period?:MatchTimedPeriod|null;minute?:number|null;addedMinutes?:number;}
-export interface UpdateMatchDecidingRulesDto { decidingRules: MatchDecidingRules; reason?: string; }
+export interface MatchEventTimingDto {
+  period?: MatchTimedPeriod | null;
+  minute?: number | null;
+  addedMinutes?: number;
+}
+export interface UpdateMatchDecidingRulesDto {
+  tieBreakingRules: MatchTieBreakingRules;
+  reason?: string;
+}
 export type MatchStatusActionDto =
   | { action: "postpone" | "cancel" | "abandon"; reason: string }
   | { action: "resume" };
-export interface CorrectActualKickoffDto { actualStartedAt: Date; reason: string; }
-export interface CorrectMatchPhaseDto { phase: Exclude<MatchPhase, null | "full_time">; reason: string; }
+export interface CorrectActualKickoffDto {
+  actualStartedAt: Date;
+  reason: string;
+}
+export interface CorrectMatchPhaseDto {
+  phase: Exclude<MatchPhase, null | "full_time">;
+  reason: string;
+}
 export interface CorrectMatchClockDto {
-  periodElapsedSecondsByPeriod: Partial<MatchClock["periodElapsedSecondsByPeriod"]>;
+  periodElapsedSecondsByPeriod: Partial<
+    MatchClock["periodElapsedSecondsByPeriod"]
+  >;
   reason: string;
 }
 export interface UpdateMatchShootoutDto {
   homeTeamScore: number;
   awayTeamScore: number;
-  kicks: Array<{ seasonTeamRef: string; playerRef?: string | null; result: ShootoutKickResult }>;
+  kicks: Array<{
+    seasonTeamRef: string;
+    playerRef?: string | null;
+    result: ShootoutKickResult;
+  }>;
 }
 export interface MatchAuditSnapshotDto {
   status?: SeasonMatchStatus;
   phase?: MatchPhase;
   actualStartedAt?: string | null;
-  clock?: Omit<MatchClock, "clockStartedAt"> & { clockStartedAt: string | null };
-  decidingRules?: MatchDecidingRules;
+  clock?: Omit<MatchClock, "clockStartedAt"> & {
+    clockStartedAt: string | null;
+  };
+  tieBreakingRules?: MatchTieBreakingRules;
   kickoffAt?: string;
   winnerSeasonTeamRef?: string | null;
   penaltyShootout?: SeasonMatchCorrectionShootoutDto | null;
@@ -151,8 +249,29 @@ export interface MatchAuditHistoryDto {
   pauseDetails?: string | null;
 }
 export type MatchEventAuditValueDto =
-  | { eventType: "goal"; eventId: string; scoringSeasonTeamRef: string; scorerPlayerRef: string | null; playerSeasonTeamRef: string | null; goalType: SeasonGoalType; period: MatchTimedPeriod | null; minute: number | null; addedMinutes: number; createdAt: string | null }
-  | { eventType: "card"; eventId: string; seasonTeamRef: string; playerRef: string; cardType: SeasonCardType; period: MatchTimedPeriod | null; minute: number | null; addedMinutes: number; createdAt: string | null };
+  | {
+      eventType: "goal";
+      eventId: string;
+      scoringSeasonTeamRef: string;
+      scorerPlayerRef: string | null;
+      playerSeasonTeamRef: string | null;
+      goalType: SeasonGoalType;
+      period: MatchTimedPeriod | null;
+      minute: number | null;
+      addedMinutes: number;
+      createdAt: string | null;
+    }
+  | {
+      eventType: "card";
+      eventId: string;
+      seasonTeamRef: string;
+      playerRef: string;
+      cardType: SeasonCardType;
+      period: MatchTimedPeriod | null;
+      minute: number | null;
+      addedMinutes: number;
+      createdAt: string | null;
+    };
 export interface MatchEventAuditHistoryDto {
   eventId: string;
   eventType: MatchEventType;
@@ -163,24 +282,58 @@ export interface MatchEventAuditHistoryDto {
   newValue: MatchEventAuditValueDto | null;
   reason: string | null;
 }
-export interface SeasonGoalDto extends MatchEventTimingDto {scoringSeasonTeamRef:string;scorerPlayerRef?:string|null;goalType:SeasonGoalType;reason?:string;}
-export interface SeasonMatchCardDto extends MatchEventTimingDto {seasonTeamRef:string;playerRef:string;cardType:SeasonCardType;reason?:string;}
-export interface SeasonMatchCardResponseDto { _id:string;seasonTeamRef:SeasonMatchTeamDto|string;playerRef:SeasonMatchPlayerDto|string;cardType:SeasonCardType;period?:MatchTimedPeriod|null;minute?:number|null;addedMinutes?:number|null;createdAt:string;}
+export interface SeasonGoalDto extends MatchEventTimingDto {
+  scoringSeasonTeamRef: string;
+  scorerPlayerRef?: string | null;
+  goalType: SeasonGoalType;
+  reason?: string;
+}
+export interface SeasonMatchCardDto extends MatchEventTimingDto {
+  seasonTeamRef: string;
+  playerRef: string;
+  cardType: SeasonCardType;
+  reason?: string;
+}
+export interface SeasonMatchCardResponseDto {
+  _id: string;
+  seasonTeamRef: SeasonMatchTeamDto | string;
+  playerRef: SeasonMatchPlayerDto | string;
+  cardType: SeasonCardType;
+  period?: MatchTimedPeriod | null;
+  minute?: number | null;
+  addedMinutes?: number | null;
+  createdAt: string;
+}
 export interface SeasonMatchTeamDto {
   _id: string;
   displayName: string;
   logoSnapshot: Asset | null;
-  team: { _id: string; name: string; shortName: string | null; logo: Asset | null } | null;
+  team: {
+    _id: string;
+    name: string;
+    shortName: string | null;
+    logo: Asset | null;
+  } | null;
 }
-export interface SeasonMatchPlayerDto { _id: string; name: string; profilePic: Asset | null; }
-export interface VenueBriefDto { _id: string; name: string; location: string | null; }
+export interface SeasonMatchPlayerDto {
+  _id: string;
+  name: string;
+  profilePic: Asset | null;
+}
+export interface VenueBriefDto {
+  _id: string;
+  name: string;
+  location: string | null;
+}
 export interface SeasonGoalResponseDto {
   _id: string;
   scoringSeasonTeamRef: SeasonMatchTeamDto | string;
   scorerPlayerRef: SeasonMatchPlayerDto | string | null;
   playerSeasonTeamRef: SeasonMatchTeamDto | string | null;
   goalType: SeasonGoalType;
-  period?:MatchTimedPeriod|null;minute?:number|null;addedMinutes?:number|null;
+  period?: MatchTimedPeriod | null;
+  minute?: number | null;
+  addedMinutes?: number | null;
   createdAt: string;
 }
 export interface SeasonMatchResponseDto {
@@ -196,19 +349,30 @@ export interface SeasonMatchResponseDto {
   homeSeasonTeamRef: SeasonMatchTeamDto | string;
   awaySeasonTeamRef: SeasonMatchTeamDto | string;
   status: SeasonMatchStatus;
-  matchDurationMinutes:number;decidingRules:MatchDecidingRules;actualStartedAt:string|null;phase:MatchPhase;
-  clock:Omit<MatchClock,"clockStartedAt">&{clockStartedAt:string|null};
+  matchDurationMinutes: number;
+  tieBreakingRules: MatchTieBreakingRules;
+  actualStartedAt: string | null;
+  phase: MatchPhase;
+  clock: Omit<MatchClock, "clockStartedAt"> & { clockStartedAt: string | null };
   goals: SeasonGoalResponseDto[];
   cards: SeasonMatchCardResponseDto[];
   penaltyShootout: {
     status: ShootoutStatus;
     homeTeamScore: number;
     awayTeamScore: number;
-    kicks: Array<{ seasonTeamRef: string; playerRef: string | null; result: ShootoutKickResult }>;
+    kicks: Array<{
+      seasonTeamRef: string;
+      playerRef: string | null;
+      result: ShootoutKickResult;
+    }>;
   } | null;
   winnerSeasonTeamRef: SeasonMatchTeamDto | string | null;
   notes: string | null;
-  resolutionHistory: Array<{ status: "cancelled" | "abandoned"; reason: string; decidedAt: string }>;
+  resolutionHistory: Array<{
+    status: "cancelled" | "abandoned";
+    reason: string;
+    decidedAt: string;
+  }>;
   resolution: SeasonMatchResolutionDto | null;
   replayHistory: SeasonMatchReplayAttemptDto[];
   statusHistory: SeasonMatchStatusHistoryDto[];

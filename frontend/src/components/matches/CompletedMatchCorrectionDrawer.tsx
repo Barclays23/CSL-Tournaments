@@ -70,11 +70,11 @@ export function CompletedMatchCorrectionDrawer({
     if (!teamId || !newGoalPeriod || !Number.isSafeInteger(Number(newGoalMinute)) || Number(newGoalMinute) <= 0
       || !Number.isSafeInteger(Number(newGoalAddedMinutes)) || Number(newGoalAddedMinutes) < 0
       || (goalType === "normal" && !playerId)) return;
-    const periodLength = newGoalPeriod.startsWith("extra_time_") ? match.decidingRules.extraTime.durationMinutes / 2 : match.matchDurationMinutes / 2;
+    const periodLength = newGoalPeriod.startsWith("extra_time_") ? match.tieBreakingRules.extraTime.durationMinutes / 2 : match.matchDurationMinutes / 2;
     const periodBase = newGoalPeriod === "first_half" ? 0
       : newGoalPeriod === "second_half" ? match.matchDurationMinutes / 2
         : newGoalPeriod === "extra_time_first_half" ? match.matchDurationMinutes
-          : match.matchDurationMinutes + match.decidingRules.extraTime.durationMinutes / 2;
+          : match.matchDurationMinutes + match.tieBreakingRules.extraTime.durationMinutes / 2;
     const boundary = periodBase + periodLength;
     if (Number(newGoalMinute) <= periodBase || Number(newGoalMinute) > boundary
       || (Number(newGoalAddedMinutes) > 0 && Number(newGoalMinute) !== boundary)) return;
@@ -139,7 +139,7 @@ export function CompletedMatchCorrectionDrawer({
                   <label className="grid gap-1 text-xs">Period
                     <select className={fieldClass("primary")} value={goal.period ?? ""} onChange={(event) => setGoals((current) => current.map((item, i) => i === index ? { ...item, period: (event.target.value || null) as MatchTimedPeriod|null, minute: null, addedMinutes: 0 } : item))}>
                       <option value="">Not recorded (legacy)</option><option value="first_half">First Half</option><option value="second_half">Second Half</option>
-                      {match.stage !== "group" && match.decidingRules.extraTime.isAllowed ? <><option value="extra_time_first_half">Extra Time First Half</option><option value="extra_time_second_half">Extra Time Second Half</option></> : null}
+                      {match.stage !== "group" && match.tieBreakingRules.extraTime.isAllowed ? <><option value="extra_time_first_half">Extra Time First Half</option><option value="extra_time_second_half">Extra Time Second Half</option></> : null}
                     </select>
                   </label>
                   <label className="grid gap-1 text-xs">Cumulative minute
@@ -175,7 +175,7 @@ export function CompletedMatchCorrectionDrawer({
               <label className="grid gap-1 text-xs">Period
                 <select className={fieldClass("info")} value={newGoalPeriod} onChange={(event) => setNewGoalPeriod(event.target.value as MatchTimedPeriod | "")}>
                   <option value="">Select period</option><option value="first_half">First Half</option><option value="second_half">Second Half</option>
-                  {match.stage !== "group" && match.decidingRules.extraTime.isAllowed ? <><option value="extra_time_first_half">Extra Time First Half</option><option value="extra_time_second_half">Extra Time Second Half</option></> : null}
+                  {match.stage !== "group" && match.tieBreakingRules.extraTime.isAllowed ? <><option value="extra_time_first_half">Extra Time First Half</option><option value="extra_time_second_half">Extra Time Second Half</option></> : null}
                 </select>
               </label>
               <label className="grid gap-1 text-xs">Cumulative minute
@@ -198,7 +198,7 @@ export function CompletedMatchCorrectionDrawer({
               <label className="grid gap-1 text-xs">Team<select className={fieldClass("primary")} value={card.seasonTeamRef} onChange={(event) => setCards((current) => current.map((item, i) => i === index ? { ...item, seasonTeamRef: event.target.value, playerRef: "" } : item))}><option value={home.id}>{home.name}</option><option value={away.id}>{away.name}</option></select></label>
               <label className="grid gap-1 text-xs">Player<select className={fieldClass("primary")} value={card.playerRef} onChange={(event) => setCards((current) => current.map((item, i) => i === index ? { ...item, playerRef: event.target.value } : item))}><option value="">Select player</option>{players.filter((player) => player.seasonTeamId === card.seasonTeamRef || player.id === card.playerRef).map((player) => <option key={player.id} value={player.id}>{player.name}</option>)}</select></label>
               <label className="grid gap-1 text-xs">Card type<select className={fieldClass("primary")} value={card.cardType} onChange={(event) => setCards((current) => current.map((item, i) => i === index ? { ...item, cardType: event.target.value as EditableCard["cardType"] } : item))}><option value="yellow_card">Yellow</option><option value="red_card">Red</option><option value="second_yellow">Second yellow</option></select></label>
-              <label className="grid gap-1 text-xs">Period<select className={fieldClass("primary")} value={card.period ?? ""} onChange={(event) => setCards((current) => current.map((item, i) => i === index ? { ...item, period: (event.target.value || null) as MatchTimedPeriod | null } : item))}><option value="">Not recorded</option><option value="first_half">First Half</option><option value="second_half">Second Half</option>{match.stage !== "group" && match.decidingRules.extraTime.isAllowed ? <><option value="extra_time_first_half">Extra Time First Half</option><option value="extra_time_second_half">Extra Time Second Half</option></> : null}</select></label>
+              <label className="grid gap-1 text-xs">Period<select className={fieldClass("primary")} value={card.period ?? ""} onChange={(event) => setCards((current) => current.map((item, i) => i === index ? { ...item, period: (event.target.value || null) as MatchTimedPeriod | null } : item))}><option value="">Not recorded</option><option value="first_half">First Half</option><option value="second_half">Second Half</option>{match.stage !== "group" && match.tieBreakingRules.extraTime.isAllowed ? <><option value="extra_time_first_half">Extra Time First Half</option><option value="extra_time_second_half">Extra Time Second Half</option></> : null}</select></label>
               <label className="grid gap-1 text-xs">Minute<input className={fieldClass("primary")} type="number" min={1} value={card.minute ?? ""} onChange={(event) => setCards((current) => current.map((item, i) => i === index ? { ...item, minute: event.target.value === "" ? null : Number(event.target.value) } : item))}/></label>
               <label className="grid gap-1 text-xs">Added minutes<input className={fieldClass("primary")} type="number" min={0} value={card.addedMinutes} onChange={(event) => setCards((current) => current.map((item, i) => i === index ? { ...item, addedMinutes: Number(event.target.value) } : item))}/></label>
             </div>
@@ -209,7 +209,7 @@ export function CompletedMatchCorrectionDrawer({
               <label className="grid gap-1 text-xs">Team<select className={fieldClass("info")} value={newCardTeamId} onChange={(event) => {setNewCardTeamId(event.target.value);setNewCardPlayerId("");}}><option value={home.id}>{home.name}</option><option value={away.id}>{away.name}</option></select></label>
               <label className="grid gap-1 text-xs">Player<select className={fieldClass("info")} value={newCardPlayerId} onChange={(event) => setNewCardPlayerId(event.target.value)}><option value="">Select player</option>{eligibleCardPlayers.map((player) => <option key={player.id} value={player.id}>{player.name}</option>)}</select></label>
               <label className="grid gap-1 text-xs">Card type<select className={fieldClass("info")} value={newCardType} onChange={(event) => setNewCardType(event.target.value as EditableCard["cardType"])}><option value="yellow_card">Yellow</option><option value="red_card">Red</option><option value="second_yellow">Second yellow</option></select></label>
-              <label className="grid gap-1 text-xs">Period<select className={fieldClass("info")} value={newCardPeriod} onChange={(event) => setNewCardPeriod(event.target.value as MatchTimedPeriod | "")}><option value="">Select period</option><option value="first_half">First Half</option><option value="second_half">Second Half</option>{match.stage !== "group" && match.decidingRules.extraTime.isAllowed ? <><option value="extra_time_first_half">Extra Time First Half</option><option value="extra_time_second_half">Extra Time Second Half</option></> : null}</select></label>
+              <label className="grid gap-1 text-xs">Period<select className={fieldClass("info")} value={newCardPeriod} onChange={(event) => setNewCardPeriod(event.target.value as MatchTimedPeriod | "")}><option value="">Select period</option><option value="first_half">First Half</option><option value="second_half">Second Half</option>{match.stage !== "group" && match.tieBreakingRules.extraTime.isAllowed ? <><option value="extra_time_first_half">Extra Time First Half</option><option value="extra_time_second_half">Extra Time Second Half</option></> : null}</select></label>
               <label className="grid gap-1 text-xs">Minute<input className={fieldClass("info")} type="number" min={1} value={newCardMinute} onChange={(event) => setNewCardMinute(event.target.value)}/></label>
               <label className="grid gap-1 text-xs">Added minutes<input className={fieldClass("info")} type="number" min={0} value={newCardAddedMinutes} onChange={(event) => setNewCardAddedMinutes(event.target.value)}/></label>
             </div>

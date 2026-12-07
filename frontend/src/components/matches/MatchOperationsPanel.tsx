@@ -13,11 +13,11 @@ import type { Season } from "@/types/season.types";
 import type { SeasonMatch } from "@/types/seasonMatch.types";
 
 type OperationsTab =
-  | "status"
+  | "status&clock"
   | "live_corrections"
   | "completed_correction"
-  | "rules"
-  | "resolution"
+  | "tie_breaking_rules"
+  | "match_resolution"
   | "resolution_history"
   | "audit_history";
 
@@ -38,7 +38,7 @@ export function MatchOperationsPanel({
   onMatchUpdated,
   onCorrectCompletedResult,
 }: MatchOperationsPanelProps) {
-  const [activeTab, setActiveTab] = useState<OperationsTab>("status");
+  const [activeTab, setActiveTab] = useState<OperationsTab>("status&clock");
 
   const isInterrupted = match.status === "cancelled" || match.status === "abandoned";
   const showResolution = isInterrupted || Boolean(match.resolution);
@@ -53,16 +53,16 @@ export function MatchOperationsPanel({
     (match.status === "live" || canCorrectInterruptedAttempt) &&
     Boolean(match.actualStartedAt);
   const showCompletedCorrection = isAdmin && match.status === "completed";
-
   const tabs: { value: OperationsTab; label: string; tone: Tone }[] = [
-    { value: "status", label: "Status & Clock", tone: "success" },
+    { value: "status&clock", label: "Status & Clock", tone: "success" },
   ];
+  if (showResolution) tabs.push({ value: "match_resolution", label: "Match Resolution", tone: "info" });
+
   if (showLiveCorrections)
     tabs.push({ value: "live_corrections", label: "Live Match Corrections", tone: "accent" });
   if (showCompletedCorrection)
     tabs.push({ value: "completed_correction", label: "Completed Result Correction", tone: "gold" });
-  if (season) tabs.push({ value: "rules", label: "Deciding Rules", tone: "gold" });
-  if (showResolution) tabs.push({ value: "resolution", label: "Match Resolution", tone: "info" });
+  if (season) tabs.push({ value: "tie_breaking_rules", label: "Tie-Breaking Rules", tone: "gold" });
   if (showResolutionHistory)
     tabs.push({ value: "resolution_history", label: "Resolution History", tone: "gold" });
   tabs.push({ value: "audit_history", label: "Audit History", tone: "primary" });
@@ -70,7 +70,7 @@ export function MatchOperationsPanel({
   // If the selected tab disappears (e.g. the match state changed), fall back to Status
   const current: OperationsTab = tabs.some((t) => t.value === activeTab)
     ? activeTab
-    : "status";
+    : "status&clock";
 
   return (
     <>
@@ -87,7 +87,7 @@ export function MatchOperationsPanel({
       </div>
 
       <div role="tabpanel" aria-label={tabs.find((t) => t.value === current)?.label}>
-        {current === "status" ? (
+        {current === "status&clock" ? (
           <MatchStatusManager
             seasonId={seasonId}
             match={match}
@@ -113,7 +113,7 @@ export function MatchOperationsPanel({
           />
         ) : null}
 
-        {current === "rules" && season ? (
+        {current === "tie_breaking_rules" && season ? (
           <MatchDecidingRulesSection
             key={`${match._id}:${match.updatedAt}`}
             seasonId={seasonId}
@@ -124,7 +124,7 @@ export function MatchOperationsPanel({
           />
         ) : null}
 
-        {current === "resolution" ? (
+        {current === "match_resolution" ? (
           <MatchResolutionSection
             key={`${match._id}:resolution:${match.updatedAt}`}
             seasonId={seasonId}

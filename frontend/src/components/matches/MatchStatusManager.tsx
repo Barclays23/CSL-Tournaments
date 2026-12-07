@@ -151,7 +151,7 @@ export function MatchStatusManager({
         ))
     : (getAvailableEventPeriods(match).at(-1) ?? null);
   const periodMinutes = displayedPeriod?.startsWith("extra_time_")
-    ? match.decidingRules.extraTime.durationMinutes / 2
+    ? match.tieBreakingRules.extraTime.durationMinutes / 2
     : match.matchDurationMinutes / 2;
   const hasStartedClock = Boolean(match.actualStartedAt);
   const pausedDetails = getMatchPauseDetails(match);
@@ -345,14 +345,14 @@ export function MatchStatusManager({
     ? "complete"
     : match.stage === "group"
       ? "complete"
-      : match.decidingRules.extraTime.isAllowed
+      : match.tieBreakingRules.extraTime.isAllowed
         ? "extra_time"
-        : match.decidingRules.penaltyShootout.isAllowed
+        : match.tieBreakingRules.penaltyShootout.isAllowed
           ? "penalty_shootout"
           : "complete";
   const extraTimeOutcome = !tied
     ? "complete"
-    : match.decidingRules.penaltyShootout.isAllowed
+    : match.tieBreakingRules.penaltyShootout.isAllowed
       ? "penalty_shootout"
       : "complete";
   const canCompleteShootout = Boolean(
@@ -443,11 +443,11 @@ export function MatchStatusManager({
     { label: "2nd Half", index: 2 },
     { label: "Full Time", index: 3 },
     ...(match.stage !== "group" &&
-    (match.decidingRules.extraTime.isAllowed || stepIndex >= 4)
+    (match.tieBreakingRules.extraTime.isAllowed || stepIndex >= 4)
       ? [{ label: "Extra Time", index: 4 }]
       : []),
     ...(match.stage !== "group" &&
-    (match.decidingRules.penaltyShootout.isAllowed || stepIndex >= 5)
+    (match.tieBreakingRules.penaltyShootout.isAllowed || stepIndex >= 5)
       ? [{ label: "Penalties", index: 5 }]
       : []),
   ];
@@ -462,7 +462,7 @@ export function MatchStatusManager({
   ).flatMap((period) => {
     const isExtra = period.startsWith("extra_time_");
     const extraApplicable =
-      match.stage !== "group" && match.decidingRules.extraTime.isAllowed;
+      match.stage !== "group" && match.tieBreakingRules.extraTime.isAllowed;
     const periodReached = getAvailableEventPeriods(match).includes(period);
     if (isExtra && !extraApplicable && !periodReached) return [];
     const elapsed = getPeriodElapsedSeconds(match, period, now);

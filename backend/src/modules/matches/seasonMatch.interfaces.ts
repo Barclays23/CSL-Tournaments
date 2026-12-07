@@ -11,7 +11,7 @@ export interface ISeasonMatchService {
   resumeClock(id: string, actor?: string): Promise<SeasonMatchResponseDto>;
   transitionPhase(id: string, action: import("./seasonMatch.engine.js").MatchPhaseAction, actor?: string): Promise<SeasonMatchResponseDto>;
   completeMatch(id: string, actor?: string): Promise<SeasonMatchResponseDto>;
-  updateDecidingRules(id: string, input: UpdateMatchDecidingRulesDto, actor?: string): Promise<SeasonMatchResponseDto>;
+  updateTieBreakingRules(id: string, input: UpdateMatchDecidingRulesDto, actor?: string): Promise<SeasonMatchResponseDto>;
   changeStatus(id: string, input: MatchStatusActionDto, actor?: string): Promise<SeasonMatchResponseDto>;
   resolveMatch(id: string, input: ResolveSeasonMatchDto, actor?: string): Promise<SeasonMatchResponseDto>;
   resumeResolvedMatch(id: string, actor?: string): Promise<SeasonMatchResponseDto>;

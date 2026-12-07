@@ -5,7 +5,11 @@ import { AppError } from "../../shared/errors/appError.js";
 import { SeasonMatchService } from "./seasonMatch.service.js";
 import { seasonMatchRescheduleSchema } from "./seasonMatch.schema.js";
 import type { SeasonMatchRepository } from "./seasonMatch.repository.js";
-import type { SeasonMatchEntity, SeasonMatchFields, SeasonMatchStatusHistoryEntry } from "./seasonMatch.types.js";
+import type {
+  SeasonMatchEntity,
+  SeasonMatchFields,
+  SeasonMatchStatusHistoryEntry,
+} from "./seasonMatch.types.js";
 import type { RescheduleSeasonMatchDto } from "./seasonMatch.dto.js";
 
 const matchId = "507f1f77bcf86cd799439011";
@@ -18,7 +22,9 @@ const actorId = "507f1f77bcf86cd799439017";
 const originalKickoffAt = new Date("2026-12-10T14:00:00.000Z");
 const newKickoffAt = new Date("2027-02-14T15:30:00.000Z");
 
-function createMatch(overrides: Partial<SeasonMatchEntity> = {}): SeasonMatchEntity {
+function createMatch(
+  overrides: Partial<SeasonMatchEntity> = {},
+): SeasonMatchEntity {
   return {
     _id: new Types.ObjectId(matchId),
     seasonRef: new Types.ObjectId(seasonId),
@@ -30,8 +36,25 @@ function createMatch(overrides: Partial<SeasonMatchEntity> = {}): SeasonMatchEnt
     venueRef: new Types.ObjectId(venueId),
     homeSeasonTeamRef: new Types.ObjectId(homeId),
     awaySeasonTeamRef: new Types.ObjectId(awayId),
-    status:"scheduled",matchDurationMinutes:30,decidingRules:{extraTime:{isAllowed:false,durationMinutes:10},penaltyShootout:{isAllowed:false}},actualStartedAt:null,phase:null,clock:{isRunning:false,clockStartedAt:null,periodElapsedSecondsByPeriod:{firstHalf:0,secondHalf:0,extraTimeFirstHalf:0,extraTimeSecondHalf:0}},
-    goals:[],
+    status: "scheduled",
+    matchDurationMinutes: 30,
+    tieBreakingRules: {
+      extraTime: { isAllowed: false, durationMinutes: 10 },
+      penaltyShootout: { isAllowed: false },
+    },
+    actualStartedAt: null,
+    phase: null,
+    clock: {
+      isRunning: false,
+      clockStartedAt: null,
+      periodElapsedSecondsByPeriod: {
+        firstHalf: 0,
+        secondHalf: 0,
+        extraTimeFirstHalf: 0,
+        extraTimeSecondHalf: 0,
+      },
+    },
+    goals: [],
     penaltyShootout: null,
     winnerSeasonTeamRef: null,
     notes: null,
@@ -47,7 +70,10 @@ interface Harness {
   service: SeasonMatchService;
   writes: Array<{
     data: Partial<SeasonMatchFields>;
-    statusAudit?: { expectedStatus: SeasonMatchFields["status"]; entry: SeasonMatchStatusHistoryEntry };
+    statusAudit?: {
+      expectedStatus: SeasonMatchFields["status"];
+      entry: SeasonMatchStatusHistoryEntry;
+    };
   }>;
   document: () => SeasonMatchEntity;
 }
@@ -89,15 +115,22 @@ function makeHarness(
   const repository = {
     findById: async () => document,
     findSeason: async () => season,
-    findSeasonTeam: async (_season: string, id: string) => id === homeId ? homeTeam : awayTeam,
+    findSeasonTeam: async (_season: string, id: string) =>
+      id === homeId ? homeTeam : awayTeam,
     findGroup: async () => ({ _id: new Types.ObjectId(groupId) }),
-    findVenue: async () => ({ _id: new Types.ObjectId(venueId), status: "active" }),
+    findVenue: async () => ({
+      _id: new Types.ObjectId(venueId),
+      status: "active",
+    }),
     findByNumber: async () => document,
     update: async (
       _id: string,
       data: Partial<SeasonMatchFields>,
       _homeAndAway: boolean,
-      statusAudit?: { expectedStatus: SeasonMatchFields["status"]; entry: SeasonMatchStatusHistoryEntry },
+      statusAudit?: {
+        expectedStatus: SeasonMatchFields["status"];
+        entry: SeasonMatchStatusHistoryEntry;
+      },
     ) => {
       writes.push({ data, statusAudit });
       document = {
@@ -117,20 +150,26 @@ function makeHarness(
       auditEntry: import("./seasonMatch.types.js").MatchAuditHistoryEntry,
     ) => {
       writes.push({ data });
-      const changedStatus = data.status !== undefined && data.status !== document.status;
+      const changedStatus =
+        data.status !== undefined && data.status !== document.status;
       document = {
         ...document,
         ...data,
         auditHistory: [...(document.auditHistory ?? []), auditEntry],
-        statusHistory: changedStatus ? [...(document.statusHistory ?? []), {
-          fromStatus: document.status,
-          toStatus: data.status!,
-          reason: auditEntry.reason,
-          changedBy: auditEntry.actor,
-          changedAt: auditEntry.timestamp,
-          fromKickoffAt: document.kickoffAt,
-          toKickoffAt: data.kickoffAt ?? document.kickoffAt,
-        }] : document.statusHistory,
+        statusHistory: changedStatus
+          ? [
+              ...(document.statusHistory ?? []),
+              {
+                fromStatus: document.status,
+                toStatus: data.status!,
+                reason: auditEntry.reason,
+                changedBy: auditEntry.actor,
+                changedAt: auditEntry.timestamp,
+                fromKickoffAt: document.kickoffAt,
+                toKickoffAt: data.kickoffAt ?? document.kickoffAt,
+              },
+            ]
+          : document.statusHistory,
         updatedAt: new Date(),
       };
       return document;
@@ -139,7 +178,9 @@ function makeHarness(
   };
 
   return {
-    service: new SeasonMatchService(repository as unknown as SeasonMatchRepository),
+    service: new SeasonMatchService(
+      repository as unknown as SeasonMatchRepository,
+    ),
     writes,
     document: () => document,
   };
@@ -157,19 +198,26 @@ test("approved continuation preserves the abandoned score, events, phase and ela
     clock: {
       isRunning: false,
       clockStartedAt: null,
-      periodElapsedSecondsByPeriod: { firstHalf: 17 * 60, secondHalf: 0, extraTimeFirstHalf: 0, extraTimeSecondHalf: 0 },
+      periodElapsedSecondsByPeriod: {
+        firstHalf: 17 * 60,
+        secondHalf: 0,
+        extraTimeFirstHalf: 0,
+        extraTimeSecondHalf: 0,
+      },
     },
-    goals: [{
-      _id: goalId,
-      scoringSeasonTeamRef: new Types.ObjectId(homeId),
-      scorerPlayerRef: new Types.ObjectId(actorId),
-      playerSeasonTeamRef: new Types.ObjectId(homeId),
-      goalType: "normal",
-      period: "first_half",
-      minute: 12,
-      addedMinutes: 0,
-      createdAt: new Date("2026-12-10T14:12:00.000Z"),
-    }],
+    goals: [
+      {
+        _id: goalId,
+        scoringSeasonTeamRef: new Types.ObjectId(homeId),
+        scorerPlayerRef: new Types.ObjectId(actorId),
+        playerSeasonTeamRef: new Types.ObjectId(homeId),
+        goalType: "normal",
+        period: "first_half",
+        minute: 12,
+        addedMinutes: 0,
+        createdAt: new Date("2026-12-10T14:12:00.000Z"),
+      },
+    ],
     resolution: {
       decision: "pending",
       reason: "Heavy rain",
@@ -182,16 +230,26 @@ test("approved continuation preserves the abandoned score, events, phase and ela
   const harness = makeHarness(abandoned, { isGroupStageCompleted: true });
   const continuationAt = new Date(Date.now() + 60_000);
 
-  const approved = await harness.service.resolveMatch(matchId, {
-    decision: "resume",
-    kickoffAt: continuationAt,
-    reason: "Committee approved continuation",
-  }, actorId);
+  const approved = await harness.service.resolveMatch(
+    matchId,
+    {
+      decision: "resume",
+      kickoffAt: continuationAt,
+      reason: "Committee approved continuation",
+    },
+    actorId,
+  );
 
   assert.equal(harness.document().status, "abandoned");
   assert.equal(harness.document().phase, "first_half");
-  assert.equal(harness.document().actualStartedAt?.getTime(), startedAt.getTime());
-  assert.equal(harness.document().clock.periodElapsedSecondsByPeriod.firstHalf, 17 * 60);
+  assert.equal(
+    harness.document().actualStartedAt?.getTime(),
+    startedAt.getTime(),
+  );
+  assert.equal(
+    harness.document().clock.periodElapsedSecondsByPeriod.firstHalf,
+    17 * 60,
+  );
   assert.equal(harness.document().goals.length, 1);
   assert.equal(approved.resolution?.decision, "resume");
 
@@ -199,8 +257,14 @@ test("approved continuation preserves the abandoned score, events, phase and ela
   const resumed = await harness.service.resumeResolvedMatch(matchId, actorId);
   assert.equal(harness.document().status, "live");
   assert.equal(harness.document().phase, "first_half");
-  assert.equal(harness.document().actualStartedAt?.getTime(), startedAt.getTime());
-  assert.equal(harness.document().clock.periodElapsedSecondsByPeriod.firstHalf, 17 * 60);
+  assert.equal(
+    harness.document().actualStartedAt?.getTime(),
+    startedAt.getTime(),
+  );
+  assert.equal(
+    harness.document().clock.periodElapsedSecondsByPeriod.firstHalf,
+    17 * 60,
+  );
   assert.equal(harness.document().clock.isRunning, true);
   assert.equal(harness.document().goals.length, 1);
   assert.equal(resumed.goals.length, 1);
@@ -217,19 +281,26 @@ test("replay archives the complete abandoned attempt and resets only the active 
     clock: {
       isRunning: false,
       clockStartedAt: null,
-      periodElapsedSecondsByPeriod: { firstHalf: 17 * 60, secondHalf: 0, extraTimeFirstHalf: 0, extraTimeSecondHalf: 0 },
+      periodElapsedSecondsByPeriod: {
+        firstHalf: 17 * 60,
+        secondHalf: 0,
+        extraTimeFirstHalf: 0,
+        extraTimeSecondHalf: 0,
+      },
     },
-    goals: [{
-      _id: new Types.ObjectId(),
-      scoringSeasonTeamRef: new Types.ObjectId(homeId),
-      scorerPlayerRef: new Types.ObjectId(actorId),
-      playerSeasonTeamRef: new Types.ObjectId(homeId),
-      goalType: "normal",
-      period: "first_half",
-      minute: 12,
-      addedMinutes: 0,
-      createdAt: new Date("2026-12-10T14:12:00.000Z"),
-    }],
+    goals: [
+      {
+        _id: new Types.ObjectId(),
+        scoringSeasonTeamRef: new Types.ObjectId(homeId),
+        scorerPlayerRef: new Types.ObjectId(actorId),
+        playerSeasonTeamRef: new Types.ObjectId(homeId),
+        goalType: "normal",
+        period: "first_half",
+        minute: 12,
+        addedMinutes: 0,
+        createdAt: new Date("2026-12-10T14:12:00.000Z"),
+      },
+    ],
     resolution: {
       decision: "pending",
       reason: "Heavy rain",
@@ -242,11 +313,15 @@ test("replay archives the complete abandoned attempt and resets only the active 
   const harness = makeHarness(abandoned, { isGroupStageCompleted: true });
   const replayKickoff = new Date(Date.now() + 60_000);
 
-  const response = await harness.service.resolveMatch(matchId, {
-    decision: "replay",
-    kickoffAt: replayKickoff,
-    reason: "Committee ordered a full replay",
-  }, actorId);
+  const response = await harness.service.resolveMatch(
+    matchId,
+    {
+      decision: "replay",
+      kickoffAt: replayKickoff,
+      reason: "Committee ordered a full replay",
+    },
+    actorId,
+  );
 
   const current = harness.document();
   assert.equal(current.status, "scheduled");
@@ -255,13 +330,22 @@ test("replay archives the complete abandoned attempt and resets only the active 
   assert.equal(current.clock.periodElapsedSecondsByPeriod.firstHalf, 0);
   assert.equal(current.goals.length, 0);
   assert.equal(current.replayHistory?.length, 1);
-  assert.equal(current.replayHistory?.[0]?.actualStartedAt?.getTime(), startedAt.getTime());
+  assert.equal(
+    current.replayHistory?.[0]?.actualStartedAt?.getTime(),
+    startedAt.getTime(),
+  );
   assert.equal(current.replayHistory?.[0]?.phase, "first_half");
-  assert.equal(current.replayHistory?.[0]?.clock.periodElapsedSecondsByPeriod.firstHalf, 17 * 60);
+  assert.equal(
+    current.replayHistory?.[0]?.clock.periodElapsedSecondsByPeriod.firstHalf,
+    17 * 60,
+  );
   assert.equal(current.replayHistory?.[0]?.goals.length, 1);
   assert.equal(current.replayHistory?.[0]?.homeScore, 1);
   assert.equal(response.replayHistory[0]?.goals.length, 1);
-  assert.equal(response.replayHistory[0]?.clock.periodElapsedSecondsByPeriod.firstHalf, 17 * 60);
+  assert.equal(
+    response.replayHistory[0]?.clock.periodElapsedSecondsByPeriod.firstHalf,
+    17 * 60,
+  );
 });
 
 test("Scheduled matches can be postponed with a reason and preserve the original kickoff", async () => {
@@ -274,20 +358,31 @@ test("Scheduled matches can be postponed with a reason and preserve the original
   );
 
   assert.equal(harness.document().status, "postponed");
-  assert.equal(harness.document().kickoffAt.getTime(), originalKickoffAt.getTime());
+  assert.equal(
+    harness.document().kickoffAt.getTime(),
+    originalKickoffAt.getTime(),
+  );
   assert.equal(response.statusHistory.length, 1);
   assert.equal(response.statusHistory[0].fromStatus, "scheduled");
   assert.equal(response.statusHistory[0].toStatus, "postponed");
   assert.equal(response.statusHistory[0].reason, "Heavy rain at the venue");
-  assert.equal(response.statusHistory[0].fromKickoffAt, originalKickoffAt.toISOString());
-  assert.equal(response.statusHistory[0].toKickoffAt, originalKickoffAt.toISOString());
+  assert.equal(
+    response.statusHistory[0].fromKickoffAt,
+    originalKickoffAt.toISOString(),
+  );
+  assert.equal(
+    response.statusHistory[0].toKickoffAt,
+    originalKickoffAt.toISOString(),
+  );
 });
 
 test("Live matches can be postponed with a reason and preserve the scheduled kickoff", async () => {
-  const harness = makeHarness(createMatch({
-    status: "live",
-    actualStartedAt: new Date("2026-12-10T14:00:00.000Z"),
-  }));
+  const harness = makeHarness(
+    createMatch({
+      status: "live",
+      actualStartedAt: new Date("2026-12-10T14:00:00.000Z"),
+    }),
+  );
 
   const response = await harness.service.changeStatus(
     matchId,
@@ -296,20 +391,35 @@ test("Live matches can be postponed with a reason and preserve the scheduled kic
   );
 
   assert.equal(harness.document().status, "postponed");
-  assert.equal(harness.document().kickoffAt.getTime(), originalKickoffAt.getTime());
+  assert.equal(
+    harness.document().kickoffAt.getTime(),
+    originalKickoffAt.getTime(),
+  );
   assert.equal(response.statusHistory[0].fromStatus, "live");
   assert.equal(response.statusHistory[0].toStatus, "postponed");
-  assert.equal(response.statusHistory[0].fromKickoffAt, originalKickoffAt.toISOString());
-  assert.equal(response.statusHistory[0].toKickoffAt, originalKickoffAt.toISOString());
+  assert.equal(
+    response.statusHistory[0].fromKickoffAt,
+    originalKickoffAt.toISOString(),
+  );
+  assert.equal(
+    response.statusHistory[0].toKickoffAt,
+    originalKickoffAt.toISOString(),
+  );
 });
 
 test("postponement without a reason is rejected without writing status history", async () => {
   const harness = makeHarness(createMatch({ status: "scheduled" }));
 
   await assert.rejects(
-    () => harness.service.changeStatus(matchId, { action: "postpone", reason: "" }, actorId),
-    (error: unknown) => error instanceof AppError
-      && error.errorCode === "MATCH_STATUS_REASON_REQUIRED",
+    () =>
+      harness.service.changeStatus(
+        matchId,
+        { action: "postpone", reason: "" },
+        actorId,
+      ),
+    (error: unknown) =>
+      error instanceof AppError &&
+      error.errorCode === "MATCH_STATUS_REASON_REQUIRED",
   );
 
   assert.equal(harness.writes.length, 0);
@@ -327,10 +437,12 @@ test("rescheduling a postponed match updates kickoff and records both old and ne
     fromKickoffAt: originalKickoffAt,
     toKickoffAt: originalKickoffAt,
   };
-  const harness = makeHarness(createMatch({
-    status: "postponed",
-    statusHistory: [previousPostponement],
-  }));
+  const harness = makeHarness(
+    createMatch({
+      status: "postponed",
+      statusHistory: [previousPostponement],
+    }),
+  );
 
   const response = await harness.service.reschedule(
     matchId,
@@ -354,61 +466,84 @@ test("postponement cannot change the original kickoff in the same generic update
   const harness = makeHarness(createMatch({ status: "scheduled" }));
 
   await assert.rejects(
-    () => harness.service.update(
-      matchId,
-      { status: "postponed", kickoffAt: newKickoffAt } as unknown as import("./seasonMatch.dto.js").UpdateSeasonMatchDto,
-      actorId,
-    ),
-    (error: unknown) => error instanceof AppError
-      && error.errorCode === "MATCH_OPERATION_REQUIRES_DEDICATED_ENDPOINT",
+    () =>
+      harness.service.update(
+        matchId,
+        {
+          status: "postponed",
+          kickoffAt: newKickoffAt,
+        } as unknown as import("./seasonMatch.dto.js").UpdateSeasonMatchDto,
+        actorId,
+      ),
+    (error: unknown) =>
+      error instanceof AppError &&
+      error.errorCode === "MATCH_OPERATION_REQUIRES_DEDICATED_ENDPOINT",
   );
 
   assert.equal(harness.writes.length, 0);
   assert.equal(harness.document().status, "scheduled");
-  assert.equal(harness.document().kickoffAt.getTime(), originalKickoffAt.getTime());
+  assert.equal(
+    harness.document().kickoffAt.getTime(),
+    originalKickoffAt.getTime(),
+  );
 });
 
 test("rescheduling rejects a missing or invalid new kickoff date", async () => {
   const harness = makeHarness(createMatch({ status: "postponed" }));
 
   await assert.rejects(
-    () => harness.service.reschedule(matchId, {} as RescheduleSeasonMatchDto, actorId),
-    (error: unknown) => error instanceof AppError
-      && error.errorCode === "RESCHEDULE_KICKOFF_REQUIRED",
+    () =>
+      harness.service.reschedule(
+        matchId,
+        {} as RescheduleSeasonMatchDto,
+        actorId,
+      ),
+    (error: unknown) =>
+      error instanceof AppError &&
+      error.errorCode === "RESCHEDULE_KICKOFF_REQUIRED",
   );
 
   assert.equal(harness.writes.length, 0);
   assert.equal(harness.document().status, "postponed");
-  assert.equal(harness.document().kickoffAt.getTime(), originalKickoffAt.getTime());
+  assert.equal(
+    harness.document().kickoffAt.getTime(),
+    originalKickoffAt.getTime(),
+  );
 });
 
 test("reschedule request schema requires kickoffAt and accepts a valid date/time", () => {
   assert.equal(seasonMatchRescheduleSchema.safeParse({}).success, false);
-  assert.equal(seasonMatchRescheduleSchema.safeParse({ reason: "No date" }).success, false);
-  assert.equal(seasonMatchRescheduleSchema.safeParse({ kickoffAt: "not-a-date" }).success, false);
   assert.equal(
-    seasonMatchRescheduleSchema.safeParse({ kickoffAt: "2027-02-14T15:30:00.000Z" }).success,
+    seasonMatchRescheduleSchema.safeParse({ reason: "No date" }).success,
+    false,
+  );
+  assert.equal(
+    seasonMatchRescheduleSchema.safeParse({ kickoffAt: "not-a-date" }).success,
+    false,
+  );
+  assert.equal(
+    seasonMatchRescheduleSchema.safeParse({
+      kickoffAt: "2027-02-14T15:30:00.000Z",
+    }).success,
     true,
   );
 });
 
 test("rescheduling rejects dates outside the season date window", async () => {
-  const harness = makeHarness(
-    createMatch({ status: "postponed" }),
-    {
-      startDate: new Date("2027-01-01T00:00:00.000Z"),
-      endDate: new Date("2027-12-31T00:00:00.000Z"),
-    },
-  );
+  const harness = makeHarness(createMatch({ status: "postponed" }), {
+    startDate: new Date("2027-01-01T00:00:00.000Z"),
+    endDate: new Date("2027-12-31T00:00:00.000Z"),
+  });
 
   await assert.rejects(
-    () => harness.service.reschedule(
-      matchId,
-      { kickoffAt: new Date("2028-02-14T15:30:00.000Z") },
-      actorId,
-    ),
-    (error: unknown) => error instanceof AppError
-      && error.errorCode === "FIXTURE_AFTER_SEASON",
+    () =>
+      harness.service.reschedule(
+        matchId,
+        { kickoffAt: new Date("2028-02-14T15:30:00.000Z") },
+        actorId,
+      ),
+    (error: unknown) =>
+      error instanceof AppError && error.errorCode === "FIXTURE_AFTER_SEASON",
   );
 
   assert.equal(harness.writes.length, 0);
@@ -418,23 +553,27 @@ test("rescheduling rejects past or unchanged kickoff times", async () => {
   const harness = makeHarness(createMatch({ status: "postponed" }));
 
   await assert.rejects(
-    () => harness.service.reschedule(
-      matchId,
-      { kickoffAt: new Date("2026-11-17T15:30:00.000Z") },
-      actorId,
-    ),
-    (error: unknown) => error instanceof AppError
-      && error.errorCode === "RESCHEDULE_KICKOFF_NOT_FUTURE",
+    () =>
+      harness.service.reschedule(
+        matchId,
+        { kickoffAt: new Date("2026-11-17T15:30:00.000Z") },
+        actorId,
+      ),
+    (error: unknown) =>
+      error instanceof AppError &&
+      error.errorCode === "RESCHEDULE_KICKOFF_NOT_FUTURE",
   );
 
   await assert.rejects(
-    () => harness.service.reschedule(
-      matchId,
-      { kickoffAt: originalKickoffAt },
-      actorId,
-    ),
-    (error: unknown) => error instanceof AppError
-      && error.errorCode === "RESCHEDULE_KICKOFF_UNCHANGED",
+    () =>
+      harness.service.reschedule(
+        matchId,
+        { kickoffAt: originalKickoffAt },
+        actorId,
+      ),
+    (error: unknown) =>
+      error instanceof AppError &&
+      error.errorCode === "RESCHEDULE_KICKOFF_UNCHANGED",
   );
 
   assert.equal(harness.writes.length, 0);
@@ -445,15 +584,25 @@ test("generic update cannot reopen a postponed match or alter its kickoff", asyn
   const harness = makeHarness(createMatch({ status: "postponed" }));
 
   await assert.rejects(
-    () => harness.service.update(matchId, { status: "scheduled", kickoffAt: newKickoffAt } as unknown as import("./seasonMatch.dto.js").UpdateSeasonMatchDto, actorId),
-    (error: unknown) => error instanceof AppError
-      && error.errorCode === "MATCH_OPERATION_REQUIRES_DEDICATED_ENDPOINT",
+    () =>
+      harness.service.update(
+        matchId,
+        {
+          status: "scheduled",
+          kickoffAt: newKickoffAt,
+        } as unknown as import("./seasonMatch.dto.js").UpdateSeasonMatchDto,
+        actorId,
+      ),
+    (error: unknown) =>
+      error instanceof AppError &&
+      error.errorCode === "MATCH_OPERATION_REQUIRES_DEDICATED_ENDPOINT",
   );
 
   await assert.rejects(
     () => harness.service.update(matchId, { kickoffAt: newKickoffAt }, actorId),
-    (error: unknown) => error instanceof AppError
-      && error.errorCode === "MATCH_DETAILS_EDIT_NOT_ALLOWED",
+    (error: unknown) =>
+      error instanceof AppError &&
+      error.errorCode === "MATCH_DETAILS_EDIT_NOT_ALLOWED",
   );
 
   assert.equal(harness.writes.length, 0);
@@ -465,8 +614,9 @@ test("invalid transitions from Postponed remain blocked", async () => {
 
   await assert.rejects(
     () => harness.service.changeStatus(matchId, { action: "resume" }, actorId),
-    (error: unknown) => error instanceof AppError
-      && error.errorCode === "MATCH_RESUME_NOT_ALLOWED",
+    (error: unknown) =>
+      error instanceof AppError &&
+      error.errorCode === "MATCH_RESUME_NOT_ALLOWED",
   );
 
   assert.equal(harness.writes.length, 0);
@@ -477,9 +627,10 @@ test("rescheduling is allowed only for postponed fixtures", async () => {
   const harness = makeHarness(createMatch({ status: "scheduled" }));
 
   await assert.rejects(
-    () => harness.service.reschedule(matchId, { kickoffAt: newKickoffAt }, actorId),
-    (error: unknown) => error instanceof AppError
-      && error.errorCode === "MATCH_NOT_POSTPONED",
+    () =>
+      harness.service.reschedule(matchId, { kickoffAt: newKickoffAt }, actorId),
+    (error: unknown) =>
+      error instanceof AppError && error.errorCode === "MATCH_NOT_POSTPONED",
   );
 
   assert.equal(harness.writes.length, 0);

@@ -251,15 +251,15 @@ export function changeSeasonMatchStatus(seasonId: string, matchId: string, actio
     : api.post<ApiResponse<SeasonMatch>>(`/seasons/${seasonId}/matches/${matchId}/status`, action).then((response) => response.data));
 }
 
-export function updateSeasonMatchDecidingRules(
+export function updateSeasonTieBreakingRules(
   seasonId: string,
   matchId: string,
-  decidingRules: import("@/types/seasonMatch.types").MatchDecidingRules,
+  tieBreakingRules: import("@/types/seasonMatch.types").MatchTieBreakingRules,
   reason?: string,
 ) {
   return run(() => USE_MOCK_API
-    ? seasonPreviewRepository.updateSeasonMatchDecidingRules(seasonId, matchId, { decidingRules, reason })
-    : api.patch<ApiResponse<SeasonMatch>>(`/seasons/${seasonId}/matches/${matchId}/deciding-rules`, { decidingRules, ...(reason ? { reason } : {}) }).then((response) => response.data));
+    ? seasonPreviewRepository.updateSeasonTieBreakingRules(seasonId, matchId, { tieBreakingRules, reason })
+    : api.patch<ApiResponse<SeasonMatch>>(`/seasons/${seasonId}/matches/${matchId}/tie-breaking-rules`, { tieBreakingRules, ...(reason ? { reason } : {}) }).then((response) => response.data));
 }
 
 export function updateSeasonMatchShootout(seasonId: string, matchId: string, value: import("@/types/seasonMatch.types").MatchShootoutWrite) {

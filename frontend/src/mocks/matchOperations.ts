@@ -27,7 +27,7 @@ export function mockTimedPeriodForPhase(phase: MockSeasonMatch["phase"]): MatchT
 
 export function mockPeriodBaseMinutes(match: MockSeasonMatch, period: MatchTimedPeriod): number {
   const half = match.matchDurationMinutes / 2;
-  const extraHalf = match.decidingRules.extraTime.durationMinutes / 2;
+  const extraHalf = match.tieBreakingRules.extraTime.durationMinutes / 2;
   switch (period) {
     case "first_half": return 0;
     case "second_half": return half;
@@ -38,7 +38,7 @@ export function mockPeriodBaseMinutes(match: MockSeasonMatch, period: MatchTimed
 
 export function mockPeriodLengthMinutes(match: MockSeasonMatch, period: MatchTimedPeriod): number {
   return period.startsWith("extra_time_")
-    ? match.decidingRules.extraTime.durationMinutes / 2
+    ? match.tieBreakingRules.extraTime.durationMinutes / 2
     : match.matchDurationMinutes / 2;
 }
 
@@ -216,7 +216,7 @@ export function assertMockPhaseTransitionAllowed(
       if (match.phase !== "regular_full_time") invalid("Extra Time can only start after Regular Full Time.");
       if (match.stage === "group") fail(409, "Group-stage matches cannot use Extra Time.", "GROUP_EXTRA_TIME");
       if (!tied) fail(409, "Extra Time is only available when regular-time score is tied.", "EXTRA_TIME_NOT_REQUIRED");
-      if (!match.decidingRules.extraTime.isAllowed) fail(409, "Extra Time is disabled for this fixture.", "EXTRA_TIME_DISABLED");
+      if (!match.tieBreakingRules.extraTime.isAllowed) fail(409, "Extra Time is disabled for this fixture.", "EXTRA_TIME_DISABLED");
       return;
     case "extra_time_half_time": if (match.phase !== "extra_time_first_half") invalid("Extra Time Half Time can only follow the first Extra Time half."); return;
     case "start_extra_time_second_half": if (match.phase !== "extra_time_half_time") invalid("The second Extra Time half can only start after its half-time break."); return;
@@ -225,8 +225,8 @@ export function assertMockPhaseTransitionAllowed(
       if (match.phase !== "regular_full_time" && match.phase !== "extra_time_completed") invalid("A Penalty Shootout can only start after Regular Full Time or completed Extra Time.");
       if (match.stage === "group") fail(409, "Group-stage matches cannot use a Penalty Shootout.", "GROUP_PENALTY_SHOOTOUT");
       if (!tied) fail(409, "A Penalty Shootout is only available when the normal match score is tied.", "SHOOTOUT_NOT_REQUIRED");
-      if (!match.decidingRules.penaltyShootout.isAllowed) fail(409, "Penalty Shootout is disabled for this fixture.", "SHOOTOUT_DISABLED");
-      if (match.phase === "regular_full_time" && match.decidingRules.extraTime.isAllowed) fail(409, "Complete configured Extra Time before starting the Penalty Shootout.", "EXTRA_TIME_REQUIRED");
+      if (!match.tieBreakingRules.penaltyShootout.isAllowed) fail(409, "Penalty Shootout is disabled for this fixture.", "SHOOTOUT_DISABLED");
+      if (match.phase === "regular_full_time" && match.tieBreakingRules.extraTime.isAllowed) fail(409, "Complete configured Extra Time before starting the Penalty Shootout.", "EXTRA_TIME_REQUIRED");
       return;
     case "complete_penalty_shootout":
       if (match.phase !== "penalty_shootout") invalid("A Penalty Shootout can only be completed while active.");
@@ -237,14 +237,14 @@ export function assertMockPhaseTransitionAllowed(
 
 export function getMockRegularFullTimeOutcome(match: MockSeasonMatch, homeScore: number, awayScore: number): "complete" | "extra_time" | "penalty_shootout" {
   if (homeScore !== awayScore || match.stage === "group") return "complete";
-  if (match.decidingRules.extraTime.isAllowed) return "extra_time";
-  if (match.decidingRules.penaltyShootout.isAllowed) return "penalty_shootout";
+  if (match.tieBreakingRules.extraTime.isAllowed) return "extra_time";
+  if (match.tieBreakingRules.penaltyShootout.isAllowed) return "penalty_shootout";
   return "complete";
 }
 
 export function getMockExtraTimeOutcome(match: MockSeasonMatch, homeScore: number, awayScore: number): "complete" | "penalty_shootout" {
   if (homeScore !== awayScore) return "complete";
-  return match.decidingRules.penaltyShootout.isAllowed ? "penalty_shootout" : "complete";
+  return match.tieBreakingRules.penaltyShootout.isAllowed ? "penalty_shootout" : "complete";
 }
 
 
@@ -275,7 +275,7 @@ export function resolveMockClockCorrection(
   }
   const next = { ...match.clock.periodElapsedSecondsByPeriod, ...updates };
   if (
-    (match.stage === "group" || !match.decidingRules.extraTime.isAllowed)
+    (match.stage === "group" || !match.tieBreakingRules.extraTime.isAllowed)
     && (next.extraTimeFirstHalf > 0 || next.extraTimeSecondHalf > 0)
   ) {
     fail(409, "Extra Time clock values are not valid for a fixture with Extra Time disabled.", "EXTRA_TIME_DISABLED");
@@ -306,7 +306,7 @@ function assertMockPhaseCorrectionPeriodsComplete(
   phase: Exclude<MockSeasonMatch["phase"], null | "full_time">,
   fail: MockFail,
 ): void {
-  const requiresExtraTime = match.decidingRules.extraTime.isAllowed;
+  const requiresExtraTime = match.tieBreakingRules.extraTime.isAllowed;
   const requiredPeriods: Record<Exclude<MockSeasonMatch["phase"], null | "full_time">, MatchTimedPeriod[]> = {
     first_half: [],
     half_time: ["first_half"],
@@ -380,8 +380,8 @@ export function assertMockPhaseCorrectionAllowed(
     extra_time_half_time: 2,
     extra_time_second_half: 3,
     extra_time_completed: 3,
-    penalty_shootout: match.decidingRules.extraTime.isAllowed ? 3 : 1,
-    penalty_shootout_completed: match.decidingRules.extraTime.isAllowed ? 3 : 1,
+    penalty_shootout: match.tieBreakingRules.extraTime.isAllowed ? 3 : 1,
+    penalty_shootout_completed: match.tieBreakingRules.extraTime.isAllowed ? 3 : 1,
   };
   if (!Object.hasOwn(indexByPhase, phase)) {
     fail(422, "Choose a valid Match phase.", "INVALID_MATCH_PHASE");
@@ -397,16 +397,16 @@ export function assertMockPhaseCorrectionAllowed(
     }
   }
   if (phase.startsWith("extra_time_")) {
-    if (match.stage === "group" || !match.decidingRules.extraTime.isAllowed) {
+    if (match.stage === "group" || !match.tieBreakingRules.extraTime.isAllowed) {
       fail(409, "Extra Time is not enabled for this fixture.", "EXTRA_TIME_DISABLED");
     }
   }
   assertMockPhaseCorrectionPeriodsComplete(match, phase, fail);
   if (phase.startsWith("penalty_shootout")) {
-    if (match.stage === "group" || !match.decidingRules.penaltyShootout.isAllowed || homeScore !== awayScore) {
+    if (match.stage === "group" || !match.tieBreakingRules.penaltyShootout.isAllowed || homeScore !== awayScore) {
       fail(409, "Penalty Shootout is not valid for this fixture state.", "SHOOTOUT_NOT_ALLOWED");
     }
-    if (match.decidingRules.extraTime.isAllowed && phase === "penalty_shootout"
+    if (match.tieBreakingRules.extraTime.isAllowed && phase === "penalty_shootout"
       && match.phase !== "extra_time_completed" && match.phase !== "penalty_shootout" && match.phase !== "penalty_shootout_completed") {
       fail(409, "Complete the configured Extra Time before correcting the phase to Penalty Shootout.", "EXTRA_TIME_REQUIRED");
     }

@@ -67,7 +67,7 @@ export interface MockSeasonMatch {
   groupRef: string | null; kickoffAt: string; venueRef: string; venue: string | null;
   homeSeasonTeamRef: string; awaySeasonTeamRef: string;
   status:"scheduled"|"live"|"completed"|"postponed"|"cancelled"|"abandoned";
-  matchDurationMinutes:number;decidingRules:{extraTime:{isAllowed:boolean;durationMinutes:number};penaltyShootout:{isAllowed:boolean}};actualStartedAt:string|null;phase:null|"first_half"|"half_time"|"second_half"|"regular_full_time"|"extra_time_first_half"|"extra_time_half_time"|"extra_time_second_half"|"extra_time_completed"|"penalty_shootout"|"penalty_shootout_completed"|"full_time";clock:{isRunning:boolean;clockStartedAt:string|null;periodElapsedSecondsByPeriod:{firstHalf:number;secondHalf:number;extraTimeFirstHalf:number;extraTimeSecondHalf:number}};
+  matchDurationMinutes:number;tieBreakingRules:{extraTime:{isAllowed:boolean;durationMinutes:number};penaltyShootout:{isAllowed:boolean}};actualStartedAt:string|null;phase:null|"first_half"|"half_time"|"second_half"|"regular_full_time"|"extra_time_first_half"|"extra_time_half_time"|"extra_time_second_half"|"extra_time_completed"|"penalty_shootout"|"penalty_shootout_completed"|"full_time";clock:{isRunning:boolean;clockStartedAt:string|null;periodElapsedSecondsByPeriod:{firstHalf:number;secondHalf:number;extraTimeFirstHalf:number;extraTimeSecondHalf:number}};
   goals:Array<{_id:string;scoringSeasonTeamRef:string;scorerPlayerRef:string|null;playerSeasonTeamRef:string|null;goalType:"normal"|"own_goal";period?:"first_half"|"second_half"|"extra_time_first_half"|"extra_time_second_half"|null;minute?:number|null;addedMinutes?:number|null;createdAt:string}>;
   cards?: Array<{ _id: string; seasonTeamRef: string; playerRef: string; cardType: "yellow_card" | "red_card" | "second_yellow"; period?: "first_half"|"second_half"|"extra_time_first_half"|"extra_time_second_half"|null; minute?: number|null; addedMinutes?: number|null; createdAt: string }>;
   penaltyShootout: null | { status: "pending" | "completed"; homeTeamScore: number; awayTeamScore: number; kicks: Array<{ seasonTeamRef: string; playerRef: string | null; result: "scored" | "missed" | "saved" }> };
@@ -281,7 +281,7 @@ seasons.forEach((season, seasonIndex) => {
     awaySeasonTeamRef: awayRef,
     status,
     matchDurationMinutes:season.matchRules!.defaultMatchDurationMinutes,
-    decidingRules:{extraTime:{isAllowed:stage==="group"?false:season.matchRules!.extraTime.isAllowedByDefault,durationMinutes:season.matchRules!.extraTime.defaultDurationMinutes},penaltyShootout:{isAllowed:stage==="group"?false:season.matchRules!.penaltyShootout.isAllowedByDefault}},
+    tieBreakingRules:{extraTime:{isAllowed:stage==="group"?false:season.matchRules!.extraTime.isAllowedByDefault,durationMinutes:season.matchRules!.extraTime.defaultDurationMinutes},penaltyShootout:{isAllowed:stage==="group"?false:season.matchRules!.penaltyShootout.isAllowedByDefault}},
     actualStartedAt:status==="live"||status==="completed"?timestamp(kickoff):null,phase:status==="completed"?"full_time":status==="live"?"first_half":null,
     clock:{isRunning:false,clockStartedAt:null,periodElapsedSecondsByPeriod:{firstHalf:0,secondHalf:0,extraTimeFirstHalf:0,extraTimeSecondHalf:0}},
     goals: goalSpecs.map((goal, index) =>

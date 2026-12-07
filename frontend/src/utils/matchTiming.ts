@@ -27,7 +27,7 @@ export function getPeriodLabel(period: MatchTimedPeriod): string {
 
 export function getPeriodBaseMinutes(match: SeasonMatch, period: MatchTimedPeriod): number {
   const regularHalf = match.matchDurationMinutes / 2;
-  const extraHalf = match.decidingRules.extraTime.durationMinutes / 2;
+  const extraHalf = match.tieBreakingRules.extraTime.durationMinutes / 2;
   switch (period) {
     case "first_half": return 0;
     case "second_half": return regularHalf;
@@ -38,7 +38,7 @@ export function getPeriodBaseMinutes(match: SeasonMatch, period: MatchTimedPerio
 
 export function getPeriodLengthMinutes(match: SeasonMatch, period: MatchTimedPeriod): number {
   return period.startsWith("extra_time_")
-    ? match.decidingRules.extraTime.durationMinutes / 2
+    ? match.tieBreakingRules.extraTime.durationMinutes / 2
     : match.matchDurationMinutes / 2;
 }
 

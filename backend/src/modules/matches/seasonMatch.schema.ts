@@ -12,7 +12,7 @@ const stage = z.enum([
 const status = z.enum(["scheduled","live","completed","postponed","cancelled","abandoned"]);
 const regularDuration=z.coerce.number().int().min(10).max(120).refine(v=>v%2===0);
 const extraDuration=z.coerce.number().int().positive().refine(v=>v%2===0);
-const decidingRules=z.object({extraTime:z.object({isAllowed:z.boolean(),durationMinutes:extraDuration}).strict(),penaltyShootout:z.object({isAllowed:z.boolean()}).strict()}).strict();
+const tieBreakingRules=z.object({extraTime:z.object({isAllowed:z.boolean(),durationMinutes:extraDuration}).strict(),penaltyShootout:z.object({isAllowed:z.boolean()}).strict()}).strict();
 const eventTiming=z.object({period:z.enum(["first_half","second_half","extra_time_first_half","extra_time_second_half"]).nullable().optional(),minute:z.number().int().positive().nullable().optional(),addedMinutes:z.number().int().nonnegative().optional()}).strict();
 const kick = z
   .object({
@@ -40,7 +40,7 @@ const fields = {
   awaySeasonTeamRef: objectId,
   notes: z.string().trim().max(1000).nullable().optional(),
   matchDurationMinutes:regularDuration.optional(),
-  decidingRules:decidingRules.optional(),
+  tieBreakingRules:tieBreakingRules.optional(),
 };
 export const seasonMatchCreateSchema = z
   .object(fields)
@@ -64,10 +64,10 @@ export const seasonMatchCreateSchema = z
         path: ["groupRef"],
         message: "Knockout fixtures cannot belong to a group",
       });
-    if (v.stage === "group" && (v.decidingRules?.extraTime.isAllowed || v.decidingRules?.penaltyShootout.isAllowed))
+    if (v.stage === "group" && (v.tieBreakingRules?.extraTime.isAllowed || v.tieBreakingRules?.penaltyShootout.isAllowed))
       context.addIssue({
         code: "custom",
-        path: ["decidingRules"],
+        path: ["tieBreakingRules"],
         message: "Group-stage fixtures must have Extra Time and Penalty Shootout disabled",
       });
   });
@@ -139,7 +139,7 @@ export const seasonMatchRescheduleSchema = z
   .strict();
 
 export const decidingRulesUpdateSchema = z.object({
-  decidingRules,
+  tieBreakingRules,
   reason: z.string().trim().min(3).max(1000).optional(),
 }).strict();
 
