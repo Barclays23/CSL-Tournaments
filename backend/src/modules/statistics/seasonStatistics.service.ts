@@ -33,7 +33,7 @@ export class SeasonStatisticsService implements ISeasonStatisticsService{
   this.id(seasonId,"season");const season=await this.requireSeason(seasonId);const [matches,lots]=await Promise.all([this.repo.findMatchesForTopScorers(seasonId),this.repo.findSoldLots(seasonId)]);
   const goalCounts=new Map<string,number>();
   const goalTeamByPlayer=new Map<string,SeasonTeamBriefDto>();
-  for(const match of matches)if(match.status==="completed" || match.status==="live")for(const goal of match.goals){
+  for(const match of matches)if(match.status==="completed" || match.status==="live" || match.resolution?.decision==="official_result")for(const goal of match.goals){
    if(goal.goalType!=="normal"||!goal.scorerPlayerRef)continue;
    const id=this.refId(goal.scorerPlayerRef);
    goalCounts.set(id,(goalCounts.get(id)??0)+1);
