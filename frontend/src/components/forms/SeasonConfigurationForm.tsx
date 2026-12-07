@@ -177,6 +177,7 @@ export function SeasonConfigurationFields({
                     disabled={matchDisabled || stage === "final"}
                     onChange={(event) => {
                       const next = [...value.knockoutStages.filter((item) => item !== stage), ...(event.target.checked ? [stage] : [])];
+                      if (stage === "semi_final" && !event.target.checked) onChange("thirdPlaceMatchEnabled", false);
                       const order = ["round_of_16", "quarter_final", "semi_final", "final"] as const;
                       onChange("knockoutStages", order.filter((item) => next.includes(item)));
                     }} />
