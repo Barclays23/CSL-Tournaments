@@ -18,6 +18,7 @@ import {
   deleteSeasonMatchGoal,
   deleteSeasonMatchCard,
   getSeasonMatchById,
+  getSeasonGroups,
   updateSeasonMatch,
   updateSeasonMatchGoal,
   updateSeasonMatchShootout,
@@ -103,10 +104,7 @@ export function SeasonMatchDetailsPage(props: {
     canAccessAdminTools,
   );
   const groupsQuery = useServiceQuery(
-    () =>
-      import("@/services/seasonMatchService").then(({ getSeasonGroups }) =>
-        getSeasonGroups(seasonId),
-      ),
+    () => getSeasonGroups(seasonId),
     [seasonId],
     canAccessAdminTools || matchQuery.data?.data?.stage === "group",
   );

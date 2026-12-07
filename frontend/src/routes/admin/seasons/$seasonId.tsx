@@ -1,5 +1,6 @@
-import { createFileRoute } from "@tanstack/react-router";
-import { SeasonDetailsPage } from "@/pages/admin/SeasonDetailsPage";
+import { createFileRoute, lazyRouteComponent } from "@tanstack/react-router";
+
+const SeasonDetailsPage = lazyRouteComponent(() => import("@/pages/admin/SeasonDetailsPage"), "SeasonDetailsPage");
 
 export const Route = createFileRoute("/admin/seasons/$seasonId")({
   component: function SeasonWorkspaceRoute() {

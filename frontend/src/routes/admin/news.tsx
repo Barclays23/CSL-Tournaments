@@ -1,3 +1,4 @@
-import { createFileRoute } from "@tanstack/react-router";
-import { NewsManagementPage } from "@/pages/admin/NewsManagementPage";
+import { createFileRoute, lazyRouteComponent } from "@tanstack/react-router";
+
+const NewsManagementPage = lazyRouteComponent(() => import("@/pages/admin/NewsManagementPage"), "NewsManagementPage");
 export const Route = createFileRoute("/admin/news")({ component: NewsManagementPage });
