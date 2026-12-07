@@ -71,7 +71,7 @@ async function migrateLegacyTieBreakingFields(matches: ReturnType<typeof mongoos
 
   for (const row of historyRows) {
     const document = row as unknown as {
-      _id: unknown;
+      _id: mongoose.Types.ObjectId;
       auditHistory?: Array<Record<string, unknown>>;
     };
     const moveSnapshotField = (value: unknown): unknown => {
