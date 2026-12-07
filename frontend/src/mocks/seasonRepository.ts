@@ -742,89 +742,47 @@ function mockKnockoutEligibleTeams(
   season: MockSeason,
   stage: MockSeasonMatch["stage"],
 ) {
-  const active = new Set(
-    db.seasonTeams
-      .filter(
-        (team) => team.seasonRef === season._id && team.status === "active",
-      )
-      .map((team) => team._id),
-  );
-  let groupQualifiers = new Set<string>();
+  const knockoutStages = season.knockoutStages ?? ["round_of_16", "quarter_final", "semi_final", "final"];
+  const thirdPlaceEnabled = season.thirdPlaceMatchEnabled ?? true;
+  if (stage === "third_place") {
+    if (!thirdPlaceEnabled || !knockoutStages.includes("semi_final")) fail(409, "The third-place playoff is not enabled for this season.", "THIRD_PLACE_MATCH_DISABLED");
+  } else if (stage === "group" || !knockoutStages.includes(stage)) {
+    fail(409, "This knockout stage is not configured for the season.", "KNOCKOUT_STAGE_NOT_CONFIGURED");
+  }
+
+  let initialParticipants = new Set<string>();
   if (season.groupStageEnabled !== false) {
     if (season.isGroupStageCompleted !== true) fail(409, "The group stage has not been finalized. Complete all group-stage fixtures and finalize the group stage before creating or editing knockout fixtures.", "GROUP_STAGE_NOT_COMPLETED");
-    const groupMatches = db.matches.filter(
-      (match) => match.seasonRef === season._id && match.stage === "group",
-    );
-    if (
-      !groupMatches.length ||
-      groupMatches.some(
-        (match) => !mockGroupFixtureResolved(match),
-      )
-    ) {
-      fail(
-        409,
-        "All group-stage fixtures must be resolved before creating knockout fixtures",
-      );
-    }
-    groupQualifiers = mockGroupQualifiers(db, season);
+    const groupMatches = db.matches.filter((match) => match.seasonRef === season._id && match.stage === "group");
+    if (!groupMatches.length || groupMatches.some((match) => !mockGroupFixtureResolved(match))) fail(409, "All group-stage fixtures must be resolved before creating knockout fixtures", "GROUP_STAGE_NOT_COMPLETE");
+    initialParticipants = mockGroupQualifiers(db, season);
+  } else {
+    initialParticipants = new Set(db.seasonTeams
+      .filter((team) => team.seasonRef === season._id && ["registered", "active"].includes(team.status))
+      .map((team) => team._id));
   }
-  const stageMatches = (name: MockSeasonMatch["stage"]) =>
-    db.matches.filter(
-      (match) => match.seasonRef === season._id && match.stage === name,
-    );
+
+  const matchesByStage = new Map<MockSeasonMatch["stage"], MockSeasonMatch[]>();
+  for (const name of ["round_of_16", "quarter_final", "semi_final"] as const) {
+    matchesByStage.set(name, db.matches.filter((match) => match.seasonRef === season._id && match.stage === name));
+  }
   const winners = (matches: MockSeasonMatch[], losers = false) => {
     const result = new Set<string>();
     for (const match of matches) {
       if (match.status !== "completed" || !match.winnerSeasonTeamRef) continue;
-      if (!losers) result.add(match.winnerSeasonTeamRef);
-      else
-        result.add(
-          match.winnerSeasonTeamRef === match.homeSeasonTeamRef
-            ? match.awaySeasonTeamRef
-            : match.homeSeasonTeamRef,
-        );
+      const winner = match.winnerSeasonTeamRef;
+      if (winner !== match.homeSeasonTeamRef && winner !== match.awaySeasonTeamRef) continue;
+      result.add(losers ? (winner === match.homeSeasonTeamRef ? match.awaySeasonTeamRef : match.homeSeasonTeamRef) : winner);
     }
     return result;
   };
-  const previous =
-    stage === "quarter_final"
-      ? stageMatches("round_of_16")
-      : stage === "semi_final"
-        ? stageMatches("quarter_final").length
-          ? stageMatches("quarter_final")
-          : stageMatches("round_of_16")
-        : stage === "final" || stage === "third_place"
-          ? stageMatches("semi_final")
-          : [];
-  if (previous.length && previous.some((match) => match.status !== "completed"))
-    fail(
-      409,
-      "All fixtures in the previous knockout stage must be completed before advancing",
-    );
-  if (
-    (stage === "final" || stage === "third_place") &&
-    !stageMatches("semi_final").length
-  )
-    fail(
-      409,
-      "Semi-final fixtures must be recorded before creating the final or third-place playoff",
-    );
-  if (season.groupStageEnabled === false) groupQualifiers = active;
-  if (stage === "round_of_16") return groupQualifiers;
-  if (stage === "quarter_final")
-    return stageMatches("round_of_16").length
-      ? winners(stageMatches("round_of_16"))
-      : groupQualifiers;
-  if (stage === "semi_final")
-    return stageMatches("quarter_final").length
-      ? winners(stageMatches("quarter_final"))
-      : stageMatches("round_of_16").length
-        ? winners(stageMatches("round_of_16"))
-        : groupQualifiers;
-  if (stage === "final") return winners(stageMatches("semi_final"));
-  if (stage === "third_place") return winners(stageMatches("semi_final"), true);
-  return new Set<string>();
+  if (stage === "third_place") return winners(matchesByStage.get("semi_final") ?? [], true);
+  const stageIndex = knockoutStages.indexOf(stage as (typeof knockoutStages)[number]);
+  if (stageIndex < 0) return new Set<string>();
+  if (stageIndex === 0) return initialParticipants;
+  return winners(matchesByStage.get(knockoutStages[stageIndex - 1]) ?? []);
 }
+
 function fixture(
   db: SeasonMockDatabase,
   match: SeasonMockDatabase["matches"][number],
