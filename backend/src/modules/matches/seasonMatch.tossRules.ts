@@ -1,11 +1,11 @@
 import type { SeasonMatchFields } from "./seasonMatch.types.js";
 
 export function isTossDecisionEligible(
-  match: Pick<SeasonMatchFields, "stage" | "status" | "phase" | "actualStartedAt" | "winnerSeasonTeamRef" | "tieBreakingRules" | "penaltyShootout" | "resolution" | "tossDecision">,
+  match: Pick<SeasonMatchFields, "stage" | "status" | "phase" | "actualStartedAt" | "clock" | "winnerSeasonTeamRef" | "tieBreakingRules" | "penaltyShootout" | "resolution" | "tossDecision">,
   score: { homeScore: number; awayScore: number },
 ): boolean {
   if (match.stage === "group" || match.winnerSeasonTeamRef || match.tossDecision) return false;
-  if (!match.actualStartedAt || score.homeScore !== score.awayScore) return false;
+  if (!match.actualStartedAt || match.clock.isRunning || score.homeScore !== score.awayScore) return false;
   if (match.status !== "live" && match.status !== "abandoned") return false;
   if (match.status === "abandoned" && match.resolution && match.resolution.decision !== "pending") return false;
   if (match.penaltyShootout?.status === "completed") return false;
