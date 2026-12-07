@@ -115,7 +115,7 @@ export class SeasonRepository implements ISeasonRepository {
 
         const matchCount = await SeasonMatchModel.countDocuments({
           seasonRef: new Types.ObjectId(id),
-          ...(options.requireNoFixturesForMatchRules ? {} : { stage: { $ne: "group" } }),
+          ...(!options.requireNoFixturesForMatchRules && options.requireNoKnockoutFixtures ? { stage: { $ne: "group" } } : {}),
         }).session(session).exec();
         if (matchCount > 0) {
           throw new AppError(
