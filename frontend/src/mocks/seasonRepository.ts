@@ -1935,21 +1935,12 @@ export const seasonPreviewRepository = {
         score.home,
         score.away,
       );
-      if (outcome !== "complete")
-        fail(
-          409,
-          "This Match still requires its configured tie-breaking stage.",
-          outcome === "extra_time"
-            ? "EXTRA_TIME_REQUIRED"
-            : "SHOOTOUT_REQUIRED",
-        );
+      if (outcome === "unresolved") fail(409, "This knockout match is tied and has no remaining configured deciding method. It must remain unresolved until the Toss decision is available.", "KNOCKOUT_DECISION_REQUIRED");
+      if (outcome !== "complete") fail(409, "This Match still requires its configured tie-breaking stage.", outcome === "extra_time" ? "EXTRA_TIME_REQUIRED" : "SHOOTOUT_REQUIRED");
     } else if (match.phase === "extra_time_completed") {
-      if (getMockExtraTimeOutcome(match, score.home, score.away) !== "complete")
-        fail(
-          409,
-          "A tied Match after Extra Time requires the configured Penalty Shootout.",
-          "SHOOTOUT_REQUIRED",
-        );
+      const outcome = getMockExtraTimeOutcome(match, score.home, score.away);
+      if (outcome === "unresolved") fail(409, "This knockout match remains tied after Extra Time and has no configured shootout. It must remain unresolved until the Toss decision is available.", "KNOCKOUT_DECISION_REQUIRED");
+      if (outcome !== "complete") fail(409, "A tied Match after Extra Time requires the configured Penalty Shootout.", "SHOOTOUT_REQUIRED");
     } else if (match.phase === "penalty_shootout_completed") {
       if (
         !match.penaltyShootout ||
