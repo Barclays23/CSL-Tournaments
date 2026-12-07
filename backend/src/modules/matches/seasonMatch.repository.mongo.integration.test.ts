@@ -227,13 +227,13 @@ test("MongoDB repository resolution and correction transactions", { skip: skipRe
         existing.updatedAt,
         { status: "completed", phase: "full_time", winnerSeasonTeamRef: ids.home },
         audit(existing, "completed", ids.home),
-        { seasonTeamStatusChanges: [{ seasonTeamId: String(ids.away), reason: "x".repeat(501) }] },
+        { seasonTeamStatusChanges: [{ seasonTeamId: String(ids.home), reason: "x".repeat(501) }] },
       ),
     );
     const unchanged = await SeasonMatchModel.findById(ids.match).lean<SeasonMatchEntity>().exec();
     assert.equal(unchanged?.status, "completed");
     assert.equal(String(unchanged?.winnerSeasonTeamRef), String(ids.home));
-    assert.equal((await team(ids.away))?.status, "eliminated");
+    assert.equal((await team(ids.home))?.status, "active");
   });
 
   await t.test("transient transaction error retries callback without duplicating history", async () => {
@@ -258,7 +258,7 @@ test("MongoDB repository resolution and correction transactions", { skip: skipRe
         existing.updatedAt,
         { status: "completed", phase: "full_time", winnerSeasonTeamRef: ids.home },
         audit(existing, "completed", ids.home),
-        { seasonTeamStatusChanges: [{ seasonTeamId: String(ids.away), reason: knockoutEliminationReason("quarter_final", 12) }] },
+        { seasonTeamStatusChanges: [{ seasonTeamId: String(ids.home), reason: knockoutEliminationReason("quarter_final", 12) }] },
       );
       assert.ok(saved);
     } finally {
@@ -266,10 +266,10 @@ test("MongoDB repository resolution and correction transactions", { skip: skipRe
     }
     assert.equal(attempts, 2);
     const updatedMatch = await SeasonMatchModel.findById(ids.match).lean<SeasonMatchEntity>().exec();
-    const loser = await team(ids.away);
+    const eliminated = await team(ids.home);
     assert.equal(updatedMatch?.status, "completed");
-    assert.equal(loser?.status, "eliminated");
-    assert.equal(loser?.participationHistory?.length, 1);
+    assert.equal(eliminated?.status, "eliminated");
+    assert.equal(eliminated?.participationHistory?.length, 1);
   });
 
   await t.test("concurrent corrections with the same expected version accept one writer only", async () => {
