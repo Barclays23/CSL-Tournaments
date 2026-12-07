@@ -213,7 +213,8 @@ export type MatchAuditAction =
   | "actual_kickoff_correction"
   | "clock_correction"
   | "shootout_update"
-  | "completed_match_correction";
+  | "completed_match_correction"
+  | "toss_decision";
 
 export interface MatchAuditSnapshot {
   status?: SeasonMatchStatus;
