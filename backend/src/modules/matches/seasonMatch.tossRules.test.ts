@@ -4,13 +4,14 @@ import { isTossDecisionEligible } from "./seasonMatch.tossRules.js";
 import type { SeasonMatchFields } from "./seasonMatch.types.js";
 
 function fixture(overrides: Partial<Pick<SeasonMatchFields,
-  "stage" | "status" | "phase" | "actualStartedAt" | "winnerSeasonTeamRef" | "tieBreakingRules" | "penaltyShootout" | "resolution" | "tossDecision"
+  "stage" | "status" | "phase" | "actualStartedAt" | "clock" | "winnerSeasonTeamRef" | "tieBreakingRules" | "penaltyShootout" | "resolution" | "tossDecision"
 >> = {}) {
   return {
     stage: "quarter_final",
     status: "live",
     phase: "regular_full_time",
     actualStartedAt: new Date("2026-12-01T12:00:00.000Z"),
+    clock: { isRunning: false, clockStartedAt: null, periodElapsedSecondsByPeriod: { firstHalf: 900, secondHalf: 900, extraTimeFirstHalf: 0, extraTimeSecondHalf: 0 } },
     winnerSeasonTeamRef: null,
     tieBreakingRules: {
       extraTime: { isAllowed: false, durationMinutes: 10 },
