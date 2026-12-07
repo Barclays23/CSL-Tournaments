@@ -9,7 +9,7 @@ export function StandingsTable({ group }: { group: GroupStanding }) {
       aria-label={`Full standings table for ${group.groupName}. Scroll horizontally to view every column.`}
       tabIndex={0}
     >
-      <table className="w-full min-w-[42rem] table-auto text-left text-sm">
+      <table className="w-full min-w-2xl table-auto text-left text-sm">
         <thead className="text-xs uppercase tracking-wide text-muted">
           <tr>
             {["#", "Team", "P", "W", "D", "L", "GF", "GA", "GD", "Pts"].map((column) => (
