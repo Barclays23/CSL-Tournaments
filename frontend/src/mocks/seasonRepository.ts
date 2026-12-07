@@ -943,7 +943,7 @@ function teamRecord(
   }
   const scorerCounts = new Map<string, number>();
   for (const match of relevant)
-    if (match.resolution?.decision !== "official_result" && match.resolution?.decision !== "void")
+    if (match.resolution?.decision !== "void")
     for (const goal of match.goals) {
       if (
         goal.goalType === "normal" &&
@@ -5614,8 +5614,7 @@ export const seasonPreviewRepository = {
     for (const match of db.matches) {
       if (
         match.seasonRef !== seasonId ||
-        (match.status !== "completed" && match.status !== "live") ||
-        match.resolution?.decision === "official_result" ||
+        (match.status !== "completed" && match.status !== "live" && match.resolution?.decision !== "official_result") ||
         match.resolution?.decision === "void"
       )
         continue;
