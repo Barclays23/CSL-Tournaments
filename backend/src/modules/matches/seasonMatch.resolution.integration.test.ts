@@ -249,7 +249,7 @@ test("Toss completes a tied knockout match, preserves its score/events and elimi
   assert.equal(response.tossDecision?.reason, "The competition committee resolved the tied knockout match by Toss.");
   assert.equal(response.goals.length, 2);
   assert.equal(response.cards.length, 1);
-  assert.deepEqual(h.writes[0].options.seasonTeamStatusChanges, [{
+  assert.deepEqual((h.writes[0].options as { seasonTeamStatusChanges?: unknown[] }).seasonTeamStatusChanges, [{
     seasonTeamId: id.away,
     reason: "Knockout result: eliminated after Match 12 (quarter_final). Decision: Toss.",
   }]);
