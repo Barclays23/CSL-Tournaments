@@ -83,10 +83,10 @@ export function MatchTossDecisionSection({
         <span className="rounded-full border border-gold/30 bg-gold/10 px-3 py-1 text-[10px] font-bold uppercase tracking-wide text-gold">Toss eligible</span>
       </div>
       <div className="mt-4 grid gap-2 sm:grid-cols-2">
-        <Button type="button" block variant={winnerSeasonTeamRef === refId(match.homeSeasonTeamRef) ? "primary" : "surface"} onClick={() => { setWinnerSeasonTeamRef(refId(match.homeSeasonTeamRef) ?? ""); setError(""); }}>
+        <Button type="button" className="w-full" variant={winnerSeasonTeamRef === refId(match.homeSeasonTeamRef) ? "primary" : "surface"} onClick={() => { setWinnerSeasonTeamRef(refId(match.homeSeasonTeamRef) ?? ""); setError(""); }}>
           {home.name}
         </Button>
-        <Button type="button" block variant={winnerSeasonTeamRef === refId(match.awaySeasonTeamRef) ? "primary" : "surface"} onClick={() => { setWinnerSeasonTeamRef(refId(match.awaySeasonTeamRef) ?? ""); setError(""); }}>
+        <Button type="button" className="w-full" variant={winnerSeasonTeamRef === refId(match.awaySeasonTeamRef) ? "primary" : "surface"} onClick={() => { setWinnerSeasonTeamRef(refId(match.awaySeasonTeamRef) ?? ""); setError(""); }}>
           {away.name}
         </Button>
       </div>
@@ -103,7 +103,7 @@ export function MatchTossDecisionSection({
           <p className="rounded-xl border border-line bg-glass p-3 text-sm text-fg">{reason.trim()}</p>
           <div className="flex justify-end gap-2">
             <Button type="button" variant="surface" disabled={saving} onClick={() => setConfirmOpen(false)}>Go back</Button>
-            <Button type="button" loading={saving} disabled={saving || !winner} onClick={submit}>Confirm Toss Winner</Button>
+            <Button type="button" disabled={saving || !winner} onClick={submit}>{saving ? "Saving..." : "Confirm Toss Winner"}</Button>
           </div>
         </div>
       </Modal>
