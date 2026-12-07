@@ -19,6 +19,7 @@ import type { Venue } from "@/types/venue.types";
 import type { ResolveSeasonMatchWrite, SeasonMatch } from "@/types/seasonMatch.types";
 import { refId } from "@/utils/refs";
 import { readTeam, TeamBadge } from "@/components/matches/MatchTeamBadge";
+import { MatchTossDecisionSection } from "@/components/matches/MatchTossDecisionSection";
 
 type Decision = ResolveSeasonMatchWrite["decision"];
 
