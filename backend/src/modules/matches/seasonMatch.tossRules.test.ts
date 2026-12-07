@@ -1,0 +1,81 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { isTossDecisionEligible } from "./seasonMatch.tossRules.js";
+import type { SeasonMatchFields } from "./seasonMatch.types.js";
+
+function fixture(overrides: Partial<Pick<SeasonMatchFields,
+  "stage" | "status" | "phase" | "actualStartedAt" | "winnerSeasonTeamRef" | "tieBreakingRules" | "penaltyShootout" | "resolution" | "tossDecision"
+>> = {}) {
+  return {
+    stage: "quarter_final",
+    status: "live",
+    phase: "regular_full_time",
+    actualStartedAt: new Date("2026-12-01T12:00:00.000Z"),
+    winnerSeasonTeamRef: null,
+    tieBreakingRules: {
+      extraTime: { isAllowed: false, durationMinutes: 10 },
+      penaltyShootout: { isAllowed: false },
+    },
+    penaltyShootout: null,
+    resolution: null,
+    tossDecision: null,
+    ...overrides,
+  } as Pick<SeasonMatchFields, "stage" | "status" | "phase" | "actualStartedAt" | "winnerSeasonTeamRef" | "tieBreakingRules" | "penaltyShootout" | "resolution" | "tossDecision">;
+}
+
+const tied = { homeScore: 1, awayScore: 1 };
+const notTied = { homeScore: 2, awayScore: 1 };
+
+test("Toss is eligible after tied regular full-time when no deciding methods are enabled", () => {
+  assert.equal(isTossDecisionEligible(fixture(), tied), true);
+});
+
+test("Toss is rejected when extra time is configured but not completed", () => {
+  assert.equal(isTossDecisionEligible(fixture({
+    tieBreakingRules: { extraTime: { isAllowed: true, durationMinutes: 10 }, penaltyShootout: { isAllowed: false } },
+  }), tied), false);
+});
+
+test("Toss is rejected when a shootout is configured after regular full-time", () => {
+  assert.equal(isTossDecisionEligible(fixture({
+    tieBreakingRules: { extraTime: { isAllowed: false, durationMinutes: 10 }, penaltyShootout: { isAllowed: true } },
+  }), tied), false);
+});
+
+test("Toss is eligible after tied extra time when no shootout is configured", () => {
+  assert.equal(isTossDecisionEligible(fixture({
+    phase: "extra_time_completed",
+    tieBreakingRules: { extraTime: { isAllowed: true, durationMinutes: 10 }, penaltyShootout: { isAllowed: false } },
+  }), tied), true);
+});
+
+test("Toss is rejected when extra time and shootout are both configured", () => {
+  assert.equal(isTossDecisionEligible(fixture({
+    phase: "extra_time_completed",
+    tieBreakingRules: { extraTime: { isAllowed: true, durationMinutes: 10 }, penaltyShootout: { isAllowed: true } },
+  }), tied), false);
+});
+
+test("Toss is rejected for a non-tied score or an existing winner", () => {
+  assert.equal(isTossDecisionEligible(fixture(), notTied), false);
+  assert.equal(isTossDecisionEligible(fixture({ winnerSeasonTeamRef: "team-a" as never }), tied), false);
+});
+
+test("Toss is rejected before kickoff and for cancelled matches", () => {
+  assert.equal(isTossDecisionEligible(fixture({ actualStartedAt: null }), tied), false);
+  assert.equal(isTossDecisionEligible(fixture({ status: "cancelled" }), tied), false);
+});
+
+test("Toss is rejected for an abandoned match with a non-pending resolution", () => {
+  assert.equal(isTossDecisionEligible(fixture({
+    status: "abandoned",
+    resolution: { decision: "resume" } as never,
+  }), tied), false);
+});
+
+test("Toss is rejected for a completed shootout and for group matches", () => {
+  assert.equal(isTossDecisionEligible(fixture({
+    penaltyShootout: { status: "completed" } as never,
+  }), tied), false);
+  assert.equal(isTossDecisionEligible(fixture({ stage: "group" }), tied), false);
+});
