@@ -20,6 +20,7 @@ seasonMatchRouter.patch("/:matchId/phase/correction", authenticate, requireAdmin
 seasonMatchRouter.post("/:matchId/complete", authenticate, requireAdmin, seasonMatchController.complete);
 seasonMatchRouter.patch("/:matchId/tie-breaking-rules", authenticate, requireAdmin, seasonMatchController.updateTieBreakingRules);
 seasonMatchRouter.post("/:matchId/resolution", authenticate, requireAdmin, seasonMatchController.resolve);
+seasonMatchRouter.post("/:matchId/toss", authenticate, requireAdmin, seasonMatchController.decideByToss);
 seasonMatchRouter.post("/:matchId/resolution/resume", authenticate, requireAdmin, seasonMatchController.resumeResolved);
 seasonMatchRouter.post("/:matchId/status", authenticate, requireAdmin, seasonMatchController.changeStatus);
 seasonMatchRouter.patch("/:matchId/timing/actual-kickoff", authenticate, requireAdmin, seasonMatchController.correctActualKickoff);
