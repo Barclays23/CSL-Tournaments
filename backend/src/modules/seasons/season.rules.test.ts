@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { ELIGIBLE_SEASON_TEAM_STATUSES, isAllowedSeasonTransition, isEligibleSeasonTeamStatus, isKickoffWithinSeasonDateWindow, isSeasonReadOnly, isSeasonIdentityEditable, isWinnerOfMatch, normalizeSeasonName } from "./season.rules.js";
 import { seasonCreateSchema, seasonUpdateSchema } from "./season.schema.js";
 import { normalizeGroupName } from "../groups/group.repository.js";
+import { getKnockoutFormatIssues } from "./season.knockoutRules.js";
 
 test("season names normalize spaces and case for global uniqueness", () => {
   assert.equal(normalizeSeasonName("  CSL   Season  10 "), "csl season 10");
@@ -136,4 +137,20 @@ test("Season create and update contracts reject the retired Group Stage draw tog
   assert.equal(seasonUpdateSchema.safeParse({
     matchRules: { defaultMatchDurationMinutes: 32 },
   }).success, true);
+});
+
+test("season creation accepts each supported knockout format and rejects invalid formats", () => {
+  const formats = [["semi_final", "final"], ["quarter_final", "semi_final", "final"], ["round_of_16", "quarter_final", "semi_final", "final"], ["final"]];
+  for (const knockoutStages of formats) {
+    const parsed = seasonCreateSchema.safeParse({
+      seasonNumber: 1, name: "CSL Format", year: 2026, knockoutStages, thirdPlaceMatchEnabled: false,
+      auctionSettings: { currency: "INR", budgetPerTeam: 10000, playersCount: 50, seasonTeamCount: 6, teamSquadSize: 9, iconPlayerLimit: 1, goalkeeperLimit: 1 },
+    });
+    assert.equal(parsed.success, true);
+  }
+  assert.equal(seasonCreateSchema.safeParse({
+    seasonNumber: 1, name: "Invalid", year: 2026, knockoutStages: ["final"], thirdPlaceMatchEnabled: true,
+    auctionSettings: { currency: "INR", budgetPerTeam: 10000, playersCount: 50, seasonTeamCount: 6, teamSquadSize: 9, iconPlayerLimit: 1, goalkeeperLimit: 1 },
+  }).success, false);
+  assert.ok(getKnockoutFormatIssues(["semi_final", "quarter_final", "final"], false).length > 0);
 });
