@@ -31,11 +31,11 @@ function decisionLabel(decision: string): string {
 /* ------------------------------------------------------------------ */
 
 const DECISION_META: Record<Decision, { tone: Tone; icon: string; title: string; hint: string }> = {
-  reschedule: { tone: "info", icon: ICONS.calendar, title: "Reschedule Match", hint: "Give the cancelled fixture a new kickoff" },
-  resume: { tone: "primary", icon: ICONS.clock, title: "Resume", hint: "Continue from the saved score and clock" },
-  replay: { tone: "accent", icon: ICONS.flag, title: "Replay", hint: "Archive this attempt and restart at 0–0" },
-  official_result: { tone: "gold", icon: ICONS.trophy, title: "Official Result", hint: "Committee awards a final score" },
-  void: { tone: "success", icon: ICONS.alert, title: "Void Match", hint: "No points, goals or stats awarded" },
+  reschedule: { tone: "info", icon: ICONS.calendar, title: "Reschedule Match", hint: "Give the cancelled fixture a new kickoff and process the match." },
+  resume: { tone: "primary", icon: ICONS.clock, title: "Resume", hint: "Continue from the saved score and clock. Play the remaining part of the match" },
+  replay: { tone: "accent", icon: ICONS.flag, title: "Replay", hint: "Archive this attempt and restart at 0–0 from 1st minute." },
+  official_result: { tone: "gold", icon: ICONS.trophy, title: "Announce Official Result", hint: "Committee awards a final score. No matter what the actual/original score was." },
+  void: { tone: "success", icon: ICONS.alert, title: "Void Match", hint: "No points, goals or stats awarded. Just settle the case." },
 };
 
 const glassBase = "relative overflow-hidden rounded-2xl border p-4 sm:p-5 ";
