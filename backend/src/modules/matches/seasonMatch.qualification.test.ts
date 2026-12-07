@@ -40,7 +40,7 @@ test("previously eliminated teams are not reintroduced into group qualification"
 });
 
 const matchesByStage = (roundOf16: ReturnType<typeof match>[] = [], quarterFinals: ReturnType<typeof match>[] = [], semiFinals: ReturnType<typeof match>[] = []) =>
-  new Map([["round_of_16", roundOf16], ["quarter_final", quarterFinals], ["semi_final", semiFinals]]);
+  new Map<"round_of_16" | "quarter_final" | "semi_final", ReturnType<typeof match>[]>([["round_of_16", roundOf16], ["quarter_final", quarterFinals], ["semi_final", semiFinals]]);
 
 test("first configured stage accepts group qualifiers", () => {
   const eligible = qualifiedTeamsForStage("semi_final", ["semi_final", "final"], new Set(["a1", "b1"]), matchesByStage());
