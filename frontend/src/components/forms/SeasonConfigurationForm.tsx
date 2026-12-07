@@ -11,6 +11,8 @@ export type SeasonFormState = {
   endDate: string;
   groupStageEnabled: boolean;
   knockoutQualifiersPerGroup: number;
+  knockoutStages: Array<"round_of_16" | "quarter_final" | "semi_final" | "final">;
+  thirdPlaceMatchEnabled: boolean;
   homeAndAwayFixtures: boolean;
   budgetPerTeam: number;
   playersCount: number;
@@ -160,6 +162,34 @@ export function SeasonConfigurationFields({
           <ToggleField label="Group stage enabled" description="Organise participating teams into groups before knockout rounds." checked={value.groupStageEnabled} disabled={matchDisabled}
             onChange={(next) => onChange("groupStageEnabled", next)} />
           {value.groupStageEnabled ? <NumberField label="Teams qualifying from each group" value={value.knockoutQualifiersPerGroup} min={1} max={64} step={1} required disabled={matchDisabled} onChange={(next) => onChange("knockoutQualifiersPerGroup", next)} /> : null}
+          <div className="sm:col-span-2 rounded-xl border border-line p-3">
+            <p className="text-sm font-semibold text-fg">Knockout stages (in progression order)</p>
+            <p className="mt-1 text-xs text-muted">Select the rounds this season will use. Final is required and must be last. Round of 16, Quarter-Final and Semi-Final are optional.</p>
+            <div className="mt-3 grid gap-2 sm:grid-cols-2">
+              {([
+                ["round_of_16", "Round of 16"],
+                ["quarter_final", "Quarter-Final"],
+                ["semi_final", "Semi-Final"],
+                ["final", "Final"],
+              ] as const).map(([stage, label]) => (
+                <label key={stage} className="flex items-center gap-2 text-sm text-fg">
+                  <input type="checkbox" className="h-4 w-4 accent-accent" checked={value.knockoutStages.includes(stage)}
+                    disabled={matchDisabled || stage === "final"}
+                    onChange={(event) => {
+                      const next = [...value.knockoutStages.filter((item) => item !== stage), ...(event.target.checked ? [stage] : [])];
+                      const order = ["round_of_16", "quarter_final", "semi_final", "final"] as const;
+                      onChange("knockoutStages", order.filter((item) => next.includes(item)));
+                    }} />
+                  {label}{stage === "final" ? " (required)" : ""}
+                </label>
+              ))}
+            </div>
+            <ToggleField label="Enable third-place match" description="Uses the two losing teams from the semi-finals. Available only when Semi-Final is selected." checked={value.thirdPlaceMatchEnabled}
+              disabled={matchDisabled || !value.knockoutStages.includes("semi_final")}
+              onChange={(next) => onChange("thirdPlaceMatchEnabled", next)} />
+            {(!value.knockoutStages.includes("final") || (value.thirdPlaceMatchEnabled && !value.knockoutStages.includes("semi_final"))) ?
+              <p className="mt-2 text-xs text-danger">Final must be selected. Third-place match requires Semi-Final.</p> : null}
+          </div>
           <ToggleField label="Home and away fixtures" description="Allow up to two meetings between a team pair, with the return fixture reversing home and away." checked={value.homeAndAwayFixtures} disabled={matchDisabled}
             onChange={(next) => onChange("homeAndAwayFixtures", next)} />
         </div>
