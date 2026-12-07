@@ -442,6 +442,15 @@ export function MatchScoreboard(props: MatchScoreboardProps) {
         {/* Match status is independent from clock status. */}
         <div className="mt-1 flex flex-col items-center gap-1.5 text-center">
           {phaseLabel ? <span className="text-[12px] font-extrabold text-muted">{phaseLabel}</span> : null}
+          {match.resolution?.decision === "official_result" ? (
+            <span className="rounded-full border border-gold/30 bg-gold/10 px-3 py-1 text-[11px] font-bold uppercase tracking-wide text-gold">
+              Official Result
+            </span>
+          ) : match.resolution?.decision === "void" ? (
+            <span className="rounded-full border border-line bg-surface px-3 py-1 text-[11px] font-bold uppercase tracking-wide text-muted">
+              Void · No standings points
+            </span>
+          ) : null}
 
           {clockText ? (
             <>
