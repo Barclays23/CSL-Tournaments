@@ -2200,7 +2200,7 @@ export const seasonPreviewRepository = {
       }
     }
     match.winnerSeasonTeamRef = input.winnerSeasonTeamRef;
-    match.tossDecision = { winnerSeasonTeamRef: input.winnerSeasonTeamRef, reason: input.reason.trim(), decidedAt: timestamp, decidedBy: actor };
+    match.tossDecision = { decision: "toss", winnerSeasonTeamRef: input.winnerSeasonTeamRef, reason: input.reason.trim(), decidedAt: timestamp, decidedBy: actor };
     match.status = "completed";
     appendMockMatchAudit(match, "toss_decision", previous, input.reason.trim(), timestamp);
     match.updatedAt = timestamp;
