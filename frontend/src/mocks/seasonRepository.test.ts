@@ -1448,8 +1448,8 @@ test("mock Toss decision completes an eligible knockout, preserves goals and eli
     reason: "Committee decided the tied knockout by Toss",
   });
   assert.equal(response.data.status, "completed");
-  assert.equal(response.data.winnerSeasonTeamRef, match.homeSeasonTeamRef);
-  assert.equal(response.data.tossDecision?.winnerSeasonTeamRef, match.homeSeasonTeamRef);
+  assert.equal(responseRefId(response.data.winnerSeasonTeamRef), match.homeSeasonTeamRef);
+  assert.equal(responseRefId(response.data.tossDecision?.winnerSeasonTeamRef), match.homeSeasonTeamRef);
   assert.equal(response.data.tossDecision?.reason, "Committee decided the tied knockout by Toss");
   assert.deepEqual(response.data.goals.map(item => item._id), goalsBefore.map(item => item._id));
   assert.equal(response.data.auditHistory?.at(-1)?.action, "toss_decision");
