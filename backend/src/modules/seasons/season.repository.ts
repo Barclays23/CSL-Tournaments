@@ -49,6 +49,8 @@ export class SeasonRepository implements ISeasonRepository {
       groupStageEnabled: data.groupStageEnabled ?? true,
       isGroupStageCompleted: false,
       knockoutQualifiersPerGroup: data.knockoutQualifiersPerGroup ?? 1,
+      knockoutStages: data.knockoutStages ?? ["round_of_16", "quarter_final", "semi_final", "final"],
+      thirdPlaceMatchEnabled: data.thirdPlaceMatchEnabled ?? true,
       homeAndAwayFixtures: data.homeAndAwayFixtures ?? false,
       status: "draft",
       historyCompleteness: "not_applicable",
@@ -69,7 +71,7 @@ export class SeasonRepository implements ISeasonRepository {
   async update(
     id: string,
     data: Partial<SeasonFields>,
-    options: { requireNoFixturesForMatchRules?: boolean } = {},
+    options: { requireNoFixturesForMatchRules?: boolean; requireNoKnockoutFixtures?: boolean } = {},
   ): Promise<SeasonEntity | null> {
     const { matchRules, ...fields } = data;
     const set: Record<string, unknown> = { ...fields };
@@ -81,7 +83,7 @@ export class SeasonRepository implements ISeasonRepository {
       set["matchRules.shootoutCountsForPlayerGoals"] = matchRules.shootoutCountsForPlayerGoals;
     }
 
-    if (!options.requireNoFixturesForMatchRules) {
+    if (!options.requireNoFixturesForMatchRules && !options.requireNoKnockoutFixtures) {
       return SeasonModel.findByIdAndUpdate(id, { $set: set }, {
         returnDocument: "after",
         runValidators: true,
@@ -113,12 +115,15 @@ export class SeasonRepository implements ISeasonRepository {
 
         const matchCount = await SeasonMatchModel.countDocuments({
           seasonRef: new Types.ObjectId(id),
+          ...(options.requireNoFixturesForMatchRules ? {} : { stage: { $ne: "group" } }),
         }).session(session).exec();
         if (matchCount > 0) {
           throw new AppError(
-            "Points, tiebreaker, match and group-stage rules are locked after the first fixture is created.",
+            options.requireNoFixturesForMatchRules
+              ? "Points, tiebreaker, match and group-stage rules are locked after the first fixture is created."
+              : "Knockout format cannot be changed while knockout fixtures exist. Existing fixture participants and results must be preserved.",
             409,
-            "SEASON_MATCH_RULES_LOCKED",
+            options.requireNoFixturesForMatchRules ? "SEASON_MATCH_RULES_LOCKED" : "KNOCKOUT_FORMAT_LOCKED",
           );
         }
 
