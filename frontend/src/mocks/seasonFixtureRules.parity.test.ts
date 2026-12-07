@@ -1,14 +1,14 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { resolveFixtureDecidingRulesForStage } from "../../../backend/src/modules/matches/seasonMatch.fixtureRules.js";
-import { resolveMockFixtureDecidingRulesForStage } from "./seasonFixtureRules.js";
+import { resolveFixtureTieBreakingRulesForStage } from "../../../backend/src/modules/matches/seasonMatch.fixtureRules.js";
+import { resolveMockFixtureTieBreakingRulesForStage } from "./seasonFixtureRules.js";
 
 const defaults = {
   extraTime: { isAllowedByDefault: true, defaultDurationMinutes: 14 },
   penaltyShootout: { isAllowedByDefault: false },
 };
 
-test("real and mock fixture conversion rules stay in parity for every deciding-rule combination", () => {
+test("real and mock fixture conversion rules stay in parity for every tie-breaking-rule combination", () => {
   for (const extraTime of [true, false]) {
     for (const penaltyShootout of [true, false]) {
       const current = {
@@ -16,12 +16,12 @@ test("real and mock fixture conversion rules stay in parity for every deciding-r
         penaltyShootout: { isAllowed: penaltyShootout },
       };
       assert.deepEqual(
-        resolveMockFixtureDecidingRulesForStage("final", "group", current, defaults),
-        resolveFixtureDecidingRulesForStage("final", "group", current, defaults),
+        resolveMockFixtureTieBreakingRulesForStage("final", "group", current, defaults),
+        resolveFixtureTieBreakingRulesForStage("final", "group", current, defaults),
       );
       assert.deepEqual(
-        resolveMockFixtureDecidingRulesForStage("group", "quarter_final", current, defaults),
-        resolveFixtureDecidingRulesForStage("group", "quarter_final", current, defaults),
+        resolveMockFixtureTieBreakingRulesForStage("group", "quarter_final", current, defaults),
+        resolveFixtureTieBreakingRulesForStage("group", "quarter_final", current, defaults),
       );
     }
   }
@@ -33,7 +33,7 @@ test("real and mock fixture conversions preserve knockout rules when moving betw
     penaltyShootout: { isAllowed: true },
   };
   assert.deepEqual(
-    resolveMockFixtureDecidingRulesForStage("semi_final", "final", current, defaults),
-    resolveFixtureDecidingRulesForStage("semi_final", "final", current, defaults),
+    resolveMockFixtureTieBreakingRulesForStage("semi_final", "final", current, defaults),
+    resolveFixtureTieBreakingRulesForStage("semi_final", "final", current, defaults),
   );
 });

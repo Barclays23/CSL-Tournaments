@@ -22,15 +22,19 @@ function matchesArrayFilter(event:Record<string,unknown>,filter:Record<string,un
 class MemoryCollection<T extends {_id:Types.ObjectId;updatedAt?:Date}> implements MigrationCollection<T> {
  writes=0;constructor(readonly documents:T[]){}
  find(){return {toArray:async()=>this.documents};}
- async updateOne(filter:object,update:{$set:Record<string,unknown>},options?:{arrayFilters?:Array<Record<string,unknown>>}):Promise<{matchedCount:number;modifiedCount:number}>{
+ async updateOne(filter:object,update:{$set?:Record<string,unknown>;$unset?:Record<string,unknown>},options?:{arrayFilters?:Array<Record<string,unknown>>}):Promise<{matchedCount:number;modifiedCount:number}>{
  const doc=this.documents.find(item=>matchesFilter(item,filter));if(!doc)return {matchedCount:0,modifiedCount:0};this.writes++;let changed=false;
- for(const [path,value] of Object.entries(update.$set)){
+ for(const [path,value] of Object.entries(update.$set ?? {})){
  const arr=/^(goals|cards)\.\$\[([^\]]+)\]\.([^.]+)$/.exec(path);
  if(arr){const [,arrayName,alias,field]=arr;const events=(doc as unknown as Record<string,unknown>)[arrayName] as Array<Record<string,unknown>>|undefined;
  const filterForAlias=options?.arrayFilters?.find(candidate=>Object.keys(candidate).some(key=>key.startsWith(`${alias}.`)));
  for(const event of events??[])if(filterForAlias&&matchesArrayFilter(event,filterForAlias)&&(!Object.hasOwn(event,field)||event[field]!==value)){event[field]=value;changed=true;}continue;}
  const segments=path.split(".");let target=doc as unknown as Record<string,unknown>;for(const segment of segments.slice(0,-1)){if(!target[segment]||typeof target[segment]!=="object")target[segment]={};target=target[segment] as Record<string,unknown>;}
  const leaf=segments.at(-1)!;if(!Object.hasOwn(target,leaf)||JSON.stringify(target[leaf])!==JSON.stringify(value)){target[leaf]=value;changed=true;}
+ }
+ for(const path of Object.keys(update.$unset ?? {})){
+ const segments=path.split(".");let target=doc as unknown as Record<string,unknown>;for(const segment of segments.slice(0,-1)){if(!target[segment]||typeof target[segment]!=="object")break;target=target[segment] as Record<string,unknown>;}
+ const leaf=segments.at(-1)!;if(Object.hasOwn(target,leaf)){delete target[leaf];changed=true;}
  }
  return {matchedCount:1,modifiedCount:changed?1:0};
  }
@@ -45,3 +49,25 @@ test("dry run never writes",async()=>{const s=makeSeason(),m=makeMatch(s,{goals:
 test("apply changes only missing fields on affected embedded events",async()=>{const s=makeSeason(),validGoal={period:"first_half",minute:12,addedMinutes:3},missingGoal={addedMinutes:6},validCard={period:"second_half",minute:51,addedMinutes:2},missingCard={period:"first_half"};const m=makeMatch(s,{goals:[validGoal,missingGoal],cards:[validCard,missingCard]});const {seasons,matches}=collections(s,[m]);const report=await runMatchEngineMigration(seasons,matches,true);assert.deepEqual(m.goals?.[0],validGoal);assert.deepEqual(m.goals?.[1],{period:null,minute:null,addedMinutes:6});assert.deepEqual(m.cards?.[0],validCard);assert.deepEqual(m.cards?.[1],{period:"first_half",minute:null,addedMinutes:0});assert.equal(report.matchesUpdated,1);assert.equal(report.updateConflicts,0);});
 test("running apply twice is idempotent",async()=>{const s=makeSeason(),m=makeMatch(s,{goals:[{minute:16}]});const {seasons,matches}=collections(s,[m]);const first=await runMatchEngineMigration(seasons,matches,true),snapshot=JSON.stringify(m),second=await runMatchEngineMigration(seasons,matches,true);assert.equal(first.matchesUpdated,1);assert.equal(second.matchesNeedingUpdate,0);assert.equal(second.matchesUpdated,0);assert.equal(second.updateConflicts,0);assert.equal(JSON.stringify(m),snapshot);});
 test("started match with insufficient timing remains unresolved and never derives from createdAt",()=>{const s=makeSeason(),m=makeMatch(s,{status:"live",actualStartedAt:undefined,phase:undefined,clock:{isRunning:false,clockStartedAt:null,periodElapsedSecondsByPeriod:{firstHalf:120}},goals:[{addedMinutes:0,createdAt:new Date("2026-11-20T08:14:00.000Z")}]});const p=buildMatchPatch(m,resolveSeasonRules(s));assert.equal(p.set.actualStartedAt,undefined);assert.equal(p.set.phase,undefined);assert.equal(p.set.clock,undefined);assert.equal(p.set["goals.$[goalPeriodMissing].period"],null);assert.equal(p.set["goals.$[goalMinuteMissing].minute"],null);assert.ok(p.unresolved.some(r=>r.includes("historical kickoff")));assert.ok(p.unresolved.some(r=>r.includes("phase cannot be inferred")));assert.ok(p.unresolved.some(r=>r.includes("clock data")));assert.ok(p.unresolved.some(r=>r.includes("createdAt")));});
+
+test("legacy decidingRules overrides are migrated without replacing their values", async () => {
+ const s=makeSeason();
+ const legacyRules={extraTime:{isAllowed:true,durationMinutes:20},penaltyShootout:{isAllowed:false}};
+ const m=makeMatch(s,{tieBreakingRules:undefined,decidingRules:legacyRules});
+ const plan=buildMatchPatch(m,resolveSeasonRules(s));
+ assert.deepEqual(plan.set.tieBreakingRules,legacyRules);
+ assert.deepEqual(plan.unset,{decidingRules:""});
+ const {seasons,matches}=collections(s,[m]);
+ const report=await runMatchEngineMigration(seasons,matches,true);
+ assert.deepEqual(m.tieBreakingRules,legacyRules);
+ assert.equal((m as LegacyMatchDocument).decidingRules,undefined);
+ assert.equal(report.matchesUpdated,1);
+});
+test("current tieBreakingRules take precedence when both legacy and current values exist", () => {
+ const s=makeSeason();
+ const current={extraTime:{isAllowed:false,durationMinutes:10},penaltyShootout:{isAllowed:true}};
+ const m=makeMatch(s,{decidingRules:{extraTime:{isAllowed:true,durationMinutes:20},penaltyShootout:{isAllowed:false}},tieBreakingRules:current});
+ const plan=buildMatchPatch(m,resolveSeasonRules(s));
+ assert.equal(plan.set.tieBreakingRules,undefined);
+ assert.deepEqual(plan.unset,{decidingRules:""});
+});

@@ -402,7 +402,8 @@ const auditHistorySchema = new Schema(
         "phase_transition",
         "phase_correction",
         "status_change",
-        "deciding_rules_change",
+        "tie_breaking_rules_change",
+        "deciding_rules_change", // Legacy audit entries
         "actual_kickoff_correction",
         "clock_correction",
         "shootout_update",
@@ -648,7 +649,7 @@ const schema = new Schema<SeasonMatchFields>(
   { timestamps: true, versionKey: false },
 );
 
-// Group-stage deciding-rule restrictions are enforced in Zod and the service layer.
+// Group-stage tie-breaking-rule restrictions are enforced in Zod and the service layer.
 schema.index({ seasonRef: 1, matchNumber: 1 }, { unique: true });
 schema.index({ seasonRef: 1, kickoffAt: 1 });
 schema.index({ seasonRef: 1, stage: 1, groupRef: 1, roundNumber: 1 });

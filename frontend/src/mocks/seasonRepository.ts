@@ -66,7 +66,7 @@ import {
   getMockFixtureGroupReadinessBlockers,
   hasMockMatchIncidents,
   isMockActiveFixtureVenue,
-  resolveMockFixtureDecidingRulesForStage,
+  resolveMockFixtureTieBreakingRulesForStage,
 } from "./seasonFixtureRules.js";
 import {
   assertMockGoalManagementAllowed,
@@ -1476,8 +1476,8 @@ export const seasonPreviewRepository = {
     ) {
       fail(
         409,
-        "The saved deciding rules are invalid for this fixture.",
-        "MATCH_TIE-BREAKING_RULES_INVALID",
+        "The saved tie-breaking rules are invalid for this fixture.",
+        "MATCH_TIE_BREAKING_RULES_INVALID",
       );
     }
     assertNoOtherLiveMatch(
@@ -1967,8 +1967,8 @@ export const seasonPreviewRepository = {
       ) {
         fail(
           409,
-          "A Group Stage Match must finish after Regular Full Time without deciding stages.",
-          "GROUP_DECIDING_RULES",
+          "A Group Stage Match must finish after Regular Full Time without Extra Time or Penalty Shootout.",
+          "GROUP_TIE_BREAKING_RULES",
         );
       }
     } else if (match.phase === "regular_full_time") {
@@ -1980,7 +1980,7 @@ export const seasonPreviewRepository = {
       if (outcome !== "complete")
         fail(
           409,
-          "This Match still requires its configured deciding stage.",
+          "This Match still requires its configured tie-breaking stage.",
           outcome === "extra_time"
             ? "EXTRA_TIME_REQUIRED"
             : "SHOOTOUT_REQUIRED",
@@ -2005,7 +2005,7 @@ export const seasonPreviewRepository = {
     } else {
       fail(
         409,
-        "Complete all required timed periods and deciding stages before completing the Match.",
+        "Complete all required timed periods and tie-breaking stages before completing the Match.",
         "MATCH_PHASE_INCOMPLETE",
       );
     }
@@ -2321,7 +2321,7 @@ export const seasonPreviewRepository = {
       fail(
         409,
         "Completed Match tie-breaking rules are read-only.",
-        "MATCH_TIE-BREAKING_RULES_LOCKED",
+        "MATCH_TIE_BREAKING_RULES_LOCKED",
       );
     const requested = input.tieBreakingRules;
     if (
@@ -2331,7 +2331,7 @@ export const seasonPreviewRepository = {
       fail(
         422,
         "Group-stage fixtures must always have Extra Time and Penalty Shootout disabled.",
-        "GROUP_DECIDING_RULES",
+        "GROUP_TIE_BREAKING_RULES",
       );
     if (!validExtraTimeDuration(requested.extraTime.durationMinutes))
       fail(
@@ -2390,20 +2390,20 @@ export const seasonPreviewRepository = {
     if (shootoutStarted)
       fail(
         409,
-        "All deciding rules are locked once a Penalty Shootout starts.",
-        "MATCH_TIE-BREAKING_RULES_LOCKED",
+        "All tie-breaking rules are locked once a Penalty Shootout starts.",
+        "MATCH_TIE_BREAKING_RULES_LOCKED",
       );
     const reason = input.reason?.trim() ?? "";
     if (match.actualStartedAt && reason.length < 3)
       fail(
         422,
-        "A reason is required when deciding rules are changed after kickoff.",
+        "A reason is required when tie-breaking rules are changed after kick-off.",
         "MATCH_AUDIT_REASON_REQUIRED",
       );
     if (reason.length > 1000)
       fail(
         422,
-        "The deciding-rule reason must be 1000 characters or fewer.",
+        "The tie-breaking-rules reason must be 1000 characters or fewer.",
         "MATCH_AUDIT_REASON_REQUIRED",
       );
     match.tieBreakingRules = {
@@ -2413,7 +2413,7 @@ export const seasonPreviewRepository = {
     const timestamp = now();
     appendMockMatchAudit(
       match,
-      "deciding_rules_change",
+      "tie_breaking_rules_change",
       previous,
       reason || null,
       timestamp,
@@ -3089,7 +3089,7 @@ export const seasonPreviewRepository = {
       fail(
         422,
         "Group Stage fixtures must have Extra Time and Penalty Shootout disabled.",
-        "GROUP_DECIDING_RULES",
+        "GROUP_TIE_BREAKING_RULES",
       );
     const effectiveRules = {
       extraTime: {
@@ -3173,7 +3173,7 @@ export const seasonPreviewRepository = {
     if (unsupportedFields.length)
       fail(
         422,
-        "Match status, phase, clock, deciding rules and shootout data must use their dedicated Match operations.",
+        "Match status, phase, clock, tie-breaking rules and shootout data must use their dedicated Match operations.",
         "MATCH_OPERATION_REQUIRES_DEDICATED_ENDPOINT",
       );
     if (["completed", "cancelled", "abandoned"].includes(match.status))
@@ -3366,7 +3366,7 @@ export const seasonPreviewRepository = {
 
     match.matchNumber = input.matchNumber ?? match.matchNumber;
     if (stage !== match.stage) {
-      match.tieBreakingRules = resolveMockFixtureDecidingRulesForStage(
+      match.tieBreakingRules = resolveMockFixtureTieBreakingRulesForStage(
         match.stage,
         stage,
         match.tieBreakingRules,

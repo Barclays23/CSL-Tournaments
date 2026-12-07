@@ -48,9 +48,58 @@ async function ensureOptionalPlayerMobileIndex(): Promise<void> {
 }
 
 
+async function migrateLegacyTieBreakingFields(matches: ReturnType<typeof mongoose.connection.collection>): Promise<void> {
+  // Move fixture overrides from the legacy field without replacing custom values.
+  await matches.updateMany(
+    { decidingRules: { $exists: true }, tieBreakingRules: { $exists: false } },
+    { $rename: { decidingRules: "tieBreakingRules" } },
+  );
+
+  // When both names exist, keep the current field as the source of truth.
+  await matches.updateMany(
+    { decidingRules: { $exists: true }, tieBreakingRules: { $exists: true } },
+    { $unset: { decidingRules: "" } },
+  );
+
+  // Preserve historical snapshots while changing only their field name.
+  const historyRows = await matches.find({
+    $or: [
+      { "auditHistory.previousValue.decidingRules": { $exists: true } },
+      { "auditHistory.newValue.decidingRules": { $exists: true } },
+    ],
+  }).toArray();
+
+  for (const row of historyRows) {
+    const document = row as unknown as {
+      _id: unknown;
+      auditHistory?: Array<Record<string, unknown>>;
+    };
+    const moveSnapshotField = (value: unknown): unknown => {
+      if (!value || typeof value !== "object" || Array.isArray(value)) return value;
+      const snapshot = value as Record<string, unknown>;
+      if (!Object.prototype.hasOwnProperty.call(snapshot, "decidingRules")) return value;
+      const { decidingRules, ...remaining } = snapshot;
+      return {
+        ...remaining,
+        tieBreakingRules: Object.prototype.hasOwnProperty.call(snapshot, "tieBreakingRules")
+          ? snapshot.tieBreakingRules
+          : decidingRules,
+      };
+    };
+
+    const auditHistory = (document.auditHistory ?? []).map((entry) => ({
+      ...entry,
+      previousValue: moveSnapshotField(entry.previousValue),
+      newValue: moveSnapshotField(entry.newValue),
+    }));
+    await matches.updateOne({ _id: document._id }, { $set: { auditHistory } });
+  }
+}
+
 async function migrateMatchTimingFields():Promise<void>{
   const seasons=await SeasonModel.collection.find({}).toArray();
   const matches=mongoose.connection.collection("seasonmatches");
+  await migrateLegacyTieBreakingFields(matches);
   for(const season of seasons){
     const rules=(season.matchRules??{}) as {defaultMatchDurationMinutes?:number;extraTime?:{defaultDurationMinutes?:number;isAllowedByDefault?:boolean};penaltyShootout?:{isAllowedByDefault?:boolean};knockoutDrawRequiresShootout?:boolean};
     const duration=Number.isInteger(rules.defaultMatchDurationMinutes)&&Number(rules.defaultMatchDurationMinutes)>=10&&Number(rules.defaultMatchDurationMinutes)<=120&&Number(rules.defaultMatchDurationMinutes)%2===0?Number(rules.defaultMatchDurationMinutes):30;

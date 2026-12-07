@@ -48,16 +48,16 @@ export interface MockFixtureStageDefaults {
   extraTime: { isAllowedByDefault: boolean; defaultDurationMinutes: number };
   penaltyShootout: { isAllowedByDefault: boolean };
 }
-export interface MockFixtureDecidingRules {
+export interface MockFixtureTieBreakingRules {
   extraTime: { isAllowed: boolean; durationMinutes: number };
   penaltyShootout: { isAllowed: boolean };
 }
-export function resolveMockFixtureDecidingRulesForStage(
+export function resolveMockFixtureTieBreakingRulesForStage(
   previousStage: "group" | "round_of_16" | "quarter_final" | "semi_final" | "third_place" | "final",
   nextStage: "group" | "round_of_16" | "quarter_final" | "semi_final" | "third_place" | "final",
-  current: MockFixtureDecidingRules,
+  current: MockFixtureTieBreakingRules,
   defaults: MockFixtureStageDefaults,
-): MockFixtureDecidingRules {
+): MockFixtureTieBreakingRules {
   if (nextStage === "group") {
     return { extraTime: { isAllowed: false, durationMinutes: current.extraTime.durationMinutes }, penaltyShootout: { isAllowed: false } };
   }

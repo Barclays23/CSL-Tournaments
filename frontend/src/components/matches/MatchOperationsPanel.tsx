@@ -3,7 +3,7 @@ import { Tabs } from "@/components/ui/Tabs";
 import type { Tone } from "@/components/ui/Tones";
 import { MatchAuditHistory } from "@/components/matches/MatchAuditHistory";
 import { MatchResultCorrectionSection } from "@/components/matches/MatchResultCorrectionSection";
-import { MatchDecidingRulesSection } from "@/components/matches/MatchDecidingRulesSection";
+import { MatchTieBreakingRulesSection } from "@/components/matches/MatchTieBreakingRulesSection";
 import { MatchEngineCorrectionSection } from "@/components/matches/MatchEngineCorrectionSection";
 import { MatchFixtureBanner } from "@/components/matches/MatchFixtureBanner";
 import { MatchResolutionHistory } from "@/components/matches/MatchResolutionHistory";
@@ -114,7 +114,7 @@ export function MatchOperationsPanel({
         ) : null}
 
         {current === "tie_breaking_rules" && season ? (
-          <MatchDecidingRulesSection
+          <MatchTieBreakingRulesSection
             key={`${match._id}:${match.updatedAt}`}
             seasonId={seasonId}
             season={season}

@@ -1,5 +1,5 @@
 import type { PaginatedResult } from "../../shared/types/common.types.js";
-import type { CreateSeasonMatchDto, UpdateSeasonMatchDto, SeasonMatchQueryDto, SeasonGoalDto, SeasonMatchCardDto, SeasonMatchResponseDto, RescheduleSeasonMatchDto, CorrectCompletedMatchDto, UpdateMatchDecidingRulesDto, MatchStatusActionDto, CorrectActualKickoffDto, CorrectMatchClockDto, UpdateMatchShootoutDto, CorrectMatchPhaseDto, PauseMatchClockDto, UndoAccidentalStartDto, ResolveSeasonMatchDto } from "./seasonMatch.dto.js";
+import type { CreateSeasonMatchDto, UpdateSeasonMatchDto, SeasonMatchQueryDto, SeasonGoalDto, SeasonMatchCardDto, SeasonMatchResponseDto, RescheduleSeasonMatchDto, CorrectCompletedMatchDto, UpdateMatchTieBreakingRulesDto, MatchStatusActionDto, CorrectActualKickoffDto, CorrectMatchClockDto, UpdateMatchShootoutDto, CorrectMatchPhaseDto, PauseMatchClockDto, UndoAccidentalStartDto, ResolveSeasonMatchDto } from "./seasonMatch.dto.js";
 export interface ISeasonMatchService {
   list(seasonId: string, query: SeasonMatchQueryDto): Promise<PaginatedResult<SeasonMatchResponseDto>>;
   get(id: string): Promise<SeasonMatchResponseDto>;
@@ -11,7 +11,7 @@ export interface ISeasonMatchService {
   resumeClock(id: string, actor?: string): Promise<SeasonMatchResponseDto>;
   transitionPhase(id: string, action: import("./seasonMatch.engine.js").MatchPhaseAction, actor?: string): Promise<SeasonMatchResponseDto>;
   completeMatch(id: string, actor?: string): Promise<SeasonMatchResponseDto>;
-  updateTieBreakingRules(id: string, input: UpdateMatchDecidingRulesDto, actor?: string): Promise<SeasonMatchResponseDto>;
+  updateTieBreakingRules(id: string, input: UpdateMatchTieBreakingRulesDto, actor?: string): Promise<SeasonMatchResponseDto>;
   changeStatus(id: string, input: MatchStatusActionDto, actor?: string): Promise<SeasonMatchResponseDto>;
   resolveMatch(id: string, input: ResolveSeasonMatchDto, actor?: string): Promise<SeasonMatchResponseDto>;
   resumeResolvedMatch(id: string, actor?: string): Promise<SeasonMatchResponseDto>;

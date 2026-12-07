@@ -16,6 +16,7 @@ interface LegacyClock {
 export interface LegacyGoalOrCard { period?: string | null; minute?: number | null; addedMinutes?: number | null; [key: string]: unknown; }
 export interface LegacyMatchDocument {
   _id: Types.ObjectId; seasonRef: Types.ObjectId; status: MatchStatus; stage: MatchStage; matchDurationMinutes?: unknown;
+  decidingRules?: { extraTime?: { isAllowed?: unknown; durationMinutes?: unknown }; penaltyShootout?: { isAllowed?: unknown } } | null;
   tieBreakingRules?: { extraTime?: { isAllowed?: unknown; durationMinutes?: unknown }; penaltyShootout?: { isAllowed?: unknown } } | null;
   actualStartedAt?: Date | null; phase?: string | null; clock?: LegacyClock | null;
   statusHistory?: Array<{ fromStatus?: MatchStatus; toStatus?: MatchStatus }>; auditHistory?: Array<{ action?: string }>;
@@ -25,7 +26,7 @@ export interface MatchRulesDefaults {
   defaultMatchDurationMinutes: number; extraTime: { isAllowedByDefault: boolean; defaultDurationMinutes: number };
   penaltyShootout: { isAllowedByDefault: boolean }; shootoutCountsForMatchScore: boolean; shootoutCountsForPlayerGoals: boolean;
 }
-export interface MatchUpdatePlan { set: Record<string, unknown>; arrayFilters: Array<Record<string, unknown>>; unresolved: string[]; goalsWithoutRecordedTiming: number; cardsWithoutRecordedTiming: number; }
+export interface MatchUpdatePlan { set: Record<string, unknown>; unset: Record<string, unknown>; arrayFilters: Array<Record<string, unknown>>; unresolved: string[]; goalsWithoutRecordedTiming: number; cardsWithoutRecordedTiming: number; }
 export interface MigrationReport {
   seasonsExamined: number; seasonsNeedingUpdate: number; seasonsUpdated: number; matchesExamined: number; matchesNeedingUpdate: number; matchesUpdated: number;
   unresolvedSeasons: string[]; unresolvedMatches: Array<{ id: string; reasons: string[] }>;
@@ -33,7 +34,7 @@ export interface MigrationReport {
 }
 export interface MigrationCollection<T> {
   find(filter: object): { toArray(): Promise<T[]> };
-  updateOne(filter: object, update: { $set: Record<string, unknown> }, options?: { arrayFilters?: Array<Record<string, unknown>> }): Promise<{ matchedCount: number; modifiedCount: number }>;
+  updateOne(filter: object, update: { $set?: Record<string, unknown>; $unset?: Record<string, unknown> }, options?: { arrayFilters?: Array<Record<string, unknown>> }): Promise<{ matchedCount: number; modifiedCount: number }>;
 }
 const isPlainObject = (value: unknown): value is Record<string, unknown> => value !== null && typeof value === "object" && !Array.isArray(value);
 const isEvenRegularDuration = (value: unknown): value is number => Number.isSafeInteger(value) && Number(value) >= 10 && Number(value) <= 120 && Number(value) % 2 === 0;
@@ -79,8 +80,13 @@ function hasCompleteClock(clock: LegacyClock | null | undefined): boolean {
   return isNonNegativeWhole(elapsed.firstHalf) && isNonNegativeWhole(elapsed.secondHalf) && isNonNegativeWhole(elapsed.extraTimeFirstHalf)
     && isNonNegativeWhole(elapsed.extraTimeSecondHalf) && (clock.isRunning ? clock.clockStartedAt instanceof Date : clock.clockStartedAt == null);
 }
-function matchDecidingRules(match: LegacyMatchDocument, defaults: MatchRulesDefaults) {
-  const current = isPlainObject(match.tieBreakingRules) ? match.tieBreakingRules : {};
+function resolveMatchTieBreakingRules(match: LegacyMatchDocument, defaults: MatchRulesDefaults) {
+  // Prefer the current field when both exist; otherwise preserve the legacy override.
+  const current = isPlainObject(match.tieBreakingRules)
+    ? match.tieBreakingRules
+    : isPlainObject(match.decidingRules)
+      ? match.decidingRules
+      : {};
   const extra = isPlainObject(current.extraTime) ? current.extraTime : {};
   const penalty = isPlainObject(current.penaltyShootout) ? current.penaltyShootout : {};
   return {
@@ -89,7 +95,7 @@ function matchDecidingRules(match: LegacyMatchDocument, defaults: MatchRulesDefa
     penaltyShootout: { isAllowed: match.stage === "group" ? false : typeof penalty.isAllowed === "boolean" ? penalty.isAllowed : defaults.penaltyShootout.isAllowedByDefault },
   };
 }
-function matchNeedsDecidingPatch(match: LegacyMatchDocument): boolean {
+function matchNeedsTieBreakingRulesPatch(match: LegacyMatchDocument): boolean {
   if (!isPlainObject(match.tieBreakingRules)) return true;
   const rules = match.tieBreakingRules;
   return !isPlainObject(rules.extraTime) || !isPositiveEvenDuration(rules.extraTime.durationMinutes) || typeof rules.extraTime.isAllowed !== "boolean"
@@ -106,12 +112,14 @@ function addMissingArrayField(set: Record<string, unknown>, arrayFilters: Array<
 }
 export function buildMatchPatch(match: LegacyMatchDocument, defaults: MatchRulesDefaults): MatchUpdatePlan {
   const set: Record<string, unknown> = {};
+  const unset: Record<string, unknown> = {};
   const arrayFilters: Array<Record<string, unknown>> = [];
   const unresolved: string[] = [];
   const started = isStarted(match);
   if (match.matchDurationMinutes == null) set.matchDurationMinutes = defaults.defaultMatchDurationMinutes;
   else if (!isEvenRegularDuration(match.matchDurationMinutes)) unresolved.push("invalid existing matchDurationMinutes");
-  if (matchNeedsDecidingPatch(match)) set.tieBreakingRules = matchDecidingRules(match, defaults);
+  if (matchNeedsTieBreakingRulesPatch(match)) set.tieBreakingRules = resolveMatchTieBreakingRules(match, defaults);
+  if (match.decidingRules !== undefined) unset.decidingRules = "";
   if (match.actualStartedAt == null) {
     if (started) unresolved.push("started Match has no actualStartedAt; historical kickoff cannot be inferred");
     else if (match.actualStartedAt === undefined) set.actualStartedAt = null;
@@ -141,7 +149,7 @@ export function buildMatchPatch(match: LegacyMatchDocument, defaults: MatchRules
     else set.clock = { isRunning: false, clockStartedAt: null,
       periodElapsedSecondsByPeriod: { firstHalf: 0, secondHalf: 0, extraTimeFirstHalf: 0, extraTimeSecondHalf: 0 } };
   }
-  return { set, arrayFilters, unresolved, goalsWithoutRecordedTiming, cardsWithoutRecordedTiming };
+  return { set, unset, arrayFilters, unresolved, goalsWithoutRecordedTiming, cardsWithoutRecordedTiming };
 }
 function optimisticFilter(document: { _id: Types.ObjectId; updatedAt?: Date }): Record<string, unknown> {
   return document.updatedAt ? { _id: document._id, updatedAt: document.updatedAt } : { _id: document._id, updatedAt: { $exists: false } };
@@ -172,11 +180,14 @@ export async function runMatchEngineMigration(seasons: MigrationCollection<Legac
     report.goalsWithoutRecordedTiming += plan.goalsWithoutRecordedTiming;
     report.cardsWithoutRecordedTiming += plan.cardsWithoutRecordedTiming;
     if (plan.unresolved.length) report.unresolvedMatches.push({ id:String(match._id),reasons:plan.unresolved });
-    if (!Object.keys(plan.set).length) continue;
+    if (!Object.keys(plan.set).length && !Object.keys(plan.unset).length) continue;
     report.matchesNeedingUpdate++;
     if (!apply) continue;
     const options = plan.arrayFilters.length ? { arrayFilters: plan.arrayFilters } : undefined;
-    const result = await matches.updateOne(optimisticFilter(match), { $set: plan.set }, options);
+    const update: { $set?: Record<string, unknown>; $unset?: Record<string, unknown> } = {};
+    if (Object.keys(plan.set).length) update.$set = plan.set;
+    if (Object.keys(plan.unset).length) update.$unset = plan.unset;
+    const result = await matches.updateOne(optimisticFilter(match), update, options);
     if (result.matchedCount !== 1 || result.modifiedCount !== 1) { report.updateConflicts++; report.conflictingMatches.push(String(match._id)); }
     else report.matchesUpdated++;
   }

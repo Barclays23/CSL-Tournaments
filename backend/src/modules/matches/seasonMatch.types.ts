@@ -43,7 +43,7 @@ export type MatchPauseCategory =
   | "officials_equipment"
   | "other";
 export type MatchPauseReason = "player_injury" | "serious_injury" | "medical_emergency" | "heavy_rain" | "lightning_thunderstorm" | "strong_wind" | "poor_ground_conditions" | "floodlight_failure" | "player_fight" | "fight_between_teams" | "argument_between_players" | "fight_involving_substitutes_or_officials" | "goal_controversy" | "offside_controversy" | "penalty_decision_dispute" | "referee_decision_dispute" | "crowd_disturbance" | "spectator_entered_ground" | "security_issue" | "referee_consultation" | "player_equipment_issue" | "goal_net_issue" | "technical_issue" | "other";
-export type MatchAuditAction="start_match"|"undo_start"|"pause_clock"|"resume_clock"|"phase_transition"|"phase_correction"|"status_change"|"deciding_rules_change"|"actual_kickoff_correction"|"clock_correction"|"shootout_update"|"completed_match_correction";
+export type MatchAuditAction="start_match"|"undo_start"|"pause_clock"|"resume_clock"|"phase_transition"|"phase_correction"|"status_change"|"tie_breaking_rules_change"|"deciding_rules_change"|"actual_kickoff_correction"|"clock_correction"|"shootout_update"|"completed_match_correction";
 export interface MatchAuditSnapshot{
  status?:SeasonMatchStatus;
  phase?:MatchPhase;

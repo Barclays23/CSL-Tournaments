@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { getLiveMatchConflictingTeamIds, getPairFixtureError, resolveFixtureDecidingRulesForStage, isActiveFixtureVenue } from "./seasonMatch.fixtureRules.js";
+import { getLiveMatchConflictingTeamIds, getPairFixtureError, resolveFixtureTieBreakingRulesForStage, isActiveFixtureVenue } from "./seasonMatch.fixtureRules.js";
 const fixture = (roundNumber:number, homeSeasonTeamRef:string, awaySeasonTeamRef:string, _id:string) => ({roundNumber,homeSeasonTeamRef,awaySeasonTeamRef,_id});
 test("blocks same pair in same round even when home and away are reversed", () => {
   assert.equal(getPairFixtureError([fixture(1,"A","B","1")],1,"B","A",true),"DUPLICATE_PAIR_IN_ROUND");
@@ -37,7 +37,7 @@ test("live match conflict detection ignores the fixture being updated", () => {
 });
 
 
-test("knockout to Group Stage disables all deciding flags and preserves the configured Extra Time duration", () => {
+test("knockout to Group Stage disables all tie-breaking flags and preserves the configured Extra Time duration", () => {
   const combinations = [
     { extraTime: true, penaltyShootout: true },
     { extraTime: true, penaltyShootout: false },
@@ -45,7 +45,7 @@ test("knockout to Group Stage disables all deciding flags and preserves the conf
     { extraTime: false, penaltyShootout: false },
   ];
   for (const combination of combinations) {
-    assert.deepEqual(resolveFixtureDecidingRulesForStage("final", "group", {
+    assert.deepEqual(resolveFixtureTieBreakingRulesForStage("final", "group", {
       extraTime: { isAllowed: combination.extraTime, durationMinutes: 18 },
       penaltyShootout: { isAllowed: combination.penaltyShootout },
     }, {
@@ -59,7 +59,7 @@ test("knockout to Group Stage disables all deciding flags and preserves the conf
 });
 
 test("Group Stage to knockout re-inherits Season defaults", () => {
-  assert.deepEqual(resolveFixtureDecidingRulesForStage("group", "quarter_final", {
+  assert.deepEqual(resolveFixtureTieBreakingRulesForStage("group", "quarter_final", {
     extraTime: { isAllowed: false, durationMinutes: 18 },
     penaltyShootout: { isAllowed: false },
   }, {

@@ -194,7 +194,7 @@ export interface MatchEventTimingDto {
   minute?: number | null;
   addedMinutes?: number;
 }
-export interface UpdateMatchDecidingRulesDto {
+export interface UpdateMatchTieBreakingRulesDto {
   tieBreakingRules: MatchTieBreakingRules;
   reason?: string;
 }
