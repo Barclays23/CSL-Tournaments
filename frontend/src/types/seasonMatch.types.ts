@@ -346,6 +346,7 @@ export type ResolveSeasonMatchWrite =
     }
   | { decision: "void"; reason: string };
 export interface SeasonMatchTossDecision {
+  decision: "toss";
   winnerSeasonTeamRef: string;
   reason: string;
   decidedAt: string;
