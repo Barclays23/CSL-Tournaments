@@ -53,6 +53,8 @@ export interface SeasonWrite {
   timeZone?: "Asia/Kolkata";
   groupStageEnabled?: boolean;
   knockoutQualifiersPerGroup?: number;
+  knockoutStages?: SeasonKnockoutStage[];
+  thirdPlaceMatchEnabled?: boolean;
   homeAndAwayFixtures?: boolean;
   auctionSettings: SeasonAuctionSettings;
   pointsRules?: { win: number; draw: number; loss: number };
