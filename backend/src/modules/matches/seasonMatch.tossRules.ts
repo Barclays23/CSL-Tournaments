@@ -1,7 +1,12 @@
 import type { SeasonMatchFields } from "./seasonMatch.types.js";
 
+type TossEligibilityMatch = Omit<Pick<SeasonMatchFields, "stage" | "status" | "phase" | "actualStartedAt" | "clock" | "winnerSeasonTeamRef" | "tieBreakingRules" | "penaltyShootout" | "resolution" | "tossDecision">, "winnerSeasonTeamRef" | "tossDecision"> & {
+  winnerSeasonTeamRef: unknown;
+  tossDecision: unknown;
+};
+
 export function isTossDecisionEligible(
-  match: Pick<SeasonMatchFields, "stage" | "status" | "phase" | "actualStartedAt" | "clock" | "winnerSeasonTeamRef" | "tieBreakingRules" | "penaltyShootout" | "resolution" | "tossDecision">,
+  match: TossEligibilityMatch,
   score: { homeScore: number; awayScore: number },
 ): boolean {
   if (match.stage === "group" || match.winnerSeasonTeamRef || match.tossDecision) return false;
