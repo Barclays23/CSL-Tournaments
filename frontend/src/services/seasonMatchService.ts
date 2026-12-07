@@ -54,6 +54,12 @@ export function getSeasonMatchById(seasonId: string, matchId: string) {
   );
 }
 
+export function decideSeasonMatchByToss(seasonId: string, matchId: string, data: import("@/types/seasonMatch.types").DecideMatchByTossWrite) {
+  return run(() => USE_MOCK_API
+    ? seasonPreviewRepository.decideSeasonMatchByToss(seasonId, matchId, data)
+    : api.post<ApiResponse<SeasonMatch>>(`/seasons/${seasonId}/matches/${matchId}/toss`, data).then((response) => response.data));
+}
+
 export function resolveSeasonMatch(seasonId: string, matchId: string, data: import("@/types/seasonMatch.types").ResolveSeasonMatchWrite) {
   return run(() => USE_MOCK_API
     ? seasonPreviewRepository.resolveSeasonMatch(seasonId, matchId, data)
