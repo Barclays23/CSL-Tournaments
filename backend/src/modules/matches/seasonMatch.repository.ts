@@ -450,7 +450,7 @@ export class SeasonMatchRepository {
       const correctionChangesWinner = current.stage !== "group"
         && String(current.winnerSeasonTeamRef ?? "") !== String(winnerSeasonTeamRef ?? "");
       let restoreTeam: { _id: Types.ObjectId; status: "registered" | "active"; reason: string } | null = null;
-      let eliminateTeam: { _id: Types.ObjectId; reason: string } | null = null;
+      let eliminateTeam: { _id: Types.ObjectId; fromStatus: "registered" | "active"; reason: string } | null = null;
       if (correctionChangesWinner) {
         const stageOrder: Record<SeasonMatchEntity["stage"], number> = {
           group: 0,
@@ -525,7 +525,7 @@ export class SeasonMatchRepository {
             .session(session).lean<SeasonTeamEntity | null>().exec();
           if (!newLoser) throw new AppError("The corrected losing SeasonTeam does not belong to this Season.", 409, "SEASON_TEAM_NOT_FOUND");
           if (newLoser.status === "registered" || newLoser.status === "active") {
-            eliminateTeam = { _id: newLoser._id, reason };
+            eliminateTeam = { _id: newLoser._id, fromStatus: newLoser.status, reason };
           } else {
             throw new AppError("The newly determined losing SeasonTeam is not eligible to be eliminated.", 409, "SEASON_TEAM_NOT_ELIGIBLE");
           }
@@ -566,11 +566,11 @@ export class SeasonMatchRepository {
       }
       if (eliminateTeam) {
         const result = await SeasonTeamModel.updateOne(
-          { _id: eliminateTeam._id, seasonRef: existing.seasonRef, status: { $in: ["registered", "active"] } },
+          { _id: eliminateTeam._id, seasonRef: existing.seasonRef, status: eliminateTeam.fromStatus },
           {
             $set: { status: "eliminated" },
             $push: { participationHistory: {
-              fromStatus: "active",
+              fromStatus: eliminateTeam.fromStatus,
               toStatus: "eliminated",
               reason: eliminateTeam.reason,
               changedAt: historyEntry.correctedAt,
