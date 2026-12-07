@@ -256,6 +256,7 @@ const replayAttemptSchema = new Schema(
   { _id: false, timestamps: false },
 );
 const tossDecisionSchema = new Schema({
+  decision: { type: String, enum: ["toss"], required: true, default: "toss" },
   winnerSeasonTeamRef: { type: Schema.Types.ObjectId, ref: "SeasonTeam", required: true },
   reason: { type: String, required: true, trim: true, minlength: 3, maxlength: 1000 },
   decidedAt: { type: Date, required: true },
