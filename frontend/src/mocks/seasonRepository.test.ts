@@ -1413,3 +1413,80 @@ test("mock Final winner correction is blocked while Champion or Runner-up awards
     "MATCH_CORRECTION_AWARD_CONFLICT",
   );
 });
+
+async function seedTossEligibleMockFixture(stage: MockSeasonMatch["stage"] = "quarter_final") {
+  const seeded = seedMockSeasonMatch({
+    stage,
+    status: "live",
+    actualStartedAt: "2026-11-20T12:00:00.000Z",
+    phase: "regular_full_time",
+    clock: { isRunning: false, clockStartedAt: null, periodElapsedSecondsByPeriod: { firstHalf: 900, secondHalf: 900, extraTimeFirstHalf: 0, extraTimeSecondHalf: 0 } },
+    tieBreakingRules: {
+      extraTime: { isAllowed: false, durationMinutes: 10 },
+      penaltyShootout: { isAllowed: false },
+    },
+    goals: [],
+    winnerSeasonTeamRef: null,
+    tossDecision: null,
+  });
+  const db = readSeasonDb();
+  const stored = db.matches.find(item => item._id === seeded.match._id);
+  assert.ok(stored);
+  stored.goals = [
+    goal({ _id: "e00000000000000000000031", scoringSeasonTeamRef: stored.homeSeasonTeamRef, minute: 12 }),
+    goal({ _id: "e00000000000000000000032", scoringSeasonTeamRef: stored.awaySeasonTeamRef, minute: 24 }),
+  ];
+  commitSeasonDb(db);
+  return seeded;
+}
+
+test("mock Toss decision completes an eligible knockout, preserves goals and eliminates the loser", async () => {
+  const { seasonId, match } = await seedTossEligibleMockFixture();
+  const goalsBefore = structuredClone(match.goals);
+  const response = await seasonPreviewRepository.decideSeasonMatchByToss(seasonId, match._id, {
+    winnerSeasonTeamRef: match.homeSeasonTeamRef,
+    reason: "Committee decided the tied knockout by Toss",
+  });
+  assert.equal(response.data.status, "completed");
+  assert.equal(response.data.winnerSeasonTeamRef, match.homeSeasonTeamRef);
+  assert.equal(response.data.tossDecision?.winnerSeasonTeamRef, match.homeSeasonTeamRef);
+  assert.equal(response.data.tossDecision?.reason, "Committee decided the tied knockout by Toss");
+  assert.deepEqual(response.data.goals.map(item => item._id), goalsBefore.map(item => item._id));
+  assert.equal(response.data.auditHistory?.at(-1)?.action, "toss_decision");
+  const db = readSeasonDb();
+  const loser = db.seasonTeams.find(item => item._id === match.awaySeasonTeamRef);
+  assert.equal(loser?.status, "eliminated");
+  assert.equal(loser?.participationHistory?.at(-1)?.toStatus, "eliminated");
+});
+
+test("mock Toss rejects group matches and configured deciding methods that are not complete", async () => {
+  const group = await seedTossEligibleMockFixture("group");
+  await expectCode(() => seasonPreviewRepository.decideSeasonMatchByToss(group.seasonId, group.match._id, {
+    winnerSeasonTeamRef: group.match.homeSeasonTeamRef, reason: "Group Toss",
+  }), "GROUP_TOSS_NOT_CONFIGURED");
+
+  const extraTime = seedMockSeasonMatch({
+    stage: "quarter_final",
+    status: "live",
+    phase: "regular_full_time",
+    actualStartedAt: "2026-11-20T12:00:00.000Z",
+    clock: { isRunning: false, clockStartedAt: null, periodElapsedSecondsByPeriod: { firstHalf: 900, secondHalf: 900, extraTimeFirstHalf: 0, extraTimeSecondHalf: 0 } },
+    tieBreakingRules: { extraTime: { isAllowed: true, durationMinutes: 10 }, penaltyShootout: { isAllowed: false } },
+  });
+  await expectCode(() => seasonPreviewRepository.decideSeasonMatchByToss(extraTime.seasonId, extraTime.match._id, {
+    winnerSeasonTeamRef: extraTime.match.homeSeasonTeamRef, reason: "Skip ET",
+  }), "MATCH_TOSS_NOT_ELIGIBLE");
+});
+
+test("mock Toss requires a reason and rejects repeated decisions", async () => {
+  const { seasonId, match } = await seedTossEligibleMockFixture();
+  await expectCode(() => seasonPreviewRepository.decideSeasonMatchByToss(seasonId, match._id, {
+    winnerSeasonTeamRef: match.homeSeasonTeamRef, reason: " ",
+  }), "MATCH_AUDIT_REASON_REQUIRED");
+  await seasonPreviewRepository.decideSeasonMatchByToss(seasonId, match._id, {
+    winnerSeasonTeamRef: match.homeSeasonTeamRef, reason: "Recorded committee Toss",
+  });
+  await expectCode(() => seasonPreviewRepository.decideSeasonMatchByToss(seasonId, match._id, {
+    winnerSeasonTeamRef: match.awaySeasonTeamRef, reason: "Try second decision",
+  }), "MATCH_ALREADY_DECIDED_BY_TOSS");
+});
