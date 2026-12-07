@@ -77,3 +77,11 @@ test("blocks match references to a team outside the selected season", () => {
   });
   assert.ok(blockers.some((item) => item.includes("cross-season")));
 });
+
+
+test("official-result knockout fixtures are considered completed only with a valid winner", () => {
+  const officialKnockout = match({ stage: "final", status: "completed", winnerSeasonTeamRef: teamA });
+  assert.deepEqual(getSeasonAwardReadinessBlockers({ matches: [officialKnockout], seasonTeamIds: teams, pendingAuctionLots: 0 }), []);
+  const invalid = { ...officialKnockout, winnerSeasonTeamRef: null };
+  assert.ok(getSeasonAwardReadinessBlockers({ matches: [invalid], seasonTeamIds: teams, pendingAuctionLots: 0 }).some(item => item.includes("missing a valid winner")));
+});
