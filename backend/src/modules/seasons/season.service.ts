@@ -198,8 +198,8 @@ export class SeasonService implements ISeasonService {
           || input.groupStageEnabled !== undefined
           || input.knockoutQualifiersPerGroup !== undefined
           || input.homeAndAwayFixtures !== undefined,
-          requireNoKnockoutFixtures: knockoutFormatChanged,
         ),
+        requireNoKnockoutFixtures: knockoutFormatChanged,
       });
       if (!updated) throw new AppError("Season not found", 404, "SEASON_NOT_FOUND");
       return this.map(updated);
