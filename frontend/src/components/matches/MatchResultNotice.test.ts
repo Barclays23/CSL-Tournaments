@@ -39,7 +39,7 @@ test("Toss reason takes priority over any earlier interruption or official resul
   assert.deepEqual(getMatchResultNoticeData(match({
     status: "completed",
     resolution: { decision: "official_result", reason: "Old official ruling" },
-    tossDecision: { winnerSeasonTeamRef: "team-a", reason: "Toss decided the winner", decidedAt: "2026-12-01T12:00:00.000Z", decidedBy: "admin-1" },
+    tossDecision: { decision: "toss", winnerSeasonTeamRef: "team-a", reason: "Toss decided the winner", decidedAt: "2026-12-01T12:00:00.000Z", decidedBy: "admin-1" },
   })), { title: "Decided by Toss", reason: "Toss decided the winner", kind: "toss" });
 });
 
