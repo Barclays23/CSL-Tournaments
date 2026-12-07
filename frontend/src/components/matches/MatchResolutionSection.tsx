@@ -88,9 +88,13 @@ export function MatchResolutionSection({ seasonId, match, isAdmin, onMatchUpdate
     setVenueRef(refId(match.venueRef) ?? "");
   }, [match.venueRef]);
 
-  const availableDecisions = useMemo<Decision[]>(() => match.status === "cancelled"
-    ? ["reschedule", "official_result", "void"]
-    : ["resume", "replay", "official_result", "void"], [match.status]);
+  const availableDecisions = useMemo<Decision[]>(() => {
+    const choices: Decision[] = match.status === "cancelled"
+      ? ["reschedule", "official_result"]
+      : ["resume", "replay", "official_result"];
+    if (match.stage === "group") choices.push("void");
+    return choices;
+  }, [match.status, match.stage]);
 
   if (!isAdmin && !resolution && !isInterrupted) return null;
   if (!isAdmin && !resolution && isInterrupted) return null;
