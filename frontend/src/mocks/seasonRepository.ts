@@ -853,6 +853,18 @@ function populatedSeasonMatch(
   return {
     ...match,
     resolution: match.resolution ?? null,
+    tossDecision: match.tossDecision ?? null,
+    tossEligible: (() => {
+      const homeScore = match.goals.filter(goal => goal.scoringSeasonTeamRef === match.homeSeasonTeamRef).length;
+      const awayScore = match.goals.filter(goal => goal.scoringSeasonTeamRef === match.awaySeasonTeamRef).length;
+      if (match.stage === "group" || match.winnerSeasonTeamRef || match.tossDecision || !match.actualStartedAt || homeScore !== awayScore) return false;
+      if (match.status !== "live" && match.status !== "abandoned") return false;
+      if (match.status === "abandoned" && match.resolution && match.resolution.decision !== "pending") return false;
+      if (match.penaltyShootout?.status === "completed") return false;
+      if (match.phase === "regular_full_time") return !match.tieBreakingRules.extraTime.isAllowed && !match.tieBreakingRules.penaltyShootout.isAllowed;
+      if (match.phase === "extra_time_completed") return match.tieBreakingRules.extraTime.isAllowed && !match.tieBreakingRules.penaltyShootout.isAllowed;
+      return false;
+    })(),
     replayHistory: match.replayHistory ?? [],
     resolutionHistory: match.resolutionHistory ?? [],
     statusHistory: match.statusHistory ?? [],
@@ -2143,6 +2155,57 @@ export const seasonPreviewRepository = {
     match.updatedAt = timestamp;
     commitSeasonDb(db);
     return ok("Match status updated", populatedSeasonMatch(db, match));
+  },
+
+  async decideSeasonMatchByToss(
+    seasonId: string,
+    matchId: string,
+    input: import("@/types/seasonMatch.types").DecideMatchByTossWrite,
+  ) {
+    requireAdmin();
+    const db = readSeasonDb();
+    const season = seasonById(db, seasonId);
+    assertActiveSeasonForMatchOperations(season, "Toss decision");
+    const match = db.matches.find(item => item._id === matchId && item.seasonRef === seasonId);
+    if (!match) return fail(404, "Season fixture not found", "MATCH_NOT_FOUND");
+    if (match.stage === "group") fail(409, "Toss decisions are disabled for Group-stage matches until the tournament points rule is explicitly defined.", "GROUP_TOSS_NOT_CONFIGURED");
+    if (match.tossDecision) fail(409, "This Match already has a Toss decision.", "MATCH_ALREADY_DECIDED_BY_TOSS");
+    if (match.winnerSeasonTeamRef) fail(409, "This Match already has a valid winner.", "MATCH_WINNER_ALREADY_EXISTS");
+    const homeScore = match.goals.filter(goal => goal.scoringSeasonTeamRef === match.homeSeasonTeamRef).length;
+    const awayScore = match.goals.filter(goal => goal.scoringSeasonTeamRef === match.awaySeasonTeamRef).length;
+    const eligible = (() => {
+      if (!match.actualStartedAt || homeScore !== awayScore || (match.status !== "live" && match.status !== "abandoned")) return false;
+      if (match.status === "abandoned" && match.resolution && match.resolution.decision !== "pending") return false;
+      if (match.penaltyShootout?.status === "completed") return false;
+      if (match.phase === "regular_full_time") return !match.tieBreakingRules.extraTime.isAllowed && !match.tieBreakingRules.penaltyShootout.isAllowed;
+      if (match.phase === "extra_time_completed") return match.tieBreakingRules.extraTime.isAllowed && !match.tieBreakingRules.penaltyShootout.isAllowed;
+      return false;
+    })();
+    if (!eligible) fail(409, "Toss is available only after a tied knockout match has completed every configured deciding method. Cancelled fixtures that never kicked off cannot use Toss.", "MATCH_TOSS_NOT_ELIGIBLE");
+    if (input.reason.trim().length < 3 || input.reason.trim().length > 1000) fail(422, "A Toss decision reason is required.", "MATCH_AUDIT_REASON_REQUIRED");
+    if (input.winnerSeasonTeamRef !== match.homeSeasonTeamRef && input.winnerSeasonTeamRef !== match.awaySeasonTeamRef) fail(422, "Select one of the two participating teams as the Toss winner.", "INVALID_TOSS_WINNER");
+    const actor = readSession()?._id;
+    if (!actor) fail(401, "An authenticated administrator is required.", "UNAUTHENTICATED");
+    const previous = mockMatchAuditSnapshot(match);
+    const timestamp = now();
+    const loserId = match.stage === "semi_final" ? null : input.winnerSeasonTeamRef === match.homeSeasonTeamRef ? match.awaySeasonTeamRef : match.homeSeasonTeamRef;
+    if (loserId) {
+      const loser = db.seasonTeams.find(team => team._id === loserId && team.seasonRef === seasonId);
+      if (!loser) fail(409, "The losing SeasonTeam does not belong to this Season.", "SEASON_TEAM_NOT_FOUND");
+      if (loser.status === "registered" || loser.status === "active") {
+        loser.participationHistory ??= [];
+        loser.participationHistory.push({ fromStatus: loser.status, toStatus: "eliminated", reason: `Knockout result: eliminated after Match ${match.matchNumber} (${match.stage}). Decision: Toss.`, changedAt: timestamp });
+        loser.status = "eliminated";
+        loser.updatedAt = timestamp;
+      }
+    }
+    match.winnerSeasonTeamRef = input.winnerSeasonTeamRef;
+    match.tossDecision = { winnerSeasonTeamRef: input.winnerSeasonTeamRef, reason: input.reason.trim(), decidedAt: timestamp, decidedBy: actor };
+    match.status = "completed";
+    appendMockMatchAudit(match, "toss_decision", previous, input.reason.trim(), timestamp);
+    match.updatedAt = timestamp;
+    commitSeasonDb(db);
+    return ok("Match decided by Toss", populatedSeasonMatch(db, match));
   },
 
   async resolveSeasonMatch(
