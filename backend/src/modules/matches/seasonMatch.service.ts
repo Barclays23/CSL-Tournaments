@@ -160,7 +160,7 @@ export class SeasonMatchService implements ISeasonMatchService {
         ...match.penaltyShootout,
         kicks: match.penaltyShootout.kicks.map(kick => ({ ...kick })),
       } : null,
-      score: this.score(match),
+      score: match.resolution?.decision === "official_result" && match.resolution.officialResult ? { homeScore: match.resolution.officialResult.homeScore, awayScore: match.resolution.officialResult.awayScore } : this.score(match),
     };
   }
 
@@ -173,6 +173,7 @@ export class SeasonMatchService implements ISeasonMatchService {
     serializeSeasonStart = false,
     requireAuctionCompleted = false,
     pauseMetadata?: { code: import("./seasonMatch.types.js").MatchPauseReason; category: import("./seasonMatch.types.js").MatchPauseCategory; details: string | null },
+    seasonTeamStatusChanges?: Array<{ seasonTeamId: string; reason: string }>,
   ): Promise<SeasonMatchResponseDto> {
     const actorRef = this.requireActor(actor);
     const timestamp = new Date();
@@ -196,7 +197,7 @@ export class SeasonMatchService implements ISeasonMatchService {
       match.updatedAt,
       set,
       entry,
-      { serializeSeasonStart, requireAuctionCompleted },
+      { serializeSeasonStart, requireAuctionCompleted, seasonTeamStatusChanges },
     );
     if (!saved) throw new AppError("Match not found", 404, "MATCH_NOT_FOUND");
     const populated = await this._seasonMatchRepo.findPopulatedById(String(match._id));
@@ -401,28 +402,24 @@ export class SeasonMatchService implements ISeasonMatchService {
       }
     } else if (match.phase === "regular_full_time") {
       const outcome = getRegularFullTimeOutcome(match.stage, match.tieBreakingRules, score.homeScore, score.awayScore);
-      if (outcome !== "complete") {
-        throw new AppError("This Match still requires its configured tie-breaking stage.", 409, outcome === "extra_time" ? "EXTRA_TIME_REQUIRED" : "SHOOTOUT_REQUIRED");
-      }
+      if (outcome === "unresolved") throw new AppError("This knockout match is tied and has no remaining configured deciding method. It must remain unresolved until the Toss decision is available.", 409, "KNOCKOUT_DECISION_REQUIRED");
+      if (outcome !== "complete") throw new AppError("This Match still requires its configured tie-breaking stage.", 409, outcome === "extra_time" ? "EXTRA_TIME_REQUIRED" : "SHOOTOUT_REQUIRED");
     } else if (match.phase === "extra_time_completed") {
       const outcome = getExtraTimeOutcome(match.tieBreakingRules, score.homeScore, score.awayScore);
+      if (outcome === "unresolved") throw new AppError("This knockout match remains tied after Extra Time and has no configured shootout. It must remain unresolved until the Toss decision is available.", 409, "KNOCKOUT_DECISION_REQUIRED");
       if (outcome !== "complete") throw new AppError("A tied Match after Extra Time requires the configured Penalty Shootout.", 409, "SHOOTOUT_REQUIRED");
     } else if (match.phase === "penalty_shootout_completed") {
       if (!match.penaltyShootout || match.penaltyShootout.status !== "completed") {
         throw new AppError("The Penalty Shootout has not been completed.", 409, "SHOOTOUT_REQUIRED");
       }
     }
-    const resultMatch: SeasonMatchFields = { ...match, status: "completed", phase: "full_time" };
-    const winner = match.stage === "group" && score.homeScore === score.awayScore
-      ? null
-      : this.calculateWinner(resultMatch, season.matchRules, season.pointsRules);
+    const resultMatch: SeasonMatchFields = { ...match, status: "completed" };
+    const winner = match.stage === "group" && score.homeScore === score.awayScore ? null : this.calculateWinner(resultMatch, season.matchRules, season.pointsRules);
+    if (match.stage !== "group" && !winner) throw new AppError("A knockout match cannot be completed without a valid winner.", 409, "KNOCKOUT_WINNER_REQUIRED");
     resultMatch.winnerSeasonTeamRef = winner;
-    return this.persistOperation(match, {
-      status: "completed",
-      phase: "full_time",
-      clock: { ...match.clock, isRunning: false, clockStartedAt: null },
-      winnerSeasonTeamRef: winner,
-    }, "status_change", actor, "Match completed after all required stages were resolved.");
+    const loser = match.stage === "group" || match.stage === "semi_final" || !winner ? null : getKnockoutLoserToEliminate(match.stage, match.homeSeasonTeamRef, match.awaySeasonTeamRef, winner);
+    const changes = loser ? [{ seasonTeamId: loser, reason: knockoutEliminationReason(match.stage, match.matchNumber) }] : [];
+    return this.persistOperation(match, { status: "completed", phase: "full_time", clock: { ...match.clock, isRunning: false, clockStartedAt: null }, winnerSeasonTeamRef: winner }, "status_change", actor, "Match completed after all required stages were resolved.", false, false, undefined, changes);
   }
 
   async updateTieBreakingRules(id: string, input: import("./seasonMatch.dto.js").UpdateMatchTieBreakingRulesDto, actor?: string): Promise<SeasonMatchResponseDto> {
@@ -526,12 +523,15 @@ export class SeasonMatchService implements ISeasonMatchService {
       if (!Number.isInteger(input.homeScore) || input.homeScore < 0 || !Number.isInteger(input.awayScore) || input.awayScore < 0) {
         throw new AppError("Official scores must be non-negative whole numbers.", 422, "INVALID_OFFICIAL_RESULT");
       }
-      return this.persistOperation(match, {
-        resolution: { ...baseResolution, officialResult: { homeScore: input.homeScore, awayScore: input.awayScore } },
-      }, "status_change", actor, reason);
+      if (match.stage !== "group" && input.homeScore === input.awayScore) throw new AppError("A knockout official result must have a winner; the official scores cannot be tied.", 422, "KNOCKOUT_OFFICIAL_RESULT_REQUIRES_WINNER");
+      const winner = match.stage === "group" ? (input.homeScore === input.awayScore ? null : input.homeScore > input.awayScore ? match.homeSeasonTeamRef : match.awaySeasonTeamRef) : (input.homeScore > input.awayScore ? match.homeSeasonTeamRef : match.awaySeasonTeamRef);
+      const loser = match.stage === "group" || match.stage === "semi_final" ? null : getKnockoutLoserToEliminate(match.stage, match.homeSeasonTeamRef, match.awaySeasonTeamRef, winner);
+      const changes = loser ? [{ seasonTeamId: loser, reason: knockoutEliminationReason(match.stage, match.matchNumber) }] : [];
+      return this.persistOperation(match, { status: "completed", phase: "full_time", clock: { ...match.clock, isRunning: false, clockStartedAt: null }, winnerSeasonTeamRef: winner, resolution: { ...baseResolution, officialResult: { homeScore: input.homeScore, awayScore: input.awayScore } } }, "status_change", actor, reason, false, false, undefined, changes);
     }
     if (input.decision === "void") {
-      return this.persistOperation(match, { resolution: baseResolution }, "status_change", actor, reason);
+      if (match.stage !== "group") throw new AppError("Void resolution is only allowed for group-stage matches. Knockout fixtures must remain in the progression system.", 409, "MATCH_VOID_NOT_ALLOWED");
+      return this.persistOperation(match, { resolution: baseResolution, winnerSeasonTeamRef: null }, "status_change", actor, reason);
     }
     if (input.decision === "reschedule") {
       if (match.status !== "cancelled" || match.actualStartedAt) {
@@ -1069,12 +1069,8 @@ export class SeasonMatchService implements ISeasonMatchService {
     const existing = await this._seasonMatchRepo.findById(id);
     if (!existing)
       throw new AppError("Match not found", 404, "MATCH_NOT_FOUND");
-    if (existing.status !== "completed")
-      throw new AppError(
-        "Only Completed matches can use the correction workflow",
-        409,
-        "MATCH_NOT_COMPLETED",
-      );
+    if (existing.status !== "completed") throw new AppError("Only Completed matches can use the correction workflow", 409, "MATCH_NOT_COMPLETED");
+    if (existing.resolution?.decision === "official_result") throw new AppError("Official committee results cannot be changed through goal-event correction. Use a dedicated audited official-result correction workflow.", 409, "OFFICIAL_RESULT_CORRECTION_NOT_ALLOWED");
     const season = await this._seasonMatchRepo.findSeason(String(existing.seasonRef));
     if (!season)
       throw new AppError("Season not found", 404, "SEASON_NOT_FOUND");
