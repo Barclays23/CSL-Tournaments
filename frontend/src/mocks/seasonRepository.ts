@@ -2172,11 +2172,13 @@ export const seasonPreviewRepository = {
         fail(422, "A knockout official result must have a winner; the official scores cannot be tied.", "KNOCKOUT_OFFICIAL_RESULT_REQUIRES_WINNER");
       const winner = input.homeScore === input.awayScore ? null : input.homeScore > input.awayScore ? match.homeSeasonTeamRef : match.awaySeasonTeamRef;
       const loserId = match.stage === "group" || match.stage === "semi_final" || !winner ? null : winner === match.homeSeasonTeamRef ? match.awaySeasonTeamRef : match.homeSeasonTeamRef;
+      const fromStatus = match.status;
       match.status = "completed";
       match.phase = "full_time";
       match.clock = { ...match.clock, isRunning: false, clockStartedAt: null };
       match.resolution = { ...base, officialResult: { homeScore: input.homeScore, awayScore: input.awayScore } };
       match.winnerSeasonTeamRef = winner;
+      appendMockStatusHistory(match, fromStatus, "completed", reason, timestamp);
       if (loserId) {
         const loser = db.seasonTeams.find(team => team._id === loserId && team.seasonRef === seasonId);
         if (!loser) fail(409, "The losing SeasonTeam does not belong to this Season.", "SEASON_TEAM_NOT_FOUND");
