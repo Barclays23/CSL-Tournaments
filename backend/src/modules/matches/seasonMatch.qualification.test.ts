@@ -39,25 +39,58 @@ test("previously eliminated teams are not reintroduced into group qualification"
   assert.deepEqual([...qualified], ["a1"]);
 });
 
-test("round-of-16 entrants come from group qualifiers", () => {
-  const eligible = qualifiedTeamsForStage("round_of_16", new Set(["a1", "a2", "b1", "b2"]), [], [], []);
-  assert.deepEqual([...eligible].sort(), ["a1", "a2", "b1", "b2"]);
+const matchesByStage = (roundOf16: ReturnType<typeof match>[] = [], quarterFinals: ReturnType<typeof match>[] = [], semiFinals: ReturnType<typeof match>[] = []) =>
+  new Map([["round_of_16", roundOf16], ["quarter_final", quarterFinals], ["semi_final", semiFinals]]);
+
+test("first configured stage accepts group qualifiers", () => {
+  const eligible = qualifiedTeamsForStage("semi_final", ["semi_final", "final"], new Set(["a1", "b1"]), matchesByStage());
+  assert.deepEqual([...eligible].sort(), ["a1", "b1"]);
 });
 
-test("quarter-final entrants come from completed round-of-16 winners", () => {
-  const eligible = qualifiedTeamsForStage("quarter_final", new Set(), [
-    match("round_of_16", "a1", "a2", "a1"),
-    match("round_of_16", "b1", "b2", "b2"),
-  ], [], []);
+test("final-only format accepts the initial participant pool", () => {
+  const eligible = qualifiedTeamsForStage("final", ["final"], new Set(["a1", "b1"]), matchesByStage());
+  assert.deepEqual([...eligible].sort(), ["a1", "b1"]);
+});
+
+test("semi-final entrants come from quarter-final winners when that is the configured predecessor", () => {
+  const eligible = qualifiedTeamsForStage("semi_final", ["quarter_final", "semi_final", "final"], new Set(), matchesByStage([], [
+    match("quarter_final" as never, "a1", "a2", "a1"),
+    match("quarter_final" as never, "b1", "b2", "b2"),
+  ]));
   assert.deepEqual([...eligible].sort(), ["a1", "b2"]);
 });
 
-test("third-place playoff entrants are the semi-final losers", () => {
-  const eligible = qualifiedTeamsForStage("third_place", new Set(), [], [], [
-    match("semi_final", "a1", "b1", "a1"),
-    match("semi_final", "a2", "b2", "b2"),
-  ]);
+test("final entrants come from semi-final winners", () => {
+  const eligible = qualifiedTeamsForStage("final", ["semi_final", "final"], new Set(), matchesByStage([], [], [
+    match("semi_final", "a1", "b1", "a1"), match("semi_final", "a2", "b2", "b2"),
+  ]));
+  assert.deepEqual([...eligible].sort(), ["a1", "b2"]);
+});
+
+test("third-place entrants are semi-final losers", () => {
+  const eligible = qualifiedTeamsForStage("third_place", ["semi_final", "final"], new Set(), matchesByStage([], [], [
+    match("semi_final", "a1", "b1", "a1"), match("semi_final", "a2", "b2", "b2"),
+  ]));
   assert.deepEqual([...eligible].sort(), ["a2", "b1"]);
+  assert.equal(eligible.has("a1"), false);
+});
+
+test("one resolved fixture qualifies its winner without waiting for an unrelated fixture", () => {
+  const eligible = qualifiedTeamsForStage("final", ["semi_final", "final"], new Set(), matchesByStage([], [], [
+    match("semi_final", "a1", "b1", "a1"),
+    match("semi_final", "a2", "b2", "a2", "scheduled"),
+  ]));
+  assert.deepEqual([...eligible], ["a1"]);
+  assert.equal(eligible.has("a2"), false);
+  assert.equal(eligible.has("b2"), false);
+});
+
+test("unresolved fixtures and invalid winner references do not qualify participants", () => {
+  const eligible = qualifiedTeamsForStage("final", ["semi_final", "final"], new Set(), matchesByStage([], [], [
+    match("semi_final", "a1", "b1", "a1", "live"),
+    match("semi_final", "a2", "b2", "outsider"),
+  ]));
+  assert.deepEqual([...eligible], []);
 });
 
 test("a stage cannot advance while a previous fixture remains unresolved", () => {
