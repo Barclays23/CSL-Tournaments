@@ -7,6 +7,7 @@ import {
   groupStageQualifiers,
   qualifiedTeamsForStage,
 } from "./seasonMatch.qualification.js";
+import { getKnockoutLoserToEliminate, knockoutEliminationReason } from "./seasonMatch.eliminationRules.js";
 import {
   isKickoffWithinSeasonDateWindow,
 } from "../seasons/season.rules.js";
