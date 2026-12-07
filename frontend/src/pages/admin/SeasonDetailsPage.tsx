@@ -36,7 +36,7 @@ import {
 /* ───────────────────────── helpers ───────────────────────── */
 
 const defaultForm = (seasonNumber = 1): SeasonFormState => ({
-  seasonNumber, name: "", year: new Date().getFullYear(), startDate: "", endDate: "", groupStageEnabled: true, knockoutQualifiersPerGroup: 1, homeAndAwayFixtures: false,
+  seasonNumber, name: "", year: new Date().getFullYear(), startDate: "", endDate: "", groupStageEnabled: true, knockoutQualifiersPerGroup: 1, knockoutStages: ["round_of_16", "quarter_final", "semi_final", "final"], thirdPlaceMatchEnabled: true, homeAndAwayFixtures: false,
   budgetPerTeam: 10000, playersCount: 54, seasonTeamCount: 6, teamSquadSize: 9, iconPlayerLimit: 1, goalkeeperLimit: 1,
   win: 3, draw: 1, loss: 0, defaultMatchDurationMinutes:30,extraTimeAllowedByDefault:false,extraTimeDurationMinutes:10,penaltyShootoutAllowedByDefault:true,
   standingsTieBreakers: ["points", "goalDifference", "goalsScored", "teamNameAsc"],
@@ -47,6 +47,8 @@ const fromSeason = (season: Season): SeasonFormState => ({
   name: season.name, year: season.year, startDate: toDateInput(season.startDate), endDate: toDateInput(season.endDate),
   groupStageEnabled: season.groupStageEnabled ?? true,
   knockoutQualifiersPerGroup: season.knockoutQualifiersPerGroup ?? 1,
+  knockoutStages: season.knockoutStages ?? ["round_of_16", "quarter_final", "semi_final", "final"],
+  thirdPlaceMatchEnabled: season.thirdPlaceMatchEnabled ?? true,
   homeAndAwayFixtures: season.homeAndAwayFixtures ?? false,
   budgetPerTeam: season.auctionSettings?.budgetPerTeam ?? 10000,
   playersCount: season.auctionSettings?.playersCount ?? 54,
@@ -373,6 +375,8 @@ function SeasonDetailsBody({ seasonId }: { seasonId: string }) {
     startDate: form.startDate || null, endDate: form.endDate || null, timeZone: "Asia/Kolkata",
     groupStageEnabled: form.groupStageEnabled,
     knockoutQualifiersPerGroup: form.knockoutQualifiersPerGroup,
+    knockoutStages: form.knockoutStages,
+    thirdPlaceMatchEnabled: form.thirdPlaceMatchEnabled,
     homeAndAwayFixtures: form.homeAndAwayFixtures,
     auctionSettings: {
       currency: "INR", budgetPerTeam: form.budgetPerTeam, playersCount: form.playersCount,
@@ -389,6 +393,7 @@ function SeasonDetailsBody({ seasonId }: { seasonId: string }) {
   const handleEdit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (!selected) return;
+    if (!editForm.knockoutStages.includes("final") || (editForm.thirdPlaceMatchEnabled && !editForm.knockoutStages.includes("semi_final"))) { toast.error("Final is required and third-place match requires Semi-Final."); return; }
     if (editForm.endDate && editForm.startDate && editForm.endDate < editForm.startDate) { toast.error("End date must be on or after start date"); return; }
     if (editForm.iconPlayerLimit > editForm.teamSquadSize || editForm.goalkeeperLimit > editForm.teamSquadSize) {
       toast.error("Player limits cannot exceed the team squad size"); return;
@@ -405,7 +410,7 @@ function SeasonDetailsBody({ seasonId }: { seasonId: string }) {
     const patch: SeasonPatch = {
       ...(editForm.name.trim() !== selected.name ? { name: editForm.name.trim() } : {}), startDate: editForm.startDate || null, endDate: editForm.endDate || null,
       ...(identityLocked ? {} : { ...(editForm.seasonNumber !== selected.seasonNumber ? { seasonNumber: editForm.seasonNumber } : {}), ...(editForm.year !== selected.year ? { year: editForm.year } : {}) }),
-      ...(!matchRulesLocked ? { groupStageEnabled: editForm.groupStageEnabled, knockoutQualifiersPerGroup: editForm.knockoutQualifiersPerGroup, homeAndAwayFixtures: editForm.homeAndAwayFixtures } : {}),
+      ...(!matchRulesLocked ? { groupStageEnabled: editForm.groupStageEnabled, knockoutQualifiersPerGroup: editForm.knockoutQualifiersPerGroup, knockoutStages: editForm.knockoutStages, thirdPlaceMatchEnabled: editForm.thirdPlaceMatchEnabled, homeAndAwayFixtures: editForm.homeAndAwayFixtures } : {}),
       ...(!auctionRulesLocked ? { auctionSettings: payload(editForm).auctionSettings } : {}),
       ...(!matchRulesLocked ? {
         pointsRules: { win: editForm.win, draw: editForm.draw, loss: editForm.loss },

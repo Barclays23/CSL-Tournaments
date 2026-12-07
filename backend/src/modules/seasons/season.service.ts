@@ -1,6 +1,7 @@
 import { Types } from "mongoose";
 import { AppError } from "../../shared/errors/appError.js";
 import { isAllowedSeasonTransition, isSeasonIdentityEditable, normalizeSeasonName } from "./season.rules.js";
+import { DEFAULT_KNOCKOUT_STAGES, DEFAULT_THIRD_PLACE_MATCH_ENABLED, getKnockoutFormatIssues } from "./season.knockoutRules.js";
 import type { ITeamRepository } from "../teams/team.interfaces.js";
 import { SeasonTeamRepository } from "../seasonTeams/seasonTeam.repository.js";
 import type { SeasonTeamEntity } from "../seasonTeams/seasonTeam.types.js";
@@ -30,6 +31,8 @@ export class SeasonService implements ISeasonService {
 
   async create(input: CreateSeasonDto): Promise<SeasonResponseDto> {
     const name = normalizeSeasonName(input.name);
+    const createIssues = getKnockoutFormatIssues(input.knockoutStages ?? DEFAULT_KNOCKOUT_STAGES, input.thirdPlaceMatchEnabled ?? DEFAULT_THIRD_PLACE_MATCH_ENABLED);
+    if (createIssues.length) throw new AppError("Invalid knockout format: " + createIssues.join(" "), 422, "INVALID_KNOCKOUT_FORMAT", { knockoutStages: createIssues.join(" ") });
     if (await this.repo.findByNumber(input.seasonNumber)) {
       throw new AppError("Season number already exists", 409, "DUPLICATE_SEASON_NUMBER", { seasonNumber: "Choose a unique edition number" });
     }
@@ -108,6 +111,11 @@ export class SeasonService implements ISeasonService {
         "auctionSettings.goalkeeperLimit": "Reduce the Goalkeeper limit or increase the squad size",
       });
     }
+    const effectiveStages = input.knockoutStages ?? current.knockoutStages ?? DEFAULT_KNOCKOUT_STAGES;
+    const effectiveThirdPlace = input.thirdPlaceMatchEnabled ?? current.thirdPlaceMatchEnabled ?? DEFAULT_THIRD_PLACE_MATCH_ENABLED;
+    const formatIssues = getKnockoutFormatIssues(effectiveStages, effectiveThirdPlace);
+    if (formatIssues.length) throw new AppError("Invalid knockout format: " + formatIssues.join(" "), 422, "INVALID_KNOCKOUT_FORMAT", { knockoutStages: formatIssues.join(" "), thirdPlaceMatchEnabled: formatIssues.join(" ") });
+    const knockoutFormatChanged = (input.knockoutStages !== undefined && input.knockoutStages.join("|") !== (current.knockoutStages ?? DEFAULT_KNOCKOUT_STAGES).join("|")) || (input.thirdPlaceMatchEnabled !== undefined && input.thirdPlaceMatchEnabled !== (current.thirdPlaceMatchEnabled ?? DEFAULT_THIRD_PLACE_MATCH_ENABLED));
     if ((input.pointsRules || input.standingsTieBreakers || input.matchRules || input.groupStageEnabled !== undefined || input.knockoutQualifiersPerGroup !== undefined || input.homeAndAwayFixtures !== undefined) && matchCount > 0) {
       throw new AppError("Points, tiebreaker, match and group-stage rules are locked after the first fixture is created", 409, "SEASON_MATCH_RULES_LOCKED", {
         pointsRules: "Fixtures already exist",
@@ -165,6 +173,8 @@ export class SeasonService implements ISeasonService {
     if (input.timeZone !== undefined) update.timeZone = input.timeZone;
     if (input.groupStageEnabled !== undefined) update.groupStageEnabled = input.groupStageEnabled;
     if (input.knockoutQualifiersPerGroup !== undefined) update.knockoutQualifiersPerGroup = input.knockoutQualifiersPerGroup;
+    if (input.knockoutStages !== undefined) update.knockoutStages = input.knockoutStages;
+    if (input.thirdPlaceMatchEnabled !== undefined) update.thirdPlaceMatchEnabled = input.thirdPlaceMatchEnabled;
     if (input.homeAndAwayFixtures !== undefined) update.homeAndAwayFixtures = input.homeAndAwayFixtures;
     if (input.auctionSettings) update.auctionSettings = { ...current.auctionSettings!, ...input.auctionSettings };
     if (input.pointsRules) update.pointsRules = { ...current.pointsRules!, ...input.pointsRules };
@@ -189,6 +199,7 @@ export class SeasonService implements ISeasonService {
           || input.knockoutQualifiersPerGroup !== undefined
           || input.homeAndAwayFixtures !== undefined,
         ),
+        requireNoKnockoutFixtures: knockoutFormatChanged,
       });
       if (!updated) throw new AppError("Season not found", 404, "SEASON_NOT_FOUND");
       return this.map(updated);
@@ -420,6 +431,8 @@ export class SeasonService implements ISeasonService {
       groupStageEnabled: season.groupStageEnabled ?? true,
       isGroupStageCompleted: season.isGroupStageCompleted ?? false,
       knockoutQualifiersPerGroup: season.knockoutQualifiersPerGroup ?? 1,
+      knockoutStages: season.knockoutStages ?? DEFAULT_KNOCKOUT_STAGES,
+      thirdPlaceMatchEnabled: season.thirdPlaceMatchEnabled ?? DEFAULT_THIRD_PLACE_MATCH_ENABLED,
       homeAndAwayFixtures: season.homeAndAwayFixtures ?? false,
       status: season.status,
       historyCompleteness: season.historyCompleteness ?? "not_applicable",

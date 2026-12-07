@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { getKnockoutFormatIssues, DEFAULT_KNOCKOUT_STAGES, DEFAULT_THIRD_PLACE_MATCH_ENABLED } from "./season.knockoutRules.js";
 
 const objectId = z.string().regex(/^[a-f\d]{24}$/i, "Invalid team ID");
 
@@ -38,6 +39,8 @@ const matchRules = z.object({
 const tieBreakers = z.array(z.enum(["points", "goalDifference", "goalsScored", "teamNameAsc"])).min(1).max(4)
   .refine((values) => new Set(values).size === values.length, "Tiebreakers must not contain duplicates");
 
+const knockoutStages = z.array(z.enum(["round_of_16", "quarter_final", "semi_final", "final"])).min(1).max(4);
+
 const dateValue = z.string()
   .regex(/^\d{4}-\d{2}-\d{2}$/, "Use YYYY-MM-DD date format")
   .refine((value) => {
@@ -63,6 +66,8 @@ export const seasonCreateSchema = z.object({
   timeZone: z.literal("Asia/Kolkata").default("Asia/Kolkata"),
   groupStageEnabled: z.boolean().default(true),
   knockoutQualifiersPerGroup: z.coerce.number().int().min(1).max(64).default(1),
+  knockoutStages: knockoutStages.default(DEFAULT_KNOCKOUT_STAGES),
+  thirdPlaceMatchEnabled: z.boolean().default(DEFAULT_THIRD_PLACE_MATCH_ENABLED),
   homeAndAwayFixtures: z.boolean().default(false),
   auctionSettings,
   pointsRules: pointsRules.default({ win: 3, draw: 1, loss: 0 }),
@@ -76,6 +81,7 @@ export const seasonCreateSchema = z.object({
   }),
 }).strict().superRefine((value, context) => {
   dateRules(value, context);
+  for (const message of getKnockoutFormatIssues(value.knockoutStages, value.thirdPlaceMatchEnabled)) context.addIssue({ code: "custom", path: [message.includes("third-place") ? "thirdPlaceMatchEnabled" : "knockoutStages"], message });
 });
 
 export const seasonUpdateSchema = z.object({
@@ -87,6 +93,8 @@ export const seasonUpdateSchema = z.object({
   timeZone: z.literal("Asia/Kolkata").optional(),
   groupStageEnabled: z.boolean().optional(),
   knockoutQualifiersPerGroup: z.coerce.number().int().min(1).max(64).optional(),
+  knockoutStages: knockoutStages.optional(),
+  thirdPlaceMatchEnabled: z.boolean().optional(),
   homeAndAwayFixtures: z.boolean().optional(),
   auctionSettings: auctionSettingsBase.partial().optional(),
   pointsRules: pointsRules.partial().optional(),
@@ -98,7 +106,10 @@ export const seasonUpdateSchema = z.object({
     shootoutCountsForMatchScore: z.literal(false).optional(),
     shootoutCountsForPlayerGoals: z.literal(false).optional(),
   }).strict().optional(),
-}).strict().refine((value) => Object.keys(value).length > 0, "At least one season field is required").superRefine(dateRules);
+}).strict().refine((value) => Object.keys(value).length > 0, "At least one season field is required").superRefine((value, context) => {
+  dateRules(value, context);
+  if (value.knockoutStages) for (const message of getKnockoutFormatIssues(value.knockoutStages, value.thirdPlaceMatchEnabled ?? false)) context.addIssue({ code: "custom", path: [message.includes("third-place") ? "thirdPlaceMatchEnabled" : "knockoutStages"], message });
+});
 
 export const seasonQuerySchema = z.object({
   year: z.coerce.number().int().min(2000).max(2200).optional(),

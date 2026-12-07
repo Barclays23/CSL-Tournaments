@@ -43,6 +43,8 @@ const seasonSchema = new Schema<SeasonFields>({
   groupStageEnabled: { type: Boolean, default: true, required: true },
   isGroupStageCompleted: { type: Boolean, default: false, required: true },
   knockoutQualifiersPerGroup: { type: Number, min: 1, max: 64, default: 1, required: true },
+  knockoutStages: { type: [{ type: String, enum: ["round_of_16", "quarter_final", "semi_final", "final"] }], default: ["round_of_16", "quarter_final", "semi_final", "final"], required: true },
+  thirdPlaceMatchEnabled: { type: Boolean, default: true, required: true },
   homeAndAwayFixtures: { type: Boolean, default: false, required: true },
   status: { type: String, enum: ["draft", "upcoming", "active", "completed", "archived"], default: "draft", required: true },
   historyCompleteness: { type: String, enum: ["not_applicable", "metadata_only", "partial", "full"], default: "not_applicable", required: true },

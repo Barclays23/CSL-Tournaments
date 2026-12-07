@@ -21,7 +21,7 @@ export interface ISeasonRepository {
   update(
     id: string,
     data: Partial<SeasonEntity>,
-    options?: { requireNoFixturesForMatchRules?: boolean },
+    options?: { requireNoFixturesForMatchRules?: boolean; requireNoKnockoutFixtures?: boolean },
   ): Promise<SeasonEntity | null>;
   updateStatus(id: string, current: SeasonStatus, next: SeasonStatus): Promise<SeasonEntity | null>;
   completeIfReady(id: string): Promise<{ season: SeasonEntity | null; blockers: string[] }>;

@@ -1,5 +1,6 @@
 import type { Asset } from "@/types/api.types";
 
+export type SeasonKnockoutStage = "round_of_16" | "quarter_final" | "semi_final" | "final";
 export type SeasonStatus = "draft" | "upcoming" | "active" | "completed" | "archived";
 export type AuctionLifecycleStatus = "not_started" | "in_progress" | "completed";
 export type SeasonPlayerPosition = "goalkeeper" | "defender" | "midfielder" | "forward";
@@ -30,6 +31,8 @@ export interface Season {
   groupStageEnabled?: boolean;
   isGroupStageCompleted?: boolean;
   knockoutQualifiersPerGroup?: number;
+  knockoutStages?: SeasonKnockoutStage[];
+  thirdPlaceMatchEnabled?: boolean;
   homeAndAwayFixtures?: boolean;
   historyCompleteness?: "not_applicable" | "metadata_only" | "partial" | "full";
   pointsRules?: { win: number; draw: number; loss: number } | null;
@@ -50,6 +53,8 @@ export interface SeasonWrite {
   timeZone?: "Asia/Kolkata";
   groupStageEnabled?: boolean;
   knockoutQualifiersPerGroup?: number;
+  knockoutStages?: SeasonKnockoutStage[];
+  thirdPlaceMatchEnabled?: boolean;
   homeAndAwayFixtures?: boolean;
   auctionSettings: SeasonAuctionSettings;
   pointsRules?: { win: number; draw: number; loss: number };

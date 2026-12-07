@@ -47,25 +47,30 @@ export function groupStageQualifiers(teams: QualificationTeam[], matches: Qualif
   return qualified;
 }
 
-export function qualifiedTeamsForStage(stage: SeasonMatchStage, groupQualifiers: Set<string>, roundOf16: QualificationMatch[], quarterFinals: QualificationMatch[], semiFinals: QualificationMatch[]): Set<string> {
-  const winners = (matches: QualificationMatch[], losers = false) => {
+export function qualifiedTeamsForStage(
+  stage: SeasonMatchStage,
+  knockoutStages: readonly import("../seasons/season.types.js").SeasonKnockoutStage[],
+  firstStageParticipants: Set<string>,
+  matchesByStage: ReadonlyMap<SeasonMatchStage, QualificationMatch[]>,
+): Set<string> {
+  const winners = (matches: readonly QualificationMatch[], losers = false) => {
     const result = new Set<string>();
     for (const match of matches) {
       if (match.status !== "completed" || !match.winnerSeasonTeamRef) continue;
       const winner = id(match.winnerSeasonTeamRef);
-      if (losers) {
-        const home = id(match.homeSeasonTeamRef), away = id(match.awaySeasonTeamRef);
-        result.add(winner === home ? away : home);
-      } else result.add(winner);
+      const home = id(match.homeSeasonTeamRef);
+      const away = id(match.awaySeasonTeamRef);
+      if (winner !== home && winner !== away) continue;
+      result.add(losers ? (winner === home ? away : home) : winner);
     }
     return result;
   };
-  if (stage === "round_of_16") return new Set(groupQualifiers);
-  if (stage === "quarter_final") return roundOf16.length ? winners(roundOf16) : new Set(groupQualifiers);
-  if (stage === "semi_final") return quarterFinals.length ? winners(quarterFinals) : roundOf16.length ? winners(roundOf16) : new Set(groupQualifiers);
-  if (stage === "final") return winners(semiFinals);
-  if (stage === "third_place") return winners(semiFinals, true);
-  return new Set();
+  if (stage === "third_place") return winners(matchesByStage.get("semi_final") ?? [], true);
+  if (stage === "group") return new Set();
+  const stageIndex = knockoutStages.indexOf(stage);
+  if (stageIndex < 0) return new Set();
+  if (stageIndex === 0) return new Set(firstStageParticipants);
+  return winners(matchesByStage.get(knockoutStages[stageIndex - 1]) ?? []);
 }
 
 export function isGroupFixtureResolved(match: QualificationMatch): boolean {
