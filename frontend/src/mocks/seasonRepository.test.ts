@@ -1083,8 +1083,8 @@ test("mock knockout official result eliminates the losing SeasonTeam exactly onc
     resolution: { decision: "pending", reason: "Awaiting committee decision", decidedAt: null, decidedBy: null, officialResult: null, scheduledAt: null },
   });
   const db = readSeasonDb();
-  const loser = db.seasonTeams.find(team => team._id === match.awaySeasonTeamRef)!;
-  const originalHistoryCount = loser.participationHistory?.length ?? 0;
+  const loserBefore = db.seasonTeams.find(team => team._id === match.awaySeasonTeamRef)!;
+  const originalHistoryCount = loserBefore.participationHistory?.length ?? 0;
   const response = await seasonPreviewRepository.resolveSeasonMatch(seasonId, match._id, {
     decision: "official_result",
     homeScore: 3,
@@ -1102,7 +1102,7 @@ test("mock knockout official result eliminates the losing SeasonTeam exactly onc
     }),
     "MATCH_RESOLUTION_NOT_REQUIRED",
   );
-  assert.equal(loser.participationHistory?.length, originalHistoryCount + 1);
+  assert.equal(readSeasonDb().seasonTeams.find(team => team._id === match.awaySeasonTeamRef)?.participationHistory?.length, originalHistoryCount + 1);
 });
 
 test("mock semifinal official result records the winner but keeps both semifinal losers eligible for downstream fixtures", async () => {
