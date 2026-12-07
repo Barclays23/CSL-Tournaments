@@ -12,6 +12,7 @@ export type ShootoutStatus="pending"|"completed";
 export type ShootoutKickResult="scored"|"missed"|"saved";
 export type MatchResolutionDecision = "pending" | "reschedule" | "resume" | "replay" | "official_result" | "void";
 export interface MatchOfficialResult { homeScore: number; awayScore: number; }
+export interface SeasonMatchTossDecision { decision: "toss"; winnerSeasonTeamRef: Types.ObjectId; reason: string; decidedAt: Date; decidedBy: Types.ObjectId; }
 export interface SeasonMatchResolution {
   decision: MatchResolutionDecision;
   reason: string;
@@ -43,7 +44,7 @@ export type MatchPauseCategory =
   | "officials_equipment"
   | "other";
 export type MatchPauseReason = "player_injury" | "serious_injury" | "medical_emergency" | "heavy_rain" | "lightning_thunderstorm" | "strong_wind" | "poor_ground_conditions" | "floodlight_failure" | "player_fight" | "fight_between_teams" | "argument_between_players" | "fight_involving_substitutes_or_officials" | "goal_controversy" | "offside_controversy" | "penalty_decision_dispute" | "referee_decision_dispute" | "crowd_disturbance" | "spectator_entered_ground" | "security_issue" | "referee_consultation" | "player_equipment_issue" | "goal_net_issue" | "technical_issue" | "other";
-export type MatchAuditAction="start_match"|"undo_start"|"pause_clock"|"resume_clock"|"phase_transition"|"phase_correction"|"status_change"|"tie_breaking_rules_change"|"deciding_rules_change"|"actual_kickoff_correction"|"clock_correction"|"shootout_update"|"completed_match_correction";
+export type MatchAuditAction="start_match"|"undo_start"|"pause_clock"|"resume_clock"|"phase_transition"|"phase_correction"|"status_change"|"tie_breaking_rules_change"|"deciding_rules_change"|"actual_kickoff_correction"|"clock_correction"|"shootout_update"|"completed_match_correction"|"toss_decision";
 export interface MatchAuditSnapshot{
  status?:SeasonMatchStatus;
  phase?:MatchPhase;
@@ -98,7 +99,7 @@ export interface SeasonGoalFields{_id?:Types.ObjectId;scoringSeasonTeamRef:Types
 export interface SeasonShootoutKick{seasonTeamRef:Types.ObjectId;playerRef:Types.ObjectId|null;result:ShootoutKickResult;}
 export interface SeasonMatchCardFields{_id?:Types.ObjectId;seasonTeamRef:Types.ObjectId;playerRef:Types.ObjectId;cardType:SeasonCardType;period?:MatchTimedPeriod|null;minute?:number|null;addedMinutes?:number|null;createdAt?:Date;}
 export interface SeasonPenaltyShootout{status:ShootoutStatus;homeTeamScore:number;awayTeamScore:number;kicks:SeasonShootoutKick[];}
-export interface SeasonMatchFields{seasonRef:Types.ObjectId;matchNumber:number;roundNumber:number;stage:SeasonMatchStage;groupRef:Types.ObjectId|null;kickoffAt:Date;venueRef:Types.ObjectId;homeSeasonTeamRef:Types.ObjectId;awaySeasonTeamRef:Types.ObjectId;status:SeasonMatchStatus;matchDurationMinutes:number;tieBreakingRules:MatchTieBreakingRules;actualStartedAt:Date|null;phase:MatchPhase;clock:MatchClock;goals:SeasonGoalFields[];cards?:SeasonMatchCardFields[];penaltyShootout:SeasonPenaltyShootout|null;winnerSeasonTeamRef:Types.ObjectId|null;notes:string|null;resolutionHistory:SeasonMatchResolutionEntry[];resolution?:SeasonMatchResolution|null;replayHistory?:SeasonMatchReplayAttempt[];statusHistory?:SeasonMatchStatusHistoryEntry[];correctionHistory?:SeasonMatchCorrectionHistoryEntry[];auditHistory?:MatchAuditHistoryEntry[];eventAuditHistory?:MatchEventAuditHistoryEntry[];}
+export interface SeasonMatchFields{seasonRef:Types.ObjectId;matchNumber:number;roundNumber:number;stage:SeasonMatchStage;groupRef:Types.ObjectId|null;kickoffAt:Date;venueRef:Types.ObjectId;homeSeasonTeamRef:Types.ObjectId;awaySeasonTeamRef:Types.ObjectId;status:SeasonMatchStatus;matchDurationMinutes:number;tieBreakingRules:MatchTieBreakingRules;actualStartedAt:Date|null;phase:MatchPhase;clock:MatchClock;goals:SeasonGoalFields[];cards?:SeasonMatchCardFields[];penaltyShootout:SeasonPenaltyShootout|null;winnerSeasonTeamRef:Types.ObjectId|null;notes:string|null;resolutionHistory:SeasonMatchResolutionEntry[];resolution?:SeasonMatchResolution|null;tossDecision?:SeasonMatchTossDecision|null;replayHistory?:SeasonMatchReplayAttempt[];statusHistory?:SeasonMatchStatusHistoryEntry[];correctionHistory?:SeasonMatchCorrectionHistoryEntry[];auditHistory?:MatchAuditHistoryEntry[];eventAuditHistory?:MatchEventAuditHistoryEntry[];}
 export interface SeasonMatchEntity extends SeasonMatchFields{_id:Types.ObjectId;createdAt:Date;updatedAt:Date;}
 export interface SeasonMatchListFilter{seasonRef:Types.ObjectId;stage?:SeasonMatchStage;groupRef?:Types.ObjectId|null;status?:SeasonMatchStatus;matchNumber?:number;homeSeasonTeamRef?:Types.ObjectId|{$in:Types.ObjectId[]};awaySeasonTeamRef?:Types.ObjectId|{$in:Types.ObjectId[]};kickoffAt?:{$gte?:Date;$lte?:Date};$or?:Array<Partial<SeasonMatchListFilter>>;$and?:Array<{ $or:Array<Partial<SeasonMatchListFilter>> }>; }
 export interface MatchTeamSnapshot{_id:Types.ObjectId;displayName:string;logoSnapshot:Asset|null;teamRef:{_id:Types.ObjectId;name:string;shortName:string|null;logo:Asset|null}|Types.ObjectId;}

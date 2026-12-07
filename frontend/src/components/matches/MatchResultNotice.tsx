@@ -1,0 +1,41 @@
+import type { SeasonMatch } from "@/types/seasonMatch.types";
+
+export interface MatchResultNoticeData {
+  title: string;
+  reason: string;
+  kind: "toss" | "official" | "interruption";
+}
+
+export function getMatchResultNoticeData(match: SeasonMatch): MatchResultNoticeData | null {
+  if (match.tossDecision) {
+    return { title: "Decided by Toss", reason: match.tossDecision.reason, kind: "toss" };
+  }
+  if (match.resolution?.decision === "official_result") {
+    return { title: "Official Result", reason: match.resolution.reason, kind: "official" };
+  }
+  if (match.status !== "cancelled" && match.status !== "abandoned") return null;
+  if (match.resolution && match.resolution.decision !== "pending") return null;
+  const latest = match.resolutionHistory?.at(-1);
+  const reason = match.resolution?.reason ?? latest?.reason ?? "";
+  if (!reason.trim()) return null;
+  return {
+    title: match.status === "cancelled" ? "Match Cancelled" : "Match Abandoned",
+    reason,
+    kind: "interruption",
+  };
+}
+
+export function MatchResultNotice({ match }: { match: SeasonMatch }) {
+  const notice = getMatchResultNoticeData(match);
+  if (!notice) return null;
+  const tone = notice.kind === "interruption"
+    ? "border-warning/30 bg-warning/10 text-warning"
+    : "border-gold/35 bg-gold/10 text-gold";
+
+  return (
+    <aside className={`mt-4 rounded-xl border px-4 py-3 ${tone}`} aria-label="Match result reason">
+      <p className="text-[11px] font-extrabold uppercase tracking-[0.14em]">{notice.title}</p>
+      <p className="mt-1 whitespace-pre-wrap text-sm leading-relaxed text-fg">{notice.reason}</p>
+    </aside>
+  );
+}

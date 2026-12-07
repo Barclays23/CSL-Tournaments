@@ -7,7 +7,7 @@ import {
   tieBreakingRulesUpdateSchema, matchStatusActionSchema, actualKickoffCorrectionSchema,
   matchClockCorrectionSchema, matchShootoutUpdateSchema, matchPhaseTransitionSchema,
   matchPhaseCorrectionSchema,
-  matchEventDeleteSchema, pauseMatchClockSchema, undoAccidentalStartSchema, resolveSeasonMatchSchema,
+  matchEventDeleteSchema, pauseMatchClockSchema, undoAccidentalStartSchema, resolveSeasonMatchSchema, decideMatchByTossSchema,
 } from "./seasonMatch.schema.js";
 import type { ISeasonMatchService } from "./seasonMatch.interfaces.js";
 
@@ -80,6 +80,10 @@ export class SeasonMatchController {
     try {
       res.status(200).json(ApiResponse.success("Approved Match continuation started", await this.service.resumeResolvedMatch(this.matchId(req), this.actor(req))));
     } catch (error) { next(error); }
+  };
+  decideByToss = async (req: Request, res: Response, next: NextFunction) => {
+    try { const input = decideMatchByTossSchema.parse(req.body); res.status(200).json(ApiResponse.success("Match decided by Toss", await this.service.decideByToss(this.matchId(req), input, this.actor(req)))); }
+    catch (error) { next(error); }
   };
   resolve = async (req: Request, res: Response, next: NextFunction) => {
     try {

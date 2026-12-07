@@ -20,6 +20,7 @@ import {
 } from "@/utils/matchTiming";
 import { refId } from "@/utils/refs";
 import { STATUS_LABEL, STATUS_TONE, STAGE_LABEL } from "@/utils/matchDetails";
+import { MatchResultNotice } from "@/components/matches/MatchResultNotice";
 
 const EVENT_TONE: Record<MatchEventKind, Tone> = {
   goal: "success",
@@ -438,6 +439,8 @@ export function MatchScoreboard(props: MatchScoreboardProps) {
 
           <TeamSide team={away} side="away" adminMode={adminMode} />
         </div>
+
+        <MatchResultNotice match={match} />
 
         {/* Match status is independent from clock status. */}
         <div className="mt-1 flex flex-col items-center gap-1.5 text-center">

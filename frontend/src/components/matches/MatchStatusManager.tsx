@@ -36,6 +36,7 @@ import {
 } from "@/utils/matchTiming";
 import { refId } from "@/utils/refs";
 import { PauseClockModal, type PauseClockPayload } from "./PauseClockModal";
+import { MatchTossDecisionSection } from "./MatchTossDecisionSection";
 
 type ModalAction =
   "postpone" | "cancel" | "abandon" | "reschedule" | "undo_start";
@@ -480,6 +481,7 @@ export function MatchStatusManager({
 
   return (
     <>
+      <MatchTossDecisionSection seasonId={seasonId} match={match} isAdmin={isAdmin} onMatchUpdated={onMatchUpdated} />
       <CollapsibleSection
         title="Match Status & Clock"
         description={

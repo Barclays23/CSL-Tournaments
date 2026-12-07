@@ -213,7 +213,8 @@ export type MatchAuditAction =
   | "actual_kickoff_correction"
   | "clock_correction"
   | "shootout_update"
-  | "completed_match_correction";
+  | "completed_match_correction"
+  | "toss_decision";
 
 export interface MatchAuditSnapshot {
   status?: SeasonMatchStatus;
@@ -344,6 +345,18 @@ export type ResolveSeasonMatchWrite =
       reason: string;
     }
   | { decision: "void"; reason: string };
+export interface SeasonMatchTossDecision {
+  decision: "toss";
+  winnerSeasonTeamRef: string;
+  reason: string;
+  decidedAt: string;
+  decidedBy: string;
+}
+export interface DecideMatchByTossWrite {
+  winnerSeasonTeamRef: string;
+  reason: string;
+}
+
 export interface SeasonMatch {
   _id: string;
   seasonRef: string;
@@ -368,6 +381,8 @@ export interface SeasonMatch {
     decidedAt: string;
   }>;
   resolution: SeasonMatchResolution | null;
+  tossDecision?: SeasonMatchTossDecision | null;
+  tossEligible?: boolean;
   replayHistory: SeasonMatchReplayAttempt[];
   correctionHistory: SeasonMatchCorrectionHistory[];
   statusHistory: Array<{
