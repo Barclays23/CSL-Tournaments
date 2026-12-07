@@ -146,7 +146,7 @@ test("mock Regular Full Time supports all four independent Extra Time and shooto
     { extraTime: true, shootout: true, outcome: "extra_time" },
     { extraTime: true, shootout: false, outcome: "extra_time" },
     { extraTime: false, shootout: true, outcome: "penalty_shootout" },
-    { extraTime: false, shootout: false, outcome: "complete" },
+    { extraTime: false, shootout: false, outcome: "unresolved" },
   ] as const;
   for (const option of combinations) {
     const current = match({
@@ -170,7 +170,7 @@ test("mock Extra Time decides directly unless the score is tied and shootout is 
   } });
   assert.equal(getMockExtraTimeOutcome(withShootout, 1, 0), "complete");
   assert.equal(getMockExtraTimeOutcome(withShootout, 1, 1), "penalty_shootout");
-  assert.equal(getMockExtraTimeOutcome(withoutShootout, 1, 1), "complete");
+  assert.equal(getMockExtraTimeOutcome(withoutShootout, 1, 1), "unresolved");
 });
 
 test("mock Group Stage cannot enter Extra Time even when the fixture is tied", () => {
@@ -432,4 +432,15 @@ test("mock phase correction cannot skip unfinished Extra Time periods", async ()
   });
   expectCode(() => assertMockPhaseCorrectionAllowed(incompleteExtraTime, "extra_time_completed", 0, 0, fail), "MATCH_PHASE_CORRECTION_FORWARD_NOT_ALLOWED");
   expectCode(() => assertMockPhaseCorrectionAllowed(incompleteExtraTime, "penalty_shootout_completed", 0, 0, fail), "MATCH_PHASE_CORRECTION_FORWARD_NOT_ALLOWED");
+});
+
+
+test("mock tied knockout matches stay unresolved when no Toss or further deciding method exists", () => {
+  const noDecider = match({ tieBreakingRules: {
+    extraTime: { isAllowed: false, durationMinutes: 10 },
+    penaltyShootout: { isAllowed: false },
+  } });
+  assert.equal(getMockRegularFullTimeOutcome(noDecider, 1, 1), "unresolved");
+  assert.equal(getMockExtraTimeOutcome(noDecider, 1, 1), "unresolved");
+  assert.equal(getMockRegularFullTimeOutcome(noDecider, 2, 1), "complete");
 });
