@@ -1986,7 +1986,7 @@ export class SeasonMatchService implements ISeasonMatchService {
       goals: m.goals.map((g) => this.mapGoal(g, m.createdAt)),
       cards: (m.cards ?? []).map((c) => this.mapCard(c, m.createdAt)),
       resolution: m.resolution ? { decision: m.resolution.decision, reason: m.resolution.reason, decidedAt: m.resolution.decidedAt?.toISOString() ?? null, decidedBy: m.resolution.decidedBy ? String(m.resolution.decidedBy) : null, officialResult: m.resolution.officialResult ? { homeScore: m.resolution.officialResult.homeScore, awayScore: m.resolution.officialResult.awayScore } : null, scheduledAt: m.resolution.scheduledAt?.toISOString() ?? null } : ((m.status === "cancelled" || m.status === "abandoned") ? { decision: "pending", reason: m.resolutionHistory?.at(-1)?.reason ?? "Awaiting committee decision", decidedAt: null, decidedBy: null, officialResult: null, scheduledAt: null } : null),
-      tossDecision: m.tossDecision ? { winnerSeasonTeamRef: String(m.tossDecision.winnerSeasonTeamRef), reason: m.tossDecision.reason, decidedAt: m.tossDecision.decidedAt.toISOString(), decidedBy: String(m.tossDecision.decidedBy) } : null,
+      tossDecision: m.tossDecision ? { decision: "toss", winnerSeasonTeamRef: String(m.tossDecision.winnerSeasonTeamRef), reason: m.tossDecision.reason, decidedAt: m.tossDecision.decidedAt.toISOString(), decidedBy: String(m.tossDecision.decidedBy) } : null,
       tossEligible: isTossDecisionEligible(m, this.score(m)),
       replayHistory: (m.replayHistory ?? []).map((attempt) => ({
         reason: attempt.reason,
