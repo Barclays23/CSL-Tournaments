@@ -8,6 +8,7 @@ import {
   qualifiedTeamsForStage,
 } from "./seasonMatch.qualification.js";
 import { getKnockoutLoserToEliminate, knockoutEliminationReason } from "./seasonMatch.eliminationRules.js";
+import { isTossDecisionEligible } from "./seasonMatch.tossRules.js";
 import {
   isKickoffWithinSeasonDateWindow,
 } from "../seasons/season.rules.js";
@@ -494,6 +495,28 @@ export class SeasonMatchService implements ISeasonMatchService {
       return this.persistOperation(match, { status: "abandoned", clock, resolutionHistory, resolution: { decision: "pending", reason: reason!, decidedAt: null, decidedBy: null, officialResult: null, scheduledAt: null } }, "status_change", actor, reason);
     }
     throw new AppError("Unsupported Match status action.", 422, "INVALID_MATCH_STATUS_ACTION");
+  }
+
+  async decideByToss(id: string, input: import("./seasonMatch.dto.js").DecideMatchByTossDto, actor?: string): Promise<SeasonMatchResponseDto> {
+    this.id(id, "match");
+    const match = await this.getExisting(id);
+    await this.requireWritableSeason(match);
+    const reason = input.reason.trim();
+    if (reason.length < 3) throw new AppError("A Toss decision reason is required.", 422, "MATCH_AUDIT_REASON_REQUIRED");
+    if (match.stage === "group") throw new AppError("Toss decisions are disabled for Group-stage matches until the tournament points rule is explicitly defined.", 409, "GROUP_TOSS_NOT_CONFIGURED");
+    if (match.tossDecision) throw new AppError("This Match already has a Toss decision.", 409, "MATCH_ALREADY_DECIDED_BY_TOSS");
+    if (match.winnerSeasonTeamRef) throw new AppError("This Match already has a valid winner.", 409, "MATCH_WINNER_ALREADY_EXISTS");
+    if (!isTossDecisionEligible(match, this.score(match))) throw new AppError("Toss is available only after a tied knockout match has completed every configured deciding method. Cancelled fixtures that never kicked off cannot use Toss.", 409, "MATCH_TOSS_NOT_ELIGIBLE");
+    const homeId = String(match.homeSeasonTeamRef), awayId = String(match.awaySeasonTeamRef);
+    if (input.winnerSeasonTeamRef !== homeId && input.winnerSeasonTeamRef !== awayId) throw new AppError("Select one of the two participating teams as the Toss winner.", 422, "INVALID_TOSS_WINNER");
+    const actorRef = this.requireActor(actor);
+    const loser = getKnockoutLoserToEliminate(match.stage, match.homeSeasonTeamRef, match.awaySeasonTeamRef, input.winnerSeasonTeamRef);
+    const changes = loser ? [{ seasonTeamId: loser, reason: knockoutEliminationReason(match.stage, match.matchNumber) + " Decision: Toss." }] : [];
+    return this.persistOperation(match, {
+      status: "completed",
+      winnerSeasonTeamRef: new Types.ObjectId(input.winnerSeasonTeamRef),
+      tossDecision: { winnerSeasonTeamRef: new Types.ObjectId(input.winnerSeasonTeamRef), reason, decidedAt: new Date(), decidedBy: actorRef },
+    }, "toss_decision", actor, reason, false, false, undefined, changes);
   }
 
   async resolveMatch(
@@ -1963,6 +1986,8 @@ export class SeasonMatchService implements ISeasonMatchService {
       goals: m.goals.map((g) => this.mapGoal(g, m.createdAt)),
       cards: (m.cards ?? []).map((c) => this.mapCard(c, m.createdAt)),
       resolution: m.resolution ? { decision: m.resolution.decision, reason: m.resolution.reason, decidedAt: m.resolution.decidedAt?.toISOString() ?? null, decidedBy: m.resolution.decidedBy ? String(m.resolution.decidedBy) : null, officialResult: m.resolution.officialResult ? { homeScore: m.resolution.officialResult.homeScore, awayScore: m.resolution.officialResult.awayScore } : null, scheduledAt: m.resolution.scheduledAt?.toISOString() ?? null } : ((m.status === "cancelled" || m.status === "abandoned") ? { decision: "pending", reason: m.resolutionHistory?.at(-1)?.reason ?? "Awaiting committee decision", decidedAt: null, decidedBy: null, officialResult: null, scheduledAt: null } : null),
+      tossDecision: m.tossDecision ? { winnerSeasonTeamRef: String(m.tossDecision.winnerSeasonTeamRef), reason: m.tossDecision.reason, decidedAt: m.tossDecision.decidedAt.toISOString(), decidedBy: String(m.tossDecision.decidedBy) } : null,
+      tossEligible: isTossDecisionEligible(m, this.score(m)),
       replayHistory: (m.replayHistory ?? []).map((attempt) => ({
         reason: attempt.reason,
         archivedAt: attempt.archivedAt.toISOString(),
