@@ -67,6 +67,10 @@ test("Toss is rejected before kickoff and for cancelled matches", () => {
   assert.equal(isTossDecisionEligible(fixture({ status: "cancelled" }), tied), false);
 });
 
+test("Toss is rejected for abandoned matches without an explicit pending resolution", () => {
+  assert.equal(isTossDecisionEligible(fixture({ status: "abandoned", resolution: null }), tied), false);
+});
+
 test("Toss is rejected for an abandoned match with a non-pending resolution", () => {
   assert.equal(isTossDecisionEligible(fixture({
     status: "abandoned",
