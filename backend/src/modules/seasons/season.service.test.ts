@@ -130,7 +130,7 @@ test("match-related Season settings request the repository's atomic first-fixtur
   });
 
   await instance.update(id, { matchRules: { defaultMatchDurationMinutes: 32 } });
-  assert.deepEqual(updateOptions, { requireNoFixturesForMatchRules: true });
+  assert.deepEqual(updateOptions, { requireNoFixturesForMatchRules: true, requireNoKnockoutFixtures: false });
 });
 
 test("activation requires the exact eligible participating team count", async () => {
