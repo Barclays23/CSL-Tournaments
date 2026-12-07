@@ -1,5 +1,6 @@
-import { createFileRoute, redirect } from "@tanstack/react-router";
-import { SeasonMatchDetailsPage } from "@/pages/matches/SeasonMatchDetailsPage";
+import { createFileRoute, redirect, lazyRouteComponent } from "@tanstack/react-router";
+
+const SeasonMatchDetailsPage = lazyRouteComponent(() => import("@/pages/matches/SeasonMatchDetailsPage"), "SeasonMatchDetailsPage");
 
 export const Route = createFileRoute("/admin/matches/$matchId")({
   validateSearch: (search: Record<string, unknown>): { seasonId?: string } => ({

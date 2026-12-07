@@ -1,12 +1,13 @@
-import { createRootRoute, Outlet } from "@tanstack/react-router";
+import { createRootRoute, Outlet, lazyRouteComponent } from "@tanstack/react-router";
 import type { ErrorComponentProps } from "@tanstack/react-router";
 import { ToastProvider } from "@/components/ui/ToastProvider";
 import { UserLayout } from "@/components/layout/UserLayout";
 import { AuthProvider } from "@/contexts/AuthContext";
 import { ConfirmProvider } from "@/contexts/ConfirmContext";
 import { ThemeProvider } from "@/contexts/ThemeContext";
-import { NotFoundPage } from "@/pages/NotFoundPage";
 import { RouteErrorPage } from "@/components/ui/RouteErrorPage";
+
+const NotFoundPage = lazyRouteComponent(() => import("@/pages/NotFoundPage"), "NotFoundPage");
 
 function RootComponent() {
   return (

@@ -1,3 +1,4 @@
-import { createFileRoute } from "@tanstack/react-router";
-import { OrganizersPage } from "@/pages/admin/OrganizersPage";
+import { createFileRoute, lazyRouteComponent } from "@tanstack/react-router";
+
+const OrganizersPage = lazyRouteComponent(() => import("@/pages/admin/OrganizersPage"), "OrganizersPage");
 export const Route = createFileRoute("/admin/organizers")({ component: OrganizersPage });
