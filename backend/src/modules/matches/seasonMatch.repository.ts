@@ -363,7 +363,7 @@ export class SeasonMatchRepository {
     expectedUpdatedAt: Date,
     set: Partial<SeasonMatchFields>,
     auditEntry: MatchAuditHistoryEntry,
-    options: { serializeSeasonStart?: boolean; requireAuctionCompleted?: boolean } = {},
+    options: { serializeSeasonStart?: boolean; requireAuctionCompleted?: boolean; seasonTeamStatusChanges?: Array<{ seasonTeamId: string; reason: string }> } = {},
   ): Promise<SeasonMatchEntity | null> {
     const existing = await SeasonMatchModel.findById(id).select("seasonRef").lean<{ seasonRef: Types.ObjectId }>().exec();
     if (!existing) return null;
@@ -418,6 +418,16 @@ export class SeasonMatchRepository {
         { session, returnDocument: "after", runValidators: true },
       ).lean<SeasonMatchEntity>().exec();
       if (!saved) throw new AppError("This Match changed during the operation. Refresh and try again.", 409, "MATCH_OPERATION_CONFLICT");
+      for (const change of options.seasonTeamStatusChanges ?? []) {
+        if (!Types.ObjectId.isValid(change.seasonTeamId)) throw new AppError("The knockout loser reference is invalid.", 422, "INVALID_SEASON_TEAM");
+        const teamId = new Types.ObjectId(change.seasonTeamId);
+        const team = await SeasonTeamModel.findOne({ _id: teamId, seasonRef: existing.seasonRef }).session(session).select("status").lean<{ status: string } | null>().exec();
+        if (!team) throw new AppError("The losing SeasonTeam does not belong to this Season.", 409, "SEASON_TEAM_NOT_FOUND");
+        if (team.status === "eliminated" || team.status === "withdrawn" || team.status === "completed") continue;
+        if (team.status !== "registered" && team.status !== "active") throw new AppError("The losing SeasonTeam is not in an eligible participation state.", 409, "SEASON_TEAM_NOT_ELIGIBLE");
+        const changed = await SeasonTeamModel.updateOne({ _id: teamId, seasonRef: existing.seasonRef, status: team.status }, { $set: { status: "eliminated" }, $push: { participationHistory: { fromStatus: team.status, toStatus: "eliminated", reason: change.reason, changedAt: auditEntry.timestamp } } }, { session, runValidators: true }).exec();
+        if (changed.matchedCount !== 1) throw new AppError("SeasonTeam status changed during Match resolution. Refresh and retry.", 409, "SEASON_TEAM_STATUS_CONFLICT");
+      }
       return saved;
     }, false, options.requireAuctionCompleted ?? false);
   }
