@@ -12,7 +12,7 @@ export type ShootoutStatus="pending"|"completed";
 export type ShootoutKickResult="scored"|"missed"|"saved";
 export type MatchResolutionDecision = "pending" | "reschedule" | "resume" | "replay" | "official_result" | "void";
 export interface MatchOfficialResult { homeScore: number; awayScore: number; }
-export interface SeasonMatchTossDecision { winnerSeasonTeamRef: Types.ObjectId; reason: string; decidedAt: Date; decidedBy: Types.ObjectId; }
+export interface SeasonMatchTossDecision { decision: "toss"; winnerSeasonTeamRef: Types.ObjectId; reason: string; decidedAt: Date; decidedBy: Types.ObjectId; }
 export interface SeasonMatchResolution {
   decision: MatchResolutionDecision;
   reason: string;
