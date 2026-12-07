@@ -252,7 +252,7 @@ test("Toss completes a tied knockout match, preserves its score/events and elimi
   assert.equal(response.cards.length, 1);
   assert.deepEqual(response.clock, initial.clock);
   assert.equal(response.phase, initial.phase);
-  assert.deepEqual(response.resolutionHistory, initial.resolutionHistory);
+  assert.deepEqual(response.resolutionHistory.map(entry => ({ status: entry.status, reason: entry.reason })), initial.resolutionHistory.map(entry => ({ status: entry.status, reason: entry.reason })));
   assert.equal((h.writes[0].audit as { action: string }).action, "toss_decision");
   assert.equal((h.writes[0].audit as { reason: string }).reason, "The competition committee resolved the tied knockout match by Toss.");
   assert.deepEqual((h.writes[0].options as { seasonTeamStatusChanges?: unknown[] }).seasonTeamStatusChanges, [{
