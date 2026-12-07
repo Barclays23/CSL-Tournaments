@@ -77,7 +77,7 @@ export class SeasonStatisticsService implements ISeasonStatisticsService{
    if(scored>conceded){stats.won++;}
    else if(scored<conceded){stats.lost++;}
    else{stats.drawn++;}
-   if(match.resolution?.decision!=="official_result") for(const goal of match.goals){if(goal.goalType==="normal"&&goal.scorerPlayerRef&&goal.playerSeasonTeamRef&&this.refId(goal.playerSeasonTeamRef)===id){const pid=this.refId(goal.scorerPlayerRef);playerGoals.set(pid,(playerGoals.get(pid)??0)+1);}}
+   for(const goal of match.goals){if(goal.goalType==="normal"&&goal.scorerPlayerRef&&goal.playerSeasonTeamRef&&this.refId(goal.playerSeasonTeamRef)===id){const pid=this.refId(goal.scorerPlayerRef);playerGoals.set(pid,(playerGoals.get(pid)??0)+1);}}
   }
   const leader=[...playerGoals.entries()].sort((a,b)=>b[1]-a[1]||(signedPlayers.get(a[0])?.name??"").localeCompare(signedPlayers.get(b[0])?.name??""))[0];
   const topScorer=leader&&signedPlayers.has(leader[0])?{player:{_id:leader[0],name:signedPlayers.get(leader[0])!.name,profilePic:signedPlayers.get(leader[0])!.profilePic},goals:leader[1]}:null;
