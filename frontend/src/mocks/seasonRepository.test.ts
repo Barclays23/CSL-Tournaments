@@ -12,6 +12,12 @@ import {
 
 const correctedKickoff = "2026-11-19T12:15:00.000Z";
 
+function responseRefId(value: unknown): string | null {
+  if (typeof value === "string") return value;
+  if (value && typeof value === "object" && "_id" in value) return String((value as { _id: unknown })._id);
+  return null;
+}
+
 function expectCode(action: () => unknown, code: string): Promise<void> {
   return assert.rejects(
     async () => {
@@ -1061,7 +1067,7 @@ test("mock group official results support home wins, draws and away wins without
     assert.equal(response.data.status, "completed");
     assert.equal(response.data.resolution?.decision, "official_result");
     assert.deepEqual(response.data.resolution?.officialResult, { homeScore: outcome.homeScore, awayScore: outcome.awayScore });
-    assert.equal(response.data.winnerSeasonTeamRef, outcome.winner === "home" ? match.homeSeasonTeamRef : outcome.winner === "away" ? match.awaySeasonTeamRef : null);
+    assert.equal(responseRefId(response.data.winnerSeasonTeamRef), outcome.winner === "home" ? match.homeSeasonTeamRef : outcome.winner === "away" ? match.awaySeasonTeamRef : null);
     assert.equal(response.data.goals.length, 0, "Official scores must not create player goal events");
   }
 });
@@ -1086,7 +1092,7 @@ test("mock knockout official result eliminates the losing SeasonTeam exactly onc
     reason: "Committee confirmed the quarter-final winner",
   });
   assert.equal(response.data.status, "completed");
-  assert.equal(response.data.winnerSeasonTeamRef, match.homeSeasonTeamRef);
+  assert.equal(responseRefId(response.data.winnerSeasonTeamRef), match.homeSeasonTeamRef);
   assert.equal(loser.status, "eliminated");
   assert.equal(loser.participationHistory?.length, originalHistoryCount + 1);
   assert.match(loser.participationHistory?.at(-1)?.reason ?? "", /Match 990 \(quarter_final\)/);
@@ -1114,7 +1120,7 @@ test("mock semifinal official result records the winner but keeps both semifinal
   const response = await seasonPreviewRepository.resolveSeasonMatch(seasonId, match._id, {
     decision: "official_result", homeScore: 2, awayScore: 1, reason: "Committee confirmed semifinal result",
   });
-  assert.equal(response.data.winnerSeasonTeamRef, home._id);
+  assert.equal(responseRefId(response.data.winnerSeasonTeamRef), home._id);
   assert.equal(home.status, "active");
   assert.equal(away.status, "active");
   assert.equal(away.participationHistory?.some(entry => entry.toStatus === "eliminated"), false);
