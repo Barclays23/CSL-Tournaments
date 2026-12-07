@@ -859,7 +859,7 @@ function populatedSeasonMatch(
       const awayScore = matchScore(match, match.awaySeasonTeamRef);
       if (match.stage === "group" || match.winnerSeasonTeamRef || match.tossDecision || !match.actualStartedAt || match.clock.isRunning || homeScore !== awayScore) return false;
       if (match.status !== "live" && match.status !== "abandoned") return false;
-      if (match.status === "abandoned" && match.resolution && match.resolution.decision !== "pending") return false;
+      if (match.status === "abandoned" && match.resolution?.decision !== "pending") return false;
       if (match.penaltyShootout?.status === "completed") return false;
       if (match.phase === "regular_full_time") return !match.tieBreakingRules.extraTime.isAllowed && !match.tieBreakingRules.penaltyShootout.isAllowed;
       if (match.phase === "extra_time_completed") return match.tieBreakingRules.extraTime.isAllowed && !match.tieBreakingRules.penaltyShootout.isAllowed;
