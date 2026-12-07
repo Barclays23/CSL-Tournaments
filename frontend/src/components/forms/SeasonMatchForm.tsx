@@ -270,7 +270,7 @@ export function SeasonMatchForm({
                   }}
                 >
                   <option value="">Choose stage</option>
-                  {STAGES.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}
+                  {STAGES.filter((item) => item.value === "group" || item.value === "third_place" ? item.value === "group" || (season?.thirdPlaceMatchEnabled ?? true) && (season?.knockoutStages ?? ["round_of_16", "quarter_final", "semi_final", "final"]).includes("semi_final") : (season?.knockoutStages ?? ["round_of_16", "quarter_final", "semi_final", "final"]).includes(item.value) || item.value === field.value).map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}
                 </Select>
               )}
             />
