@@ -834,10 +834,44 @@ export function MatchStatusManager({
                 </p>
               ) : null}
               {match.status === "abandoned" || match.status === "cancelled" ? (
-                <p className="text-sm text-muted">
-                  This Match is terminal and cannot be reopened through normal
-                  controls.
-                </p>
+                <div className="grid gap-2 rounded-xl border border-info/30 bg-info/5 p-3 text-sm">
+                  <p className="font-semibold text-fg">
+                    This Match is terminal and cannot be reopened through normal
+                    controls.
+                  </p>
+                  {!match.resolution || match.resolution.decision === "pending" ? (
+                    <p className="text-muted">
+                      <span className="font-semibold text-info">Next step:</span>{" "}
+                      A committee decision is still required. Scroll to the{" "}
+                      <span className="font-semibold text-fg">Match Resolution</span>{" "}
+                      section on this page to reschedule (cancelled matches),
+                      resume or replay (abandoned matches), record an official
+                      result, or void the fixture. Until it is resolved, group-stage
+                      finalization and knockout fixture management may remain
+                      blocked.
+                    </p>
+                  ) : match.resolution.decision === "resume" &&
+                    match.status === "abandoned" ? (
+                    <p className="text-muted">
+                      <span className="font-semibold text-info">Next step:</span>{" "}
+                      Continuation has been approved. Go to the{" "}
+                      <span className="font-semibold text-fg">Match Resolution</span>{" "}
+                      section to start the match when its scheduled continuation
+                      time is due.
+                    </p>
+                  ) : (
+                    <p className="text-muted">
+                      Committee decision recorded:{" "}
+                      <span className="font-semibold text-fg">
+                        {match.resolution.decision.replaceAll("_", " ")}
+                      </span>
+                      . Check the{" "}
+                      <span className="font-semibold text-fg">Match Resolution</span>{" "}
+                      section below for its details. This fixture can count toward
+                      group-stage finalization only when its resolution is eligible.
+                    </p>
+                  )}
+                </div>
               ) : null}
               {!canManage &&
               !["completed", "abandoned", "cancelled"].includes(match.status) ? (
@@ -979,6 +1013,22 @@ export function MatchStatusManager({
               </li>
               <li>Abandon a started Match that will not resume.</li>
               <li>Cancel only before the Match starts.</li>
+              <li>
+                Cancelled and abandoned fixtures require a committee decision in
+                the Match Resolution section. Choose the appropriate outcome:
+                reschedule, resume, replay, official result or void (available
+                choices depend on the fixture status).
+              </li>
+              <li>
+                An unresolved fixture can prevent group-stage finalization. Knockout
+                fixtures cannot be created or updated until every group fixture has
+                an eligible final outcome.
+              </li>
+              <li>
+                If Resume is approved for an abandoned Match, return to Match
+                Resolution and use its continuation action when the scheduled
+                kickoff is due. Do not use the normal Match Status controls.
+              </li>
               <li>
                 Pause does not change Match status or phase. Paused time is
                 excluded when the clock resumes.
