@@ -515,7 +515,7 @@ export class SeasonMatchService implements ISeasonMatchService {
     return this.persistOperation(match, {
       status: "completed",
       winnerSeasonTeamRef: new Types.ObjectId(input.winnerSeasonTeamRef),
-      tossDecision: { winnerSeasonTeamRef: new Types.ObjectId(input.winnerSeasonTeamRef), reason, decidedAt: new Date(), decidedBy: actorRef },
+      tossDecision: { decision: "toss", winnerSeasonTeamRef: new Types.ObjectId(input.winnerSeasonTeamRef), reason, decidedAt: new Date(), decidedBy: actorRef },
     }, "toss_decision", actor, reason, false, false, undefined, changes);
   }
 
