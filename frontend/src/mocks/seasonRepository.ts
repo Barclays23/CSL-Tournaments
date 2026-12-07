@@ -3981,6 +3981,12 @@ export const seasonPreviewRepository = {
       fail(409, "Season name already exists");
     if (input.startDate && input.endDate && input.endDate < input.startDate)
       fail(422, "End date must be on or after start date");
+    const knockoutStages = input.knockoutStages ?? ["round_of_16", "quarter_final", "semi_final", "final"];
+    const stagePositions = knockoutStages.map((stage) => ["round_of_16", "quarter_final", "semi_final", "final"].indexOf(stage));
+    const thirdPlaceEnabled = input.thirdPlaceMatchEnabled ?? true;
+    if (!knockoutStages.length || new Set(knockoutStages).size !== knockoutStages.length || stagePositions.some((position, index) => position < 0 || (index > 0 && position <= stagePositions[index - 1])) || knockoutStages.at(-1) !== "final" || (thirdPlaceEnabled && !knockoutStages.includes("semi_final"))) {
+      fail(422, "Invalid knockout format. Select unique stages in the correct order, include Final, and enable third-place only with Semi-Final.", "INVALID_KNOCKOUT_FORMAT");
+    }
     const date = now();
     const season: MockSeason = {
       _id: newId(),
