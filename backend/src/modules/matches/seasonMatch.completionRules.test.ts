@@ -213,6 +213,7 @@ test("a valid knockout shootout determines the winner without changing normal-ti
     calculateCompletedMatchWinner(
       completedMatch({
         stage: "final",
+        phase: "penalty_shootout_completed",
         goals: [normalGoal(home), normalGoal(away)],
         penaltyShootout: recordedShootout,
         tieBreakingRules: {
@@ -233,6 +234,7 @@ test("invalid completed shootouts are rejected when tied or inconsistent with su
       calculateCompletedMatchWinner(
         completedMatch({
           stage: "final",
+          phase: "penalty_shootout_completed",
           goals: [normalGoal(home), normalGoal(away)],
           penaltyShootout: shootout({ homeTeamScore: 3, awayTeamScore: 3 }),
           tieBreakingRules: {
@@ -251,6 +253,7 @@ test("invalid completed shootouts are rejected when tied or inconsistent with su
       calculateCompletedMatchWinner(
         completedMatch({
           stage: "final",
+          phase: "penalty_shootout_completed",
           goals: [normalGoal(home), normalGoal(away)],
           penaltyShootout: shootout({
             homeTeamScore: 4,
@@ -282,6 +285,7 @@ test("shootout scores must be non-negative whole numbers", () => {
       calculateCompletedMatchWinner(
         completedMatch({
           stage: "final",
+          phase: "penalty_shootout_completed",
           goals: [normalGoal(home), normalGoal(away)],
           penaltyShootout: shootout({ homeTeamScore: -1 }),
         }),
