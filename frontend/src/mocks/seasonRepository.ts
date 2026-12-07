@@ -855,8 +855,8 @@ function populatedSeasonMatch(
     resolution: match.resolution ?? null,
     tossDecision: match.tossDecision ?? null,
     tossEligible: (() => {
-      const homeScore = match.goals.filter(goal => goal.scoringSeasonTeamRef === match.homeSeasonTeamRef).length;
-      const awayScore = match.goals.filter(goal => goal.scoringSeasonTeamRef === match.awaySeasonTeamRef).length;
+      const homeScore = matchScore(match, match.homeSeasonTeamRef);
+      const awayScore = matchScore(match, match.awaySeasonTeamRef);
       if (match.stage === "group" || match.winnerSeasonTeamRef || match.tossDecision || !match.actualStartedAt || homeScore !== awayScore) return false;
       if (match.status !== "live" && match.status !== "abandoned") return false;
       if (match.status === "abandoned" && match.resolution && match.resolution.decision !== "pending") return false;
@@ -2171,8 +2171,8 @@ export const seasonPreviewRepository = {
     if (match.stage === "group") fail(409, "Toss decisions are disabled for Group-stage matches until the tournament points rule is explicitly defined.", "GROUP_TOSS_NOT_CONFIGURED");
     if (match.tossDecision) fail(409, "This Match already has a Toss decision.", "MATCH_ALREADY_DECIDED_BY_TOSS");
     if (match.winnerSeasonTeamRef) fail(409, "This Match already has a valid winner.", "MATCH_WINNER_ALREADY_EXISTS");
-    const homeScore = match.goals.filter(goal => goal.scoringSeasonTeamRef === match.homeSeasonTeamRef).length;
-    const awayScore = match.goals.filter(goal => goal.scoringSeasonTeamRef === match.awaySeasonTeamRef).length;
+    const homeScore = matchScore(match, match.homeSeasonTeamRef);
+    const awayScore = matchScore(match, match.awaySeasonTeamRef);
     const eligible = (() => {
       if (!match.actualStartedAt || homeScore !== awayScore || (match.status !== "live" && match.status !== "abandoned")) return false;
       if (match.status === "abandoned" && match.resolution && match.resolution.decision !== "pending") return false;
