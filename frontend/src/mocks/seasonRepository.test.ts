@@ -1093,8 +1093,9 @@ test("mock knockout official result eliminates the losing SeasonTeam exactly onc
   });
   assert.equal(response.data.status, "completed");
   assert.equal(responseRefId(response.data.winnerSeasonTeamRef), match.homeSeasonTeamRef);
-  assert.equal(loser.status, "eliminated");
-  assert.equal(readSeasonDb().seasonTeams.find(team => team._id === match.awaySeasonTeamRef)?.participationHistory?.length, originalHistoryCount + 1);
+  const updatedLoser = readSeasonDb().seasonTeams.find(team => team._id === match.awaySeasonTeamRef)!;
+  assert.equal(updatedLoser.status, "eliminated");
+  assert.equal(updatedLoser.participationHistory?.length, originalHistoryCount + 1);
   assert.match(loser.participationHistory?.at(-1)?.reason ?? "", /Match 990 \(quarter_final\)/);
   await expectCode(
     () => seasonPreviewRepository.resolveSeasonMatch(seasonId, match._id, {
