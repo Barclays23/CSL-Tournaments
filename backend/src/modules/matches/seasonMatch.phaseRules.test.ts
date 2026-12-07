@@ -52,20 +52,20 @@ test("Regular Full Time supports all four independent Extra Time and shootout co
     getRegularFullTimeOutcome("final", rules(false, false), 1, 1),
     "complete",
   );
-  for (const deciding of [
+  for (const tieBreakingRules of [
     rules(true, true),
     rules(true, false),
     rules(false, true),
     rules(false, false),
   ]) {
     assert.equal(
-      getRegularFullTimeOutcome("final", deciding, 2, 1),
+      getRegularFullTimeOutcome("final", tieBreakingRules, 2, 1),
       "complete",
     );
   }
 });
 
-test("Group Stage always completes at regular time without extra deciding stages", () => {
+test("Group Stage always completes at regular time without Extra Time or Penalty Shootout", () => {
   assert.equal(
     getRegularFullTimeOutcome("group", rules(false, false), 1, 1),
     "complete",
@@ -124,13 +124,13 @@ test("each timed period and break transition accepts only the next referee-contr
     ["extra_time_completed", "start_penalty_shootout", rules(true, true)],
     ["penalty_shootout", "complete_penalty_shootout", rules(false, true)],
   ];
-  for (const [phase, action, deciding] of permitted) {
+  for (const [phase, action, tieBreakingRules] of permitted) {
     assert.doesNotThrow(
       () =>
         assertPhaseTransitionAllowed(
           state(
             phase,
-            deciding,
+            tieBreakingRules,
             "final",
             phase === "penalty_shootout"
               ? {
@@ -150,7 +150,7 @@ test("each timed period and break transition accepts only the next referee-contr
   }
 });
 
-test("out-of-order transitions, untied deciding stages and disabled rules are rejected", () => {
+test("out-of-order transitions, untied tie-breaking stages and disabled rules are rejected", () => {
   errorCode(
     () =>
       assertPhaseTransitionAllowed(

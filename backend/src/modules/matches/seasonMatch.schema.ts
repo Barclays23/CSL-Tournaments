@@ -138,7 +138,7 @@ export const seasonMatchRescheduleSchema = z
   })
   .strict();
 
-export const decidingRulesUpdateSchema = z.object({
+export const tieBreakingRulesUpdateSchema = z.object({
   tieBreakingRules,
   reason: z.string().trim().min(3).max(1000).optional(),
 }).strict();

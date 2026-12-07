@@ -17,7 +17,7 @@ function sameShootout(a: MatchTieBreakingRules["penaltyShootout"], b: MatchTieBr
   return a.isAllowed === b.isAllowed;
 }
 
-export function MatchDecidingRulesSection({
+export function MatchTieBreakingRulesSection({
   seasonId,
   season,
   match,
@@ -74,9 +74,9 @@ export function MatchDecidingRulesSection({
       onMatchUpdated(response.data);
       setDraft(response.data.tieBreakingRules);
       setReason("");
-      toast.success("Match Tie-Breaking Rules updated");
+      toast.success("Tie-Breaking Rules updated");
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Unable to update Match Tie-Breaking Rules");
+      toast.error(error instanceof Error ? error.message : "Unable to update Tie-Breaking Rules");
     } finally {
       setSaving(false);
     }
@@ -90,7 +90,7 @@ export function MatchDecidingRulesSection({
 
   return (
     <CollapsibleSection
-      title="Match Tie-Breaking Rules"
+      title="Tie-Breaking Rules"
       description="Effective Extra Time and Penalty Shootout rules for this fixture."
       icon={ICONS.shield}
       tone="info"
@@ -145,16 +145,16 @@ export function MatchDecidingRulesSection({
               onChange={(event) => setDraft((current) => ({ ...current, penaltyShootout: { isAllowed: event.target.checked } }))} />
             Allow Penalty Shootout for this Match
           </label>
-          {shootoutStarted ? <p className="mt-2 text-xs text-muted">The match tie-breaking-rules section is locked because the Penalty Shootout has started.</p> : null}
+          {shootoutStarted ? <p className="mt-2 text-xs text-muted">Tie-Breaking Rules are locked because the Penalty Shootout has started.</p> : null}
         </section>
       </div>
 
-      {!isAdmin ? <p className="mt-3 text-xs text-muted">Only administrators can edit Match Tie-Breaking Rules.</p> : null}
+      {!isAdmin ? <p className="mt-3 text-xs text-muted">Only administrators can edit Tie-Breaking Rules.</p> : null}
       {reasonRequired && !entireSectionLocked ? (
         <div className={`mt-3 rounded-xl border p-3 ${tReason.section} ${tReason.labels}`}>
           <label className="block text-sm">
             Change reason <span className="text-danger">*</span>
-            <Textarea className={`mt-1 ${tReason.input}`} rows={2} maxLength={1000} value={reason} disabled={saving} onChange={(event) => setReason(event.target.value)} placeholder="Explain why the deciding rules are being changed." />
+            <Textarea className={`mt-1 ${tReason.input}`} rows={2} maxLength={1000} value={reason} disabled={saving} onChange={(event) => setReason(event.target.value)} placeholder="Explain why the tie-breaking rules are being changed." />
             <span className="mt-1 block text-xs font-normal text-muted">Required after actual kickoff (minimum 3 characters).</span>
           </label>
         </div>
@@ -162,7 +162,7 @@ export function MatchDecidingRulesSection({
       {!entireSectionLocked && (extraTimeLocked || shootoutLocked) ? <p className="mt-2 text-xs text-muted">Settings already locked by a phase transition cannot be changed by editing the other option.</p> : null}
       {isAdmin && !entireSectionLocked ? (
         <div className="mt-4 flex justify-end">
-          <Button size="sm" disabled={saving || !hasChanges || !validDuration || (reasonRequired && reason.trim().length < 3)} onClick={() => void save()}>{saving ? "Saving…" : "Save deciding rules"}</Button>
+          <Button size="sm" disabled={saving || !hasChanges || !validDuration || (reasonRequired && reason.trim().length < 3)} onClick={() => void save()}>{saving ? "Saving…" : "Save Tie-Breaking Rules"}</Button>
         </div>
       ) : null}
 

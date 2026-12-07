@@ -208,6 +208,7 @@ export type MatchAuditAction =
   | "phase_transition"
   | "phase_correction"
   | "status_change"
+  | "tie_breaking_rules_change"
   | "deciding_rules_change"
   | "actual_kickoff_correction"
   | "clock_correction"

@@ -58,7 +58,7 @@ test("match card schema rejects invalid references and unsupported card types", 
   );
 });
 
-test("match duration and deciding rules enforce regular and Extra Time duration constraints", () => {
+test("match duration and tie-breaking rules enforce regular and Extra Time duration constraints", () => {
   for (const duration of [10, 30, 120])
     assert.equal(
       seasonMatchCreateSchema.safeParse({

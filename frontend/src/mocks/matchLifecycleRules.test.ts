@@ -59,7 +59,7 @@ test("a tied Group Stage fixture completes as a draw regardless of legacy draw t
   assert.throws(() => calculateMockCompletedWinner(base, season({ pointsRules: null }), failure),
     (error: unknown) => isMockError(error, 409, "SEASON_POINTS_RULES_UNAVAILABLE"));
   assert.throws(() => calculateMockCompletedWinner({ ...base, penaltyShootout: { status: "completed", homeTeamScore: 2, awayTeamScore: 1, kicks: [] } }, season(), failure),
-    (error: unknown) => isMockError(error, 422, "GROUP_DECIDING_RULES"));
+    (error: unknown) => isMockError(error, 422, "GROUP_TIE_BREAKING_RULES"));
 });
 
 test("completed group result calculates winner from goal events only", () => {

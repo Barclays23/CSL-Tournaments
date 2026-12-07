@@ -39,16 +39,16 @@ export function getLiveMatchConflictingTeamIds(
 }
 
 
-export interface FixtureStageDecidingDefaults {
+export interface FixtureStageTieBreakingDefaults {
   extraTime: { isAllowedByDefault: boolean; defaultDurationMinutes: number };
   penaltyShootout: { isAllowedByDefault: boolean };
 }
 
-export function resolveFixtureDecidingRulesForStage(
+export function resolveFixtureTieBreakingRulesForStage(
   previousStage: import("./seasonMatch.types.js").SeasonMatchStage,
   nextStage: import("./seasonMatch.types.js").SeasonMatchStage,
   current: import("./seasonMatch.types.js").MatchTieBreakingRules,
-  defaults: FixtureStageDecidingDefaults,
+  defaults: FixtureStageTieBreakingDefaults,
 ): import("./seasonMatch.types.js").MatchTieBreakingRules {
   if (nextStage === "group") {
     return {

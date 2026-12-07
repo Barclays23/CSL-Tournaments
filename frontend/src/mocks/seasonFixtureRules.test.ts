@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { getMockFixtureGroupReadinessBlockers, hasMockMatchIncidents, resolveMockFixtureDecidingRulesForStage, isMockActiveFixtureVenue } from "./seasonFixtureRules.js";
+import { getMockFixtureGroupReadinessBlockers, hasMockMatchIncidents, resolveMockFixtureTieBreakingRulesForStage, isMockActiveFixtureVenue } from "./seasonFixtureRules.js";
 
 test("fixture readiness rejects a participating team without a valid group", () => {
   const blockers = getMockFixtureGroupReadinessBlockers({
@@ -45,14 +45,14 @@ test("recorded goals, cards, shootout kicks and corrections prevent match deleti
 });
 
 
-test("mock knockout to Group Stage disables both deciding options for all combinations", () => {
+test("mock knockout to Group Stage disables both tie-breaking options for all combinations", () => {
   for (const flags of [
     { extraTime: true, penaltyShootout: true },
     { extraTime: true, penaltyShootout: false },
     { extraTime: false, penaltyShootout: true },
     { extraTime: false, penaltyShootout: false },
   ]) {
-    assert.deepEqual(resolveMockFixtureDecidingRulesForStage("final", "group", {
+    assert.deepEqual(resolveMockFixtureTieBreakingRulesForStage("final", "group", {
       extraTime: { isAllowed: flags.extraTime, durationMinutes: 16 },
       penaltyShootout: { isAllowed: flags.penaltyShootout },
     }, {
@@ -66,7 +66,7 @@ test("mock knockout to Group Stage disables both deciding options for all combin
 });
 
 test("mock Group Stage to knockout restores Season defaults", () => {
-  assert.deepEqual(resolveMockFixtureDecidingRulesForStage("group", "semi_final", {
+  assert.deepEqual(resolveMockFixtureTieBreakingRulesForStage("group", "semi_final", {
     extraTime: { isAllowed: false, durationMinutes: 16 },
     penaltyShootout: { isAllowed: false },
   }, {

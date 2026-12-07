@@ -188,9 +188,9 @@ export function SeasonConfigurationFields({
         </div>
       </Section>
 
-      <Section icon={ShieldCheck} title="Match and standings rules" description="Group Stage draws are always allowed. Knockout deciding rules are configured independently on each fixture.">
+      <Section icon={ShieldCheck} title="Match and standings rules" description="Group Stage draws are always allowed. Knockout tie-breaking rules are configured independently on each fixture.">
         <div>
-          <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted">Match outcomes</p>
+          <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted">Match Timing & Tie-Breaking Defaults</p>
           <div className="grid gap-3 sm:grid-cols-2">
             <NumberField label="Default regular match duration (minutes)" value={value.defaultMatchDurationMinutes} min={10} max={120} step={2} required disabled={matchDisabled} error={regularDurationError}
               onChange={(next) => onChange("defaultMatchDurationMinutes", next)} />

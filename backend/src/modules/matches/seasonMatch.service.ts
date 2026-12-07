@@ -1,6 +1,6 @@
 import { getFixtureGroupReadinessBlockers } from "./seasonMatch.readiness.js";
 import { Types } from "mongoose";
-import { getPairFixtureError, isActiveFixtureVenue, resolveFixtureDecidingRulesForStage } from "./seasonMatch.fixtureRules.js";
+import { getPairFixtureError, isActiveFixtureVenue, resolveFixtureTieBreakingRulesForStage } from "./seasonMatch.fixtureRules.js";
 import { hasRecordedMatchIncidents } from "./seasonMatch.deletion.js";
 import {
   assertStageMatchesResolved,
@@ -233,7 +233,7 @@ export class SeasonMatchService implements ISeasonMatchService {
       throw new AppError("A Match can only start while its Season is Active.", 409, "SEASON_NOT_ACTIVE");
     }
     if (!match.tieBreakingRules || (match.stage === "group" && (match.tieBreakingRules.extraTime.isAllowed || match.tieBreakingRules.penaltyShootout.isAllowed))) {
-      throw new AppError("The saved deciding rules are invalid for this fixture.", 409, "MATCH_TIE-BREAKING_RULES_INVALID");
+      throw new AppError("The saved tie-breaking rules are invalid for this fixture.", 409, "MATCH_TIE_BREAKING_RULES_INVALID");
     }
     const now = new Date();
     const clock = startTimedPeriodClock(match.clock, "first_half", now);
@@ -389,19 +389,19 @@ export class SeasonMatchService implements ISeasonMatchService {
     }
     if (!match.actualStartedAt) throw new AppError("A Match cannot be completed before its actual kickoff.", 409, "MATCH_NOT_STARTED");
     if (!["regular_full_time", "extra_time_completed", "penalty_shootout_completed"].includes(match.phase ?? "")) {
-      throw new AppError("Complete all required timed periods and deciding stages before completing the Match.", 409, "MATCH_PHASE_INCOMPLETE");
+      throw new AppError("Complete all required timed periods and tie-breaking stages before completing the Match.", 409, "MATCH_PHASE_INCOMPLETE");
     }
     const season = await this._seasonMatchRepo.findSeason(String(match.seasonRef));
     if (!season?.matchRules) throw new AppError("Season match rules are unavailable.", 409, "SEASON_RULES_UNAVAILABLE");
     const score = this.score(match);
     if (match.stage === "group") {
       if (match.tieBreakingRules.extraTime.isAllowed || match.tieBreakingRules.penaltyShootout.isAllowed || match.phase !== "regular_full_time") {
-        throw new AppError("A group-stage Match must finish after Regular Full Time without extra deciding stages.", 409, "GROUP_DECIDING_RULES");
+        throw new AppError("A group-stage Match must finish after Regular Full Time without Extra Time or Penalty Shootout.", 409, "GROUP_TIE_BREAKING_RULES");
       }
     } else if (match.phase === "regular_full_time") {
       const outcome = getRegularFullTimeOutcome(match.stage, match.tieBreakingRules, score.homeScore, score.awayScore);
       if (outcome !== "complete") {
-        throw new AppError("This Match still requires its configured deciding stage.", 409, outcome === "extra_time" ? "EXTRA_TIME_REQUIRED" : "SHOOTOUT_REQUIRED");
+        throw new AppError("This Match still requires its configured tie-breaking stage.", 409, outcome === "extra_time" ? "EXTRA_TIME_REQUIRED" : "SHOOTOUT_REQUIRED");
       }
     } else if (match.phase === "extra_time_completed") {
       const outcome = getExtraTimeOutcome(match.tieBreakingRules, score.homeScore, score.awayScore);
@@ -424,12 +424,12 @@ export class SeasonMatchService implements ISeasonMatchService {
     }, "status_change", actor, "Match completed after all required stages were resolved.");
   }
 
-  async updateTieBreakingRules(id: string, input: import("./seasonMatch.dto.js").UpdateMatchDecidingRulesDto, actor?: string): Promise<SeasonMatchResponseDto> {
+  async updateTieBreakingRules(id: string, input: import("./seasonMatch.dto.js").UpdateMatchTieBreakingRulesDto, actor?: string): Promise<SeasonMatchResponseDto> {
     const match = await this.requireMatchAndActiveSeason(id);
-    if (match.status === "completed" || match.phase === "full_time") throw new AppError("Completed Match tie rules are read-only.", 409, "MATCH_TIE-BREAKING_RULES_LOCKED");
+    if (match.status === "completed" || match.phase === "full_time") throw new AppError("Completed Match tie-breaking rules are read-only.", 409, "MATCH_TIE_BREAKING_RULES_LOCKED");
     const requested = input.tieBreakingRules;
     if (match.stage === "group" && (requested.extraTime.isAllowed || requested.penaltyShootout.isAllowed)) {
-      throw new AppError("Group-stage fixtures must always have Extra Time and Penalty Shootout disabled.", 422, "GROUP_DECIDING_RULES");
+      throw new AppError("Group-stage fixtures must always have Extra Time and Penalty Shootout disabled.", 422, "GROUP_TIE_BREAKING_RULES");
     }
     const extraTimeStarted = ["extra_time_first_half", "extra_time_half_time", "extra_time_second_half", "extra_time_completed", "penalty_shootout", "penalty_shootout_completed", "full_time"].includes(match.phase ?? "")
       || match.clock.periodElapsedSecondsByPeriod.extraTimeFirstHalf > 0
@@ -448,12 +448,12 @@ export class SeasonMatchService implements ISeasonMatchService {
       requested.extraTime.isAllowed !== match.tieBreakingRules.extraTime.isAllowed
       || requested.extraTime.durationMinutes !== match.tieBreakingRules.extraTime.durationMinutes
     )) throw new AppError("Extra Time rules are locked once Extra Time starts.", 409, "EXTRA_TIME_RULES_LOCKED");
-    if (shootoutStarted) throw new AppError("All deciding rules are locked once a Penalty Shootout starts.", 409, "MATCH_TIE-BREAKING_RULES_LOCKED");
+    if (shootoutStarted) throw new AppError("All tie-breaking rules are locked once a Penalty Shootout starts.", 409, "MATCH_TIE_BREAKING_RULES_LOCKED");
     if (!Number.isSafeInteger(requested.extraTime.durationMinutes) || requested.extraTime.durationMinutes <= 0 || requested.extraTime.durationMinutes % 2 !== 0) {
       throw new AppError("Extra Time duration must be a positive even number of minutes.", 422, "INVALID_EXTRA_TIME_DURATION");
     }
-    if (match.actualStartedAt && !input.reason?.trim()) throw new AppError("A reason is required when deciding rules are changed after kickoff.", 422, "MATCH_AUDIT_REASON_REQUIRED");
-    return this.persistOperation(match, { tieBreakingRules: requested }, "deciding_rules_change", actor, input.reason?.trim() ?? null);
+    if (match.actualStartedAt && !input.reason?.trim()) throw new AppError("A reason is required when tie-breaking rules are changed after kick-off.", 422, "MATCH_AUDIT_REASON_REQUIRED");
+    return this.persistOperation(match, { tieBreakingRules: requested }, "tie_breaking_rules_change", actor, input.reason?.trim() ?? null);
   }
 
   async changeStatus(id: string, input: import("./seasonMatch.dto.js").MatchStatusActionDto, actor?: string): Promise<SeasonMatchResponseDto> {
@@ -843,7 +843,7 @@ export class SeasonMatchService implements ISeasonMatchService {
       extraTime:{isAllowed:input.tieBreakingRules?.extraTime.isAllowed??season.matchRules.extraTime.isAllowedByDefault,durationMinutes:input.tieBreakingRules?.extraTime.durationMinutes??season.matchRules.extraTime.defaultDurationMinutes},
       penaltyShootout:{isAllowed:input.tieBreakingRules?.penaltyShootout.isAllowed??season.matchRules.penaltyShootout.isAllowedByDefault},
     };
-    if(input.stage==="group"&&(tieBreakingRules.extraTime.isAllowed||tieBreakingRules.penaltyShootout.isAllowed))throw new AppError("Group-stage fixtures cannot enable Extra Time or Penalty Shootout",422,"GROUP_DECIDING_RULES");
+    if(input.stage==="group"&&(tieBreakingRules.extraTime.isAllowed||tieBreakingRules.penaltyShootout.isAllowed))throw new AppError("Group-stage fixtures cannot enable Extra Time or Penalty Shootout",422,"GROUP_TIE_BREAKING_RULES");
     const fields: SeasonMatchFields = {
       seasonRef: new Types.ObjectId(seasonId),
       matchNumber: input.matchNumber,
@@ -892,7 +892,7 @@ export class SeasonMatchService implements ISeasonMatchService {
     if (!existing) throw new AppError("Match not found", 404, "MATCH_NOT_FOUND");
     const allowedFields = new Set(["matchNumber", "roundNumber", "stage", "groupRef", "kickoffAt", "venueRef", "homeSeasonTeamRef", "awaySeasonTeamRef", "notes", "matchDurationMinutes"]);
     const unsupportedFields = Object.keys(input).filter(field => !allowedFields.has(field));
-    if (unsupportedFields.length) throw new AppError("Match status, phase, clock, deciding rules and shootout must use their dedicated Match operations.", 422, "MATCH_OPERATION_REQUIRES_DEDICATED_ENDPOINT");
+    if (unsupportedFields.length) throw new AppError("Match status, phase, clock, tie-breaking rules and shootout must use their dedicated Match operations.", 422, "MATCH_OPERATION_REQUIRES_DEDICATED_ENDPOINT");
     if (["completed", "cancelled", "abandoned"].includes(existing.status)) {
       throw new AppError("Completed, Cancelled and Abandoned matches are terminal. Use the audited correction workflow where permitted.", 409, "MATCH_TERMINAL");
     }
@@ -965,7 +965,7 @@ export class SeasonMatchService implements ISeasonMatchService {
     if (input.matchDurationMinutes !== undefined) data.matchDurationMinutes = input.matchDurationMinutes;
     if (stage !== existing.stage) {
       if (!season.matchRules) throw new AppError("Season match defaults are unavailable for fixture stage conversion.", 409, "SEASON_RULES_UNAVAILABLE");
-      data.tieBreakingRules = resolveFixtureDecidingRulesForStage(
+      data.tieBreakingRules = resolveFixtureTieBreakingRulesForStage(
         existing.stage,
         stage,
         existing.tieBreakingRules,

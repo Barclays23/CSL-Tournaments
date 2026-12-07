@@ -4,7 +4,7 @@ import { getRequiredRouteParam } from "../../shared/utils/routeParams.js";
 import {
   seasonGoalSchema, seasonMatchCreateSchema, seasonMatchQuerySchema, seasonMatchUpdateSchema,
   seasonMatchRescheduleSchema, seasonMatchCorrectionSchema, seasonMatchCardSchema,
-  decidingRulesUpdateSchema, matchStatusActionSchema, actualKickoffCorrectionSchema,
+  tieBreakingRulesUpdateSchema, matchStatusActionSchema, actualKickoffCorrectionSchema,
   matchClockCorrectionSchema, matchShootoutUpdateSchema, matchPhaseTransitionSchema,
   matchPhaseCorrectionSchema,
   matchEventDeleteSchema, pauseMatchClockSchema, undoAccidentalStartSchema, resolveSeasonMatchSchema,
@@ -72,7 +72,7 @@ export class SeasonMatchController {
   };
   updateTieBreakingRules = async (req: Request, res: Response, next: NextFunction) => {
     try {
-      const input = decidingRulesUpdateSchema.parse(req.body);
+      const input = tieBreakingRulesUpdateSchema.parse(req.body);
       res.status(200).json(ApiResponse.success("Match tie-breaking rules updated", await this.service.updateTieBreakingRules(this.matchId(req), input, this.actor(req))));
     } catch (error) { next(error); }
   };

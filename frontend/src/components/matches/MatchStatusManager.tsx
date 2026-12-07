@@ -928,7 +928,7 @@ export function MatchStatusManager({
                   {!phaseAction && !canComplete && !timedPhase ? (
                     <p className="text-xs text-muted">
                       No phase transition is currently available. Check the
-                      deciding rules and shootout status.
+                      tie-breaking rules and shootout status.
                     </p>
                   ) : null}
                 </div>
@@ -970,7 +970,7 @@ export function MatchStatusManager({
             </summary>
             <ul className="mt-3 list-disc space-y-1 pl-5 leading-relaxed text-muted marker:text-info">
               <li>
-                Complete only after all required phases and deciding stages have
+                Complete only after all required phases and tie-breaking stages have
                 been resolved.
               </li>
               <li>

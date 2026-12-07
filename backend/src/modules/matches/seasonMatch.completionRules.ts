@@ -195,9 +195,9 @@ export function calculateCompletedMatchWinner(
       );
     }
 
-    if (match.penaltyShootout || match.tieBreakingRules?.extraTime.isAllowed || match.tieBreakingRules?.penaltyShootout.isAllowed) throw new AppError("Group-stage matches cannot use Extra Time or Penalty Shootout.",422,"GROUP_DECIDING_RULES");
+    if (match.penaltyShootout || match.tieBreakingRules?.extraTime.isAllowed || match.tieBreakingRules?.penaltyShootout.isAllowed) throw new AppError("Group-stage matches cannot use Extra Time or Penalty Shootout.",422,"GROUP_TIE_BREAKING_RULES");
 
-    // Section 17 makes a tied Group Stage fixture a draw. Deciding stages
+    // Section 17 makes a tied Group Stage fixture a draw. Tie-breaking stages
     // are never used to manufacture a winner for a group-stage Match.
     if (score.homeScore === score.awayScore) return null;
 

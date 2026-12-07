@@ -129,9 +129,9 @@ export function calculateMockCompletedWinner(match: CompletionMatch, season: Com
     if (!points || ![points.win, points.draw, points.loss].every((value) => Number.isFinite(value) && value >= 0)) {
       fail(409, "Group-stage matches cannot be completed until valid win, draw and loss points are configured for the season.", "SEASON_POINTS_RULES_UNAVAILABLE");
     }
-    if (match.penaltyShootout || match.tieBreakingRules?.extraTime.isAllowed || match.tieBreakingRules?.penaltyShootout.isAllowed) fail(422,"Group-stage matches cannot use Extra Time or Penalty Shootout.","GROUP_DECIDING_RULES");
+    if (match.penaltyShootout || match.tieBreakingRules?.extraTime.isAllowed || match.tieBreakingRules?.penaltyShootout.isAllowed) fail(422,"Group-stage matches cannot use Extra Time or Penalty Shootout.","GROUP_TIE_BREAKING_RULES");
     // Section 17 requires Group Stage fixtures to complete as a draw when tied.
-    // Legacy season points toggles cannot introduce deciding stages or force a winner.
+    // Legacy season points toggles cannot introduce tie-breaking stages or force a winner.
     if (score.homeScore === score.awayScore) return null;
     return score.homeScore > score.awayScore ? homeId : awayId;
   }

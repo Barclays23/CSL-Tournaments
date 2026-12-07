@@ -454,7 +454,7 @@ test("mock repository rejects forward phase corrections in Group Stage", async (
   );
 });
 
-test("mock repository rejects forward corrections to disabled deciding stages", async () => {
+test("mock repository rejects forward corrections to disabled tie-breaking stages", async () => {
   const { seasonId, match } = seedMockSeasonMatch({
     stage: "final",
     phase: "regular_full_time",
