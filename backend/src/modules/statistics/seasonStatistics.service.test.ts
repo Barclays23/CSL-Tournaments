@@ -142,7 +142,7 @@ test("official results use official scores while real recorded goal events remai
     findSoldLots: async () => [],
     findTeam: async () => ({ _id: new Types.ObjectId(ids.homeTeam), name: "Home FC", shortName: "Hom", logo: null, status: "active" }),
     findSeasonTeam: async () => home,
-    findSquadLots: async () => [],
+    findSquadLots: async () => [{ seasonTeamRef: home, playerRef: players[0], playerPosition: "forward", jerseyNo: 9, purchasePrice: 100, isIconPlayer: false, isGoalkeeper: false, auctionStatus: "sold" }],
     findMatchesForSeasonTeam: async () => [liveMatch, officialMatch],
     findPlayersByIds: async (playerIds: string[]) => players.filter(player => playerIds.includes(String(player._id))),
   };
