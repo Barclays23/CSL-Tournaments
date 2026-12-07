@@ -10,6 +10,7 @@ import { SeasonModel } from "../seasons/season.model.js";
 import { SeasonTeamModel } from "../seasonTeams/seasonTeam.model.js";
 import type { SeasonTeamStatus } from "../seasonTeams/seasonTeam.types.js";
 import { knockoutEliminationReason } from "./seasonMatch.eliminationRules.js";
+import { SeasonMatchService } from "./seasonMatch.service.js";
 
 const uri = process.env.TEST_MONGODB_URI;
 const skipReason = uri ? false : "TEST_MONGODB_URI is not configured (requires a MongoDB replica set)";
@@ -162,6 +163,116 @@ test("MongoDB repository resolution and correction transactions", { skip: skipRe
   });
 
   const repository = new SeasonMatchRepository();
+  const service = new SeasonMatchService(repository);
+
+  await t.test("real service and repository persist all three group official-result outcomes", async () => {
+    for (const outcome of [
+      { homeScore: 2, awayScore: 0, winner: ids.home },
+      { homeScore: 1, awayScore: 1, winner: null },
+      { homeScore: 0, awayScore: 3, winner: ids.away },
+    ]) {
+      await clearAndSeed();
+      await SeasonModel.updateOne({ _id: ids.season }, { $set: { groupStageEnabled: true, isGroupStageCompleted: false } }).exec();
+      await SeasonMatchModel.updateOne(
+        { _id: ids.match },
+        {
+          $set: {
+            stage: "group",
+            groupRef: null,
+            status: "abandoned",
+            phase: "second_half",
+            actualStartedAt: new Date("2026-11-20T12:00:00.000Z"),
+            tieBreakingRules: { extraTime: { isAllowed: false, durationMinutes: 10 }, penaltyShootout: { isAllowed: false } },
+            resolution: { decision: "pending", reason: "Awaiting committee decision", decidedAt: null, decidedBy: null, officialResult: null, scheduledAt: null },
+          },
+        },
+      ).exec();
+      const response = await service.resolveMatch(String(ids.match), {
+        decision: "official_result",
+        homeScore: outcome.homeScore,
+        awayScore: outcome.awayScore,
+        reason: "Committee confirmed the official group result",
+      }, String(ids.actor));
+      assert.equal(response.status, "completed");
+      assert.deepEqual(response.resolution?.officialResult, { homeScore: outcome.homeScore, awayScore: outcome.awayScore });
+      assert.equal(response.winnerSeasonTeamRef, outcome.winner);
+      assert.equal(response.goals.length, 0);
+      const saved = await SeasonMatchModel.findById(ids.match).lean<SeasonMatchEntity>().exec();
+      assert.equal(saved?.status, "completed");
+      assert.equal(saved?.goals.length, 0);
+      assert.equal(saved?.winnerSeasonTeamRef ? String(saved.winnerSeasonTeamRef) : null, outcome.winner ? String(outcome.winner) : null);
+    }
+  });
+
+  await t.test("real service and repository resolve a knockout result and eliminate only the losing SeasonTeam", async () => {
+    await clearAndSeed();
+    await SeasonModel.updateOne({ _id: ids.season }, { $set: { groupStageEnabled: false, isGroupStageCompleted: false } }).exec();
+    await SeasonMatchModel.updateOne(
+      { _id: ids.match },
+      {
+        $set: {
+          stage: "quarter_final",
+          status: "abandoned",
+          phase: "second_half",
+          actualStartedAt: new Date("2026-11-20T12:00:00.000Z"),
+          resolution: { decision: "pending", reason: "Awaiting committee decision", decidedAt: null, decidedBy: null, officialResult: null, scheduledAt: null },
+        },
+      },
+    ).exec();
+    const response = await service.resolveMatch(String(ids.match), {
+      decision: "official_result",
+      homeScore: 3,
+      awayScore: 1,
+      reason: "Committee confirmed the quarter-final winner",
+    }, String(ids.actor));
+    assert.equal(response.status, "completed");
+    assert.equal(response.winnerSeasonTeamRef, String(ids.home));
+    assert.deepEqual(response.resolution?.officialResult, { homeScore: 3, awayScore: 1 });
+    assert.equal((await team(ids.home))?.status, "active");
+    const eliminated = await team(ids.away);
+    assert.equal(eliminated?.status, "eliminated");
+    assert.equal(eliminated?.participationHistory?.at(-1)?.toStatus, "eliminated");
+    assert.match(eliminated?.participationHistory?.at(-1)?.reason ?? "", /quarter_final/);
+
+    await assert.rejects(
+      () => service.resolveMatch(String(ids.match), {
+        decision: "official_result",
+        homeScore: 3,
+        awayScore: 1,
+        reason: "Repeated committee request",
+      }, String(ids.actor)),
+      (error: unknown) => error instanceof AppError && error.errorCode === "MATCH_RESOLUTION_NOT_REQUIRED",
+    );
+    assert.equal((await team(ids.away))?.participationHistory?.length, 1);
+  });
+
+  await t.test("real service and repository retain semifinal loser eligibility for third place", async () => {
+    await clearAndSeed();
+    await SeasonModel.updateOne({ _id: ids.season }, { $set: { groupStageEnabled: false, isGroupStageCompleted: false } }).exec();
+    await SeasonMatchModel.updateOne(
+      { _id: ids.match },
+      {
+        $set: {
+          stage: "semi_final",
+          status: "abandoned",
+          phase: "second_half",
+          actualStartedAt: new Date("2026-11-20T12:00:00.000Z"),
+          resolution: { decision: "pending", reason: "Awaiting committee decision", decidedAt: null, decidedBy: null, officialResult: null, scheduledAt: null },
+        },
+      },
+    ).exec();
+    const response = await service.resolveMatch(String(ids.match), {
+      decision: "official_result",
+      homeScore: 0,
+      awayScore: 2,
+      reason: "Committee confirmed the semifinal result",
+    }, String(ids.actor));
+    assert.equal(response.winnerSeasonTeamRef, String(ids.away));
+    assert.equal((await team(ids.home))?.status, "active");
+    assert.equal((await team(ids.away))?.status, "active");
+    assert.equal((await team(ids.home))?.participationHistory?.length, 0);
+    assert.equal((await team(ids.away))?.participationHistory?.length, 0);
+  });
 
   await t.test("correction atomically restores prior loser and eliminates corrected loser", async () => {
     await clearAndSeed();
