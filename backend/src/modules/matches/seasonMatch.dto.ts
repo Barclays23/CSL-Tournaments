@@ -18,6 +18,7 @@ import type {
   MatchResolutionDecision,
 } from "./seasonMatch.types.js";
 
+export interface SeasonMatchTossDecisionDto { winnerSeasonTeamRef: string; reason: string; decidedAt: string; decidedBy: string; }
 export interface SeasonMatchResolutionDto {
   decision: MatchResolutionDecision;
   reason: string;
@@ -57,6 +58,7 @@ export interface SeasonMatchReplayAttemptDto {
   homeScore: number;
   awayScore: number;
 }
+export interface DecideMatchByTossDto { winnerSeasonTeamRef: string; reason: string; }
 export type ResolveSeasonMatchDto =
   | {
       decision: "reschedule" | "resume" | "replay";
@@ -374,6 +376,8 @@ export interface SeasonMatchResponseDto {
     decidedAt: string;
   }>;
   resolution: SeasonMatchResolutionDto | null;
+  tossDecision: SeasonMatchTossDecisionDto | null;
+  tossEligible: boolean;
   replayHistory: SeasonMatchReplayAttemptDto[];
   statusHistory: SeasonMatchStatusHistoryDto[];
   correctionHistory: SeasonMatchCorrectionHistoryDto[];
