@@ -1421,101 +1421,50 @@ export class SeasonMatchService implements ISeasonMatchService {
     stage: SeasonMatchFields["stage"],
     homeId: string,
     awayId: string,
-    season: NonNullable<
-      Awaited<ReturnType<SeasonMatchRepository["findSeason"]>>
-    >,
+    season: NonNullable<Awaited<ReturnType<SeasonMatchRepository["findSeason"]>>>,
   ): Promise<void> {
     if (stage === "group") return;
-    if (season.groupStageEnabled !== false && season.isGroupStageCompleted !== true) {
-      throw new AppError("The group stage must be finalized before knockout fixtures can be created or edited.", 409, "GROUP_STAGE_NOT_COMPLETED");
+    const knockoutStages = season.knockoutStages ?? ["round_of_16", "quarter_final", "semi_final", "final"];
+    const thirdPlaceEnabled = season.thirdPlaceMatchEnabled ?? true;
+    if (stage === "third_place") {
+      if (!thirdPlaceEnabled || !knockoutStages.includes("semi_final")) {
+        throw new AppError("The third-place playoff is not enabled for this season.", 409, "THIRD_PLACE_MATCH_DISABLED");
+      }
+    } else if (!knockoutStages.includes(stage)) {
+      throw new AppError("This knockout stage is not configured for the season.", 409, "KNOCKOUT_STAGE_NOT_CONFIGURED", {
+        stage: "Select a stage configured in the Season settings",
+      });
     }
-    const [teams, groupMatches, roundOf16, quarterFinals, semiFinals] =
-      await Promise.all([
-        this._seasonMatchRepo.findSeasonTeams(seasonId),
-        this._seasonMatchRepo.findByStage(seasonId, "group"),
-        this._seasonMatchRepo.findByStage(seasonId, "round_of_16"),
-        this._seasonMatchRepo.findByStage(seasonId, "quarter_final"),
-        this._seasonMatchRepo.findByStage(seasonId, "semi_final"),
-      ]);
-    let groupQualifiers = new Set<string>();
+    if (season.groupStageEnabled !== false && season.isGroupStageCompleted !== true) {
+      throw new AppError("The group stage must be finalized before creating or editing knockout fixtures.", 409, "GROUP_STAGE_NOT_COMPLETED");
+    }
+    const [teams, groupMatches, roundOf16, quarterFinals, semiFinals] = await Promise.all([
+      this._seasonMatchRepo.findSeasonTeams(seasonId),
+      this._seasonMatchRepo.findByStage(seasonId, "group"),
+      this._seasonMatchRepo.findByStage(seasonId, "round_of_16"),
+      this._seasonMatchRepo.findByStage(seasonId, "quarter_final"),
+      this._seasonMatchRepo.findByStage(seasonId, "semi_final"),
+    ]);
+    let firstStageParticipants = new Set<string>();
     if (season.groupStageEnabled !== false) {
-      if (!season.pointsRules)
-        throw new AppError(
-          "Season points rules are required to validate group qualification",
-          409,
-          "SEASON_POINTS_RULES_UNAVAILABLE",
-        );
-      if (season.isGroupStageCompleted !== true)
-        throw new AppError(
-          "The group stage has not been finalized. Complete all group-stage fixtures, review the standings, and use Finalize Group Stage before creating or editing knockout fixtures.",
-          409,
-          "GROUP_STAGE_NOT_COMPLETED",
-        );
-      groupQualifiers = groupStageQualifiers(
-        teams,
-        groupMatches,
-        season.pointsRules,
+      if (!season.pointsRules) throw new AppError("Season points rules are required to validate group qualification", 409, "SEASON_POINTS_RULES_UNAVAILABLE");
+      firstStageParticipants = groupStageQualifiers(
+        teams, groupMatches, season.pointsRules,
         season.standingsTieBreakers ?? ["points", "goalDifference", "goalsScored", "teamNameAsc"],
         season.knockoutQualifiersPerGroup ?? 1,
       );
+    } else {
+      firstStageParticipants = new Set(teams
+        .filter((team) => team.status === "registered" || team.status === "active")
+        .map((team) => String(team._id)));
     }
-    const activeTeamIds = new Set(
-      teams
-        .filter((team) => team.status === "active")
-        .map((team) => String(team._id)),
-    );
-    if (season.groupStageEnabled === false) groupQualifiers = new Set(activeTeamIds);
-    const previousMatches =
-      stage === "quarter_final"
-        ? roundOf16
-        : stage === "semi_final"
-          ? quarterFinals.length
-            ? quarterFinals
-            : roundOf16
-          : stage === "final" || stage === "third_place"
-            ? semiFinals
-            : [];
-    if (previousMatches.length) {
-      try {
-        assertStageMatchesResolved(
-          previousMatches,
-          stage === "quarter_final"
-            ? "Round of 16"
-            : stage === "semi_final"
-              ? quarterFinals.length
-                ? "Quarter-final"
-                : "Round of 16"
-              : "Semi-final",
-        );
-      } catch (error) {
-        throw new AppError(
-          error instanceof Error
-            ? error.message
-            : "Previous knockout fixtures are not complete",
-          409,
-          "KNOCKOUT_STAGE_NOT_COMPLETE",
-        );
-      }
+    const matchesByStage = new Map<SeasonMatchFields["stage"], SeasonMatchEntity[]>([
+      ["round_of_16", roundOf16], ["quarter_final", quarterFinals], ["semi_final", semiFinals],
+    ]);
+    const eligible = qualifiedTeamsForStage(stage, knockoutStages, firstStageParticipants, matchesByStage);
+    if (!eligible.has(homeId) || !eligible.has(awayId)) {
+      throw new AppError("Both teams must be eligible for this knockout stage based on the configured progression and resolved previous fixtures.", 422, "KNOCKOUT_QUALIFICATION_REQUIRED");
     }
-    if ((stage === "final" || stage === "third_place") && !semiFinals.length)
-      throw new AppError(
-        "Semi-final fixtures must be recorded before creating the final or third-place playoff",
-        409,
-        "SEMI_FINALS_REQUIRED",
-      );
-    const eligible = qualifiedTeamsForStage(
-      stage,
-      groupQualifiers,
-      roundOf16,
-      quarterFinals,
-      semiFinals,
-    );
-    if (!eligible.has(homeId) || !eligible.has(awayId))
-      throw new AppError(
-        "Both teams must have qualified for this knockout stage based on the completed group standings or previous knockout results",
-        422,
-        "KNOCKOUT_QUALIFICATION_REQUIRED",
-      );
   }
   private async validateFixturePair(
     seasonId: string,
