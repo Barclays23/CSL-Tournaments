@@ -245,6 +245,7 @@ test("Toss completes a tied knockout match, preserves its score/events and elimi
   }, id.admin);
   assert.equal(response.status, "completed");
   assert.equal(response.winnerSeasonTeamRef, id.home);
+  assert.equal(response.tossDecision?.decision, "toss");
   assert.equal(response.tossDecision?.winnerSeasonTeamRef, id.home);
   assert.equal(response.tossDecision?.reason, "The competition committee resolved the tied knockout match by Toss.");
   assert.equal(response.goals.length, 2);
