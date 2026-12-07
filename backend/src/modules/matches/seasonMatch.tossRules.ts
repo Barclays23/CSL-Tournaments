@@ -2,7 +2,7 @@ import type { SeasonMatchFields } from "./seasonMatch.types.js";
 
 type TossEligibilityMatch = Omit<Pick<SeasonMatchFields, "stage" | "status" | "phase" | "actualStartedAt" | "clock" | "winnerSeasonTeamRef" | "tieBreakingRules" | "penaltyShootout" | "resolution" | "tossDecision">, "winnerSeasonTeamRef" | "tossDecision"> & {
   winnerSeasonTeamRef: unknown;
-  tossDecision: unknown;
+  tossDecision?: unknown;
 };
 
 export function isTossDecisionEligible(
