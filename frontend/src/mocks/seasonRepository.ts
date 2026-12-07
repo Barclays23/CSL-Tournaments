@@ -465,6 +465,27 @@ function mockNormalScore(match: MockSeasonMatch) {
   };
 }
 
+const MOCK_KNOCKOUT_STAGE_ORDER: Record<MockSeasonMatch["stage"], number> = {
+  group: 0,
+  round_of_16: 1,
+  quarter_final: 2,
+  semi_final: 3,
+  third_place: 4,
+  final: 5,
+};
+
+function mockKnockoutLoser(match: MockSeasonMatch, winnerId: string | null): string | null {
+  if (match.stage === "group" || match.stage === "semi_final") return null;
+  if (!winnerId || (winnerId !== match.homeSeasonTeamRef && winnerId !== match.awaySeasonTeamRef)) {
+    fail(422, "A valid participating winner is required before the losing team can be eliminated.", "KNOCKOUT_WINNER_REQUIRED");
+  }
+  return winnerId === match.homeSeasonTeamRef ? match.awaySeasonTeamRef : match.homeSeasonTeamRef;
+}
+
+function mockKnockoutEliminationReason(match: MockSeasonMatch): string {
+  return `Knockout result: eliminated after Match ${match.matchNumber} (${match.stage}).`;
+}
+
 function mockGroupFixtureResolved(match: MockSeasonMatch): boolean {
   if (match.status === "completed") return true;
   return (match.status === "cancelled" || match.status === "abandoned")
@@ -2830,6 +2851,76 @@ export const seasonPreviewRepository = {
       season,
       fail,
     );
+
+    // Keep the preview API consistent with the real repository: a winner
+    // correction must not invalidate any later fixture or an already-assigned
+    // Champion / Runner-up award.
+    const correctionChangesWinner = match.stage !== "group" && correctedWinner !== originalWinner;
+    let restoreEliminatedTeam: { team: MockSeasonTeam; status: "registered" | "active"; reason: string } | null = null;
+    let eliminateCorrectedLoser: { team: MockSeasonTeam; fromStatus: "registered" | "active"; reason: string } | null = null;
+    if (correctionChangesWinner) {
+      const dependent = db.matches.find((fixture) =>
+        fixture.seasonRef === seasonId
+        && fixture._id !== match._id
+        && MOCK_KNOCKOUT_STAGE_ORDER[fixture.stage] > MOCK_KNOCKOUT_STAGE_ORDER[match.stage]
+        && (
+          fixture.homeSeasonTeamRef === match.homeSeasonTeamRef
+          || fixture.homeSeasonTeamRef === match.awaySeasonTeamRef
+          || fixture.awaySeasonTeamRef === match.homeSeasonTeamRef
+          || fixture.awaySeasonTeamRef === match.awaySeasonTeamRef
+        ),
+      );
+      if (dependent) {
+        fail(
+          409,
+          "This result cannot be changed because a later knockout fixture already depends on one of its participants. Correct or remove the dependent fixture first.",
+          "MATCH_CORRECTION_AFFECTS_DOWNSTREAM_FIXTURES",
+        );
+      }
+
+      if (match.stage === "final" && db.awards.some((award) =>
+        award.seasonRef === seasonId
+        && (award.awardType === "champions" || award.awardType === "runner_up")
+        && award.recipients.some((recipient) =>
+          recipient.seasonTeamRef === match.homeSeasonTeamRef
+          || recipient.seasonTeamRef === match.awaySeasonTeamRef
+        ),
+      )) {
+        fail(
+          409,
+          "The Final winner cannot be changed while Champion or Runner-up awards are assigned. Reassign those awards before correcting the result.",
+          "MATCH_CORRECTION_AWARD_CONFLICT",
+        );
+      }
+
+      const reasonForElimination = mockKnockoutEliminationReason(match);
+      const oldLoserId = mockKnockoutLoser(match, originalWinner);
+      const newLoserId = mockKnockoutLoser(match, correctedWinner);
+
+      if (oldLoserId && oldLoserId !== newLoserId) {
+        const oldLoser = db.seasonTeams.find((team) => team._id === oldLoserId && team.seasonRef === seasonId);
+        if (!oldLoser) fail(409, "The previously eliminated SeasonTeam no longer belongs to this Season.", "SEASON_TEAM_NOT_FOUND");
+        const lastHistory = oldLoser.participationHistory?.at(-1);
+        if (oldLoser.status === "eliminated" && lastHistory?.toStatus === "eliminated" && lastHistory.reason === reasonForElimination) {
+          if (lastHistory.fromStatus !== "registered" && lastHistory.fromStatus !== "active") {
+            fail(409, "The previous elimination history cannot be safely reversed.", "MATCH_CORRECTION_ELIMINATION_HISTORY_CONFLICT");
+          }
+          restoreEliminatedTeam = { team: oldLoser, status: lastHistory.fromStatus, reason: reasonForElimination };
+        } else if (oldLoser.status === "eliminated") {
+          fail(409, "The previous losing team's elimination history has since changed. This result cannot be safely corrected.", "MATCH_CORRECTION_ELIMINATION_HISTORY_CONFLICT");
+        }
+      }
+
+      if (newLoserId && newLoserId !== oldLoserId) {
+        const newLoser = db.seasonTeams.find((team) => team._id === newLoserId && team.seasonRef === seasonId);
+        if (!newLoser) fail(409, "The corrected losing SeasonTeam does not belong to this Season.", "SEASON_TEAM_NOT_FOUND");
+        if (newLoser.status !== "registered" && newLoser.status !== "active") {
+          fail(409, "The newly determined losing SeasonTeam is not eligible to be eliminated.", "SEASON_TEAM_NOT_ELIGIBLE");
+        }
+        eliminateCorrectedLoser = { team: newLoser, fromStatus: newLoser.status, reason: reasonForElimination };
+      }
+    }
+
     const correctedScore = {
       homeScore: correctedGoals.filter(
         (goal) => goal.scoringSeasonTeamRef === match.homeSeasonTeamRef,
@@ -2903,6 +2994,32 @@ export const seasonPreviewRepository = {
     match.goals = correctedGoals;
     match.penaltyShootout = shootout;
     match.winnerSeasonTeamRef = correctedWinner;
+
+    if (restoreEliminatedTeam) {
+      const { team, status } = restoreEliminatedTeam;
+      team.status = status;
+      team.participationHistory ??= [];
+      team.participationHistory.push({
+        fromStatus: "eliminated",
+        toStatus: status,
+        reason: "Knockout result correction: reversed " + restoreEliminatedTeam.reason,
+        changedAt: correctedAt,
+      });
+      team.updatedAt = correctedAt;
+    }
+    if (eliminateCorrectedLoser) {
+      const { team, fromStatus } = eliminateCorrectedLoser;
+      team.status = "eliminated";
+      team.participationHistory ??= [];
+      team.participationHistory.push({
+        fromStatus,
+        toStatus: "eliminated",
+        reason: eliminateCorrectedLoser.reason,
+        changedAt: correctedAt,
+      });
+      team.updatedAt = correctedAt;
+    }
+
     match.updatedAt = correctedAt;
     commitSeasonDb(db);
     return ok("Completed match corrected", populatedSeasonMatch(db, match));
