@@ -27,6 +27,8 @@ export interface UpdateSeasonDto {
   timeZone?: "Asia/Kolkata";
   groupStageEnabled?: boolean;
   knockoutQualifiersPerGroup?: number;
+  knockoutStages?: SeasonKnockoutStage[];
+  thirdPlaceMatchEnabled?: boolean;
   homeAndAwayFixtures?: boolean;
   auctionSettings?: Partial<SeasonAuctionSettings>;
   pointsRules?: Partial<SeasonPointsRules>;
