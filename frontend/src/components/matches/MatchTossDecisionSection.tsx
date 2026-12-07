@@ -91,7 +91,7 @@ export function MatchTossDecisionSection({
         </Button>
       </div>
       <div className="mt-3">
-        <Textarea label="Toss decision reason" value={reason} onChange={(value) => { setReason(value); setError(""); }} placeholder="Explain why the Toss decision was used..." rows={3} />
+        <label className="grid gap-1.5 text-sm font-medium text-fg">Toss decision reason<Textarea value={reason} onChange={(event) => { setReason(event.target.value); setError(""); }} placeholder="Explain why the Toss decision was used..." rows={3} maxLength={1000} /></label>
       </div>
       {error ? <p role="alert" className="mt-3 text-sm font-semibold text-danger">{error}</p> : null}
       <div className="mt-3 flex justify-end">
