@@ -63,7 +63,7 @@ function harness(initial = interruptedMatch(), groupStageEnabled = true) {
     [id.home, { status: "active" as string, history: [] as unknown[] }],
     [id.away, { status: "active" as string, history: [] as unknown[] }],
   ]);
-  const writes: Array<{ set: Partial<SeasonMatchEntity>; options: unknown }> = [];
+  const writes: Array<{ set: Partial<SeasonMatchEntity>; options: unknown; audit: unknown }> = [];
   const repository = {
     findById: async () => ({ ...document }),
     findSeason: async () => ({
@@ -81,7 +81,7 @@ function harness(initial = interruptedMatch(), groupStageEnabled = true) {
       matchId: string,
       expectedUpdatedAt: Date,
       set: Partial<SeasonMatchEntity>,
-      _audit: unknown,
+      audit: unknown,
       options: { seasonTeamStatusChanges?: Array<{ seasonTeamId: string; reason: string }> } = {},
     ) => {
       if (matchId !== id.match) throw new Error("Unexpected match identity");
@@ -103,7 +103,7 @@ function harness(initial = interruptedMatch(), groupStageEnabled = true) {
           team.history.push({ fromStatus: prior.status, toStatus: "eliminated", reason: change.reason });
         }
       }
-      writes.push({ set, options });
+      writes.push({ set, options, audit });
       return document;
     },
     findPopulatedById: async () => ({ ...document } as any),
@@ -252,8 +252,8 @@ test("Toss completes a tied knockout match, preserves its score/events and elimi
   assert.deepEqual(response.clock, initial.clock);
   assert.equal(response.phase, initial.phase);
   assert.deepEqual(response.resolutionHistory, initial.resolutionHistory);
-  assert.equal(h.writes[0].action, "toss_decision");
-  assert.equal(h.writes[0].reason, "The competition committee resolved the tied knockout match by Toss.");
+  assert.equal((h.writes[0].audit as { action: string }).action, "toss_decision");
+  assert.equal((h.writes[0].audit as { reason: string }).reason, "The competition committee resolved the tied knockout match by Toss.");
   assert.deepEqual((h.writes[0].options as { seasonTeamStatusChanges?: unknown[] }).seasonTeamStatusChanges, [{
     seasonTeamId: id.away,
     reason: "Knockout result: eliminated after Match 12 (quarter_final). Decision: Toss.",
