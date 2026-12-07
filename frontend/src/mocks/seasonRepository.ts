@@ -2661,6 +2661,13 @@ export const seasonPreviewRepository = {
         "Only Completed matches can use the correction workflow",
         "MATCH_NOT_COMPLETED",
       );
+    if (match.resolution?.decision === "official_result") {
+      fail(
+        409,
+        "Official committee results cannot be changed through goal-event correction. Use a dedicated audited official-result correction workflow.",
+        "OFFICIAL_RESULT_CORRECTION_NOT_ALLOWED",
+      );
+    }
     const reason = input.reason.trim();
     if (reason.length < 3 || reason.length > 1000)
       fail(
