@@ -187,22 +187,8 @@ test("a tied knockout match requires a completed shootout when configured", () =
   );
 });
 
-test("a knockout draw can remain unresolved only when the season does not require a shootout", () => {
-  assert.equal(
-    calculateCompletedMatchWinner(
-      completedMatch({
-        stage: "semi_final",
-        goals: [normalGoal(home), normalGoal(away)],
-        tieBreakingRules: {
-          extraTime: { isAllowed: false, durationMinutes: 10 },
-          penaltyShootout: { isAllowed: false },
-        },
-      }),
-      matchRules,
-      pointsRules,
-    ),
-    null,
-  );
+test("a tied knockout match without another configured method is rejected until Toss exists", () => {
+  getErrorCode(() => calculateCompletedMatchWinner(completedMatch({ stage: "semi_final", goals: [normalGoal(home), normalGoal(away)], tieBreakingRules: { extraTime: { isAllowed: false, durationMinutes: 10 }, penaltyShootout: { isAllowed: false } } }), matchRules, pointsRules), "KNOCKOUT_DECISION_REQUIRED");
 });
 
 test("a valid knockout shootout determines the winner without changing normal-time score", () => {
@@ -227,6 +213,7 @@ test("a valid knockout shootout determines the winner without changing normal-ti
     calculateCompletedMatchWinner(
       completedMatch({
         stage: "final",
+        phase: "penalty_shootout_completed",
         goals: [normalGoal(home), normalGoal(away)],
         penaltyShootout: recordedShootout,
         tieBreakingRules: {
@@ -247,6 +234,7 @@ test("invalid completed shootouts are rejected when tied or inconsistent with su
       calculateCompletedMatchWinner(
         completedMatch({
           stage: "final",
+          phase: "penalty_shootout_completed",
           goals: [normalGoal(home), normalGoal(away)],
           penaltyShootout: shootout({ homeTeamScore: 3, awayTeamScore: 3 }),
           tieBreakingRules: {
@@ -265,6 +253,7 @@ test("invalid completed shootouts are rejected when tied or inconsistent with su
       calculateCompletedMatchWinner(
         completedMatch({
           stage: "final",
+          phase: "penalty_shootout_completed",
           goals: [normalGoal(home), normalGoal(away)],
           penaltyShootout: shootout({
             homeTeamScore: 4,
@@ -296,6 +285,7 @@ test("shootout scores must be non-negative whole numbers", () => {
       calculateCompletedMatchWinner(
         completedMatch({
           stage: "final",
+          phase: "penalty_shootout_completed",
           goals: [normalGoal(home), normalGoal(away)],
           penaltyShootout: shootout({ homeTeamScore: -1 }),
         }),

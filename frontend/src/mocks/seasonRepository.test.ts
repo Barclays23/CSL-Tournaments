@@ -3,7 +3,7 @@ import { beforeEach, test } from "node:test";
 import { seasonPreviewRepository } from "./seasonRepository.js";
 import type { MockSeasonMatch } from "./seasonSeed.js";
 import { readDb, writeSession } from "./store.js";
-import { readSeasonDb } from "./seasonStore.js";
+import { commitSeasonDb, readSeasonDb } from "./seasonStore.js";
 import { getMatchPhaseCorrectionCandidates } from "../utils/matchPhaseCorrection.js";
 import {
   resetMockSeasonRepositoryState,
@@ -11,6 +11,12 @@ import {
 } from "./matchEngineTestUtils.js";
 
 const correctedKickoff = "2026-11-19T12:15:00.000Z";
+
+function responseRefId(value: unknown): string | null {
+  if (typeof value === "string") return value;
+  if (value && typeof value === "object" && "_id" in value) return String((value as { _id: unknown })._id);
+  return null;
+}
 
 function expectCode(action: () => unknown, code: string): Promise<void> {
   return assert.rejects(
@@ -1032,5 +1038,378 @@ test("mock repository cannot roll back before recorded penalty shootout kicks", 
         reason: "Correct the saved phase",
       }),
     "MATCH_PHASE_CORRECTION_SHOOTOUT_HISTORY",
+  );
+});
+
+
+test("mock group official results support home wins, draws and away wins without manufacturing goals", async () => {
+  const outcomes = [
+    { homeScore: 2, awayScore: 0, winner: "home" as const },
+    { homeScore: 1, awayScore: 1, winner: null },
+    { homeScore: 0, awayScore: 3, winner: "away" as const },
+  ];
+  for (const outcome of outcomes) {
+    resetMockSeasonRepositoryState();
+    const { seasonId, match } = seedMockSeasonMatch({
+      stage: "group",
+      status: "abandoned",
+      resolution: { decision: "pending", reason: "Awaiting committee decision", decidedAt: null, decidedBy: null, officialResult: null, scheduledAt: null },
+      actualStartedAt: "2026-11-20T12:00:00.000Z",
+      clock: { isRunning: false, clockStartedAt: null, periodElapsedSecondsByPeriod: { firstHalf: 900, secondHalf: 0, extraTimeFirstHalf: 0, extraTimeSecondHalf: 0 } },
+      goals: [],
+    });
+    const response = await seasonPreviewRepository.resolveSeasonMatch(seasonId, match._id, {
+      decision: "official_result",
+      homeScore: outcome.homeScore,
+      awayScore: outcome.awayScore,
+      reason: "Committee confirmed the official group result",
+    });
+    assert.equal(response.data.status, "completed");
+    assert.equal(response.data.resolution?.decision, "official_result");
+    assert.deepEqual(response.data.resolution?.officialResult, { homeScore: outcome.homeScore, awayScore: outcome.awayScore });
+    assert.equal(responseRefId(response.data.winnerSeasonTeamRef), outcome.winner === "home" ? match.homeSeasonTeamRef : outcome.winner === "away" ? match.awaySeasonTeamRef : null);
+    assert.equal(response.data.goals.length, 0, "Official scores must not create player goal events");
+  }
+});
+
+test("mock knockout official result eliminates the losing SeasonTeam exactly once", async () => {
+  const { seasonId, match } = seedMockSeasonMatch({
+    stage: "quarter_final",
+    status: "abandoned",
+    actualStartedAt: "2026-11-20T12:00:00.000Z",
+    phase: "second_half",
+    clock: { isRunning: false, clockStartedAt: null, periodElapsedSecondsByPeriod: { firstHalf: 900, secondHalf: 600, extraTimeFirstHalf: 0, extraTimeSecondHalf: 0 } },
+    goals: [],
+    resolution: { decision: "pending", reason: "Awaiting committee decision", decidedAt: null, decidedBy: null, officialResult: null, scheduledAt: null },
+  });
+  const db = readSeasonDb();
+  const loserBefore = db.seasonTeams.find(team => team._id === match.awaySeasonTeamRef)!;
+  const originalHistoryCount = loserBefore.participationHistory?.length ?? 0;
+  const response = await seasonPreviewRepository.resolveSeasonMatch(seasonId, match._id, {
+    decision: "official_result",
+    homeScore: 3,
+    awayScore: 1,
+    reason: "Committee confirmed the quarter-final winner",
+  });
+  assert.equal(response.data.status, "completed");
+  assert.equal(responseRefId(response.data.winnerSeasonTeamRef), match.homeSeasonTeamRef);
+  const updatedLoser = readSeasonDb().seasonTeams.find(team => team._id === match.awaySeasonTeamRef)!;
+  assert.equal(updatedLoser.status, "eliminated");
+  assert.equal(updatedLoser.participationHistory?.length, originalHistoryCount + 1);
+  assert.match(updatedLoser.participationHistory?.at(-1)?.reason ?? "", /Match 990 \(quarter_final\)/);
+  await expectCode(
+    () => seasonPreviewRepository.resolveSeasonMatch(seasonId, match._id, {
+      decision: "official_result", homeScore: 3, awayScore: 1, reason: "Repeat committee request",
+    }),
+    "MATCH_RESOLUTION_NOT_REQUIRED",
+  );
+  assert.equal(readSeasonDb().seasonTeams.find(team => team._id === match.awaySeasonTeamRef)?.participationHistory?.length, originalHistoryCount + 1);
+});
+
+test("mock semifinal official result records the winner but keeps both semifinal losers eligible for downstream fixtures", async () => {
+  const { seasonId, match } = seedMockSeasonMatch({
+    stage: "semi_final",
+    status: "cancelled",
+    actualStartedAt: null,
+    phase: null,
+    clock: { isRunning: false, clockStartedAt: null, periodElapsedSecondsByPeriod: { firstHalf: 0, secondHalf: 0, extraTimeFirstHalf: 0, extraTimeSecondHalf: 0 } },
+    resolution: { decision: "pending", reason: "Awaiting committee decision", decidedAt: null, decidedBy: null, officialResult: null, scheduledAt: null },
+  });
+  const db = readSeasonDb();
+  const home = db.seasonTeams.find(team => team._id === match.homeSeasonTeamRef)!;
+  const away = db.seasonTeams.find(team => team._id === match.awaySeasonTeamRef)!;
+  const response = await seasonPreviewRepository.resolveSeasonMatch(seasonId, match._id, {
+    decision: "official_result", homeScore: 2, awayScore: 1, reason: "Committee confirmed semifinal result",
+  });
+  assert.equal(responseRefId(response.data.winnerSeasonTeamRef), home._id);
+  const updatedTeams = readSeasonDb().seasonTeams;
+  const updatedHome = updatedTeams.find(team => team._id === match.homeSeasonTeamRef)!;
+  const updatedAway = updatedTeams.find(team => team._id === match.awaySeasonTeamRef)!;
+  assert.equal(updatedHome.status, "active");
+  assert.equal(updatedAway.status, "active");
+  assert.equal(Boolean(updatedAway.participationHistory?.some(entry => entry.toStatus === "eliminated")), false);
+});
+
+test("mock Void is accepted for group fixtures and rejected for knockout fixtures", async () => {
+  const group = seedMockSeasonMatch({
+    stage: "group", status: "cancelled", actualStartedAt: null, phase: null,
+    resolution: { decision: "pending", reason: "Awaiting committee decision", decidedAt: null, decidedBy: null, officialResult: null, scheduledAt: null },
+  });
+  const voided = await seasonPreviewRepository.resolveSeasonMatch(group.seasonId, group.match._id, {
+    decision: "void", reason: "Committee voided the unresolved group fixture",
+  });
+  assert.equal(voided.data.status, "cancelled");
+  assert.equal(voided.data.resolution?.decision, "void");
+  assert.equal(voided.data.winnerSeasonTeamRef, null);
+  await expectCode(
+    () => seasonPreviewRepository.resolveSeasonMatch(group.seasonId, group.match._id, {
+      decision: "void", reason: "Repeat void request",
+    }),
+    "MATCH_ALREADY_RESOLVED",
+  );
+
+  const knockout = seedMockSeasonMatch({
+    stage: "final", status: "abandoned", actualStartedAt: "2026-11-20T12:00:00.000Z",
+    resolution: { decision: "pending", reason: "Awaiting committee decision", decidedAt: null, decidedBy: null, officialResult: null, scheduledAt: null },
+  });
+  await expectCode(
+    () => seasonPreviewRepository.resolveSeasonMatch(knockout.seasonId, knockout.match._id, {
+      decision: "void", reason: "The knockout fixture cannot be voided",
+    }),
+    "MATCH_VOID_NOT_ALLOWED",
+  );
+});
+
+test("mock knockout official results reject tied scores before changing match or team state", async () => {
+  const { seasonId, match } = seedMockSeasonMatch({
+    stage: "final", status: "abandoned", actualStartedAt: "2026-11-20T12:00:00.000Z",
+    resolution: { decision: "pending", reason: "Awaiting committee decision", decidedAt: null, decidedBy: null, officialResult: null, scheduledAt: null },
+  });
+  const db = readSeasonDb();
+  const home = db.seasonTeams.find(team => team._id === match.homeSeasonTeamRef)!;
+  const away = db.seasonTeams.find(team => team._id === match.awaySeasonTeamRef)!;
+  await expectCode(
+    () => seasonPreviewRepository.resolveSeasonMatch(seasonId, match._id, {
+      decision: "official_result", homeScore: 1, awayScore: 1, reason: "A tied knockout ruling is invalid",
+    }),
+    "KNOCKOUT_OFFICIAL_RESULT_REQUIRES_WINNER",
+  );
+  assert.equal(match.status, "abandoned");
+  assert.equal(match.resolution?.decision, "pending");
+  assert.equal(home.status, "active");
+  assert.equal(away.status, "active");
+});
+
+
+test("mock Official Result cannot be changed through completed goal-event correction", async () => {
+  const { seasonId, match } = completedMatch({
+    stage: "group",
+    resolution: {
+      decision: "official_result",
+      reason: "Committee confirmed the result",
+      decidedAt: "2026-11-20T12:30:00.000Z",
+      decidedBy: "admin",
+      officialResult: { homeScore: 2, awayScore: 0 },
+      scheduledAt: null,
+    },
+    goals: [],
+  });
+
+  await expectCode(
+    () => seasonPreviewRepository.correctCompletedSeasonMatch(seasonId, match._id, {
+      reason: "Attempt event correction on an official result",
+      goals: [],
+      penaltyShootout: null,
+    }),
+    "OFFICIAL_RESULT_CORRECTION_NOT_ALLOWED",
+  );
+
+  const unchanged = readSeasonDb().matches.find((item) => item._id === match._id)!;
+  assert.deepEqual(unchanged.resolution?.officialResult, { homeScore: 2, awayScore: 0 });
+  assert.equal(unchanged.correctionHistory?.length ?? 0, 0);
+});
+
+test("mock completed knockout correction reverses elimination safely when no later fixture depends on the result", async () => {
+  const { seasonId, match } = completedMatch({
+    stage: "quarter_final",
+    goals: [goal({
+      scoringSeasonTeamRef: "",
+      goalType: "own_goal",
+      scorerPlayerRef: null,
+      playerSeasonTeamRef: null,
+    })],
+    tieBreakingRules: {
+      extraTime: { isAllowed: false, durationMinutes: 10 },
+      penaltyShootout: { isAllowed: false },
+    },
+  });
+  const database = readSeasonDb();
+  const storedMatch = database.matches.find((item) => item._id === match._id)!;
+  storedMatch.goals[0].scoringSeasonTeamRef = storedMatch.homeSeasonTeamRef;
+  storedMatch.winnerSeasonTeamRef = storedMatch.homeSeasonTeamRef;
+
+  // This test is specifically the safe "no dependent fixture" path. The mock
+  // seed includes a pre-built bracket, so remove only later fixtures involving
+  // these participants before exercising the correction.
+  const stageOrder: Record<MockSeasonMatch["stage"], number> = {
+    group: 0,
+    round_of_16: 1,
+    quarter_final: 2,
+    semi_final: 3,
+    third_place: 4,
+    final: 5,
+  };
+  database.matches = database.matches.filter((fixture) =>
+    fixture._id === storedMatch._id
+    || stageOrder[fixture.stage] <= stageOrder[storedMatch.stage]
+    || ![
+      storedMatch.homeSeasonTeamRef,
+      storedMatch.awaySeasonTeamRef,
+    ].includes(fixture.homeSeasonTeamRef)
+      && ![
+        storedMatch.homeSeasonTeamRef,
+        storedMatch.awaySeasonTeamRef,
+      ].includes(fixture.awaySeasonTeamRef),
+  );
+  const formerLoser = database.seasonTeams.find((team) => team._id === storedMatch.awaySeasonTeamRef)!;
+  formerLoser.status = "eliminated";
+  formerLoser.participationHistory = [{
+    fromStatus: "active",
+    toStatus: "eliminated",
+    reason: `Knockout result: eliminated after Match ${storedMatch.matchNumber} (quarter_final).`,
+    changedAt: "2026-11-20T13:00:00.000Z",
+  }];
+  commitSeasonDb(database);
+
+  const response = await seasonPreviewRepository.correctCompletedSeasonMatch(seasonId, storedMatch._id, {
+    reason: "The quarter-final winner was recorded incorrectly",
+    goals: [correctionGoal(match, {
+      scoringSeasonTeamRef: match.awaySeasonTeamRef,
+      period: "first_half",
+      minute: 9,
+      addedMinutes: 0,
+    })],
+    penaltyShootout: null,
+  });
+
+  assert.equal(responseRefId(response.data.winnerSeasonTeamRef), storedMatch.awaySeasonTeamRef);
+  const teams = readSeasonDb().seasonTeams;
+  const restoredFormerLoser = teams.find((team) => team._id === storedMatch.awaySeasonTeamRef)!;
+  const newlyEliminated = teams.find((team) => team._id === storedMatch.homeSeasonTeamRef)!;
+  assert.equal(restoredFormerLoser.status, "active");
+  assert.equal(restoredFormerLoser.participationHistory?.at(-1)?.fromStatus, "eliminated");
+  assert.equal(restoredFormerLoser.participationHistory?.at(-1)?.toStatus, "active");
+  assert.match(restoredFormerLoser.participationHistory?.at(-1)?.reason ?? "", /reversed/);
+  assert.equal(newlyEliminated.status, "eliminated");
+  assert.equal(newlyEliminated.participationHistory?.at(-1)?.fromStatus, "active");
+  assert.equal(newlyEliminated.participationHistory?.at(-1)?.toStatus, "eliminated");
+  assert.equal(response.data.correctionHistory?.length, 1);
+});
+
+test("mock completed knockout correction blocks winner changes after a dependent later fixture exists", async () => {
+  const { seasonId, match } = completedMatch({
+    stage: "quarter_final",
+    goals: [goal({
+      goalType: "own_goal",
+      scorerPlayerRef: null,
+      playerSeasonTeamRef: null,
+    })],
+    tieBreakingRules: {
+      extraTime: { isAllowed: false, durationMinutes: 10 },
+      penaltyShootout: { isAllowed: false },
+    },
+  });
+  match.goals[0].scoringSeasonTeamRef = match.homeSeasonTeamRef;
+  match.winnerSeasonTeamRef = match.homeSeasonTeamRef;
+
+  const database = readSeasonDb();
+  const formerLoser = database.seasonTeams.find((team) => team._id === match.awaySeasonTeamRef)!;
+  formerLoser.status = "eliminated";
+  formerLoser.participationHistory = [{
+    fromStatus: "active",
+    toStatus: "eliminated",
+    reason: `Knockout result: eliminated after Match ${match.matchNumber} (quarter_final).`,
+    changedAt: "2026-11-20T13:00:00.000Z",
+  }];
+  database.matches.push({
+    ...match,
+    _id: "f90000000000000000000001",
+    matchNumber: 991,
+    roundNumber: 4,
+    stage: "semi_final",
+    status: "scheduled",
+    actualStartedAt: null,
+    phase: null,
+    clock: {
+      isRunning: false,
+      clockStartedAt: null,
+      periodElapsedSecondsByPeriod: {
+        firstHalf: 0,
+        secondHalf: 0,
+        extraTimeFirstHalf: 0,
+        extraTimeSecondHalf: 0,
+      },
+    },
+    goals: [],
+    cards: [],
+    penaltyShootout: null,
+    winnerSeasonTeamRef: null,
+    resolution: null,
+  });
+  commitSeasonDb(database);
+
+  await expectCode(
+    () => seasonPreviewRepository.correctCompletedSeasonMatch(seasonId, match._id, {
+      reason: "Try to reverse a quarter-final winner after semifinals are scheduled",
+      goals: [correctionGoal(match, {
+        scoringSeasonTeamRef: match.awaySeasonTeamRef,
+        period: "first_half",
+        minute: 9,
+        addedMinutes: 0,
+      })],
+      penaltyShootout: null,
+    }),
+    "MATCH_CORRECTION_AFFECTS_DOWNSTREAM_FIXTURES",
+  );
+
+  const unchanged = readSeasonDb();
+  assert.equal(unchanged.matches.find((item) => item._id === match._id)?.winnerSeasonTeamRef, match.homeSeasonTeamRef);
+  assert.equal(unchanged.seasonTeams.find((team) => team._id === match.awaySeasonTeamRef)?.status, "eliminated");
+});
+
+test("mock Final winner correction is blocked while Champion or Runner-up awards are assigned", async () => {
+  const { seasonId, match } = completedMatch({
+    stage: "final",
+    goals: [goal({
+      goalType: "own_goal",
+      scorerPlayerRef: null,
+      playerSeasonTeamRef: null,
+    })],
+    tieBreakingRules: {
+      extraTime: { isAllowed: false, durationMinutes: 10 },
+      penaltyShootout: { isAllowed: false },
+    },
+  });
+  match.goals[0].scoringSeasonTeamRef = match.homeSeasonTeamRef;
+  match.winnerSeasonTeamRef = match.homeSeasonTeamRef;
+
+  const database = readSeasonDb();
+  const createTeamAward = (awardType: "champions" | "runner_up", seasonTeamRef: string) => ({
+    _id: `award-${awardType}`,
+    seasonRef: seasonId,
+    awardType,
+    title: awardType,
+    description: null,
+    recipients: [{
+      _id: `recipient-${awardType}`,
+      recipientType: "season_team" as const,
+      seasonTeamRef,
+      playerRef: null,
+      displayNameSnapshot: "Finalist",
+      profileImageSnapshot: null,
+      teamNameSnapshot: "Finalist",
+      teamLogoSnapshot: null,
+    }],
+    createdAt: "2026-11-20T13:00:00.000Z",
+    updatedAt: "2026-11-20T13:00:00.000Z",
+  });
+  database.awards.push(
+    createTeamAward("champions", match.homeSeasonTeamRef),
+    createTeamAward("runner_up", match.awaySeasonTeamRef),
+  );
+  commitSeasonDb(database);
+
+  await expectCode(
+    () => seasonPreviewRepository.correctCompletedSeasonMatch(seasonId, match._id, {
+      reason: "Try to change the champion after awards are assigned",
+      goals: [correctionGoal(match, {
+        scoringSeasonTeamRef: match.awaySeasonTeamRef,
+        period: "first_half",
+        minute: 9,
+        addedMinutes: 0,
+      })],
+      penaltyShootout: null,
+    }),
+    "MATCH_CORRECTION_AWARD_CONFLICT",
   );
 });

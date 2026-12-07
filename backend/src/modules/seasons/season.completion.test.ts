@@ -68,3 +68,38 @@ test("withdrawn teams cannot be selected as champion or runner-up", () => {
   snapshot.seasonTeams[0].status = "withdrawn";
   assert.ok(getSeasonCompletionBlockers(snapshot).some((message) => message.startsWith("Champion not assigned")));
 });
+
+
+test("verified eliminated Final loser is accepted as Runner-up", () => {
+  const snapshot = base();
+  snapshot.seasonTeams[1].status = "eliminated";
+  snapshot.matches.push({
+    matchNumber: 2,
+    stage: "final",
+    status: "completed",
+    homeSeasonTeamRef: home,
+    awaySeasonTeamRef: away,
+    winnerSeasonTeamRef: home,
+  });
+  assert.deepEqual(getSeasonCompletionBlockers(snapshot), []);
+});
+
+test("an eliminated team is not accepted as Runner-up without a completed Final loss", () => {
+  const snapshot = base();
+  snapshot.seasonTeams[1].status = "eliminated";
+  assert.ok(getSeasonCompletionBlockers(snapshot).some(message => message.startsWith("Runner-up not assigned")));
+});
+
+test("an invalid Final winner cannot establish a Runner-up", () => {
+  const snapshot = base();
+  snapshot.seasonTeams[1].status = "eliminated";
+  snapshot.matches.push({
+    matchNumber: 2,
+    stage: "final",
+    status: "completed",
+    homeSeasonTeamRef: home,
+    awaySeasonTeamRef: away,
+    winnerSeasonTeamRef: "507f1f77bcf86cd799439099",
+  });
+  assert.ok(getSeasonCompletionBlockers(snapshot).some(message => message.startsWith("Runner-up not assigned")));
+});

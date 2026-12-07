@@ -49,6 +49,29 @@ export class SeasonAwardRepository {
       .session(session ?? null).lean<SeasonAwardEntity>().exec();
   }
 
+  async isCompletedFinalLoser(seasonId: string, seasonTeamId: string): Promise<boolean> {
+    const seasonRef = new Types.ObjectId(seasonId);
+    const teamRef = new Types.ObjectId(seasonTeamId);
+    const match = await SeasonMatchModel.findOne({
+      seasonRef,
+      stage: "final",
+      status: "completed",
+      winnerSeasonTeamRef: { $ne: null },
+      $or: [{ homeSeasonTeamRef: teamRef }, { awaySeasonTeamRef: teamRef }],
+    }).select("homeSeasonTeamRef awaySeasonTeamRef winnerSeasonTeamRef").lean<{
+      homeSeasonTeamRef: Types.ObjectId;
+      awaySeasonTeamRef: Types.ObjectId;
+      winnerSeasonTeamRef: Types.ObjectId | null;
+    } | null>().exec();
+    if (!match?.winnerSeasonTeamRef) return false;
+    const winnerId = String(match.winnerSeasonTeamRef);
+    const homeId = String(match.homeSeasonTeamRef);
+    const awayId = String(match.awaySeasonTeamRef);
+    return (winnerId === homeId || winnerId === awayId)
+      && winnerId !== seasonTeamId
+      && (homeId === seasonTeamId || awayId === seasonTeamId);
+  }
+
   async findSeasonTeam(seasonId: string, seasonTeamId: string): Promise<PopulatedAwardTeam | null> {
     return SeasonTeamModel.findOne({
       _id: new Types.ObjectId(seasonTeamId),

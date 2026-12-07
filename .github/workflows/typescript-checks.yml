@@ -51,6 +51,34 @@ jobs:
         run: npm ci
       - name: Install frontend dependencies for mock repository tests
         run: npm ci --prefix ../frontend
+      - name: Start MongoDB replica set container
+        run: docker run -d --name csl-mongodb -p 27017:27017 mongo:7.0 mongod --replSet rs0 --bind_ip_all
+      - name: Initialize MongoDB replica set
+        run: |
+          node --input-type=module <<'NODE'
+          import mongoose from "mongoose";
+          await mongoose.connect("mongodb://127.0.0.1:27017/admin?directConnection=true", { serverSelectionTimeoutMS: 10000 });
+          const admin = mongoose.connection.db.admin();
+          try {
+            await admin.command({ replSetInitiate: { _id: "rs0", members: [{ _id: 0, host: "127.0.0.1:27017" }] } });
+          } catch (error) {
+            if (error?.codeName !== "AlreadyInitialized" && error?.code !== 23) throw error;
+          }
+          let primary = false;
+          for (let attempt = 0; attempt < 30; attempt += 1) {
+            try {
+              const hello = await admin.command({ hello: 1 });
+              if (hello.isWritablePrimary) { primary = true; break; }
+            } catch {}
+            await new Promise(resolve => setTimeout(resolve, 1000));
+          }
+          await mongoose.disconnect();
+          if (!primary) throw new Error("MongoDB replica set did not become primary");
+          NODE
+      - name: Run MongoDB transaction integration tests
+        run: npm run test:integration
+        env:
+          TEST_MONGODB_URI: mongodb://127.0.0.1:27017/csl_match_resolution_test?replicaSet=rs0
       - name: Run backend tests
         run: npm test
       - name: Typecheck backend
@@ -78,6 +106,6 @@ jobs:
       - name: Install frontend dependencies
         run: npm ci
       - name: Lint frontend
-        run: npx eslint src/pages/admin/SeasonsPage.tsx src/pages/matches/SeasonMatchDetailsPage.tsx src/components/matches/MatchStatusManager.tsx src/components/matches/CompletedMatchCorrectionDrawer.tsx src/components/matches/CardManagementDrawer.tsx src/components/matches/PenaltyShootoutManagementDrawer.tsx src/components/forms/SeasonMatchForm.tsx src/components/forms/TeamForm.tsx src/types/team.types.ts src/types/season.types.ts src/types/seasonMatch.types.ts src/services/seasonService.ts src/services/seasonMatchService.ts src/mocks/seasonRepository.ts src/pages/AuctionsPage.tsx src/mocks/seasonSeed.ts src/mocks/matchLifecycleRules.ts src/mocks/matchLifecycleRules.test.ts src/mocks/matchOperations.ts src/components/forms/SeasonConfigurationForm.tsx src/components/matches/MatchDecidingRulesSection.tsx src/components/matches/MatchEngineCorrectionSection.tsx src/components/matches/GoalManagementDrawer.tsx src/mocks/seasonFixtureRules.ts src/mocks/seasonFixtureRules.test.ts src/mocks/matchOperations.test.ts src/utils/matchTiming.ts src/pages/HomePage.tsx src/pages/admin/NewsManagementPage.tsx src/pages/news/NewsPage.tsx src/pages/news/NewsDetailsPage.tsx src/components/forms/NewsForm.tsx src/components/news/NewsArticleCard.tsx src/components/layout/UserNavbar.tsx src/components/layout/userNavItems.ts src/components/layout/MobileMenu.tsx src/components/layout/Footer.tsx src/components/home/AboutSection.tsx src/services/newsService.ts src/mocks/newsRepository.ts src/types/news.types.ts src/schemas/news.schema.ts
+        run: npx eslint src/pages/admin/SeasonsPage.tsx src/pages/matches/SeasonMatchDetailsPage.tsx src/components/matches/MatchStatusManager.tsx src/components/matches/CompletedMatchCorrectionDrawer.tsx src/components/matches/CardManagementDrawer.tsx src/components/matches/PenaltyShootoutManagementDrawer.tsx src/components/forms/SeasonMatchForm.tsx src/components/forms/TeamForm.tsx src/types/team.types.ts src/types/season.types.ts src/types/seasonMatch.types.ts src/services/seasonService.ts src/services/seasonMatchService.ts src/mocks/seasonRepository.ts src/pages/AuctionsPage.tsx src/mocks/seasonSeed.ts src/mocks/matchLifecycleRules.ts src/mocks/matchLifecycleRules.test.ts src/mocks/matchOperations.ts src/components/forms/SeasonConfigurationForm.tsx src/components/matches/MatchResolutionSection.tsx src/components/matches/MatchEngineCorrectionSection.tsx src/components/matches/GoalManagementDrawer.tsx src/mocks/seasonFixtureRules.ts src/mocks/seasonFixtureRules.test.ts src/mocks/matchOperations.test.ts src/utils/matchTiming.ts src/pages/HomePage.tsx src/pages/admin/NewsManagementPage.tsx src/pages/news/NewsPage.tsx src/pages/news/NewsDetailsPage.tsx src/components/forms/NewsForm.tsx src/components/news/NewsArticleCard.tsx src/components/layout/UserNavbar.tsx src/components/layout/userNavItems.ts src/components/layout/MobileMenu.tsx src/components/layout/Footer.tsx src/components/home/AboutSection.tsx src/services/newsService.ts src/mocks/newsRepository.ts src/types/news.types.ts src/schemas/news.schema.ts
       - name: Typecheck and build frontend
         run: npm run build

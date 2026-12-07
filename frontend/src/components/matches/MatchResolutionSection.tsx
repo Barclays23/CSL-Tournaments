@@ -63,7 +63,8 @@ export function MatchResolutionSection({ seasonId, match, isAdmin, onMatchUpdate
   const [homeScore, setHomeScore] = useState("0");
   const [awayScore, setAwayScore] = useState("0");
   const [venues, setVenues] = useState<Venue[]>([]);
-  const [loadingVenues, setLoadingVenues] = useState(false);
+  const [loadingVenues, setLoadingVenues] = useState(() => isAdmin && (match.status === "cancelled" || match.status === "abandoned") && (!match.resolution || match.resolution.decision === "pending"));
+  const [now, setNow] = useState(() => Date.now());
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
 
@@ -76,7 +77,6 @@ export function MatchResolutionSection({ seasonId, match, isAdmin, onMatchUpdate
   useEffect(() => {
     if (!canDecide) return;
     let active = true;
-    setLoadingVenues(true);
     getVenues("active")
       .then(response => { if (active) setVenues(response.data); })
       .catch(reason => { if (active) setError(reason instanceof Error ? reason.message : "Unable to load active venues."); })
@@ -85,12 +85,18 @@ export function MatchResolutionSection({ seasonId, match, isAdmin, onMatchUpdate
   }, [canDecide]);
 
   useEffect(() => {
-    setVenueRef(refId(match.venueRef) ?? "");
-  }, [match.venueRef]);
+    if (!resolution?.scheduledAt) return;
+    const timer = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => window.clearInterval(timer);
+  }, [resolution?.scheduledAt]);
 
-  const availableDecisions = useMemo<Decision[]>(() => match.status === "cancelled"
-    ? ["reschedule", "official_result", "void"]
-    : ["resume", "replay", "official_result", "void"], [match.status]);
+  const availableDecisions = useMemo<Decision[]>(() => {
+    const choices: Decision[] = match.status === "cancelled"
+      ? ["reschedule", "official_result"]
+      : ["resume", "replay", "official_result"];
+    if (match.stage === "group") choices.push("void");
+    return choices;
+  }, [match.status, match.stage]);
 
   if (!isAdmin && !resolution && !isInterrupted) return null;
   if (!isAdmin && !resolution && isInterrupted) return null;
@@ -158,7 +164,7 @@ export function MatchResolutionSection({ seasonId, match, isAdmin, onMatchUpdate
 
   const home = readTeam(match.homeSeasonTeamRef, "Home");
   const away = readTeam(match.awaySeasonTeamRef, "Away");
-  const due = Boolean(resolution?.scheduledAt && new Date(resolution.scheduledAt).getTime() <= Date.now());
+  const due = Boolean(resolution?.scheduledAt && new Date(resolution.scheduledAt).getTime() <= now);
   const meta = DECISION_META[decision];
   const t = TONES[meta.tone];
   const hasReplayHistory = (match.replayHistory ?? []).length > 0;

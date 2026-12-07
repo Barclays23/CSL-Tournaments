@@ -113,7 +113,10 @@ export class SeasonAwardService implements ISeasonAwardService {
     for (const recipient of inputs) {
       const team = await this.repository.findSeasonTeam(seasonId, recipient.seasonTeamId);
       if (!team) throw new AppError("Every award recipient must reference a SeasonTeam from this season", 422, "INVALID_AWARD_SEASON_TEAM");
-      if (!ELIGIBLE_TEAM_STATUSES.has(team.status)) throw new AppError("Award recipients must belong to an eligible participating team", 422, "INELIGIBLE_AWARD_TEAM");
+      const verifiedRunnerUp = awardType === "runner_up" && team.status === "eliminated" && await this.repository.isCompletedFinalLoser(seasonId, recipient.seasonTeamId);
+      if (!ELIGIBLE_TEAM_STATUSES.has(team.status) && !verifiedRunnerUp) {
+        throw new AppError("Award recipients must belong to an eligible participating team; an eliminated team is eligible only when it is the verified loser of the completed Final and is assigned Runner-up.", 422, "INELIGIBLE_AWARD_TEAM");
+      }
       const populatedTeam = team.teamRef instanceof Types.ObjectId ? null : team.teamRef;
       const teamName = populatedTeam?.name ?? team.displayName;
       const teamLogo = populatedTeam?.logo ?? team.logoSnapshot ?? null;

@@ -1,0 +1,429 @@
+import assert from "node:assert/strict";
+import mongoose, { Types } from "mongoose";
+import { MongoServerError } from "mongodb";
+import test from "node:test";
+import { AppError } from "../../shared/errors/appError.js";
+import { SeasonMatchRepository } from "./seasonMatch.repository.js";
+import { SeasonMatchModel } from "./seasonMatch.model.js";
+import type { SeasonMatchEntity, SeasonMatchFields, MatchAuditHistoryEntry } from "./seasonMatch.types.js";
+import { SeasonModel } from "../seasons/season.model.js";
+import { SeasonTeamModel } from "../seasonTeams/seasonTeam.model.js";
+import { VenueModel } from "../venues/venue.model.js";
+import { TeamModel } from "../teams/team.model.js";
+import type { SeasonTeamStatus } from "../seasonTeams/seasonTeam.types.js";
+import { knockoutEliminationReason } from "./seasonMatch.eliminationRules.js";
+import { SeasonMatchService } from "./seasonMatch.service.js";
+
+const uri = process.env.TEST_MONGODB_URI;
+const skipReason = uri ? false : "TEST_MONGODB_URI is not configured (requires a MongoDB replica set)";
+const ids = {
+  season: new Types.ObjectId(),
+  home: new Types.ObjectId(),
+  away: new Types.ObjectId(),
+  third: new Types.ObjectId(),
+  match: new Types.ObjectId(),
+  venue: new Types.ObjectId(),
+  actor: new Types.ObjectId(),
+};
+
+function mappedTeamId(value: unknown): string | null {
+  if (value && typeof value === "object" && "_id" in value) {
+    return String((value as { _id: unknown })._id);
+  }
+  return value == null ? null : String(value);
+}
+
+function rawSeason() {
+  return {
+    _id: ids.season,
+    seasonNumber: 8901,
+    name: "Repository Transaction Test Season",
+    normalizedName: "repository-transaction-test-season",
+    year: 2026,
+    startDate: null,
+    endDate: null,
+    timeZone: "Asia/Kolkata",
+    groupStageEnabled: false,
+    isGroupStageCompleted: false,
+    knockoutQualifiersPerGroup: 1,
+    knockoutStages: ["quarter_final", "semi_final", "final"],
+    thirdPlaceMatchEnabled: true,
+    homeAndAwayFixtures: false,
+    status: "active",
+    historyCompleteness: "not_applicable",
+    auctionSettings: null,
+    auctionLifecycleStatus: "completed",
+    pointsRules: { win: 3, draw: 1, loss: 0 },
+    standingsTieBreakers: ["points", "goalDifference", "goalsScored", "teamNameAsc"],
+    matchRules: null,
+    auctionRevision: 0,
+    matchOperationRevision: 0,
+  };
+}
+
+function rawTeam(teamId: Types.ObjectId, status: SeasonTeamStatus = "active", history: Array<{ fromStatus: string; toStatus: string; reason: string; changedAt: Date }> = []) {
+  return {
+    _id: teamId,
+    seasonRef: ids.season,
+    teamRef: new Types.ObjectId(),
+    displayName: "Transaction Test Team",
+    logoSnapshot: null,
+    groupRef: null,
+    managerRefs: [],
+    status,
+    participationHistory: history,
+  };
+}
+
+function rawMatch(stage: SeasonMatchFields["stage"] = "quarter_final", status: SeasonMatchFields["status"] = "completed", matchId = ids.match, matchNumber = 12) {
+  return {
+    _id: matchId,
+    seasonRef: ids.season,
+    matchNumber,
+    roundNumber: 3,
+    stage,
+    groupRef: null,
+    kickoffAt: new Date("2026-11-20T12:00:00.000Z"),
+    venueRef: ids.venue,
+    homeSeasonTeamRef: ids.home,
+    awaySeasonTeamRef: ids.away,
+    status,
+    matchDurationMinutes: 30,
+    tieBreakingRules: {
+      extraTime: { isAllowed: false, durationMinutes: 10 },
+      penaltyShootout: { isAllowed: stage !== "group" },
+    },
+    actualStartedAt: new Date("2026-11-20T12:00:00.000Z"),
+    phase: status === "completed" ? "full_time" : "second_half",
+    clock: {
+      isRunning: false,
+      clockStartedAt: null,
+      periodElapsedSecondsByPeriod: { firstHalf: 900, secondHalf: 900, extraTimeFirstHalf: 0, extraTimeSecondHalf: 0 },
+    },
+    goals: [],
+    cards: [],
+    penaltyShootout: null,
+    winnerSeasonTeamRef: status === "completed" ? ids.home : null,
+    notes: null,
+    resolutionHistory: [],
+    resolution: null,
+    replayHistory: [],
+    statusHistory: [],
+    correctionHistory: [],
+    auditHistory: [],
+    eventAuditHistory: [],
+    createdAt: new Date("2026-11-20T11:00:00.000Z"),
+    updatedAt: new Date("2026-11-20T12:45:00.000Z"),
+  };
+}
+
+function audit(match: SeasonMatchEntity, status: SeasonMatchEntity["status"], winner: Types.ObjectId | null): MatchAuditHistoryEntry {
+  const timestamp = new Date();
+  return {
+    action: "status_change",
+    actor: ids.actor,
+    timestamp,
+    previousValue: { status: match.status, winnerSeasonTeamRef: match.winnerSeasonTeamRef },
+    newValue: { status, winnerSeasonTeamRef: winner },
+    reason: "Mongo transaction integration test",
+  };
+}
+
+function correctionHistory(match: SeasonMatchEntity, winner: Types.ObjectId, reason = "Corrected the official match record") {
+  const timestamp = new Date();
+  return {
+    reason,
+    correctedBy: ids.actor,
+    correctedAt: timestamp,
+    originalResult: { homeScore: 1, awayScore: 0, goals: [], cards: [], penaltyShootout: null, winnerSeasonTeamRef: ids.home },
+    correctedResult: { homeScore: 0, awayScore: 1, goals: [], cards: [], penaltyShootout: null, winnerSeasonTeamRef: winner },
+  };
+}
+
+async function clearAndSeed() {
+  await Promise.all([
+    SeasonMatchModel.deleteMany({}).exec(),
+    SeasonTeamModel.deleteMany({}).exec(),
+    SeasonModel.deleteMany({}).exec(),
+    VenueModel.deleteMany({}).exec(),
+    TeamModel.deleteMany({}).exec(),
+  ]);
+  await SeasonModel.collection.insertOne(rawSeason());
+  await VenueModel.collection.insertOne({
+    _id: ids.venue,
+    name: "Integration Test Venue",
+    normalizedName: "integration-test-venue",
+    location: null,
+    notes: null,
+    status: "active",
+    createdAt: new Date("2026-11-20T10:00:00.000Z"),
+    updatedAt: new Date("2026-11-20T10:00:00.000Z"),
+  });
+  await SeasonTeamModel.collection.insertMany([
+    rawTeam(ids.home, "active"),
+    rawTeam(ids.away, "eliminated", [{
+      fromStatus: "active",
+      toStatus: "eliminated",
+      reason: knockoutEliminationReason("quarter_final", 12),
+      changedAt: new Date("2026-11-20T13:00:00.000Z"),
+    }]),
+    rawTeam(ids.third, "active"),
+  ]);
+  await SeasonMatchModel.collection.insertOne(rawMatch());
+}
+
+async function team(id: Types.ObjectId) {
+  return SeasonTeamModel.findById(id).lean().exec();
+}
+
+test("MongoDB repository resolution and correction transactions", { skip: skipReason }, async (t) => {
+  await mongoose.connect(uri!);
+  t.after(async () => {
+    await mongoose.connection.dropDatabase();
+    await mongoose.disconnect();
+  });
+
+  const repository = new SeasonMatchRepository();
+  const service = new SeasonMatchService(repository);
+
+  await t.test("real service and repository persist all three group official-result outcomes", async () => {
+    for (const outcome of [
+      { homeScore: 2, awayScore: 0, winner: ids.home },
+      { homeScore: 1, awayScore: 1, winner: null },
+      { homeScore: 0, awayScore: 3, winner: ids.away },
+    ]) {
+      await clearAndSeed();
+      await SeasonModel.updateOne({ _id: ids.season }, { $set: { groupStageEnabled: true, isGroupStageCompleted: false } }).exec();
+      await SeasonMatchModel.updateOne(
+        { _id: ids.match },
+        {
+          $set: {
+            stage: "group",
+            groupRef: null,
+            status: "abandoned",
+            phase: "second_half",
+            actualStartedAt: new Date("2026-11-20T12:00:00.000Z"),
+            tieBreakingRules: { extraTime: { isAllowed: false, durationMinutes: 10 }, penaltyShootout: { isAllowed: false } },
+            resolution: { decision: "pending", reason: "Awaiting committee decision", decidedAt: null, decidedBy: null, officialResult: null, scheduledAt: null },
+          },
+        },
+      ).exec();
+      const response = await service.resolveMatch(String(ids.match), {
+        decision: "official_result",
+        homeScore: outcome.homeScore,
+        awayScore: outcome.awayScore,
+        reason: "Committee confirmed the official group result",
+      }, String(ids.actor));
+      assert.equal(response.status, "completed");
+      assert.deepEqual(response.resolution?.officialResult, { homeScore: outcome.homeScore, awayScore: outcome.awayScore });
+      assert.equal(mappedTeamId(response.winnerSeasonTeamRef), outcome.winner ? String(outcome.winner) : null);
+      assert.equal(response.goals.length, 0);
+      const saved = await SeasonMatchModel.findById(ids.match).lean<SeasonMatchEntity>().exec();
+      assert.equal(saved?.status, "completed");
+      assert.equal(saved?.goals.length, 0);
+      assert.equal(saved?.winnerSeasonTeamRef ? String(saved.winnerSeasonTeamRef) : null, outcome.winner ? String(outcome.winner) : null);
+    }
+  });
+
+  await t.test("real service and repository resolve a knockout result and eliminate only the losing SeasonTeam", async () => {
+    await clearAndSeed();
+    await SeasonModel.updateOne({ _id: ids.season }, { $set: { groupStageEnabled: false, isGroupStageCompleted: false } }).exec();
+    await SeasonMatchModel.updateOne(
+      { _id: ids.match },
+      {
+        $set: {
+          stage: "quarter_final",
+          status: "abandoned",
+          phase: "second_half",
+          actualStartedAt: new Date("2026-11-20T12:00:00.000Z"),
+          resolution: { decision: "pending", reason: "Awaiting committee decision", decidedAt: null, decidedBy: null, officialResult: null, scheduledAt: null },
+        },
+      },
+    ).exec();
+    const response = await service.resolveMatch(String(ids.match), {
+      decision: "official_result",
+      homeScore: 3,
+      awayScore: 1,
+      reason: "Committee confirmed the quarter-final winner",
+    }, String(ids.actor));
+    assert.equal(response.status, "completed");
+    assert.equal(mappedTeamId(response.winnerSeasonTeamRef), String(ids.home));
+    assert.deepEqual(response.resolution?.officialResult, { homeScore: 3, awayScore: 1 });
+    assert.equal((await team(ids.home))?.status, "active");
+    const eliminated = await team(ids.away);
+    assert.equal(eliminated?.status, "eliminated");
+    assert.equal(eliminated?.participationHistory?.at(-1)?.toStatus, "eliminated");
+    assert.match(eliminated?.participationHistory?.at(-1)?.reason ?? "", /quarter_final/);
+
+    await assert.rejects(
+      () => service.resolveMatch(String(ids.match), {
+        decision: "official_result",
+        homeScore: 3,
+        awayScore: 1,
+        reason: "Repeated committee request",
+      }, String(ids.actor)),
+      (error: unknown) => error instanceof AppError && error.errorCode === "MATCH_RESOLUTION_NOT_REQUIRED",
+    );
+    assert.equal((await team(ids.away))?.participationHistory?.length, 1);
+  });
+
+  await t.test("real service and repository retain semifinal loser eligibility for third place", async () => {
+    await clearAndSeed();
+    // The shared correction fixture seeds the away team as eliminated; a
+    // semifinal entrant starts eligible and must remain eligible for third place.
+    await SeasonTeamModel.updateMany(
+      { seasonRef: ids.season },
+      { $set: { status: "active", participationHistory: [] } },
+    ).exec();
+    await SeasonModel.updateOne({ _id: ids.season }, { $set: { groupStageEnabled: false, isGroupStageCompleted: false } }).exec();
+    await SeasonMatchModel.updateOne(
+      { _id: ids.match },
+      {
+        $set: {
+          stage: "semi_final",
+          status: "abandoned",
+          phase: "second_half",
+          actualStartedAt: new Date("2026-11-20T12:00:00.000Z"),
+          resolution: { decision: "pending", reason: "Awaiting committee decision", decidedAt: null, decidedBy: null, officialResult: null, scheduledAt: null },
+        },
+      },
+    ).exec();
+    const response = await service.resolveMatch(String(ids.match), {
+      decision: "official_result",
+      homeScore: 0,
+      awayScore: 2,
+      reason: "Committee confirmed the semifinal result",
+    }, String(ids.actor));
+    assert.equal(mappedTeamId(response.winnerSeasonTeamRef), String(ids.away));
+    assert.equal((await team(ids.home))?.status, "active");
+    assert.equal((await team(ids.away))?.status, "active");
+    assert.equal((await team(ids.home))?.participationHistory?.length, 0);
+    assert.equal((await team(ids.away))?.participationHistory?.length, 0);
+  });
+
+  await t.test("correction atomically restores prior loser and eliminates corrected loser", async () => {
+    await clearAndSeed();
+    const existing = await SeasonMatchModel.findById(ids.match).lean<SeasonMatchEntity>().exec();
+    assert.ok(existing);
+    const saved = await repository.correctCompletedMatch(
+      String(ids.match),
+      existing.updatedAt,
+      [],
+      [],
+      null,
+      ids.away,
+      correctionHistory(existing, ids.away),
+      {
+        action: "completed_match_correction",
+        actor: ids.actor,
+        timestamp: new Date(),
+        previousValue: { winnerSeasonTeamRef: ids.home },
+        newValue: { winnerSeasonTeamRef: ids.away },
+        reason: "Corrected the winner after referee review",
+      },
+    );
+    assert.equal(String(saved?.winnerSeasonTeamRef), String(ids.away));
+    const home = await team(ids.home);
+    const away = await team(ids.away);
+    assert.equal(home?.status, "eliminated");
+    assert.equal(away?.status, "active");
+    assert.equal(home?.participationHistory?.at(-1)?.fromStatus, "active");
+    assert.equal(home?.participationHistory?.at(-1)?.toStatus, "eliminated");
+    assert.equal(away?.participationHistory?.at(-1)?.fromStatus, "eliminated");
+    assert.equal(away?.participationHistory?.at(-1)?.toStatus, "active");
+    assert.match(away?.participationHistory?.at(-1)?.reason ?? "", /reversed/);
+  });
+
+  await t.test("dependent later knockout fixture blocks winner-changing correction", async () => {
+    await clearAndSeed();
+    const dependentId = new Types.ObjectId();
+    await SeasonMatchModel.collection.insertOne({
+      ...rawMatch("semi_final", "scheduled", dependentId, 13),
+      homeSeasonTeamRef: ids.home,
+      awaySeasonTeamRef: ids.third,
+      winnerSeasonTeamRef: null,
+    });
+    const existing = await SeasonMatchModel.findById(ids.match).lean<SeasonMatchEntity>().exec();
+    assert.ok(existing);
+    await assert.rejects(
+      () => repository.correctCompletedMatch(
+        String(ids.match), existing.updatedAt, [], [], null, ids.away, correctionHistory(existing, ids.away),
+      ),
+      (error: unknown) => error instanceof AppError && error.errorCode === "MATCH_CORRECTION_AFFECTS_DOWNSTREAM_FIXTURES",
+    );
+    const unchanged = await SeasonMatchModel.findById(ids.match).lean<SeasonMatchEntity>().exec();
+    assert.equal(String(unchanged?.winnerSeasonTeamRef), String(ids.home));
+    assert.equal((await team(ids.away))?.status, "eliminated");
+  });
+
+  await t.test("failure after match write rolls back both match and SeasonTeam changes", async () => {
+    await clearAndSeed();
+    const existing = await SeasonMatchModel.findById(ids.match).lean<SeasonMatchEntity>().exec();
+    assert.ok(existing);
+    await assert.rejects(
+      () => repository.applyOperationalUpdate(
+        String(ids.match),
+        existing.updatedAt,
+        { status: "completed", phase: "full_time", winnerSeasonTeamRef: ids.home },
+        audit(existing, "completed", ids.home),
+        { seasonTeamStatusChanges: [{ seasonTeamId: String(ids.home), reason: "x".repeat(501) }] },
+      ),
+    );
+    const unchanged = await SeasonMatchModel.findById(ids.match).lean<SeasonMatchEntity>().exec();
+    assert.equal(unchanged?.status, "completed");
+    assert.equal(String(unchanged?.winnerSeasonTeamRef), String(ids.home));
+    assert.equal((await team(ids.home))?.status, "active");
+  });
+
+  await t.test("transient transaction error retries callback without duplicating history", async () => {
+    await clearAndSeed();
+    const existing = await SeasonMatchModel.findById(ids.match).lean<SeasonMatchEntity>().exec();
+    assert.ok(existing);
+    const originalUpdateOne = SeasonTeamModel.updateOne;
+    let attempts = 0;
+    (SeasonTeamModel as any).updateOne = function (...args: any[]) {
+      attempts += 1;
+      if (attempts === 1) {
+        return { exec: async () => {
+          const error = new MongoServerError({ message: "Injected transient transaction error", errmsg: "Injected transient transaction error" });
+          error.addErrorLabel("TransientTransactionError");
+          throw error;
+        } };
+      }
+      return originalUpdateOne.apply(SeasonTeamModel, args as Parameters<typeof SeasonTeamModel.updateOne>);
+    };
+    try {
+      const saved = await repository.applyOperationalUpdate(
+        String(ids.match),
+        existing.updatedAt,
+        { status: "completed", phase: "full_time", winnerSeasonTeamRef: ids.home },
+        audit(existing, "completed", ids.home),
+        { seasonTeamStatusChanges: [{ seasonTeamId: String(ids.home), reason: knockoutEliminationReason("quarter_final", 12) }] },
+      );
+      assert.ok(saved);
+    } finally {
+      (SeasonTeamModel as any).updateOne = originalUpdateOne;
+    }
+    assert.equal(attempts, 2);
+    const updatedMatch = await SeasonMatchModel.findById(ids.match).lean<SeasonMatchEntity>().exec();
+    const eliminated = await team(ids.home);
+    assert.equal(updatedMatch?.status, "completed");
+    assert.equal(eliminated?.status, "eliminated");
+    assert.equal(eliminated?.participationHistory?.length, 1);
+  });
+
+  await t.test("concurrent corrections with the same expected version accept one writer only", async () => {
+    await clearAndSeed();
+    const existing = await SeasonMatchModel.findById(ids.match).lean<SeasonMatchEntity>().exec();
+    assert.ok(existing);
+    const writes = await Promise.allSettled([
+      repository.correctCompletedMatch(String(ids.match), existing.updatedAt, [], [], null, ids.home, correctionHistory(existing, ids.home, "Correction A")),
+      repository.correctCompletedMatch(String(ids.match), existing.updatedAt, [], [], null, ids.away, correctionHistory(existing, ids.away, "Correction B")),
+    ]);
+    assert.equal(writes.filter(result => result.status === "fulfilled").length, 1);
+    const rejected = writes.find(result => result.status === "rejected") as PromiseRejectedResult;
+    assert.ok(rejected.reason instanceof Error);
+    const corrected = await SeasonMatchModel.findById(ids.match).lean<SeasonMatchEntity>().exec();
+    assert.equal(corrected?.correctionHistory?.length, 1);
+  });
+});

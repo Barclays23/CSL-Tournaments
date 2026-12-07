@@ -465,6 +465,27 @@ function mockNormalScore(match: MockSeasonMatch) {
   };
 }
 
+const MOCK_KNOCKOUT_STAGE_ORDER: Record<MockSeasonMatch["stage"], number> = {
+  group: 0,
+  round_of_16: 1,
+  quarter_final: 2,
+  semi_final: 3,
+  third_place: 4,
+  final: 5,
+};
+
+function mockKnockoutLoser(match: MockSeasonMatch, winnerId: string | null): string | null {
+  if (match.stage === "group" || match.stage === "semi_final") return null;
+  if (!winnerId || (winnerId !== match.homeSeasonTeamRef && winnerId !== match.awaySeasonTeamRef)) {
+    fail(422, "A valid participating winner is required before the losing team can be eliminated.", "KNOCKOUT_WINNER_REQUIRED");
+  }
+  return winnerId === match.homeSeasonTeamRef ? match.awaySeasonTeamRef : match.homeSeasonTeamRef;
+}
+
+function mockKnockoutEliminationReason(match: MockSeasonMatch): string {
+  return `Knockout result: eliminated after Match ${match.matchNumber} (${match.stage}).`;
+}
+
 function mockGroupFixtureResolved(match: MockSeasonMatch): boolean {
   if (match.status === "completed") return true;
   return (match.status === "cancelled" || match.status === "abandoned")
@@ -750,7 +771,7 @@ function mockKnockoutEligibleTeams(
     fail(409, "This knockout stage is not configured for the season.", "KNOCKOUT_STAGE_NOT_CONFIGURED");
   }
 
-  let initialParticipants = new Set<string>();
+  let initialParticipants: Set<string>;
   if (season.groupStageEnabled !== false) {
     if (season.isGroupStageCompleted !== true) fail(409, "The group stage has not been finalized. Complete all group-stage fixtures and finalize the group stage before creating or editing knockout fixtures.", "GROUP_STAGE_NOT_COMPLETED");
     const groupMatches = db.matches.filter((match) => match.seasonRef === season._id && match.stage === "group");
@@ -943,7 +964,7 @@ function teamRecord(
   }
   const scorerCounts = new Map<string, number>();
   for (const match of relevant)
-    if (match.resolution?.decision !== "official_result" && match.resolution?.decision !== "void")
+    if (match.resolution?.decision !== "void")
     for (const goal of match.goals) {
       if (
         goal.goalType === "normal" &&
@@ -1935,21 +1956,12 @@ export const seasonPreviewRepository = {
         score.home,
         score.away,
       );
-      if (outcome !== "complete")
-        fail(
-          409,
-          "This Match still requires its configured tie-breaking stage.",
-          outcome === "extra_time"
-            ? "EXTRA_TIME_REQUIRED"
-            : "SHOOTOUT_REQUIRED",
-        );
+      if (outcome === "unresolved") fail(409, "This knockout match is tied and has no remaining configured deciding method. It must remain unresolved until the Toss decision is available.", "KNOCKOUT_DECISION_REQUIRED");
+      if (outcome !== "complete") fail(409, "This Match still requires its configured tie-breaking stage.", outcome === "extra_time" ? "EXTRA_TIME_REQUIRED" : "SHOOTOUT_REQUIRED");
     } else if (match.phase === "extra_time_completed") {
-      if (getMockExtraTimeOutcome(match, score.home, score.away) !== "complete")
-        fail(
-          409,
-          "A tied Match after Extra Time requires the configured Penalty Shootout.",
-          "SHOOTOUT_REQUIRED",
-        );
+      const outcome = getMockExtraTimeOutcome(match, score.home, score.away);
+      if (outcome === "unresolved") fail(409, "This knockout match remains tied after Extra Time and has no configured shootout. It must remain unresolved until the Toss decision is available.", "KNOCKOUT_DECISION_REQUIRED");
+      if (outcome !== "complete") fail(409, "A tied Match after Extra Time requires the configured Penalty Shootout.", "SHOOTOUT_REQUIRED");
     } else if (match.phase === "penalty_shootout_completed") {
       if (
         !match.penaltyShootout ||
@@ -1975,11 +1987,24 @@ export const seasonPreviewRepository = {
       phase: "full_time" as const,
     };
     const winner = calculateMockCompletedWinner(resultMatch, season, fail);
+    if (stage !== "group" && !winner) fail(409, "A knockout match cannot be completed without a valid winner.", "KNOCKOUT_WINNER_REQUIRED");
+    const loserId = stage === "group" || stage === "semi_final" || !winner ? null : (winner === match.homeSeasonTeamRef ? match.awaySeasonTeamRef : winner === match.awaySeasonTeamRef ? match.homeSeasonTeamRef : null);
+    if (stage !== "group" && stage !== "semi_final" && !loserId) fail(422, "A valid participating winner is required before elimination.", "KNOCKOUT_WINNER_REQUIRED");
     const fromStatus = match.status;
     match.status = "completed";
     match.phase = "full_time";
     match.clock = { ...match.clock, isRunning: false, clockStartedAt: null };
     match.winnerSeasonTeamRef = winner;
+    if (loserId) {
+      const loser = db.seasonTeams.find(team => team._id === loserId && team.seasonRef === seasonId);
+      if (!loser) fail(409, "The losing SeasonTeam does not belong to this Season.", "SEASON_TEAM_NOT_FOUND");
+      if (loser.status === "registered" || loser.status === "active") {
+        loser.participationHistory ??= [];
+        loser.participationHistory.push({ fromStatus: loser.status, toStatus: "eliminated", reason: `Knockout result: eliminated after Match ${match.matchNumber} (${stage}).`, changedAt: timestamp });
+        loser.status = "eliminated";
+        loser.updatedAt = timestamp;
+      }
+    }
     appendMockStatusHistory(
       match,
       fromStatus,
@@ -2155,9 +2180,29 @@ export const seasonPreviewRepository = {
     if (input.decision === "official_result") {
       if (!Number.isSafeInteger(input.homeScore) || input.homeScore < 0 || !Number.isSafeInteger(input.awayScore) || input.awayScore < 0)
         fail(422, "Official scores must be non-negative whole numbers.", "INVALID_OFFICIAL_RESULT");
+      if (match.stage !== "group" && input.homeScore === input.awayScore)
+        fail(422, "A knockout official result must have a winner; the official scores cannot be tied.", "KNOCKOUT_OFFICIAL_RESULT_REQUIRES_WINNER");
+      const winner = input.homeScore === input.awayScore ? null : input.homeScore > input.awayScore ? match.homeSeasonTeamRef : match.awaySeasonTeamRef;
+      const loserId = match.stage === "group" || match.stage === "semi_final" || !winner ? null : winner === match.homeSeasonTeamRef ? match.awaySeasonTeamRef : match.homeSeasonTeamRef;
+      const fromStatus = match.status;
+      match.status = "completed";
+      match.phase = "full_time";
+      match.clock = { ...match.clock, isRunning: false, clockStartedAt: null };
       match.resolution = { ...base, officialResult: { homeScore: input.homeScore, awayScore: input.awayScore } };
-      match.winnerSeasonTeamRef = input.homeScore === input.awayScore ? null : input.homeScore > input.awayScore ? match.homeSeasonTeamRef : match.awaySeasonTeamRef;
+      match.winnerSeasonTeamRef = winner;
+      appendMockStatusHistory(match, fromStatus, "completed", reason, timestamp);
+      if (loserId) {
+        const loser = db.seasonTeams.find(team => team._id === loserId && team.seasonRef === seasonId);
+        if (!loser) fail(409, "The losing SeasonTeam does not belong to this Season.", "SEASON_TEAM_NOT_FOUND");
+        if (loser.status === "registered" || loser.status === "active") {
+          loser.participationHistory ??= [];
+          loser.participationHistory.push({ fromStatus: loser.status, toStatus: "eliminated", reason: `Knockout result: eliminated after Match ${match.matchNumber} (${match.stage}).`, changedAt: timestamp });
+          loser.status = "eliminated";
+          loser.updatedAt = timestamp;
+        }
+      }
     } else if (input.decision === "void") {
+      if (match.stage !== "group") fail(409, "Void resolution is only allowed for group-stage matches.", "MATCH_VOID_NOT_ALLOWED");
       match.resolution = base;
       match.winnerSeasonTeamRef = null;
     } else if (input.decision === "reschedule" || input.decision === "resume" || input.decision === "replay") {
@@ -2616,6 +2661,13 @@ export const seasonPreviewRepository = {
         "Only Completed matches can use the correction workflow",
         "MATCH_NOT_COMPLETED",
       );
+    if (match.resolution?.decision === "official_result") {
+      fail(
+        409,
+        "Official committee results cannot be changed through goal-event correction. Use a dedicated audited official-result correction workflow.",
+        "OFFICIAL_RESULT_CORRECTION_NOT_ALLOWED",
+      );
+    }
     const reason = input.reason.trim();
     if (reason.length < 3 || reason.length > 1000)
       fail(
@@ -2806,6 +2858,76 @@ export const seasonPreviewRepository = {
       season,
       fail,
     );
+
+    // Keep the preview API consistent with the real repository: a winner
+    // correction must not invalidate any later fixture or an already-assigned
+    // Champion / Runner-up award.
+    const correctionChangesWinner = match.stage !== "group" && correctedWinner !== originalWinner;
+    let restoreEliminatedTeam: { team: MockSeasonTeam; status: "registered" | "active"; reason: string } | null = null;
+    let eliminateCorrectedLoser: { team: MockSeasonTeam; fromStatus: "registered" | "active"; reason: string } | null = null;
+    if (correctionChangesWinner) {
+      const dependent = db.matches.find((fixture) =>
+        fixture.seasonRef === seasonId
+        && fixture._id !== match._id
+        && MOCK_KNOCKOUT_STAGE_ORDER[fixture.stage] > MOCK_KNOCKOUT_STAGE_ORDER[match.stage]
+        && (
+          fixture.homeSeasonTeamRef === match.homeSeasonTeamRef
+          || fixture.homeSeasonTeamRef === match.awaySeasonTeamRef
+          || fixture.awaySeasonTeamRef === match.homeSeasonTeamRef
+          || fixture.awaySeasonTeamRef === match.awaySeasonTeamRef
+        ),
+      );
+      if (dependent) {
+        fail(
+          409,
+          "This result cannot be changed because a later knockout fixture already depends on one of its participants. Correct or remove the dependent fixture first.",
+          "MATCH_CORRECTION_AFFECTS_DOWNSTREAM_FIXTURES",
+        );
+      }
+
+      if (match.stage === "final" && db.awards.some((award) =>
+        award.seasonRef === seasonId
+        && (award.awardType === "champions" || award.awardType === "runner_up")
+        && award.recipients.some((recipient) =>
+          recipient.seasonTeamRef === match.homeSeasonTeamRef
+          || recipient.seasonTeamRef === match.awaySeasonTeamRef
+        ),
+      )) {
+        fail(
+          409,
+          "The Final winner cannot be changed while Champion or Runner-up awards are assigned. Reassign those awards before correcting the result.",
+          "MATCH_CORRECTION_AWARD_CONFLICT",
+        );
+      }
+
+      const reasonForElimination = mockKnockoutEliminationReason(match);
+      const oldLoserId = mockKnockoutLoser(match, originalWinner);
+      const newLoserId = mockKnockoutLoser(match, correctedWinner);
+
+      if (oldLoserId && oldLoserId !== newLoserId) {
+        const oldLoser = db.seasonTeams.find((team) => team._id === oldLoserId && team.seasonRef === seasonId);
+        if (!oldLoser) fail(409, "The previously eliminated SeasonTeam no longer belongs to this Season.", "SEASON_TEAM_NOT_FOUND");
+        const lastHistory = oldLoser.participationHistory?.at(-1);
+        if (oldLoser.status === "eliminated" && lastHistory?.toStatus === "eliminated" && lastHistory.reason === reasonForElimination) {
+          if (lastHistory.fromStatus !== "registered" && lastHistory.fromStatus !== "active") {
+            fail(409, "The previous elimination history cannot be safely reversed.", "MATCH_CORRECTION_ELIMINATION_HISTORY_CONFLICT");
+          }
+          restoreEliminatedTeam = { team: oldLoser, status: lastHistory.fromStatus, reason: reasonForElimination };
+        } else if (oldLoser.status === "eliminated") {
+          fail(409, "The previous losing team's elimination history has since changed. This result cannot be safely corrected.", "MATCH_CORRECTION_ELIMINATION_HISTORY_CONFLICT");
+        }
+      }
+
+      if (newLoserId && newLoserId !== oldLoserId) {
+        const newLoser = db.seasonTeams.find((team) => team._id === newLoserId && team.seasonRef === seasonId);
+        if (!newLoser) fail(409, "The corrected losing SeasonTeam does not belong to this Season.", "SEASON_TEAM_NOT_FOUND");
+        if (newLoser.status !== "registered" && newLoser.status !== "active") {
+          fail(409, "The newly determined losing SeasonTeam is not eligible to be eliminated.", "SEASON_TEAM_NOT_ELIGIBLE");
+        }
+        eliminateCorrectedLoser = { team: newLoser, fromStatus: newLoser.status, reason: reasonForElimination };
+      }
+    }
+
     const correctedScore = {
       homeScore: correctedGoals.filter(
         (goal) => goal.scoringSeasonTeamRef === match.homeSeasonTeamRef,
@@ -2879,6 +3001,32 @@ export const seasonPreviewRepository = {
     match.goals = correctedGoals;
     match.penaltyShootout = shootout;
     match.winnerSeasonTeamRef = correctedWinner;
+
+    if (restoreEliminatedTeam) {
+      const { team, status } = restoreEliminatedTeam;
+      team.status = status;
+      team.participationHistory ??= [];
+      team.participationHistory.push({
+        fromStatus: "eliminated",
+        toStatus: status,
+        reason: "Knockout result correction: reversed " + restoreEliminatedTeam.reason,
+        changedAt: correctedAt,
+      });
+      team.updatedAt = correctedAt;
+    }
+    if (eliminateCorrectedLoser) {
+      const { team, fromStatus } = eliminateCorrectedLoser;
+      team.status = "eliminated";
+      team.participationHistory ??= [];
+      team.participationHistory.push({
+        fromStatus,
+        toStatus: "eliminated",
+        reason: eliminateCorrectedLoser.reason,
+        changedAt: correctedAt,
+      });
+      team.updatedAt = correctedAt;
+    }
+
     match.updatedAt = correctedAt;
     commitSeasonDb(db);
     return ok("Completed match corrected", populatedSeasonMatch(db, match));
@@ -5583,8 +5731,7 @@ export const seasonPreviewRepository = {
     for (const match of db.matches) {
       if (
         match.seasonRef !== seasonId ||
-        (match.status !== "completed" && match.status !== "live") ||
-        match.resolution?.decision === "official_result" ||
+        (match.status !== "completed" && match.status !== "live" && match.resolution?.decision !== "official_result") ||
         match.resolution?.decision === "void"
       )
         continue;

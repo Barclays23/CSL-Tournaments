@@ -2,6 +2,8 @@ import mongoose, { Types } from "mongoose";
 import type { ClientSession } from "mongoose";
 import type { SeasonMatchFields, SeasonMatchEntity, SeasonMatchListFilter, PopulatedSeasonMatch, MatchAuditHistoryEntry, MatchEventAuditHistoryEntry, SeasonMatchStatusHistoryEntry } from "./seasonMatch.types.js";
 import { SeasonMatchModel } from "./seasonMatch.model.js";
+import { getKnockoutLoserToEliminate, knockoutEliminationReason } from "./seasonMatch.eliminationRules.js";
+import { SeasonAwardModel } from "../seasonAwards/seasonAward.model.js";
 import { SeasonModel } from "../seasons/season.model.js";
 import { SeasonTeamModel } from "../seasonTeams/seasonTeam.model.js";
 import { GroupModel } from "../groups/group.model.js";
@@ -363,7 +365,7 @@ export class SeasonMatchRepository {
     expectedUpdatedAt: Date,
     set: Partial<SeasonMatchFields>,
     auditEntry: MatchAuditHistoryEntry,
-    options: { serializeSeasonStart?: boolean; requireAuctionCompleted?: boolean } = {},
+    options: { serializeSeasonStart?: boolean; requireAuctionCompleted?: boolean; seasonTeamStatusChanges?: Array<{ seasonTeamId: string; reason: string }> } = {},
   ): Promise<SeasonMatchEntity | null> {
     const existing = await SeasonMatchModel.findById(id).select("seasonRef").lean<{ seasonRef: Types.ObjectId }>().exec();
     if (!existing) return null;
@@ -418,6 +420,16 @@ export class SeasonMatchRepository {
         { session, returnDocument: "after", runValidators: true },
       ).lean<SeasonMatchEntity>().exec();
       if (!saved) throw new AppError("This Match changed during the operation. Refresh and try again.", 409, "MATCH_OPERATION_CONFLICT");
+      for (const change of options.seasonTeamStatusChanges ?? []) {
+        if (!Types.ObjectId.isValid(change.seasonTeamId)) throw new AppError("The knockout loser reference is invalid.", 422, "INVALID_SEASON_TEAM");
+        const teamId = new Types.ObjectId(change.seasonTeamId);
+        const team = await SeasonTeamModel.findOne({ _id: teamId, seasonRef: existing.seasonRef }).session(session).select("status").lean<{ status: string } | null>().exec();
+        if (!team) throw new AppError("The losing SeasonTeam does not belong to this Season.", 409, "SEASON_TEAM_NOT_FOUND");
+        if (team.status === "eliminated" || team.status === "withdrawn" || team.status === "completed") continue;
+        if (team.status !== "registered" && team.status !== "active") throw new AppError("The losing SeasonTeam is not in an eligible participation state.", 409, "SEASON_TEAM_NOT_ELIGIBLE");
+        const changed = await SeasonTeamModel.updateOne({ _id: teamId, seasonRef: existing.seasonRef, status: team.status }, { $set: { status: "eliminated" }, $push: { participationHistory: { fromStatus: team.status, toStatus: "eliminated", reason: change.reason, changedAt: auditEntry.timestamp } } }, { session, runValidators: true }).exec();
+        if (changed.matchedCount !== 1) throw new AppError("SeasonTeam status changed during Match resolution. Refresh and retry.", 409, "SEASON_TEAM_STATUS_CONFLICT");
+      }
       return saved;
     }, false, options.requireAuctionCompleted ?? false);
   }
@@ -434,11 +446,141 @@ export class SeasonMatchRepository {
         if (!latest) return null;
         throw new AppError("This completed match changed while the correction was being prepared. Refresh and try again.", 409, "MATCH_CORRECTION_CONFLICT");
       }
-      return SeasonMatchModel.findOneAndUpdate(filter, { $set: { goals, cards, penaltyShootout, winnerSeasonTeamRef }, $push: {
+
+      const correctionChangesWinner = current.stage !== "group"
+        && String(current.winnerSeasonTeamRef ?? "") !== String(winnerSeasonTeamRef ?? "");
+      let restoreTeam: { _id: Types.ObjectId; status: "registered" | "active"; reason: string } | null = null;
+      let eliminateTeam: { _id: Types.ObjectId; fromStatus: "registered" | "active"; reason: string } | null = null;
+      if (correctionChangesWinner) {
+        const stageOrder: Record<SeasonMatchEntity["stage"], number> = {
+          group: 0,
+          round_of_16: 1,
+          quarter_final: 2,
+          semi_final: 3,
+          third_place: 4,
+          final: 5,
+        };
+        const downstreamStages = (["round_of_16", "quarter_final", "semi_final", "third_place", "final"] as const)
+          .filter((stage) => stageOrder[stage] > stageOrder[current.stage]);
+        if (downstreamStages.length) {
+          const participantIds = [current.homeSeasonTeamRef, current.awaySeasonTeamRef];
+          const dependent = await SeasonMatchModel.findOne({
+            seasonRef: existing.seasonRef,
+            _id: { $ne: current._id },
+            stage: { $in: downstreamStages },
+            $or: [
+              { homeSeasonTeamRef: { $in: participantIds } },
+              { awaySeasonTeamRef: { $in: participantIds } },
+            ],
+          }).select("_id matchNumber stage").session(session).lean<{ _id: Types.ObjectId; matchNumber: number; stage: string } | null>().exec();
+          if (dependent) {
+            throw new AppError(
+              "This result cannot be changed because a later knockout fixture already depends on one of its participants. Correct or remove the dependent fixture first.",
+              409,
+              "MATCH_CORRECTION_AFFECTS_DOWNSTREAM_FIXTURES",
+            );
+          }
+        }
+
+        if (current.stage === "final") {
+          const awards = await SeasonAwardModel.countDocuments({
+            seasonRef: existing.seasonRef,
+            awardType: { $in: ["champions", "runner_up"] },
+            "recipients.seasonTeamRef": { $in: [current.homeSeasonTeamRef, current.awaySeasonTeamRef] },
+          }).session(session).exec();
+          if (awards > 0) {
+            throw new AppError(
+              "The Final winner cannot be changed while Champion or Runner-up awards are assigned. Reassign those awards before correcting the result.",
+              409,
+              "MATCH_CORRECTION_AWARD_CONFLICT",
+            );
+          }
+        }
+
+        const reason = knockoutEliminationReason(current.stage, current.matchNumber);
+        const oldLoserId = current.winnerSeasonTeamRef
+          ? getKnockoutLoserToEliminate(current.stage, current.homeSeasonTeamRef, current.awaySeasonTeamRef, current.winnerSeasonTeamRef)
+          : null;
+        const newLoserId = winnerSeasonTeamRef
+          ? getKnockoutLoserToEliminate(current.stage, current.homeSeasonTeamRef, current.awaySeasonTeamRef, winnerSeasonTeamRef)
+          : null;
+
+        if (oldLoserId && oldLoserId !== newLoserId) {
+          const oldLoser = await SeasonTeamModel.findOne({ _id: new Types.ObjectId(oldLoserId), seasonRef: existing.seasonRef })
+            .session(session).lean<SeasonTeamEntity | null>().exec();
+          if (!oldLoser) throw new AppError("The previously eliminated SeasonTeam no longer belongs to this Season.", 409, "SEASON_TEAM_NOT_FOUND");
+          const lastHistory = oldLoser.participationHistory?.at(-1);
+          if (oldLoser.status === "eliminated" && lastHistory?.toStatus === "eliminated" && lastHistory.reason === reason) {
+            if (lastHistory.fromStatus !== "registered" && lastHistory.fromStatus !== "active") {
+              throw new AppError("The previous elimination history cannot be safely reversed.", 409, "MATCH_CORRECTION_ELIMINATION_HISTORY_CONFLICT");
+            }
+            restoreTeam = { _id: oldLoser._id, status: lastHistory.fromStatus, reason };
+          } else if (oldLoser.status === "eliminated") {
+            throw new AppError("The previous losing team's elimination history has since changed. This result cannot be safely corrected.", 409, "MATCH_CORRECTION_ELIMINATION_HISTORY_CONFLICT");
+          }
+        }
+
+        if (newLoserId && newLoserId !== oldLoserId) {
+          const newLoser = await SeasonTeamModel.findOne({ _id: new Types.ObjectId(newLoserId), seasonRef: existing.seasonRef })
+            .session(session).lean<SeasonTeamEntity | null>().exec();
+          if (!newLoser) throw new AppError("The corrected losing SeasonTeam does not belong to this Season.", 409, "SEASON_TEAM_NOT_FOUND");
+          if (newLoser.status === "registered" || newLoser.status === "active") {
+            eliminateTeam = { _id: newLoser._id, fromStatus: newLoser.status, reason };
+          } else {
+            throw new AppError("The newly determined losing SeasonTeam is not eligible to be eliminated.", 409, "SEASON_TEAM_NOT_ELIGIBLE");
+          }
+        }
+      }
+
+      // Serialize result corrections in the same Season transaction as the
+      // Match and SeasonTeam writes below.
+      const seasonLock = await SeasonModel.updateOne(
+        { _id: existing.seasonRef, status: "active" },
+        { $inc: { matchOperationRevision: 1 } },
+        { session },
+      ).exec();
+      if (seasonLock.matchedCount !== 1) throw new AppError("Completed or archived seasons are read-only.", 409, "SEASON_WRITE_LOCKED");
+
+      const saved = await SeasonMatchModel.findOneAndUpdate(filter, { $set: { goals, cards, penaltyShootout, winnerSeasonTeamRef }, $push: {
         correctionHistory: historyEntry,
         ...(auditEntry ? { auditHistory: auditEntry } : {}),
         ...(eventAuditEntries.length ? { eventAuditHistory: { $each: eventAuditEntries } } : {}),
       } }, { session, returnDocument: "after", runValidators: true }).lean<SeasonMatchEntity>().exec();
+      if (!saved) throw new AppError("This completed match changed while the correction was being saved. Refresh and try again.", 409, "MATCH_CORRECTION_CONFLICT");
+
+      if (restoreTeam) {
+        const result = await SeasonTeamModel.updateOne(
+          { _id: restoreTeam._id, seasonRef: existing.seasonRef, status: "eliminated" },
+          {
+            $set: { status: restoreTeam.status },
+            $push: { participationHistory: {
+              fromStatus: "eliminated",
+              toStatus: restoreTeam.status,
+              reason: "Knockout result correction: reversed " + restoreTeam.reason,
+              changedAt: historyEntry.correctedAt,
+            } },
+          },
+          { session, runValidators: true },
+        ).exec();
+        if (result.matchedCount !== 1) throw new AppError("The previous losing SeasonTeam changed while the result correction was being saved.", 409, "SEASON_TEAM_STATUS_CONFLICT");
+      }
+      if (eliminateTeam) {
+        const result = await SeasonTeamModel.updateOne(
+          { _id: eliminateTeam._id, seasonRef: existing.seasonRef, status: eliminateTeam.fromStatus },
+          {
+            $set: { status: "eliminated" },
+            $push: { participationHistory: {
+              fromStatus: eliminateTeam.fromStatus,
+              toStatus: "eliminated",
+              reason: eliminateTeam.reason,
+              changedAt: historyEntry.correctedAt,
+            } },
+          },
+          { session, runValidators: true },
+        ).exec();
+        if (result.matchedCount !== 1) throw new AppError("The corrected losing SeasonTeam changed while the result correction was being saved.", 409, "SEASON_TEAM_STATUS_CONFLICT");
+      }
+      return saved;
     }, true, false);
   }
 

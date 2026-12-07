@@ -2,7 +2,7 @@ import { AppError } from "../../shared/errors/appError.js";
 import type { MatchPhaseAction } from "./seasonMatch.engine.js";
 import type { MatchTieBreakingRules, MatchPhase, SeasonMatchStage, SeasonMatchStatus, SeasonPenaltyShootout } from "./seasonMatch.types.js";
 
-export type MatchTieBreakingOutcome = "complete" | "extra_time" | "penalty_shootout";
+export type MatchTieBreakingOutcome = "complete" | "extra_time" | "penalty_shootout" | "unresolved";
 
 export interface MatchPhaseState {
   status: SeasonMatchStatus;
@@ -21,7 +21,7 @@ export function getRegularFullTimeOutcome(
   if (homeScore !== awayScore || stage === "group") return "complete";
   if (rules.extraTime.isAllowed) return "extra_time";
   if (rules.penaltyShootout.isAllowed) return "penalty_shootout";
-  return "complete";
+  return "unresolved";
 }
 
 export function getExtraTimeOutcome(
@@ -30,7 +30,7 @@ export function getExtraTimeOutcome(
   awayScore: number,
 ): MatchTieBreakingOutcome {
   if (homeScore !== awayScore) return "complete";
-  return rules.penaltyShootout.isAllowed ? "penalty_shootout" : "complete";
+  return rules.penaltyShootout.isAllowed ? "penalty_shootout" : "unresolved";
 }
 
 function reject(message: string, code: string): never {

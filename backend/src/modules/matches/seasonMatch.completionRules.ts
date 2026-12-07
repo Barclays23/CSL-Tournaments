@@ -207,22 +207,26 @@ export function calculateCompletedMatchWinner(
   const extraTimeAllowed=match.tieBreakingRules?.extraTime.isAllowed??false;
   const shootoutAllowed=match.tieBreakingRules?.penaltyShootout.isAllowed??false;
   if (score.homeScore === score.awayScore) {
-    if(extraTimeAllowed&&!["extra_time_completed","penalty_shootout_completed","full_time"].includes(match.phase??""))throw new AppError("This tied knockout match requires Extra Time before completion.",422,"EXTRA_TIME_REQUIRED");
-    if (!shootoutAllowed) return null;
-
+    const phase = match.phase ?? null;
     const shootout = match.penaltyShootout;
-    if(match.tieBreakingRules?.penaltyShootout.isAllowed===false)return null;
-    if (!shootout || shootout.status !== "completed") {
-      throw new AppError(
-        "This knockout match is tied. Record and complete a penalty shootout before completing the match.",
-        422,
-        "SHOOTOUT_REQUIRED",
-        { penaltyShootout: "A completed penalty shootout is required to determine the winner." },
-      );
+    // The completed Match is persisted with phase "full_time". When correcting
+    // that result, an existing completed shootout remains the deciding record.
+    if (shootout) {
+      if (shootout.status !== "completed") {
+        throw new AppError("The penalty shootout has not produced a completed result.", 422, "SHOOTOUT_REQUIRED");
+      }
+      assertPenaltyShootoutScore(match, shootout);
+      return shootout.homeTeamScore > shootout.awayTeamScore ? homeId : awayId;
     }
-
-    assertPenaltyShootoutScore(match, shootout);
-    return shootout.homeTeamScore > shootout.awayTeamScore ? homeId : awayId;
+    if (phase === "regular_full_time") {
+      if (extraTimeAllowed) throw new AppError("This tied knockout match must complete Extra Time before it can be decided.", 422, "EXTRA_TIME_REQUIRED");
+      if (shootoutAllowed) throw new AppError("This tied knockout match must complete a penalty shootout before it can be decided.", 422, "SHOOTOUT_REQUIRED");
+    }
+    if (phase === "extra_time_completed" && shootoutAllowed) throw new AppError("This tied knockout match must complete a penalty shootout before it can be decided.", 422, "SHOOTOUT_REQUIRED");
+    // A corrected, already completed match is in phase "full_time". If its
+    // configured shootout is missing, the correction must still supply one.
+    if (shootoutAllowed) throw new AppError("This tied knockout match must complete a penalty shootout before it can be decided.", 422, "SHOOTOUT_REQUIRED");
+    throw new AppError("This knockout match is tied and has no remaining configured deciding method. It must remain unresolved until the Toss decision is available.", 409, "KNOCKOUT_DECISION_REQUIRED");
   }
 
   if (match.penaltyShootout) {
