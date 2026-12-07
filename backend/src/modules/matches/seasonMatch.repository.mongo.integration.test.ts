@@ -9,6 +9,7 @@ import type { SeasonMatchEntity, SeasonMatchFields, MatchAuditHistoryEntry } fro
 import { SeasonModel } from "../seasons/season.model.js";
 import { SeasonTeamModel } from "../seasonTeams/seasonTeam.model.js";
 import { VenueModel } from "../venues/venue.model.js";
+import { TeamModel } from "../teams/team.model.js";
 import type { SeasonTeamStatus } from "../seasonTeams/seasonTeam.types.js";
 import { knockoutEliminationReason } from "./seasonMatch.eliminationRules.js";
 import { SeasonMatchService } from "./seasonMatch.service.js";
@@ -138,6 +139,7 @@ async function clearAndSeed() {
     SeasonTeamModel.deleteMany({}).exec(),
     SeasonModel.deleteMany({}).exec(),
     VenueModel.deleteMany({}).exec(),
+    TeamModel.deleteMany({}).exec(),
   ]);
   await SeasonModel.collection.insertOne(rawSeason());
   await VenueModel.collection.insertOne({
