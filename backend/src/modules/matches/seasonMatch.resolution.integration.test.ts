@@ -139,7 +139,7 @@ test("official group results cover home win, draw and away win, preserving offic
     assert.equal(response.goals.length, 0);
     assert.equal(response.winnerSeasonTeamRef, result.winner);
     assert.equal(h.writes.length, 1);
-    assert.deepEqual(h.writes[0].options, { serializeSeasonStart: false, requireAuctionCompleted: false, seasonTeamStatusChanges: undefined });
+    assert.deepEqual(h.writes[0].options, { serializeSeasonStart: false, requireAuctionCompleted: false, seasonTeamStatusChanges: [] });
   }
 });
 
@@ -168,7 +168,7 @@ test("official semifinal result records a winner but deliberately leaves the sem
   assert.deepEqual(h.writes[0].options, {
     serializeSeasonStart: false,
     requireAuctionCompleted: false,
-    seasonTeamStatusChanges: undefined,
+    seasonTeamStatusChanges: [],
   });
 });
 
