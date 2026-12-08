@@ -22,6 +22,17 @@ import { refId } from "@/utils/refs";
 import { STATUS_LABEL, STATUS_TONE, STAGE_LABEL } from "@/utils/matchDetails";
 import { MatchResultNotice } from "@/components/matches/MatchResultNotice";
 
+/*
+ * RESPONSIVE STRATEGY
+ * -------------------
+ * This component uses Tailwind v4 CONTAINER QUERIES (`@container`, `@sm:`, `@md:` ...)
+ * instead of viewport breakpoints (`sm:`, `md:` ...). The admin layout has a sidebar, so
+ * the viewport width is NOT the width this card actually gets. Container queries react to
+ * the card's own width, which is what we really care about.
+ *
+ *   @sm  = 384px   @md = 448px   @2xl = 672px   @3xl = 768px
+ */
+
 const EVENT_TONE: Record<MatchEventKind, Tone> = {
   goal: "success",
   own_goal: "accent",
@@ -51,7 +62,6 @@ const PHASE_LABEL: Record<string, string> = {
   penalty_shootout: "Penalty Shootout",
 };
 
-
 const humanize = (value: string) =>
   value.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
 
@@ -70,69 +80,89 @@ type TimelineRow =
 
 /* ---------- Icons ---------- */
 const CalendarIcon = () => (
-  <svg viewBox="0 0 24 24" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+  <svg viewBox="0 0 24 24" className="h-3.5 w-3.5 shrink-0" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
     <rect x="3.5" y="5" width="17" height="15.5" rx="3" />
     <path d="M8 3v4M16 3v4M3.5 10h17" />
   </svg>
 );
 const PinIcon = () => (
-  <svg viewBox="0 0 24 24" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+  <svg viewBox="0 0 24 24" className="h-3.5 w-3.5 shrink-0" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
     <path d="M12 21s7-6.2 7-11.5A7 7 0 0 0 5 9.5C5 14.8 12 21 12 21z" />
     <circle cx="12" cy="9.5" r="2.5" />
   </svg>
 );
 const PencilIcon = () => (
-  <svg viewBox="0 0 24 24" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+  <svg viewBox="0 0 24 24" className="h-3 w-3 @md:h-3.5 @md:w-3.5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
     <path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16z" />
   </svg>
 );
 const TrashIcon = () => (
-  <svg viewBox="0 0 24 24" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+  <svg viewBox="0 0 24 24" className="h-3 w-3 @md:h-3.5 @md:w-3.5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
     <path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3" />
   </svg>
 );
 
+/* Compact 28px buttons; icons are slightly smaller on small cards. */
 const iconBtnBase =
-  "inline-flex h-7 w-7 items-center justify-center rounded-full border backdrop-blur-md transition-all duration-200 hover:scale-110 active:scale-95";
+  "inline-flex h-6 w-6 items-center justify-center rounded-full border backdrop-blur-md @md:h-7 @md:w-7 transition-all duration-200 active:scale-95 @2xl:hover:scale-110";
 
 /* ---------- Team ----------
- * Mobile: logo above name. sm+: horizontal (home: name | logo, away: logo | name)
+ * Default (small / medium cards): logo ABOVE the name, name wraps at word boundaries.
+ * Only when the card is >= 768px wide (@3xl) do we go horizontal
+ * (home: name | logo, away: logo | name).
+ * Logo and name sizes scale smoothly with the card width using clamp() + cqw units.
  */
 function TeamSide({ team, side, adminMode }: { team: MatchTeamDetails; side: "home" | "away"; adminMode: boolean }) {
   const content = (
     <div
-      className={`flex flex-col items-center gap-2 text-center sm:gap-4 ${
-        side === "home" ? "sm:flex-row-reverse sm:text-right" : "sm:flex-row sm:text-left"
+      className={`flex w-full min-w-0 flex-col items-center gap-1.5 text-center @md:gap-2 @3xl:gap-4 ${
+        side === "home" ? "@3xl:flex-row-reverse @3xl:text-right" : "@3xl:flex-row @3xl:text-left"
       }`}
     >
-      <div className={`shrink-0 rounded-2xl p-1.5 transition-transform duration-300 group-hover:scale-105 ${side === "home" ? "bg-primary/10 ring-1 ring-primary/30" : "bg-info/10 ring-1 ring-info/30"}`}>
+      <div
+        className={`aspect-square shrink-0 rounded-xl p-1 transition-transform duration-300 group-hover:scale-105 @sm:rounded-2xl @sm:p-1.5 ${
+          side === "home" ? "bg-primary/10 ring-1 ring-primary/30" : "bg-info/10 ring-1 ring-info/30"
+        }`}
+        style={{ width: "clamp(3.5rem, 15cqw, 5.5rem)" }}
+      >
         <Avatar
           name={team.name}
           asset={team.logo}
-          className="h-14 w-14 shrink-0 rounded-xl bg-transparent object-contain ring-0 sm:h-20 sm:w-20 [&_img]:h-full [&_img]:w-full [&_img]:object-contain"
+          className="h-full w-full shrink-0 rounded-lg bg-transparent object-contain ring-0 [&_img]:h-full [&_img]:w-full [&_img]:object-contain"
         />
       </div>
-      <p className="min-w-0 max-w-32.5 wrap-break-word font-display text-sm leading-tight text-fg sm:max-w-none sm:text-xl">
+      <p
+        className="min-w-0 max-w-full text-balance wrap-break-word font-display leading-tight text-fg"
+        style={{ fontSize: "clamp(0.75rem, 3.8cqw, 1.25rem)" }}
+      >
         {team.name}
       </p>
     </div>
   );
 
-  if (!team.teamId) return content;
+  if (!team.teamId) return <div className="min-w-0 p-1 @sm:p-2">{content}</div>;
 
   return (
     <Link
       to={adminMode ? "/admin/teams/$teamId" : "/teams/$teamId"}
       params={{ teamId: team.teamId }}
       aria-label={"View " + team.name + " team details"}
-      className="group min-w-0 rounded-2xl p-2 transition-colors hover:bg-glass focus-visible:outline-2 focus-visible:outline-accent"
+      className="group min-w-0 rounded-2xl p-1 transition-colors hover:bg-glass focus-visible:outline-2 focus-visible:outline-accent @sm:p-2"
     >
       {content}
     </Link>
   );
 }
 
-/* ---------- Timeline event row ---------- */
+/* ---------- Timeline event row ----------
+ * 3-column grid:  [ home side | time pill | away side ]
+ * Each side holds the event card (icon + player + label) and the edit/delete actions.
+ *
+ *  - Small cards (< 672px):  actions sit UNDER the card and are ALWAYS visible
+ *                            (touch devices have no hover).
+ *  - Wide cards (>= 672px):  actions sit beside the card, and on devices that really
+ *                            support hover they only appear on hover / keyboard focus.
+ */
 function TimelineEventRow({
   event,
   side,
@@ -156,7 +186,15 @@ function TimelineEventRow({
   const timeStr = formatMatchEventTime(event.period, event.minute, event.addedMinutes);
 
   const actions = manage ? (
-    <div className="flex shrink-0 items-center gap-1 opacity-0 transition-opacity duration-200 group-hover:opacity-100 focus-within:opacity-100">
+    <div
+      className={
+        "flex shrink-0 items-center gap-1.5 transition-opacity duration-200 @2xl:gap-1 " +
+        // hover-reveal ONLY on wide cards AND on devices that actually support hover
+        "@2xl:[@media(hover:hover)]:opacity-0 " +
+        "@2xl:[@media(hover:hover)]:group-hover:opacity-100 " +
+        "@2xl:[@media(hover:hover)]:focus-within:opacity-100"
+      }
+    >
       <button
         type="button"
         className={`${iconBtnBase} ${t.iconBtn}`}
@@ -178,65 +216,72 @@ function TimelineEventRow({
 
   const card = (
     <div
-      className={`flex min-w-0 items-center gap-2.5 px-2.5 py-1.5 ${
+      className={`flex min-w-0 items-start gap-1.5 @sm:gap-2.5 ${
         side === "home" ? "flex-row-reverse text-right" : "text-left"
       }`}
     >
-      <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg">
-        {/* use ${t.chip} on the span above if you want a background shade / colour / border */}
-        <MatchEventIcon kind={event.kind} className="h-4 w-4" />
+      <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-lg @sm:h-6 @sm:w-6 @md:h-7 @md:w-7">
+        {/* add ${t.chip} to the span above for a coloured background / border */}
+        <MatchEventIcon kind={event.kind} className="h-3.5 w-3.5 @md:h-4 @md:w-4" />
       </span>
-      <div className="min-w-0">
-        <p className="truncate text-sm font-semibold text-fg">
+      <div className="flex min-h-5 min-w-0 flex-col justify-center @sm:min-h-6 @md:min-h-7">
+        {/* No truncate: the player name wraps to max 2 lines so it is always readable */}
+        <p className="line-clamp-2 wrap-break-word text-[11px] font-semibold leading-tight text-fg @sm:text-xs @md:text-sm">
           {event.playerName}
-          {event.kind === "own_goal" ? <span className="ml-1 text-xs font-medium text-danger">(OG)</span> : null}
+          {event.kind === "own_goal" ? <span className="ml-1 text-[9px] font-medium text-danger @md:text-xs">(OG)</span> : null}
         </p>
-        <p className={`text-xs font-medium ${t.text}`}>{title}</p>
+        <p className={`text-[10px] font-medium leading-tight @sm:text-[11px] @md:text-xs ${t.text}`}>{title}</p>
       </div>
     </div>
   );
 
-  return (
-    <div className="group relative flex w-full items-center py-0">
-      <div className="flex min-w-0 flex-1 items-center justify-end gap-2">
-        {side === "home" ? (
-          <>
-            {actions}
-            {card}
-          </>
-        ) : null}
-      </div>
+  const sideContent = (
+    <div
+      className={`flex min-w-0 max-w-full gap-1 ${
+        side === "home"
+          ? // DOM order is [actions, card]; flip so the card is on top on small screens
+            "flex-col-reverse items-end @2xl:flex-row @2xl:items-center @2xl:gap-2"
+          : "flex-col items-start @2xl:flex-row @2xl:items-center @2xl:gap-2"
+      }`}
+    >
+      {side === "home" ? (
+        <>
+          {actions}
+          {card}
+        </>
+      ) : (
+        <>
+          {card}
+          {actions}
+        </>
+      )}
+    </div>
+  );
 
-      <div className="relative z-10 flex w-14 shrink-0 justify-center">
-        <span className={`inline-flex min-w-10 items-center justify-center rounded-full border px-2 py-1 text-[11px] font-bold tabular backdrop-blur-md ${t.pill}`}>
+  return (
+    <div className="group relative grid w-full grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-start gap-1 py-1 @md:gap-3 @md:py-1.5">
+      <div className="flex min-w-0 justify-end">{side === "home" ? sideContent : null}</div>
+
+      <div className="relative z-10 flex justify-center">
+        <span className={`inline-flex h-5 min-w-8 items-center justify-center rounded-full border px-1.5 text-[10px] font-bold tabular backdrop-blur-md @sm:h-6 @sm:min-w-9 @md:h-7 @md:min-w-10 @md:px-2 @md:text-[11px] ${t.pill}`}>
           {timeStr}
         </span>
       </div>
 
-      <div className="flex min-w-0 flex-1 items-center justify-start gap-2">
-        {side === "away" ? (
-          <>
-            {card}
-            {actions}
-          </>
-        ) : null}
-      </div>
+      <div className="flex min-w-0 justify-start">{side === "away" ? sideContent : null}</div>
     </div>
   );
 }
 
-/* ---------- Phase score divider: two-part capsule  [ HT | 1 - 1 ] ----------
- * Label segment is tinted with the phase tone, score segment is neutral.
- * Flanking lines fade out from the capsule in the same tone.
- */
+/* ---------- Phase score divider: two-part capsule  [ HT | 1 - 1 ] ---------- */
 function PhaseMarker({ label, score, tone }: { label: string; score: string; tone: Tone }) {
   const t = TONES[tone];
   return (
-    <div className={`relative z-10 flex items-center gap-3 py-3 ${t.text}`}>
+    <div className={`relative z-10 flex items-center gap-2 py-2 @sm:gap-3 @sm:py-3 ${t.text}`}>
       <span aria-hidden="true" className="h-px flex-1 bg-linear-to-r from-transparent to-current opacity-40" />
       <span className={`inline-flex items-stretch overflow-hidden rounded-full border shadow-sm ${t.divider}`}>
-        <span className={`flex items-center px-3 py-1 text-[11px] font-bold tracking-wide ${t.chip}`}>{label}</span>
-        <span className="flex items-center bg-glass-strong px-3.5 py-1 font-display text-sm tabular text-fg">{score}</span>
+        <span className={`flex items-center px-2.5 py-1 text-[10px] font-bold tracking-wide @sm:px-3 @sm:text-[11px] ${t.chip}`}>{label}</span>
+        <span className="flex items-center bg-glass-strong px-3 py-1 font-display text-xs tabular text-fg @sm:px-3.5 @sm:text-sm">{score}</span>
       </span>
       <span aria-hidden="true" className="h-px flex-1 bg-linear-to-l from-transparent to-current opacity-40" />
     </div>
@@ -379,190 +424,213 @@ export function MatchScoreboard(props: MatchScoreboardProps) {
   }
 
   return (
-    <GlassCard className={`relative mt-4 overflow-hidden border p-0 ${tFixture.glass}`}>
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-0"
-        style={{
-          background:
-            "radial-gradient(ellipse 60% 70% at 0% 0%, color-mix(in oklab, var(--csl-primary) 30%, transparent), transparent 65%), radial-gradient(ellipse 50% 60% at 100% 0%, color-mix(in oklab, var(--csl-info) 18%, transparent), transparent 65%), radial-gradient(ellipse 60% 40% at 50% 100%, color-mix(in oklab, var(--csl-accent) 10%, transparent), transparent 70%)",
-        }}
-      />
-      <div aria-hidden="true" className="pitch-lines pointer-events-none absolute inset-0 opacity-15" />
+    /*
+     * `@container` makes every `@sm:` / `@md:` / `cqw` inside react to THIS wrapper's width.
+     * Outer side spacing is controlled by PageContainer, not by this component.
+     */
+    <div className="@container mt-3 sm:mt-4">
+      <GlassCard className={`relative overflow-hidden border p-0 ${tFixture.glass}`}>
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0"
+          style={{
+            background:
+              "radial-gradient(ellipse 60% 70% at 0% 0%, color-mix(in oklab, var(--csl-primary) 30%, transparent), transparent 65%), radial-gradient(ellipse 50% 60% at 100% 0%, color-mix(in oklab, var(--csl-info) 18%, transparent), transparent 65%), radial-gradient(ellipse 60% 40% at 50% 100%, color-mix(in oklab, var(--csl-accent) 10%, transparent), transparent 70%)",
+          }}
+        />
+        <div aria-hidden="true" className="pitch-lines pointer-events-none absolute inset-0 opacity-15" />
 
-      <div className="relative p-5 sm:p-8">
-        {/* Match Header Section */}
-        <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-3">
-          <div className="min-w-0">
-            <p className="font-display text-base text-fg sm:text-lg">
-              Match {match.matchNumber} <span className="text-faint">·</span> Round {match.roundNumber}
-            </p>
-            <p className="text-xs text-muted">
-              {STAGE_LABEL[match.stage]}
-              {groupName ? <span className="text-faint"> · {groupName}</span> : null}
-            </p>
-          </div>
-          <div className="flex flex-col gap-1 text-xs text-muted sm:items-end">
-            <span className="inline-flex items-center gap-1.5">
-              <CalendarIcon />
-              {formatDate(match.kickoffAt)} · {formatTime(match.kickoffAt)}
-            </span>
-            {venueName ? (
+        <div className="relative p-2.5 @sm:p-4 @md:p-5 @3xl:p-8">
+          {/* Match Header Section */}
+          <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
+            <div className="min-w-0">
+              <p className="font-display text-sm text-fg @sm:text-base @3xl:text-lg">
+                Match {match.matchNumber} <span className="text-faint">·</span> Round {match.roundNumber}
+              </p>
+              <p className="text-[11px] text-muted @sm:text-xs">
+                {STAGE_LABEL[match.stage]}
+                {groupName ? <span className="text-faint"> · {groupName}</span> : null}
+              </p>
+            </div>
+            <div className="flex min-w-0 flex-col gap-0.5 text-[11px] text-muted @sm:text-xs @md:items-end">
               <span className="inline-flex items-center gap-1.5">
-                <PinIcon />
-                {venueName}
+                <CalendarIcon />
+                {formatDate(match.kickoffAt)} · {formatTime(match.kickoffAt)}
+              </span>
+              {venueName ? (
+                <span className="inline-flex min-w-0 items-center gap-1.5">
+                  <PinIcon />
+                  <span className="min-w-0 wrap-break-word">{venueName}</span>
+                </span>
+              ) : null}
+            </div>
+          </div>
+          <div aria-hidden="true" className="mt-3 h-px bg-linear-to-r from-transparent via-line to-transparent @sm:mt-4" />
+
+          {/* Match status is intentionally above the score, independent of clock status. */}
+          <div className="mt-3 flex justify-center @sm:mt-4">
+            <span className={`inline-flex items-center gap-1.5 rounded-full px-3 py-0.5 text-[11px] font-bold @sm:px-4 @sm:py-1 @sm:text-xs ${STATUS_TONE[match.status]}`}>
+              {STATUS_LABEL[match.status]}
+            </span>
+          </div>
+
+          {/* Teams + Score Row
+              minmax(0,1fr) lets the team columns shrink properly so names never get
+              squeezed into one-letter-per-line. */}
+          <div className="mt-2 grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-start gap-1 @sm:gap-3 @3xl:items-center @3xl:gap-6">
+            <TeamSide team={home} side="home" adminMode={adminMode} />
+
+            {/* Score box has the same height as the logo, so the score sits level with the logo (not the name) */}
+            <div className="mt-1 flex h-[clamp(3.5rem,15cqw,5.5rem)] items-center justify-center @sm:mt-2 @3xl:mt-0 @3xl:h-auto">
+            {showScore ? (
+              <p
+                className="whitespace-nowrap px-0.5 text-center font-display leading-none tabular text-fg"
+                style={{ fontSize: "clamp(2.25rem, 12cqw, 4.5rem)" }}
+              >
+                {homeScore}
+                <span className="mx-1.5 text-faint @sm:mx-3">-</span>
+                {awayScore}
+              </p>
+            ) : (
+              <p
+                className="px-0.5 text-center font-display leading-none text-muted"
+                style={{ fontSize: "clamp(1.75rem, 9cqw, 3.75rem)" }}
+              >
+                vs
+              </p>
+            )}
+            </div>
+
+            <TeamSide team={away} side="away" adminMode={adminMode} />
+          </div>
+
+          <MatchResultNotice match={match} />
+
+          {/* Match status is independent from clock status. */}
+          <div className="mt-2 flex flex-col items-center gap-1.5 text-center">
+            {phaseLabel ? <span className="text-[11px] font-extrabold text-muted @sm:text-[12px]">{phaseLabel}</span> : null}
+            {match.resolution?.decision === "official_result" ? (
+              <span className="rounded-full border border-gold/30 bg-gold/10 px-3 py-1 text-[10px] font-bold uppercase tracking-wide text-gold @sm:text-[11px]">
+                Official Result
+              </span>
+            ) : match.resolution?.decision === "void" ? (
+              <span className="rounded-full border border-line bg-surface px-3 py-1 text-[10px] font-bold uppercase tracking-wide text-muted @sm:text-[11px]">
+                Void · No standings points
+              </span>
+            ) : null}
+
+            {clockText ? (
+              <>
+                <span
+                  role="timer"
+                  className={`inline-flex items-center gap-2 rounded-full border px-3 py-0.5 font-display text-lg tabular-nums @sm:px-4 @sm:py-1 @sm:text-xl @3xl:text-2xl ${clockRunning ? "border-success/40 bg-success/10 text-success" : "border-line bg-surface text-fg"}`}
+                >
+                  {clockRunning ? <span className="h-2 w-2 animate-pulse rounded-full bg-success" aria-hidden="true" /> : null}
+                  {clockText}
+                </span>
+                {isLive && pauseDetails ? (
+                  <span className="rounded-full border border-warning/30 bg-warning/10 px-3 py-1 text-[10px] font-bold text-warning @sm:text-[11px]">
+                    Match Stopped Temporarily
+                  </span>
+                ) : null}
+                {pauseDetails ? (
+                  <span className="max-w-full text-balance wrap-break-word px-1 text-[11px] text-muted @sm:text-xs">
+                    Match stopped at {getMatchStoppedMinuteLabel(match, now) ?? "the current match minute"} minute{pauseDetails.reason ? ` due to ${pauseDetails.reason}` : ""}
+                  </span>
+                ) : null}
+              </>
+            ) : null}
+
+            {match.penaltyShootout && winnerId ? (
+              <span className="text-[11px] font-semibold text-gold @sm:text-xs">
+                {winnerId === home.id ? home.name : away.name} won on penalty shootout
               </span>
             ) : null}
           </div>
-        </div>
-        <div aria-hidden="true" className="mt-4 h-px bg-linear-to-r from-transparent via-line to-transparent" />
 
-        {/* Match status is intentionally above the score, independent of clock status. */}
-        <div className="mt-4 flex justify-center">
-          <span className={`inline-flex items-center gap-1.5 rounded-full px-4 py-1 text-xs font-bold ${STATUS_TONE[match.status]}`}>
-            {STATUS_LABEL[match.status]}
-          </span>
-        </div>
-        {/* Teams + Score Row */}
-        <div className="mt-2 grid grid-cols-[1fr_auto_1fr] items-center gap-2 sm:gap-6">
-          <TeamSide team={home} side="home" adminMode={adminMode} />
-
-          {showScore ? (
-            <p className="px-1 text-center font-display text-5xl leading-none tabular text-fg sm:text-7xl">
-              {homeScore}
-              <span className="mx-2 text-faint sm:mx-3">-</span>
-              {awayScore}
+          {match.notes ? <p className="mt-4 text-center text-xs text-muted @sm:mt-6 @sm:text-sm">{match.notes}</p> : null}
+          {hasPreMatchGoals ? (
+            <p className={`mt-4 rounded-xl border px-3 py-2 text-center text-[11px] @sm:text-xs ${TONES.gold.note}`} role="status">
+              This Upcoming fixture contains {match.goals.length} previously saved goal event(s). They are preserved for review, but cannot be edited or removed until the match is Live.
             </p>
-          ) : (
-            <p className="px-1 text-center font-display text-4xl leading-none text-muted sm:text-6xl">vs</p>
-          )}
-
-          <TeamSide team={away} side="away" adminMode={adminMode} />
-        </div>
-
-        <MatchResultNotice match={match} />
-
-        {/* Match status is independent from clock status. */}
-        <div className="mt-1 flex flex-col items-center gap-1.5 text-center">
-          {phaseLabel ? <span className="text-[12px] font-extrabold text-muted">{phaseLabel}</span> : null}
-          {match.resolution?.decision === "official_result" ? (
-            <span className="rounded-full border border-gold/30 bg-gold/10 px-3 py-1 text-[11px] font-bold uppercase tracking-wide text-gold">
-              Official Result
-            </span>
-          ) : match.resolution?.decision === "void" ? (
-            <span className="rounded-full border border-line bg-surface px-3 py-1 text-[11px] font-bold uppercase tracking-wide text-muted">
-              Void · No standings points
-            </span>
           ) : null}
 
-          {clockText ? (
-            <>
-              <span
-                role="timer"
-                className={`inline-flex items-center gap-2 rounded-full border px-4 py-1 font-display text-xl tabular-nums sm:text-2xl ${clockRunning ? "border-success/40 bg-success/10 text-success" : "border-line bg-surface text-fg"}`}
-              >
-                {clockRunning ? <span className="h-2 w-2 animate-pulse rounded-full bg-success" aria-hidden="true" /> : null}
-                {clockText}
-              </span>
-              {isLive && pauseDetails ? (
-                <span className="rounded-full border border-warning/30 bg-warning/10 px-3 py-1 text-[11px] font-bold text-warning">
-                  Match Stopped Temporarily
+          {/* Match Timeline Section */}
+          <div className={`mt-4 border-t pt-4 @sm:mt-6 @sm:pt-5 ${tFixture.divider}`}>
+            {canManageEvents ? (
+              // 2 equal full-width buttons on phones, right-aligned compact buttons on wider cards
+              <div className="mb-3 grid grid-cols-2 gap-2 @sm:mb-4 @sm:flex @sm:justify-end *:w-full @sm:*:w-auto">
+                {canManageGoals ? <Button size="sm" onClick={onAddGoal}>Add goal</Button> : null}
+                {canManageCards ? <Button size="sm" variant="surface" onClick={onAddCard}>Add card</Button> : null}
+              </div>
+            ) : null}
+
+            {rows.length === 0 ? (
+              <div className="flex flex-col items-center gap-2 rounded-2xl border border-dashed border-line py-6 @sm:py-8">
+                <span className="flex h-10 w-10 items-center justify-center rounded-full border border-line bg-glass text-faint @sm:h-12 @sm:w-12">
+                  <ToneIcon d={ICONS.list} />
                 </span>
-              ) : null}
-              {pauseDetails ? (
-                <span className="text-xs text-muted">
-                  Match stopped at {getMatchStoppedMinuteLabel(match, now) ?? "the current match minute"} minute{pauseDetails.reason ? ` due to ${pauseDetails.reason}` : ""}
-                </span>
-              ) : null}
-            </>
-          ) : null}
+                <p className="text-center text-xs text-muted @sm:text-sm">No match events recorded yet.</p>
+              </div>
+            ) : (
+              <div className="relative mx-auto max-w-2xl">
+                <div aria-hidden="true" className="absolute inset-y-0 left-1/2 w-px -translate-x-1/2 bg-linear-to-b from-transparent via-line to-transparent" />
 
-          {match.penaltyShootout && winnerId ? (
-            <span className="text-xs font-semibold text-gold">
-              {winnerId === home.id ? home.name : away.name} won on penalty shootout
-            </span>
-          ) : null}
-        </div>
-
-        {match.notes ? <p className="mt-6 text-center text-sm text-muted">{match.notes}</p> : null}
-        {hasPreMatchGoals ? (
-          <p className={`mt-4 rounded-xl border px-3 py-2 text-center text-xs ${TONES.gold.note}`} role="status">
-            This Upcoming fixture contains {match.goals.length} previously saved goal event(s). They are preserved for review, but cannot be edited or removed until the match is Live.
-          </p>
-        ) : null}
-
-        {/* Match Timeline Section */}
-        <div className={`mt-6 border-t pt-5 ${tFixture.divider}`}>
-          {canManageEvents ? (
-            <div className="mb-4 flex flex-wrap justify-end gap-2">
-              {canManageGoals ? <Button size="sm" onClick={onAddGoal}>Add goal</Button> : null}
-              {canManageCards ? <Button size="sm" variant="surface" onClick={onAddCard}>Add card</Button> : null}
-            </div>
-          ) : null}
-
-          {rows.length === 0 ? (
-            <div className="flex flex-col items-center gap-2 rounded-2xl border border-dashed border-line py-8">
-              <span className="flex h-12 w-12 items-center justify-center rounded-full border border-line bg-glass text-faint">
-                <ToneIcon d={ICONS.list} />
-              </span>
-              <p className="text-center text-sm text-muted">No match events recorded yet.</p>
-            </div>
-          ) : (
-            <div className="relative mx-auto max-w-2xl">
-              <div aria-hidden="true" className="absolute inset-y-0 left-1/2 w-px -translate-x-1/2 bg-linear-to-b from-transparent via-line to-transparent" />
-
-              <ul className="relative flex flex-col">
-                {rows.map((row) => {
-                  if (row.type === "marker") {
+                <ul className="relative flex flex-col">
+                  {rows.map((row) => {
+                    if (row.type === "marker") {
+                      return (
+                        <li key={row.key}>
+                          <PhaseMarker label={row.label} score={row.score} tone={row.tone} />
+                        </li>
+                      );
+                    }
+                    const event = row.event;
+                    const side = event.teamId === away.id ? "away" : "home";
                     return (
-                      <li key={row.key}>
-                        <PhaseMarker label={row.label} score={row.score} tone={row.tone} />
+                      <li key={event.id}>
+                        <TimelineEventRow
+                          event={event}
+                          side={side}
+                          canManageEvents={canManageEvents}
+                          onEditGoal={onEditGoal}
+                          onDeleteGoal={onDeleteGoal}
+                          onEditCard={onEditCard}
+                          onDeleteCard={onDeleteCard}
+                        />
                       </li>
                     );
-                  }
-                  const event = row.event;
-                  const side = event.teamId === away.id ? "away" : "home";
-                  return (
-                    <li key={event.id}>
-                      <TimelineEventRow
-                        event={event}
-                        side={side}
-                        canManageEvents={canManageEvents}
-                        onEditGoal={onEditGoal}
-                        onDeleteGoal={onDeleteGoal}
-                        onEditCard={onEditCard}
-                        onDeleteCard={onDeleteCard}
-                      />
-                    </li>
-                  );
-                })}
-              </ul>
-            </div>
-          )}
+                  })}
+                </ul>
+              </div>
+            )}
 
-          {/* Penalty shootout */}
-          {canManageShootout ? (
-            <div className={`mt-6 flex flex-wrap items-center justify-between gap-3 rounded-xl border p-3 backdrop-blur-md ${tShootout.section}`}>
-              <div className="flex items-center gap-3">
-                <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${tShootout.chip}`}>
-                  <ToneIcon d={ICONS.target} />
-                </span>
-                <div>
-                  <p className={`text-sm font-semibold ${tShootout.text}`}>Penalty shootout</p>
-                  <p className="text-xs text-muted">
-                    {match.penaltyShootout
-                      ? `Pens ${match.penaltyShootout.homeTeamScore} - ${match.penaltyShootout.awayTeamScore} · ${match.penaltyShootout.status}`
-                      : "No shootout recorded"}
-                  </p>
+            {/* Penalty shootout */}
+            {canManageShootout ? (
+              <div className={`mt-4 flex flex-col gap-3 rounded-xl border p-3 backdrop-blur-md @sm:mt-6 @sm:flex-row @sm:flex-wrap @sm:items-center @sm:justify-between ${tShootout.section}`}>
+                <div className="flex min-w-0 items-center gap-3">
+                  <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${tShootout.chip}`}>
+                    <ToneIcon d={ICONS.target} />
+                  </span>
+                  <div className="min-w-0">
+                    <p className={`text-sm font-semibold ${tShootout.text}`}>Penalty shootout</p>
+                    <p className="wrap-break-word text-xs text-muted">
+                      {match.penaltyShootout
+                        ? `Pens ${match.penaltyShootout.homeTeamScore} - ${match.penaltyShootout.awayTeamScore} · ${match.penaltyShootout.status}`
+                        : "No shootout recorded"}
+                    </p>
+                  </div>
+                </div>
+                <div className="*:w-full @sm:*:w-auto">
+                  <Button size="sm" variant="surface" onClick={onOpenShootout}>
+                    {match.penaltyShootout ? "Edit shootout" : "Record shootout"}
+                  </Button>
                 </div>
               </div>
-              <Button size="sm" variant="surface" onClick={onOpenShootout}>
-                {match.penaltyShootout ? "Edit shootout" : "Record shootout"}
-              </Button>
-            </div>
-          ) : null}
+            ) : null}
+          </div>
         </div>
-      </div>
-    </GlassCard>
+      </GlassCard>
+    </div>
   );
 }
