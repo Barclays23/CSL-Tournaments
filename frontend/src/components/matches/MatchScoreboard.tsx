@@ -36,6 +36,7 @@ import { MatchResultNotice } from "@/components/matches/MatchResultNotice";
 const EVENT_TONE: Record<MatchEventKind, Tone> = {
   goal: "success",
   own_goal: "accent",
+  committee_decision: "gold",
   yellow_card: "gold",
   second_yellow: "gold",
   red_card: "info",
@@ -44,6 +45,7 @@ const EVENT_TONE: Record<MatchEventKind, Tone> = {
 const EVENT_LABEL: Record<MatchEventKind, string> = {
   goal: "Goal",
   own_goal: "Own goal",
+  committee_decision: "Committee Decision",
   yellow_card: "Yellow card",
   second_yellow: "Second yellow",
   red_card: "Red card",
@@ -227,7 +229,7 @@ function TimelineEventRow({
       <div className="flex min-h-5 min-w-0 flex-col justify-center @sm:min-h-6 @md:min-h-7">
         {/* No truncate: the player name wraps to max 2 lines so it is always readable */}
         <p className="line-clamp-2 wrap-break-word text-[11px] font-semibold leading-tight text-fg @sm:text-xs @md:text-sm">
-          {event.playerName}
+          {event.kind === "committee_decision" ? "Committee Decision" : event.playerName}
           {event.kind === "own_goal" ? <span className="ml-1 text-[9px] font-medium text-danger @md:text-xs">(OG)</span> : null}
         </p>
         <p className={`text-[10px] font-medium leading-tight @sm:text-[11px] @md:text-xs ${t.text}`}>{title}</p>

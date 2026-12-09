@@ -95,7 +95,7 @@ export function createSeasonMatch(seasonId: string, data: SeasonMatchCreateWrite
 export type SeasonGoalWrite = {
   scoringSeasonTeamRef: string;
   scorerPlayerRef?: string | null;
-  goalType: "normal" | "own_goal";
+  goalType: "normal" | "own_goal" | "committee_decision";
   reason?: string;
 } & MatchEventTimingWrite;
 

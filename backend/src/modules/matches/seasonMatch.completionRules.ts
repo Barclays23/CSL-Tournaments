@@ -81,6 +81,12 @@ export function deriveMatchScore(match: MatchCompletionInput): MatchScore {
           "Own-goal record " + (index + 1) + " must identify a player from the opposing team.",
         );
       }
+    } else if (goal.goalType === "committee_decision") {
+      if (scorerId || playerTeamId) {
+        invalidScore(
+          "Committee-decision goals must not reference an individual player.",
+        );
+      }
     } else {
       invalidScore("Goal record " + (index + 1) + " has an unsupported goal type.");
     }

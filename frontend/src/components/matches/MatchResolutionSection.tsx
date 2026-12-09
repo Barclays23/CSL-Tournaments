@@ -62,8 +62,6 @@ export function MatchResolutionSection({ seasonId, match, isAdmin, onMatchUpdate
   const [reason, setReason] = useState("");
   const [kickoffAt, setKickoffAt] = useState("");
   const [venueRef, setVenueRef] = useState(refId(match.venueRef) ?? "");
-  const [homeScore, setHomeScore] = useState("0");
-  const [awayScore, setAwayScore] = useState("0");
   const [venues, setVenues] = useState<Venue[]>([]);
   const [loadingVenues, setLoadingVenues] = useState(() => isAdmin && (match.status === "cancelled" || match.status === "abandoned") && (!match.resolution || match.resolution.decision === "pending"));
   const [now, setNow] = useState(() => Date.now());
@@ -136,12 +134,7 @@ export function MatchResolutionSection({ seasonId, match, isAdmin, onMatchUpdate
       }
       payload = { decision: decision as "reschedule" | "resume" | "replay", kickoffAt: date.toISOString(), venueRef, reason: normalizedReason };
     } else if (decision === "official_result") {
-      const home = Number(homeScore), away = Number(awayScore);
-      if (!Number.isSafeInteger(home) || home < 0 || !Number.isSafeInteger(away) || away < 0) {
-        reportError("Official scores must be non-negative whole numbers.", "official_result");
-        return;
-      }
-      payload = { decision, homeScore: home, awayScore: away, reason: normalizedReason };
+      payload = { decision, reason: normalizedReason };
     } else {
       payload = { decision: "void", reason: normalizedReason };
     }
@@ -216,10 +209,6 @@ export function MatchResolutionSection({ seasonId, match, isAdmin, onMatchUpdate
     if (!nextIsSchedule) {
       setKickoffAt("");
       setVenueRef(refId(match.venueRef) ?? "");
-    }
-    if (nextDecision !== "official_result") {
-      setHomeScore("0");
-      setAwayScore("0");
     }
   };
 
@@ -446,36 +435,34 @@ export function MatchResolutionSection({ seasonId, match, isAdmin, onMatchUpdate
 
                   {decision === "official_result" ? (
                     <>
-                      <div className="grid grid-cols-[1fr_auto_1fr] items-end gap-3">
-                        <label className="grid justify-items-center gap-2 text-center text-sm">
-                          <TeamBadge name={home.name} logo={home.logo} tone="gold" size="lg" />
-                          <span className="wrap-break-word">{home.name} score</span>
-                          <Input
-                            type="number"
-                            min={0}
-                            step={1}
-                            className={t.input + " w-24 text-center text-2xl font-bold tabular"}
-                            value={homeScore}
-                            onChange={event => setHomeScore(event.target.value)}
-                          />
-                        </label>
-                        <span className={"pb-3 font-display text-3xl " + t.text}>–</span>
-                        <label className="grid justify-items-center gap-2 text-center text-sm">
-                          <TeamBadge name={away.name} logo={away.logo} tone="gold" size="lg" />
-                          <span className="wrap-break-word">{away.name} score</span>
-                          <Input
-                            type="number"
-                            min={0}
-                            step={1}
-                            className={t.input + " w-24 text-center text-2xl font-bold tabular"}
-                            value={awayScore}
-                            onChange={event => setAwayScore(event.target.value)}
-                          />
-                        </label>
+                      <div className={"grid gap-4 rounded-2xl border p-4 " + t.cardOff}>
+                        <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-3">
+                          <div className="flex min-w-0 flex-col items-center gap-2 text-center">
+                            <TeamBadge name={home.name} logo={home.logo} tone="gold" size="lg" />
+                            <span className="wrap-break-word text-sm font-semibold text-fg">{home.name}</span>
+                          </div>
+                          <div className="text-center">
+                            <p className={"text-[10px] font-bold uppercase tracking-[0.18em] " + t.text}>Current event score</p>
+                            <p className="font-display text-4xl tabular-nums text-fg sm:text-5xl">
+                              {match.goals.filter(goal => refId(goal.scoringSeasonTeamRef) === refId(match.homeSeasonTeamRef)).length}
+                              <span className="mx-2 text-faint">–</span>
+                              {match.goals.filter(goal => refId(goal.scoringSeasonTeamRef) === refId(match.awaySeasonTeamRef)).length}
+                            </p>
+                          </div>
+                          <div className="flex min-w-0 flex-col items-center gap-2 text-center">
+                            <TeamBadge name={away.name} logo={away.logo} tone="gold" size="lg" />
+                            <span className="wrap-break-word text-sm font-semibold text-fg">{away.name}</span>
+                          </div>
+                        </div>
+                        <dl className="grid gap-2 border-t border-line pt-3 text-xs sm:grid-cols-3">
+                          <div><dt className="text-muted">Minutes played</dt><dd className="font-semibold text-fg">{match.actualStartedAt ? Math.floor(Object.values(match.clock.periodElapsedSecondsByPeriod).reduce((total, value) => total + value, 0) / 60) + " min" : "Not started"}</dd></div>
+                          <div><dt className="text-muted">Current phase</dt><dd className="font-semibold text-fg">{match.phase ? match.phase.replaceAll("_", " ").replace(/\\b\\w/g, value => value.toUpperCase()) : "Not started"}</dd></div>
+                          <div><dt className="text-muted">Match events</dt><dd className="font-semibold text-fg">{match.goals.length} goals · {(match.cards ?? []).length} cards</dd></div>
+                        </dl>
                       </div>
                       {officialResultErrorBox}
                       <p className={"rounded-xl border p-3 text-xs " + t.note}>
-                        This score affects standings and team statistics. No artificial goal or scorer events are created.
+                        The Official Result will snapshot this saved event score when you submit. Use the Match Timeline below to add a Committee Decision goal or correct/remove existing events first. Existing cards and other events are preserved.
                       </p>
                     </>
                   ) : null}
