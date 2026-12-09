@@ -549,35 +549,21 @@ test("rescheduling rejects dates outside the season date window", async () => {
   assert.equal(harness.writes.length, 0);
 });
 
-test("rescheduling rejects past or unchanged kickoff times", async () => {
-  const harness = makeHarness(createMatch({ status: "postponed" }));
+test("rescheduling accepts a past kickoff inside the season window but still rejects an unchanged kickoff", async () => {
+  const harness = makeHarness(createMatch({ status: "postponed" }), {
+    startDate: new Date("2026-12-01T00:00:00.000Z"),
+    endDate: new Date("2026-12-15T00:00:00.000Z"),
+  });
+  const pastInSeasonKickoff = new Date("2026-12-02T12:00:00.000Z");
+
+  const response = await harness.service.reschedule(matchId, { kickoffAt: pastInSeasonKickoff }, actorId);
+  assert.equal(response.status, "scheduled");
+  assert.equal(harness.document().kickoffAt.getTime(), pastInSeasonKickoff.getTime());
 
   await assert.rejects(
-    () =>
-      harness.service.reschedule(
-        matchId,
-        { kickoffAt: new Date("2026-11-17T15:30:00.000Z") },
-        actorId,
-      ),
-    (error: unknown) =>
-      error instanceof AppError &&
-      error.errorCode === "RESCHEDULE_KICKOFF_NOT_FUTURE",
+    () => harness.service.reschedule(matchId, { kickoffAt: pastInSeasonKickoff }, actorId),
+    (error: unknown) => error instanceof AppError && error.errorCode === "RESCHEDULE_KICKOFF_UNCHANGED",
   );
-
-  await assert.rejects(
-    () =>
-      harness.service.reschedule(
-        matchId,
-        { kickoffAt: originalKickoffAt },
-        actorId,
-      ),
-    (error: unknown) =>
-      error instanceof AppError &&
-      error.errorCode === "RESCHEDULE_KICKOFF_UNCHANGED",
-  );
-
-  assert.equal(harness.writes.length, 0);
-  assert.equal(harness.document().status, "postponed");
 });
 
 test("generic update cannot reopen a postponed match or alter its kickoff", async () => {
@@ -634,4 +620,63 @@ test("rescheduling is allowed only for postponed fixtures", async () => {
   );
 
   assert.equal(harness.writes.length, 0);
+});
+
+
+test("cancelled-match resolution accepts a past kickoff inside the season period", async () => {
+  const kickoffAt = new Date("2026-12-02T12:00:00.000Z");
+  const harness = makeHarness(createMatch({
+    status: "cancelled",
+    resolution: { decision: "pending", reason: "Weather", decidedAt: null, decidedBy: null, officialResult: null, scheduledAt: null },
+  }), {
+    startDate: new Date("2026-12-01T00:00:00.000Z"),
+    endDate: new Date("2026-12-15T00:00:00.000Z"),
+  });
+
+  await harness.service.resolveMatch(matchId, {
+    decision: "reschedule", kickoffAt, reason: "Committee reschedule",
+  }, actorId);
+
+  assert.equal(harness.document().status, "scheduled");
+  assert.equal(harness.document().kickoffAt.getTime(), kickoffAt.getTime());
+});
+
+test("abandoned-match continuation accepts a past kickoff inside the season period", async () => {
+  const kickoffAt = new Date("2026-12-02T12:00:00.000Z");
+  const harness = makeHarness(createMatch({
+    stage: "final", groupRef: null, status: "abandoned",
+    actualStartedAt: new Date("2026-12-01T10:00:00.000Z"), phase: "first_half",
+    resolution: { decision: "pending", reason: "Rain", decidedAt: null, decidedBy: null, officialResult: null, scheduledAt: null },
+  }), {
+    startDate: new Date("2026-12-01T00:00:00.000Z"),
+    endDate: new Date("2026-12-15T00:00:00.000Z"),
+    isGroupStageCompleted: true,
+  });
+
+  await harness.service.resolveMatch(matchId, {
+    decision: "resume", kickoffAt, reason: "Continue remaining match",
+  }, actorId);
+
+  assert.equal(harness.document().status, "abandoned");
+  assert.equal(harness.document().resolution?.scheduledAt?.getTime(), kickoffAt.getTime());
+});
+
+test("abandoned-match replay accepts a past kickoff inside the season period", async () => {
+  const kickoffAt = new Date("2026-12-02T12:00:00.000Z");
+  const harness = makeHarness(createMatch({
+    stage: "final", groupRef: null, status: "abandoned",
+    actualStartedAt: new Date("2026-12-01T10:00:00.000Z"), phase: "first_half",
+    resolution: { decision: "pending", reason: "Rain", decidedAt: null, decidedBy: null, officialResult: null, scheduledAt: null },
+  }), {
+    startDate: new Date("2026-12-01T00:00:00.000Z"),
+    endDate: new Date("2026-12-15T00:00:00.000Z"),
+    isGroupStageCompleted: true,
+  });
+
+  await harness.service.resolveMatch(matchId, {
+    decision: "replay", kickoffAt, reason: "Committee ordered replay",
+  }, actorId);
+
+  assert.equal(harness.document().status, "scheduled");
+  assert.equal(harness.document().kickoffAt.getTime(), kickoffAt.getTime());
 });

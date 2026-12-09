@@ -1,6 +1,6 @@
 import { getFixtureGroupReadinessBlockers } from "./seasonMatch.readiness.js";
 import { Types } from "mongoose";
-import { getPairFixtureError, isActiveFixtureVenue, resolveFixtureTieBreakingRulesForStage } from "./seasonMatch.fixtureRules.js";
+import { getKnockoutStageTeamAssignmentConflict, getPairFixtureError, isActiveFixtureVenue, resolveFixtureTieBreakingRulesForStage } from "./seasonMatch.fixtureRules.js";
 import { hasRecordedMatchIncidents } from "./seasonMatch.deletion.js";
 import {
   assertStageMatchesResolved,
@@ -560,7 +560,6 @@ export class SeasonMatchService implements ISeasonMatchService {
       if (match.status !== "cancelled" || match.actualStartedAt) {
         throw new AppError("Only a Cancelled match that never kicked off can be rescheduled.", 409, "MATCH_RESCHEDULE_NOT_ALLOWED");
       }
-      if (input.kickoffAt.getTime() <= now.getTime()) throw new AppError("Choose a future kickoff.", 422, "RESCHEDULE_KICKOFF_NOT_FUTURE");
       const season = await this._seasonMatchRepo.findSeason(String(match.seasonRef));
       if (!season) throw new AppError("Season not found.", 404, "SEASON_NOT_FOUND");
       this.assertKickoffWithinSeason(season, input.kickoffAt);
@@ -573,7 +572,6 @@ export class SeasonMatchService implements ISeasonMatchService {
     }
     if (input.decision === "resume") {
       if (match.status !== "abandoned" || !match.actualStartedAt) throw new AppError("Only an Abandoned match that has kicked off can be continued.", 409, "MATCH_RESUME_NOT_ALLOWED");
-      if (input.kickoffAt.getTime() <= now.getTime()) throw new AppError("Choose a future continuation kickoff.", 422, "RESUME_KICKOFF_NOT_FUTURE");
       const season = await this._seasonMatchRepo.findSeason(String(match.seasonRef));
       if (!season) throw new AppError("Season not found.", 404, "SEASON_NOT_FOUND");
       this.assertKickoffWithinSeason(season, input.kickoffAt);
@@ -587,7 +585,6 @@ export class SeasonMatchService implements ISeasonMatchService {
     }
     if (input.decision === "replay") {
       if (match.status !== "abandoned" || !match.actualStartedAt) throw new AppError("Only an Abandoned match can be replayed.", 409, "MATCH_REPLAY_NOT_ALLOWED");
-      if (input.kickoffAt.getTime() <= now.getTime()) throw new AppError("Choose a future replay kickoff.", 422, "REPLAY_KICKOFF_NOT_FUTURE");
       const season = await this._seasonMatchRepo.findSeason(String(match.seasonRef));
       if (!season) throw new AppError("Season not found.", 404, "SEASON_NOT_FOUND");
       this.assertKickoffWithinSeason(season, input.kickoffAt);
@@ -849,7 +846,7 @@ export class SeasonMatchService implements ISeasonMatchService {
       input.roundNumber,
       homeId,
       awayId,
-      season.homeAndAwayFixtures ?? false,
+      input.stage === "group" && (season.homeAndAwayFixtures ?? false),
     );
     const venue = await this._seasonMatchRepo.findVenue(input.venueRef);
     if (!isActiveFixtureVenue(venue))
@@ -969,7 +966,7 @@ export class SeasonMatchService implements ISeasonMatchService {
         || groupId !== (existing.groupRef ? String(existing.groupRef) : null)
         || roundNumber !== existing.roundNumber;
       if (pairChanged) {
-        await this.validateFixturePair(String(existing.seasonRef), stage, groupId, roundNumber, homeId, awayId, season.homeAndAwayFixtures ?? false, id);
+        await this.validateFixturePair(String(existing.seasonRef), stage, groupId, roundNumber, homeId, awayId, stage === "group" && (season.homeAndAwayFixtures ?? false), id);
       }
       const venue = await this._seasonMatchRepo.findVenue(venueRef);
       if (!isActiveFixtureVenue(venue)) {
@@ -1043,11 +1040,6 @@ export class SeasonMatchService implements ISeasonMatchService {
     if (!(input.kickoffAt instanceof Date) || Number.isNaN(input.kickoffAt.getTime())) {
       throw new AppError("A valid new match date and kick-off time are required", 422, "RESCHEDULE_KICKOFF_REQUIRED", {
         kickoffAt: "Enter a valid date and kick-off time",
-      });
-    }
-    if (input.kickoffAt.getTime() <= Date.now()) {
-      throw new AppError("Choose a future date and kick-off time when rescheduling", 422, "RESCHEDULE_KICKOFF_NOT_FUTURE", {
-        kickoffAt: "The new kickoff must be in the future",
       });
     }
     if (input.kickoffAt.getTime() === existing.kickoffAt.getTime()) {
@@ -1503,6 +1495,19 @@ export class SeasonMatchService implements ISeasonMatchService {
     homeAndAway: boolean,
     excludeId?: string,
   ): Promise<void> {
+    if (stage !== "group") {
+      const stageFixtures = await this._seasonMatchRepo.findByStage(seasonId, stage);
+      const conflictingTeamId = getKnockoutStageTeamAssignmentConflict(stageFixtures, stage, homeId, awayId, excludeId);
+      if (conflictingTeamId) {
+        const field = conflictingTeamId === homeId ? "homeSeasonTeamRef" : "awaySeasonTeamRef";
+        throw new AppError(
+          "A team can participate in only one fixture in the same knockout stage. A semifinal loser may still play the separate third-place fixture.",
+          409,
+          "KNOCKOUT_TEAM_ALREADY_ASSIGNED",
+          { [field]: "This team already has a fixture in this knockout stage" },
+        );
+      }
+    }
     const fixtures = await this._seasonMatchRepo.findPairFixtures(
       seasonId,
       stage,

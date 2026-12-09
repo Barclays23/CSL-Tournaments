@@ -1,4 +1,33 @@
+import type { SeasonMatchStage } from "./seasonMatch.types.js";
+
 export interface PairFixtureRecord { _id?: unknown; roundNumber: number; homeSeasonTeamRef: unknown; awaySeasonTeamRef: unknown; }
+
+export interface KnockoutStageFixtureRecord {
+  _id?: unknown;
+  stage: SeasonMatchStage;
+  homeSeasonTeamRef: unknown;
+  awaySeasonTeamRef: unknown;
+}
+
+/** A participant may play once per knockout stage. Third-place is intentionally separate from semi_final. */
+export function getKnockoutStageTeamAssignmentConflict(
+  fixtures: readonly KnockoutStageFixtureRecord[],
+  stage: SeasonMatchStage,
+  homeId: string,
+  awayId: string,
+  excludeId?: string,
+): string | null {
+  if (stage === "group") return null;
+  for (const fixture of fixtures) {
+    if (fixture.stage !== stage) continue;
+    if (excludeId !== undefined && String(fixture._id ?? "") === excludeId) continue;
+    for (const participant of [fixture.homeSeasonTeamRef, fixture.awaySeasonTeamRef]) {
+      const participantId = String(participant);
+      if (participantId === homeId || participantId === awayId) return participantId;
+    }
+  }
+  return null;
+}
 export type PairFixtureError = "DUPLICATE_PAIR_IN_ROUND" | "DUPLICATE_TEAM_PAIR" | "PAIR_FIXTURE_LIMIT" | "DUPLICATE_HOME_AWAY_ORIENTATION";
 export function getPairFixtureError(fixtures: PairFixtureRecord[], roundNumber: number, homeId: string, awayId: string, homeAndAway: boolean, excludeId?: string): PairFixtureError | null {
   const existing = fixtures.filter(match => String(match._id ?? "") !== (excludeId ?? ""));

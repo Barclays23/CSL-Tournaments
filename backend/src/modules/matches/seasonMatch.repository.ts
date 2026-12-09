@@ -14,7 +14,7 @@ import type { SeasonTeamEntity } from "../seasonTeams/seasonTeam.types.js";
 import type { PlayerEntity } from "../players/player.types.js";
 import type { AuctionLotEntity } from "../auctionLots/auctionLot.types.js";
 import { AppError } from "../../shared/errors/appError.js";
-import { getLiveMatchConflictingTeamIds, getPairFixtureError } from "./seasonMatch.fixtureRules.js";
+import { getKnockoutStageTeamAssignmentConflict, getLiveMatchConflictingTeamIds, getPairFixtureError } from "./seasonMatch.fixtureRules.js";
 import { hasRecordedMatchIncidents } from "./seasonMatch.deletion.js";
 
 const population = [
@@ -146,6 +146,55 @@ export class SeasonMatchRepository {
     }
   }
 
+  private async assertSeasonTeamMembership(
+    data: Pick<SeasonMatchFields, "seasonRef" | "homeSeasonTeamRef" | "awaySeasonTeamRef">,
+    session: ClientSession,
+  ): Promise<void> {
+    if (String(data.homeSeasonTeamRef) === String(data.awaySeasonTeamRef)) {
+      throw new AppError("A team cannot play itself.", 422, "SAME_TEAMS");
+    }
+    const teams = await SeasonTeamModel.find({
+      _id: { $in: [data.homeSeasonTeamRef, data.awaySeasonTeamRef] },
+      seasonRef: data.seasonRef,
+    }).select("_id").session(session).lean<Array<{ _id: Types.ObjectId }>>().exec();
+    if (teams.length !== 2) {
+      throw new AppError(
+        "Both selected SeasonTeams must belong to this season.",
+        422,
+        "INVALID_SEASON_TEAMS",
+        { homeSeasonTeamRef: "Choose teams registered in the selected season", awaySeasonTeamRef: "Choose teams registered in the selected season" },
+      );
+    }
+  }
+
+  private async assertKnockoutStageTeamAssignments(
+    data: Pick<SeasonMatchFields, "seasonRef" | "stage" | "homeSeasonTeamRef" | "awaySeasonTeamRef">,
+    excludeId: string | undefined,
+    session: ClientSession,
+  ): Promise<void> {
+    if (data.stage === "group") return;
+    const fixtures = await SeasonMatchModel.find({
+      seasonRef: data.seasonRef,
+      stage: data.stage,
+      ...(excludeId ? { _id: { $ne: new Types.ObjectId(excludeId) } } : {}),
+    }).select("_id stage homeSeasonTeamRef awaySeasonTeamRef")
+      .session(session)
+      .lean<SeasonMatchEntity[]>()
+      .exec();
+    const conflictingTeamId = getKnockoutStageTeamAssignmentConflict(
+      fixtures, data.stage, String(data.homeSeasonTeamRef), String(data.awaySeasonTeamRef), excludeId,
+    );
+    if (conflictingTeamId) {
+      const field = conflictingTeamId === String(data.homeSeasonTeamRef) ? "homeSeasonTeamRef" : "awaySeasonTeamRef";
+      throw new AppError(
+        "A team can participate in only one fixture in the same knockout stage. A semifinal loser may still play the separate third-place fixture.",
+        409,
+        "KNOCKOUT_TEAM_ALREADY_ASSIGNED",
+        { [field]: "This team already has a fixture in this knockout stage" },
+      );
+    }
+  }
+
   private async assertPairRules(data: Pick<SeasonMatchFields, "seasonRef" | "stage" | "groupRef" | "roundNumber" | "homeSeasonTeamRef" | "awaySeasonTeamRef">, homeAndAway: boolean, excludeId: string | undefined, session: ClientSession): Promise<void> {
     const homeId = String(data.homeSeasonTeamRef), awayId = String(data.awaySeasonTeamRef);
     const matches = await SeasonMatchModel.find({
@@ -156,7 +205,8 @@ export class SeasonMatchRepository {
       ],
       ...(excludeId ? { _id: { $ne: new Types.ObjectId(excludeId) } } : {}),
     }).session(session).lean<SeasonMatchEntity[]>().exec();
-    const issue = getPairFixtureError(matches, data.roundNumber, homeId, awayId, homeAndAway, excludeId);
+    // Home/Away applies only to group-stage fixtures; knockout matches are single-leg.
+    const issue = getPairFixtureError(matches, data.roundNumber, homeId, awayId, data.stage === "group" && homeAndAway, excludeId);
     if (issue === "DUPLICATE_PAIR_IN_ROUND") throw new AppError("These two teams already have a fixture in this round. Reversing home and away does not create a separate fixture.", 409, issue, { roundNumber: "This team pairing already exists in the selected round" });
     if (issue === "DUPLICATE_TEAM_PAIR") throw new AppError("This team pairing already has a fixture. Enable Home and Away Fixtures in season settings to schedule a return fixture.", 409, issue, { homeSeasonTeamRef: "This team pair already has a fixture" });
     if (issue === "PAIR_FIXTURE_LIMIT") throw new AppError("A team pair can have at most two fixtures in a home-and-away season", 409, issue);
@@ -226,6 +276,8 @@ export class SeasonMatchRepository {
       if (!season) throw new AppError("Season not found", 404, "SEASON_NOT_FOUND");
       if (data.stage === "group" && season.isGroupStageCompleted === true) throw new AppError("The group stage is finalized. Reopen the group stage before creating or editing group-stage fixtures.", 409, "GROUP_STAGE_ALREADY_COMPLETED");
       if (data.stage !== "group" && season.groupStageEnabled !== false && season.isGroupStageCompleted !== true) throw new AppError("The group stage has not been finalized. Finalize it before creating or editing knockout fixtures.", 409, "GROUP_STAGE_NOT_COMPLETED");
+      await this.assertSeasonTeamMembership(data, session);
+      await this.assertKnockoutStageTeamAssignments(data, undefined, session);
       await this.assertPairRules(data, homeAndAway, undefined, session);
       if (data.status === "live") await this.assertNoOtherLiveMatch(data, undefined, session);
       const [doc] = await SeasonMatchModel.create([data], { session });
@@ -299,6 +351,8 @@ export class SeasonMatchRepository {
       if (!season) throw new AppError("Season not found", 404, "SEASON_NOT_FOUND");
       if (next.stage === "group" && season.isGroupStageCompleted === true) throw new AppError("The group stage is finalized. Reopen the group stage before creating or editing group-stage fixtures.", 409, "GROUP_STAGE_ALREADY_COMPLETED");
       if (next.stage !== "group" && season.groupStageEnabled !== false && season.isGroupStageCompleted !== true) throw new AppError("The group stage has not been finalized. Finalize it before creating or editing knockout fixtures.", 409, "GROUP_STAGE_NOT_COMPLETED");
+      await this.assertSeasonTeamMembership(next, session);
+      await this.assertKnockoutStageTeamAssignments(next, id, session);
       if (next.status === "live") await this.assertNoOtherLiveMatch(next, id, session);
       const pairChanged = String(next.homeSeasonTeamRef) !== String(current.homeSeasonTeamRef)
         || String(next.awaySeasonTeamRef) !== String(current.awaySeasonTeamRef)

@@ -20,16 +20,17 @@ test("season lifecycle accepts only the specified forward transitions", () => {
   assert.equal(isAllowedSeasonTransition("archived", "draft"), false);
 });
 
-test("fixture date validation uses the season timezone and inclusive date bounds", () => {
+test("fixture scheduling uses inclusive season calendar dates and accepts past in-season kickoffs", () => {
   const window = {
-    startDate: new Date("2026-11-01T00:00:00.000Z"),
-    endDate: new Date("2026-11-30T00:00:00.000Z"),
+    startDate: new Date("2026-12-01T00:00:00.000Z"),
+    endDate: new Date("2026-12-15T00:00:00.000Z"),
     timeZone: "Asia/Kolkata",
   };
-  assert.equal(isKickoffWithinSeasonDateWindow(new Date("2026-10-31T20:00:00.000Z"), window), true);
-  assert.equal(isKickoffWithinSeasonDateWindow(new Date("2026-11-30T18:29:00.000Z"), window), true);
-  assert.equal(isKickoffWithinSeasonDateWindow(new Date("2026-11-30T18:30:00.000Z"), window), false);
-  assert.equal(isKickoffWithinSeasonDateWindow(new Date("2026-10-31T18:29:00.000Z"), window), false);
+  assert.equal(isKickoffWithinSeasonDateWindow(new Date("2026-11-30T18:30:00.000Z"), window), true);
+  assert.equal(isKickoffWithinSeasonDateWindow(new Date("2026-12-15T18:29:59.999Z"), window), true);
+  assert.equal(isKickoffWithinSeasonDateWindow(new Date("2026-12-15T18:30:00.000Z"), window), false);
+  assert.equal(isKickoffWithinSeasonDateWindow(new Date("2026-11-30T18:29:59.999Z"), window), false);
+  assert.equal(isKickoffWithinSeasonDateWindow(new Date("2026-12-02T12:00:00.000Z"), window), true);
 });
 
 
