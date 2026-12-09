@@ -262,6 +262,20 @@ const tossDecisionSchema = new Schema({
   decidedAt: { type: Date, required: true },
   decidedBy: { type: Schema.Types.ObjectId, ref: "User", required: true },
 }, { _id: false, timestamps: false });
+const officialResultReopenHistorySchema = new Schema(
+  {
+    previousDecision: {
+      reason: { type: String, required: true, trim: true, minlength: 3, maxlength: 1000 },
+      decidedAt: { type: Date, required: true },
+      decidedBy: { type: Schema.Types.ObjectId, ref: "User", required: true },
+      officialResult: { type: officialResultSchema, required: true },
+    },
+    reason: { type: String, required: true, trim: true, minlength: 3, maxlength: 1000 },
+    reopenedAt: { type: Date, required: true },
+    reopenedBy: { type: Schema.Types.ObjectId, ref: "User", required: true },
+  },
+  { _id: false, timestamps: false },
+);
 const resolutionSchema = new Schema(
   {
     status: { type: String, enum: ["cancelled", "abandoned"], required: true },
@@ -416,6 +430,7 @@ const auditHistorySchema = new Schema(
         "shootout_update",
         "completed_match_correction",
         "toss_decision",
+        "official_result_reopened",
       ],
       required: true,
     },
@@ -648,6 +663,7 @@ const schema = new Schema<SeasonMatchFields>(
     notes: { type: String, default: null, trim: true },
     resolutionHistory: { type: [resolutionSchema], default: [] },
     resolution: { type: matchResolutionSchema, default: null },
+    officialResultReopenHistory: { type: [officialResultReopenHistorySchema], default: [] },
     tossDecision: { type: tossDecisionSchema, default: null },
     replayHistory: { type: [replayAttemptSchema], default: [] },
     statusHistory: { type: [statusHistorySchema], default: [] },
