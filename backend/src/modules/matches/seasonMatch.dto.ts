@@ -16,7 +16,6 @@ import type {
   MatchPauseReason,
   MatchPauseCategory,
   MatchResolutionDecision,
-  SeasonMatchOfficialResultReopenHistoryEntry,
 } from "./seasonMatch.types.js";
 
 export interface SeasonMatchTossDecisionDto { decision: "toss"; winnerSeasonTeamRef: string; reason: string; decidedAt: string; decidedBy: string; }
