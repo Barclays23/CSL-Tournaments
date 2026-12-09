@@ -497,7 +497,7 @@ const eventAuditValueSchema = new Schema(
     },
     goalType: {
       type: String,
-      enum: ["normal", "own_goal"],
+      enum: ["normal", "own_goal", "committee_decision"],
       default: undefined,
     },
     seasonTeamRef: {
