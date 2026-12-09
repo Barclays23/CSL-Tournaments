@@ -16,6 +16,7 @@ import type {
   MatchPauseReason,
   MatchPauseCategory,
   MatchResolutionDecision,
+  SeasonMatchOfficialResultReopenHistoryEntry,
 } from "./seasonMatch.types.js";
 
 export interface SeasonMatchTossDecisionDto { decision: "toss"; winnerSeasonTeamRef: string; reason: string; decidedAt: string; decidedBy: string; }
@@ -336,6 +337,7 @@ export interface SeasonGoalResponseDto {
   addedMinutes?: number | null;
   createdAt: string;
 }
+export interface SeasonMatchOfficialResultReopenHistoryDto { previousDecision: { reason: string; decidedAt: string; decidedBy: string; officialResult: { homeScore: number; awayScore: number } }; reason: string; reopenedAt: string; reopenedBy: string; }
 export interface SeasonMatchResponseDto {
   _id: string;
   seasonRef: string;
@@ -374,6 +376,7 @@ export interface SeasonMatchResponseDto {
     decidedAt: string;
   }>;
   resolution: SeasonMatchResolutionDto | null;
+  officialResultReopenHistory: SeasonMatchOfficialResultReopenHistoryDto[];
   tossDecision: SeasonMatchTossDecisionDto | null;
   tossEligible: boolean;
   replayHistory: SeasonMatchReplayAttemptDto[];
