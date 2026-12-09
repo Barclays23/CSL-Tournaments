@@ -59,6 +59,9 @@ type CompletionMatch = {
   awaySeasonTeamRef: string;
   goals: Goal[];
   penaltyShootout: Shootout | null;
+  winnerSeasonTeamRef?: string | null;
+  tossDecision?: { winnerSeasonTeamRef: string } | null;
+  resolution?: { decision: string; officialResult?: { homeScore: number; awayScore: number } | null } | null;
 };
 type CompletionSeason = {
   matchRules?: {defaultMatchDurationMinutes:number;extraTime:{isAllowedByDefault:boolean;defaultDurationMinutes:number};penaltyShootout:{isAllowedByDefault:boolean}} | null;
@@ -122,8 +125,21 @@ export function assertMockShootoutScore(match: Pick<CompletionMatch, "homeSeason
 
 export function calculateMockCompletedWinner(match: CompletionMatch, season: CompletionSeason, fail: MockFail): string | null {
   if (match.status !== "completed") return null;
-  const score = deriveMockMatchScore(match, fail);
   const homeId = match.homeSeasonTeamRef, awayId = match.awaySeasonTeamRef;
+  if (match.tossDecision) {
+    const tossWinner = match.tossDecision.winnerSeasonTeamRef;
+    if (tossWinner !== homeId && tossWinner !== awayId) fail(409, "The recorded Toss winner is not one of the participating teams.", "MATCH_TOSS_WINNER_INVALID");
+    if (match.winnerSeasonTeamRef !== tossWinner) fail(409, "The match winner does not match the recorded Toss winner.", "MATCH_TOSS_WINNER_CONFLICT");
+    return tossWinner;
+  }
+  const score = deriveMockMatchScore(match, fail);
+  if (match.resolution?.decision === "official_result") {
+    const official = match.resolution.officialResult;
+    if (!official || ![official.homeScore, official.awayScore].every(value => Number.isSafeInteger(value) && value >= 0)) fail(409, "The saved Official Result score is missing or invalid.", "OFFICIAL_RESULT_SCORE_INVALID");
+    if (official.homeScore !== score.homeScore || official.awayScore !== score.awayScore) fail(409, "The saved Official Result score does not match the preserved goal events.", "OFFICIAL_RESULT_SCORE_MISMATCH");
+    if (match.stage !== "group" && official.homeScore === official.awayScore) fail(409, "A completed knockout Official Result must have exactly one winner.", "KNOCKOUT_OFFICIAL_RESULT_REQUIRES_WINNER");
+    return official.homeScore === official.awayScore ? null : official.homeScore > official.awayScore ? homeId : awayId;
+  }
   const rules = season.matchRules;
   if (!rules) fail(409, "Match rules are unavailable for this historical season", "SEASON_RULES_UNAVAILABLE");
   if (match.stage === "group") {
