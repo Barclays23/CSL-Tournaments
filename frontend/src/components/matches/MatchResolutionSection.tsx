@@ -14,7 +14,7 @@ import {
   type Tone,
 } from "@/components/ui/Tones";
 import { getVenues } from "@/services/venueService";
-import { resolveSeasonMatch, resumeResolvedSeasonMatch } from "@/services/seasonMatchService";
+import { resolveSeasonMatch, resumeResolvedSeasonMatch, reopenOfficialResult } from "@/services/seasonMatchService";
 import type { Venue } from "@/types/venue.types";
 import type { ResolveSeasonMatchWrite, SeasonMatch } from "@/types/seasonMatch.types";
 import { refId } from "@/utils/refs";
@@ -36,7 +36,7 @@ const DECISION_META: Record<Decision, { tone: Tone; icon: string; title: string;
   reschedule: { tone: "info", icon: ICONS.calendar, title: "Reschedule Match", hint: "Give the cancelled fixture a new kickoff and process the match." },
   resume: { tone: "primary", icon: ICONS.clock, title: "Resume", hint: "Continue from the saved score and clock. Play the remaining part of the match" },
   replay: { tone: "accent", icon: ICONS.flag, title: "Replay", hint: "Archive this attempt and restart at 0–0 from 1st minute." },
-  official_result: { tone: "gold", icon: ICONS.trophy, title: "Announce Official Result", hint: "Committee awards a final score. No matter what the actual/original score was." },
+  official_result: { tone: "gold", icon: ICONS.trophy, title: "Announce Official Result", hint: "The committee confirms the latest saved match-event score as the official result." },
   void: { tone: "success", icon: ICONS.alert, title: "Void Match", hint: "No points, goals or stats awarded. Just settle the case." },
 };
 
@@ -66,6 +66,8 @@ export function MatchResolutionSection({ seasonId, match, isAdmin, onMatchUpdate
   const [loadingVenues, setLoadingVenues] = useState(() => isAdmin && (match.status === "cancelled" || match.status === "abandoned") && (!match.resolution || match.resolution.decision === "pending"));
   const [now, setNow] = useState(() => Date.now());
   const [saving, setSaving] = useState(false);
+  const [reopenReason, setReopenReason] = useState("");
+  const [reopening, setReopening] = useState(false);
   const [error, setError] = useState("");
   const [errorScope, setErrorScope] = useState<ResolutionErrorScope>("general");
 
@@ -152,6 +154,26 @@ export function MatchResolutionSection({ seasonId, match, isAdmin, onMatchUpdate
       toast.error(message);
     } finally {
       setSaving(false);
+    }
+  };
+
+  const reopen = async () => {
+    const normalizedReason = reopenReason.trim();
+    if (normalizedReason.length < 3) {
+      toast.error("Enter a reason for reopening the Official Result (at least 3 characters).");
+      return;
+    }
+    setReopening(true);
+    try {
+      const response = await reopenOfficialResult(seasonId, match._id, { reason: normalizedReason });
+      onMatchUpdated(response.data);
+      setReopenReason("");
+      toast.success("Official Result reopened. Match events can now be corrected.");
+    } catch (reason) {
+      const message = reason instanceof Error ? reason.message : "Unable to reopen the Official Result.";
+      toast.error(message);
+    } finally {
+      setReopening(false);
     }
   };
 
@@ -296,6 +318,48 @@ export function MatchResolutionSection({ seasonId, match, isAdmin, onMatchUpdate
               </dl>
 
               <p className="text-xs text-muted">The current decision reason is displayed in the match scoreboard notice.</p>
+
+              {(match.officialResultReopenHistory ?? []).length > 0 ? (
+                <div className="grid gap-2 rounded-xl border border-line p-3">
+                  <p className="text-xs font-semibold uppercase tracking-[0.14em] text-muted">Previous Official Result reopenings</p>
+                  {[...(match.officialResultReopenHistory ?? [])].reverse().map((entry, index) => (
+                    <div key={entry.reopenedAt + index} className="border-t border-line pt-2 text-xs">
+                      <p className="font-semibold text-fg">
+                        Previous official score: {entry.previousDecision.officialResult.homeScore} – {entry.previousDecision.officialResult.awayScore}
+                      </p>
+                      <p className="mt-1 text-muted">Previous decision: {entry.previousDecision.reason}</p>
+                      <p className="mt-1 text-muted">Reopened: {new Date(entry.reopenedAt).toLocaleString()} · Admin: {entry.reopenedBy}</p>
+                      <p className="mt-1 text-fg">Reopening reason: {entry.reason}</p>
+                    </div>
+                  ))}
+                </div>
+              ) : null}
+
+              {isAdmin && resolution.decision === "official_result" ? (
+                <div className="grid gap-3 rounded-xl border border-danger/30 bg-danger/5 p-4">
+                  <div>
+                    <p className="text-sm font-semibold text-fg">Reopen this Official Result</p>
+                    <p className="mt-1 text-xs text-muted">
+                      This restores the original Cancelled/Abandoned state and unlocks event corrections. The previous result, decision reason, admin and reopening reason remain in the audit history. Reopening is blocked if later knockout fixtures or final awards depend on this result.
+                    </p>
+                  </div>
+                  <label className="grid gap-1.5 text-sm">
+                    Reason for reopening
+                    <Textarea
+                      value={reopenReason}
+                      onChange={event => setReopenReason(event.target.value)}
+                      minLength={3}
+                      maxLength={1000}
+                      placeholder="Explain why this official result must be reopened"
+                    />
+                  </label>
+                  <div className="flex justify-end">
+                    <Button variant="danger" disabled={reopening || reopenReason.trim().length < 3} onClick={() => void reopen()}>
+                      {reopening ? "Reopening…" : "Reopen Official Result"}
+                    </Button>
+                  </div>
+                </div>
+              ) : null}
 
               {/* Archived attempts: timeline */}
               {hasReplayHistory ? (

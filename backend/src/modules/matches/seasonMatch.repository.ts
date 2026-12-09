@@ -488,6 +488,183 @@ export class SeasonMatchRepository {
     }, false, options.requireAuctionCompleted ?? false);
   }
 
+  async reopenOfficialResult(
+    id: string,
+    expectedUpdatedAt: Date,
+    reason: string,
+    actor: Types.ObjectId,
+    reopenedAt: Date,
+    auditEntry: MatchAuditHistoryEntry,
+  ): Promise<SeasonMatchEntity | null> {
+    const existing = await SeasonMatchModel.findById(id).select("seasonRef").lean<{ seasonRef: Types.ObjectId }>().exec();
+    if (!existing) return null;
+    return this.withSeasonWriteLock(String(existing.seasonRef), async (session) => {
+      await this.assertGroupStageOpen(session, existing.seasonRef, id);
+      const current = await SeasonMatchModel.findOne({
+        _id: new Types.ObjectId(id),
+        seasonRef: existing.seasonRef,
+        status: "completed",
+        updatedAt: expectedUpdatedAt,
+        "resolution.decision": "official_result",
+      }).session(session).lean<SeasonMatchEntity>().exec();
+      if (!current) {
+        const latest = await SeasonMatchModel.findById(id).session(session).select("status resolution.decision").lean().exec();
+        if (!latest) return null;
+        throw new AppError("This Official Result changed while reopening was being prepared. Refresh and try again.", 409, "OFFICIAL_RESULT_REOPEN_CONFLICT");
+      }
+      if (current.tossDecision) throw new AppError("A Toss-decided match cannot be reopened through the Official Result workflow.", 409, "MATCH_TOSS_CORRECTION_NOT_ALLOWED");
+      const decision = current.resolution;
+      if (!decision?.officialResult || !decision.decidedAt || !decision.decidedBy) {
+        throw new AppError("The saved Official Result is incomplete and cannot be safely reopened.", 409, "OFFICIAL_RESULT_REOPEN_HISTORY_MISSING");
+      }
+      const interruption = current.resolutionHistory?.at(-1);
+      const lastAudit = current.auditHistory?.at(-1);
+      const previousSnapshot = lastAudit?.previousValue;
+      if (
+        !interruption
+        || (interruption.status !== "cancelled" && interruption.status !== "abandoned")
+        || !previousSnapshot
+        || previousSnapshot.status !== interruption.status
+        || !lastAudit
+        || lastAudit.action !== "status_change"
+        || lastAudit.newValue.status !== "completed"
+      ) {
+        throw new AppError("The original interrupted match state cannot be verified from its history. Reopening was blocked to protect the match record.", 409, "OFFICIAL_RESULT_REOPEN_HISTORY_MISSING");
+      }
+      if (!previousSnapshot.clock || previousSnapshot.actualStartedAt === undefined) {
+        throw new AppError("The original match clock state is missing from the audit history. Reopening was blocked.", 409, "OFFICIAL_RESULT_REOPEN_HISTORY_MISSING");
+      }
+
+      let restoreLoser: { _id: Types.ObjectId; status: "registered" | "active"; reason: string } | null = null;
+      if (current.stage !== "group" && current.winnerSeasonTeamRef) {
+        const stageOrder: Record<SeasonMatchEntity["stage"], number> = {
+          group: 0, round_of_16: 1, quarter_final: 2, semi_final: 3, third_place: 4, final: 5,
+        };
+        const downstreamStages = (["round_of_16", "quarter_final", "semi_final", "third_place", "final"] as const)
+          .filter((stage) => stageOrder[stage] > stageOrder[current.stage]);
+        if (downstreamStages.length) {
+          const participantIds = [current.homeSeasonTeamRef, current.awaySeasonTeamRef];
+          const dependent = await SeasonMatchModel.findOne({
+            seasonRef: existing.seasonRef,
+            _id: { $ne: current._id },
+            stage: { $in: downstreamStages },
+            $or: [
+              { homeSeasonTeamRef: { $in: participantIds } },
+              { awaySeasonTeamRef: { $in: participantIds } },
+            ],
+          }).select("_id matchNumber stage").session(session).lean<{ _id: Types.ObjectId; matchNumber: number; stage: string } | null>().exec();
+          if (dependent) {
+            throw new AppError(
+              "This Official Result cannot be reopened because a later knockout fixture already depends on one of its teams. Resolve or remove the dependent fixture through its own audited workflow first.",
+              409,
+              "OFFICIAL_RESULT_REOPEN_AFFECTS_DOWNSTREAM_FIXTURES",
+            );
+          }
+        }
+        if (current.stage === "final") {
+          const awards = await SeasonAwardModel.countDocuments({
+            seasonRef: existing.seasonRef,
+            awardType: { $in: ["champions", "runner_up"] },
+            "recipients.seasonTeamRef": { $in: [current.homeSeasonTeamRef, current.awaySeasonTeamRef] },
+          }).session(session).exec();
+          if (awards > 0) {
+            throw new AppError("The Final Official Result cannot be reopened while Champion or Runner-up awards are assigned. Reassign those awards first.", 409, "OFFICIAL_RESULT_REOPEN_AWARD_CONFLICT");
+          }
+        }
+        const loserId = getKnockoutLoserToEliminate(current.stage, current.homeSeasonTeamRef, current.awaySeasonTeamRef, current.winnerSeasonTeamRef);
+        if (loserId) {
+          const eliminationReason = knockoutEliminationReason(current.stage, current.matchNumber);
+          const loser = await SeasonTeamModel.findOne({
+            _id: new Types.ObjectId(loserId),
+            seasonRef: existing.seasonRef,
+          }).session(session).lean<SeasonTeamEntity | null>().exec();
+          if (!loser) throw new AppError("The eliminated SeasonTeam no longer belongs to this Season.", 409, "SEASON_TEAM_NOT_FOUND");
+          const lastParticipation = loser.participationHistory?.at(-1);
+          if (
+            loser.status !== "eliminated"
+            || lastParticipation?.toStatus !== "eliminated"
+            || lastParticipation.reason !== eliminationReason
+            || (lastParticipation.fromStatus !== "registered" && lastParticipation.fromStatus !== "active")
+          ) {
+            throw new AppError("The previous knockout elimination history has changed. This Official Result cannot be safely reopened.", 409, "OFFICIAL_RESULT_REOPEN_ELIMINATION_CONFLICT");
+          }
+          restoreLoser = { _id: loser._id, status: lastParticipation.fromStatus, reason: eliminationReason };
+        }
+      }
+
+      const seasonLock = await SeasonModel.updateOne(
+        { _id: existing.seasonRef, status: "active" },
+        { $inc: { matchOperationRevision: 1 } },
+        { session },
+      ).exec();
+      if (seasonLock.matchedCount !== 1) throw new AppError("Completed or archived seasons are read-only. Reopen the result only while the Season is Active.", 409, "SEASON_WRITE_LOCKED");
+
+      const saved = await SeasonMatchModel.findOneAndUpdate(
+        { _id: current._id, seasonRef: existing.seasonRef, status: "completed", updatedAt: expectedUpdatedAt, "resolution.decision": "official_result" },
+        {
+          $set: {
+            status: interruption.status,
+            phase: previousSnapshot.phase ?? null,
+            actualStartedAt: previousSnapshot.actualStartedAt,
+            clock: previousSnapshot.clock,
+            winnerSeasonTeamRef: null,
+            resolution: {
+              decision: "pending",
+              reason: interruption.reason,
+              decidedAt: null,
+              decidedBy: null,
+              officialResult: null,
+              scheduledAt: null,
+            },
+          },
+          $push: {
+            auditHistory: auditEntry,
+            officialResultReopenHistory: {
+              previousDecision: {
+                reason: decision.reason,
+                decidedAt: decision.decidedAt,
+                decidedBy: decision.decidedBy,
+                officialResult: decision.officialResult,
+              },
+              reason,
+              reopenedAt,
+              reopenedBy: actor,
+            },
+            statusHistory: {
+              fromStatus: "completed",
+              toStatus: interruption.status,
+              reason,
+              changedBy: actor,
+              changedAt: reopenedAt,
+              fromKickoffAt: current.kickoffAt,
+              toKickoffAt: current.kickoffAt,
+            },
+          },
+        },
+        { session, returnDocument: "after", runValidators: true },
+      ).lean<SeasonMatchEntity>().exec();
+      if (!saved) throw new AppError("This Official Result changed while reopening was being saved. Refresh and try again.", 409, "OFFICIAL_RESULT_REOPEN_CONFLICT");
+
+      if (restoreLoser) {
+        const restored = await SeasonTeamModel.updateOne(
+          { _id: restoreLoser._id, seasonRef: existing.seasonRef, status: "eliminated" },
+          {
+            $set: { status: restoreLoser.status },
+            $push: { participationHistory: {
+              fromStatus: "eliminated",
+              toStatus: restoreLoser.status,
+              reason: "Official Result reopened: reversed " + restoreLoser.reason,
+              changedAt: reopenedAt,
+            } },
+          },
+          { session, runValidators: true },
+        ).exec();
+        if (restored.matchedCount !== 1) throw new AppError("The eliminated SeasonTeam changed while reopening the Official Result.", 409, "SEASON_TEAM_STATUS_CONFLICT");
+      }
+      return saved;
+    }, true, false);
+  }
+
   async correctCompletedMatch(id: string, expectedUpdatedAt: Date, goals: SeasonMatchFields["goals"], cards: NonNullable<SeasonMatchFields["cards"]>, penaltyShootout: SeasonMatchFields["penaltyShootout"], winnerSeasonTeamRef: Types.ObjectId | null, historyEntry: import("./seasonMatch.types.js").SeasonMatchCorrectionHistoryEntry, auditEntry?: MatchAuditHistoryEntry, eventAuditEntries: MatchEventAuditHistoryEntry[] = []): Promise<SeasonMatchEntity | null> {
     const existing = await SeasonMatchModel.findById(id).select("seasonRef").lean<{ seasonRef: Types.ObjectId }>().exec();
     if (!existing) return null;
