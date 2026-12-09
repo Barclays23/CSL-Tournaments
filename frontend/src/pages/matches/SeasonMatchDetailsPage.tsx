@@ -67,7 +67,7 @@ export function SeasonMatchDetailsPage(props: {
   const [savingMatch, setSavingMatch] = useState(false);
   const [goalTeamId, setGoalTeamId] = useState("");
   const [goalOpen, setGoalOpen] = useState(false);
-  const [goalType, setGoalType] = useState<"normal" | "own_goal">("normal");
+  const [goalType, setGoalType] = useState<"normal" | "own_goal" | "committee_decision">("normal");
   const [goalReason, setGoalReason] = useState("");
   const [goalPlayerId, setGoalPlayerId] = useState("");
   const [goalPeriod, setGoalPeriod] = useState<MatchTimedPeriod | null>(null);
@@ -188,8 +188,13 @@ export function SeasonMatchDetailsPage(props: {
   );
   const canCorrectInterruptedAttempt = match.status === "abandoned"
     && (match.resolution?.decision === "pending" || match.resolution?.decision === "resume");
-  const canManageGoals = Boolean(canManageActiveSeason && (match.status === "live" || canCorrectInterruptedAttempt));
-  const canManageCards = Boolean(canManageActiveSeason && (match.status === "live" || canCorrectInterruptedAttempt));
+  const canPrepareOfficialResultEvents = Boolean(
+    canManageActiveSeason
+      && (match.status === "cancelled" || match.status === "abandoned")
+      && (!match.resolution || match.resolution.decision === "pending"),
+  );
+  const canManageGoals = Boolean(canManageActiveSeason && (match.status === "live" || canCorrectInterruptedAttempt || canPrepareOfficialResultEvents));
+  const canManageCards = Boolean(canManageActiveSeason && (match.status === "live" || canCorrectInterruptedAttempt || canPrepareOfficialResultEvents));
   const canManageShootout =
     canManageActiveSeason &&
     match.stage !== "group" &&
@@ -257,26 +262,18 @@ export function SeasonMatchDetailsPage(props: {
     setSavingGoal(true);
     try {
       if (
-        !goalPeriod ||
-        isEventTimeAheadOfClock(
-          match,
-          goalPeriod,
-          goalMinute,
-          goalAddedMinutes,
-          Date.now(),
-        )
+        (goalType !== "committee_decision" && !goalPeriod) ||
+        (goalPeriod && isEventTimeAheadOfClock(match, goalPeriod, goalMinute, goalAddedMinutes, Date.now()))
       ) {
-        toast.error(
-          "Choose an available period and an event time that is not ahead of the Match clock.",
-        );
+        toast.error("Choose a valid event time that is not ahead of the Match clock.");
         return;
       }
       const payload = {
         scoringSeasonTeamRef: scoringTeamId,
-        scorerPlayerRef: goalPlayerId || null,
+        scorerPlayerRef: goalType === "committee_decision" ? null : goalPlayerId || null,
         goalType,
         period: goalPeriod,
-        minute: goalMinute,
+        minute: goalPeriod ? goalMinute : null,
         addedMinutes: goalAddedMinutes,
         ...(goalReason.trim() ? { reason: goalReason.trim() } : {}),
       };
@@ -473,7 +470,7 @@ export function SeasonMatchDetailsPage(props: {
   const openGoalDrawer = () => {
     setEditingGoalId(null);
     setGoalTeamId(home.id);
-    setGoalType("normal");
+    setGoalType(match.status === "cancelled" && canPrepareOfficialResultEvents ? "committee_decision" : "normal");
     setGoalPlayerId("");
     const timing = getDefaultEventTiming(match, Date.now());
     setGoalPeriod(timing.period);
@@ -612,6 +609,8 @@ export function SeasonMatchDetailsPage(props: {
               setGoalPlayerId("");
             },
             goalType,
+            allowCommitteeDecision: canPrepareOfficialResultEvents,
+            committeeOnly: match.status === "cancelled" && editingGoalId === null,
             onGoalTypeChange: (type) => {
               setGoalType(type);
               setGoalPlayerId("");
@@ -623,11 +622,7 @@ export function SeasonMatchDetailsPage(props: {
             onPeriodChange: (value) => {
               const timing = getDefaultEventTiming(match, Date.now());
               setGoalPeriod(value);
-              setGoalMinute(
-                value === timing.period
-                  ? timing.minute
-                  : getPeriodBoundaryMinute(match, value),
-              );
+              setGoalMinute(value ? (value === timing.period ? timing.minute : getPeriodBoundaryMinute(match, value)) : 1);
               setGoalAddedMinutes(0);
             },
             minute: goalMinute,

@@ -37,6 +37,8 @@ export function GoalManagementDrawer({
   scoringTeamId,
   onScoringTeamChange,
   goalType,
+  allowCommitteeDecision = false,
+  committeeOnly = false,
   onGoalTypeChange,
   selectedPlayerId,
   onPlayerChange,
@@ -63,14 +65,16 @@ export function GoalManagementDrawer({
   away: GoalTeamOption;
   scoringTeamId: string;
   onScoringTeamChange: (id: string) => void;
-  goalType: "normal" | "own_goal";
-  onGoalTypeChange: (type: "normal" | "own_goal") => void;
+  goalType: "normal" | "own_goal" | "committee_decision";
+  allowCommitteeDecision?: boolean;
+  committeeOnly?: boolean;
+  onGoalTypeChange: (type: "normal" | "own_goal" | "committee_decision") => void;
   selectedPlayerId: string;
   onPlayerChange: (id: string) => void;
   players: GoalPlayerOption[];
   period: MatchTimedPeriod | null;
   periodOptions: MatchTimedPeriod[];
-  onPeriodChange: (period: MatchTimedPeriod) => void;
+  onPeriodChange: (period: MatchTimedPeriod | null) => void;
   minute: number;
   onMinuteChange: (minute: number) => void;
   addedMinutes: number;
@@ -93,13 +97,13 @@ export function GoalManagementDrawer({
   const clockPosition = formatMatchClock(match, now);
   const creditedTeam = scoringTeamId === away.id ? away : home;
   const playerTeam = goalType === "normal" ? creditedTeam : creditedTeam.id === home.id ? away : home;
-  const canSave = !saving && !timeIsAhead && (goalType === "own_goal" || selectedPlayerId !== "") && Boolean(period) && minute > 0;
+  const canSave = !saving && (!period || !timeIsAhead) && (goalType === "committee_decision" || (Boolean(period) && minute > 0 && (goalType === "own_goal" || selectedPlayerId !== "")));
 
   return (
     <Drawer
       open={open}
       title={editing ? "Edit Goal" : "Record a Goal"}
-      description="Choose the goal details and the match-clock time. The event time does not change the Match clock."
+      description={goalType === "committee_decision" ? "Record a team-level goal awarded by the committee. No player is credited." : "Choose the goal details and the match-clock time. The event time does not change the Match clock."}
       onClose={onClose}
     >
       <form className="grid gap-5" onSubmit={(event) => { event.preventDefault(); onSubmit(); }}>
@@ -124,8 +128,11 @@ export function GoalManagementDrawer({
           <ToneHeader tone="accent" icon={<ToneIcon d={ICONS.flag} />} title="Goal type" className="mb-3" />
           <div className="grid grid-cols-2 gap-3">
             {([
-              { value: "normal" as const, label: "Normal goal", hint: "Scored for the team", symbol: "⚽" },
-              { value: "own_goal" as const, label: "Own goal", hint: "Credited to opponent", symbol: "↗" },
+              ...(!committeeOnly ? [
+                { value: "normal" as const, label: "Normal goal", hint: "Scored for the team", symbol: "⚽" },
+                { value: "own_goal" as const, label: "Own goal", hint: "Credited to opponent", symbol: "↗" },
+              ] : []),
+              ...(allowCommitteeDecision ? [{ value: "committee_decision" as const, label: "Committee Decision", hint: "Team-level goal; no player scorer", symbol: "⚖" }] : []),
             ]).map((option) => {
               const selected = goalType === option.value;
               return (
@@ -138,7 +145,7 @@ export function GoalManagementDrawer({
           </div>
         </section>
 
-        <section className={`rounded-2xl border p-3 backdrop-blur-xl ${T_PLAYER.section}`}>
+        {goalType !== "committee_decision" ? <section className={`rounded-2xl border p-3 backdrop-blur-xl ${T_PLAYER.section}`}>
           <div className="mb-3 flex items-center justify-between gap-2">
             <ToneHeader tone="info" icon={<ToneIcon d={ICONS.users} />} title={goalType === "own_goal" ? "Opposing player" : "Goal scorer"} />
             <span className={`rounded-full border px-2.5 py-0.5 text-xs font-semibold ${T_PLAYER.pill}`}>{playerTeam.name}</span>
@@ -161,7 +168,7 @@ export function GoalManagementDrawer({
             }) : <p className={`rounded-xl border border-dashed p-4 text-center text-sm text-muted ${T_PLAYER.divider}`}>No eligible players found for {playerTeam.name}.</p>}
           </div>
           <p className="mt-2 text-xs text-muted">{goalType === "own_goal" ? "Select a player from the opposing team. The goal will be credited to the selected team." : "Only players registered to the credited team are shown."}</p>
-        </section>
+        </section> : null}
 
         <section className={`rounded-2xl border p-3 backdrop-blur-xl ${T_TIME.section} ${T_TIME.labels}`}>
           <div className="flex items-center justify-between gap-2">
@@ -169,22 +176,22 @@ export function GoalManagementDrawer({
             <span className={`rounded-full border px-2.5 py-0.5 text-xs font-semibold ${T_TIME.pill}`}>Clock position · {clockPosition}</span>
           </div>
           <label className="mt-3 block text-sm">Match period
-            <select className={fieldClass("gold", "mt-1 w-full")} required value={period ?? ""} onChange={(event) => onPeriodChange(event.target.value as MatchTimedPeriod)}>
-              <option value="" disabled>Select a completed period</option>
+            <select className={fieldClass("gold", "mt-1 w-full")} required value={period ?? ""} onChange={(event) => { const value = event.target.value as MatchTimedPeriod | ""; onPeriodChange(value || null); }}>
+              <option value="">{goalType === "committee_decision" ? "No minute recorded" : "Select a completed period"}</option>
               {periodOptions.map((value) => <option key={value} value={value}>{getPeriodLabel(value)}</option>)}
             </select>
           </label>
           <div className="mt-3 grid grid-cols-2 gap-3">
             <label className="block text-sm">Match minute
-              <input className={fieldClass("gold", "mt-1 w-full")} type="number" min={1} step={1} required value={minute} onChange={(event) => onMinuteChange(Number(event.target.value))} />
+              <input className={fieldClass("gold", "mt-1 w-full")} type="number" min={1} step={1} required={goalType !== "committee_decision" || Boolean(period)} value={minute} onChange={(event) => onMinuteChange(Number(event.target.value))} />
             </label>
             <label className="block text-sm">Added / stoppage minutes
-              <input className={fieldClass("gold", "mt-1 w-full disabled:opacity-50")} type="number" min={0} step={1} value={addedMinutes} disabled={!stoppageTimeAllowed} onChange={(event) => onAddedMinutesChange(Number(event.target.value))} />
+              <input className={fieldClass("gold", "mt-1 w-full disabled:opacity-50")} type="number" min={0} step={1} value={addedMinutes} disabled={!period || !stoppageTimeAllowed} onChange={(event) => onAddedMinutesChange(Number(event.target.value))} />
             </label>
           </div>
           <p className="mt-2 text-xs text-muted">Use the cumulative match minute (for example, 27' after 12 minutes of the second half in a 30-minute Match). Added minutes are only valid at the period boundary.</p>
-          <p className={`mt-2 rounded-lg border px-3 py-1.5 text-sm font-semibold ${T_TIME.note}`}>Event notation · {formatMatchEventTime(period, minute, addedMinutes)}</p>
-          {timeIsAhead ? <p className="mt-2 text-xs text-danger" role="alert">This event time is later than the current or stored Match clock position, or belongs to an unavailable period.</p> : null}
+          <p className={`mt-2 rounded-lg border px-3 py-1.5 text-sm font-semibold ${T_TIME.note}`}>Event notation · {period ? formatMatchEventTime(period, minute, addedMinutes) : "Minute not recorded"}</p>
+          {period && timeIsAhead ? <p className="mt-2 text-xs text-danger" role="alert">This event time is later than the current or stored Match clock position, or belongs to an unavailable period.</p> : null}
           {error ? <p className="mt-2 text-xs text-danger">{error}</p> : null}
         </section>
 

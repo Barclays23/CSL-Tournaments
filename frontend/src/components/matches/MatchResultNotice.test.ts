@@ -30,9 +30,9 @@ test("cancelled and abandoned unresolved matches display their interruption reas
 test("official result reason takes priority over the original interruption reason", () => {
   assert.deepEqual(getMatchResultNoticeData(match({
     status: "completed",
-    resolution: { decision: "official_result", reason: "Committee verified the score" },
+    resolution: { decision: "official_result", reason: "Committee verified the score", officialResult: { homeScore: 2, awayScore: 1 } },
     resolutionHistory: [{ status: "abandoned", reason: "Heavy rain" }],
-  })), { title: "Official Result", reason: "Committee verified the score", kind: "official" });
+  })), { title: "Official Result · Committee Decision", reason: "Committee verified the score", kind: "official", finalScore: "2 – 1" });
 });
 
 test("Toss reason takes priority over any earlier interruption or official result notice", () => {

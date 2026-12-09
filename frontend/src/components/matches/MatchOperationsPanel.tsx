@@ -52,7 +52,7 @@ export function MatchOperationsPanel({
     isAdmin &&
     (match.status === "live" || canCorrectInterruptedAttempt) &&
     Boolean(match.actualStartedAt);
-  const showCompletedCorrection = isAdmin && match.status === "completed";
+  const showCompletedCorrection = isAdmin && match.status === "completed" && match.resolution?.decision !== "official_result";
   const tabs: { value: OperationsTab; label: string; tone: Tone }[] = [
     { value: "status&clock", label: "Status & Clock", tone: "success" },
   ];

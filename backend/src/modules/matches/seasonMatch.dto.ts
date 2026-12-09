@@ -68,8 +68,6 @@ export type ResolveSeasonMatchDto =
     }
   | {
       decision: "official_result";
-      homeScore: number;
-      awayScore: number;
       reason: string;
     }
   | { decision: "void"; reason: string };

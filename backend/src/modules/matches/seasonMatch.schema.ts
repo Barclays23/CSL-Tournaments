@@ -204,7 +204,7 @@ export const seasonGoalSchema = z
   .object({
     scoringSeasonTeamRef: objectId,
     scorerPlayerRef: objectId.nullable().optional(),
-    goalType:z.enum(["normal","own_goal"]),...eventTiming.shape,
+    goalType:z.enum(["normal","own_goal","committee_decision"]),...eventTiming.shape,
     reason: z.string().trim().min(3).max(1000).optional(),
   })
   .strict();
@@ -228,6 +228,6 @@ export const resolveSeasonMatchSchema = z.discriminatedUnion("decision", [
   z.object({ decision: z.literal("reschedule"), kickoffAt: z.coerce.date(), venueRef: objectId.optional(), reason: z.string().trim().min(3).max(1000) }).strict(),
   z.object({ decision: z.literal("resume"), kickoffAt: z.coerce.date(), venueRef: objectId.optional(), reason: z.string().trim().min(3).max(1000) }).strict(),
   z.object({ decision: z.literal("replay"), kickoffAt: z.coerce.date(), venueRef: objectId.optional(), reason: z.string().trim().min(3).max(1000) }).strict(),
-  z.object({ decision: z.literal("official_result"), homeScore: z.number().int().nonnegative(), awayScore: z.number().int().nonnegative(), reason: z.string().trim().min(3).max(1000) }).strict(),
+  z.object({ decision: z.literal("official_result"), reason: z.string().trim().min(3).max(1000) }).strict(),
   z.object({ decision: z.literal("void"), reason: z.string().trim().min(3).max(1000) }).strict(),
 ]);

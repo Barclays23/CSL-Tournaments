@@ -49,6 +49,7 @@ import type {
   MatchEventAuditHistoryEntry,
   MatchEventAuditValue,
   SeasonGoalFields,
+  SeasonGoalType,
   MatchClock,
   MatchTimedPeriod,
 } from "./seasonMatch.types.js";
@@ -542,15 +543,19 @@ export class SeasonMatchService implements ISeasonMatchService {
     const reason = input.reason.trim();
     const now = new Date();
     const baseResolution = { decision: input.decision, reason, decidedAt: now, decidedBy: new Types.ObjectId(actor), officialResult: null, scheduledAt: null };
+    const hasCommitteeDecisionGoal = match.goals.some(goal => goal.goalType === "committee_decision");
+    if (input.decision !== "official_result" && hasCommitteeDecisionGoal) {
+      throw new AppError("Remove committee-decision goals before choosing a non-Official Result resolution.", 409, "COMMITTEE_GOAL_REQUIRES_OFFICIAL_RESULT");
+    }
     if (input.decision === "official_result") {
-      if (!Number.isInteger(input.homeScore) || input.homeScore < 0 || !Number.isInteger(input.awayScore) || input.awayScore < 0) {
-        throw new AppError("Official scores must be non-negative whole numbers.", 422, "INVALID_OFFICIAL_RESULT");
-      }
-      if (match.stage !== "group" && input.homeScore === input.awayScore) throw new AppError("A knockout official result must have a winner; the official scores cannot be tied.", 422, "KNOCKOUT_OFFICIAL_RESULT_REQUIRES_WINNER");
-      const winner = match.stage === "group" ? (input.homeScore === input.awayScore ? null : input.homeScore > input.awayScore ? match.homeSeasonTeamRef : match.awaySeasonTeamRef) : (input.homeScore > input.awayScore ? match.homeSeasonTeamRef : match.awaySeasonTeamRef);
+      const { deriveMatchScore } = await import("./seasonMatch.completionRules.js");
+      const officialScore = deriveMatchScore(match);
+      const { homeScore, awayScore } = officialScore;
+      if (match.stage !== "group" && homeScore === awayScore) throw new AppError("A knockout official result must have a winner; the event-derived scores cannot be tied.", 422, "KNOCKOUT_OFFICIAL_RESULT_REQUIRES_WINNER");
+      const winner = match.stage === "group" ? (homeScore === awayScore ? null : homeScore > awayScore ? match.homeSeasonTeamRef : match.awaySeasonTeamRef) : (homeScore > awayScore ? match.homeSeasonTeamRef : match.awaySeasonTeamRef);
       const loser = match.stage === "group" || match.stage === "semi_final" ? null : getKnockoutLoserToEliminate(match.stage, match.homeSeasonTeamRef, match.awaySeasonTeamRef, winner);
       const changes = loser ? [{ seasonTeamId: loser, reason: knockoutEliminationReason(match.stage, match.matchNumber) }] : [];
-      return this.persistOperation(match, { status: "completed", phase: "full_time", clock: { ...match.clock, isRunning: false, clockStartedAt: null }, winnerSeasonTeamRef: winner, resolution: { ...baseResolution, officialResult: { homeScore: input.homeScore, awayScore: input.awayScore } } }, "status_change", actor, reason, false, false, undefined, changes);
+      return this.persistOperation(match, { status: "completed", phase: "full_time", clock: { ...match.clock, isRunning: false, clockStartedAt: null }, winnerSeasonTeamRef: winner, resolution: { ...baseResolution, officialResult: { homeScore, awayScore } } }, "status_change", actor, reason, false, false, undefined, changes);
     }
     if (input.decision === "void") {
       if (match.stage !== "group") throw new AppError("Void resolution is only allowed for group-stage matches. Knockout fixtures must remain in the progression system.", 409, "MATCH_VOID_NOT_ALLOWED");
@@ -1344,7 +1349,7 @@ export class SeasonMatchService implements ISeasonMatchService {
   async addGoal(id: string, input: SeasonGoalDto, actor?: string): Promise<SeasonMatchResponseDto> {
     const match = await this.getExisting(id);
     await this.requireWritableSeason(match);
-    this.assertGoalManagementAllowed(match);
+    this.assertGoalManagementAllowed(match, input.goalType, "create");
     const actorId = this.requireEventActor(actor);
     const goal = await this.buildGoal(match, input);
     goal._id = new Types.ObjectId();
@@ -1371,11 +1376,11 @@ export class SeasonMatchService implements ISeasonMatchService {
   async updateGoal(id: string, goalId: string, input: SeasonGoalDto, actor?: string): Promise<SeasonMatchResponseDto> {
     const match = await this.getExisting(id);
     await this.requireWritableSeason(match);
-    this.assertGoalManagementAllowed(match);
-    const actorId = this.requireEventActor(actor);
     this.id(goalId, "goal");
     const existingGoal = match.goals.find((goal) => String(goal._id) === goalId);
     if (!existingGoal) throw new AppError("Goal not found", 404, "GOAL_NOT_FOUND");
+    this.assertGoalManagementAllowed(match, input.goalType, "update");
+    const actorId = this.requireEventActor(actor);
     const goal = await this.buildGoal(match, input, false, existingGoal);
     goal._id = existingGoal._id;
     goal.createdAt = existingGoal.createdAt ?? match.createdAt;
@@ -1402,11 +1407,11 @@ export class SeasonMatchService implements ISeasonMatchService {
   async deleteGoal(id: string, goalId: string, actor?: string, reason?: string): Promise<SeasonMatchResponseDto> {
     const match = await this.getExisting(id);
     await this.requireWritableSeason(match);
-    this.assertGoalManagementAllowed(match);
-    const actorId = this.requireEventActor(actor);
     this.id(goalId, "goal");
     const existingGoal = match.goals.find((goal) => String(goal._id) === goalId);
     if (!existingGoal) throw new AppError("Goal not found", 404, "GOAL_NOT_FOUND");
+    this.assertGoalManagementAllowed(match, existingGoal.goalType, "delete");
+    const actorId = this.requireEventActor(actor);
     const goals = match.goals.filter((goal) => String(goal._id) !== goalId);
     const season = await this._seasonMatchRepo.findSeason(String(match.seasonRef));
     if (!season) throw new AppError("Season not found", 404, "SEASON_NOT_FOUND");
@@ -1648,32 +1653,45 @@ export class SeasonMatchService implements ISeasonMatchService {
       );
     }
   }
-  private assertGoalManagementAllowed(match: SeasonMatchEntity): void {
-    const canCorrectInterruptedAttempt = match.status === "abandoned"
-      && (match.resolution?.decision === "pending" || match.resolution?.decision === "resume");
-    if (match.status === "completed" || match.status === "cancelled") {
-      throw new AppError("Completed or Cancelled match events are read-only.", 409, "MATCH_TERMINAL");
+  private assertGoalManagementAllowed(
+    match: SeasonMatchEntity,
+    goalType: SeasonGoalType,
+    operation: "create" | "update" | "delete",
+  ): void {
+    const pendingDecision = match.resolution?.decision === "pending";
+    const canCorrectAbandoned = match.status === "abandoned"
+      && (pendingDecision || match.resolution?.decision === "resume");
+    const canPrepareOfficialResult = (match.status === "cancelled" || match.status === "abandoned")
+      && pendingDecision;
+    if (goalType === "committee_decision" && !canPrepareOfficialResult) {
+      throw new AppError("Committee Decision goals are only allowed while a cancelled or abandoned match is awaiting an Official Result.", 409, "MATCH_COMMITTEE_GOAL_NOT_ALLOWED");
     }
-    if (match.status !== "live" && !canCorrectInterruptedAttempt) {
+    if (match.status === "completed") {
+      throw new AppError("Completed match events are read-only.", 409, "MATCH_TERMINAL");
+    }
+    if (match.status === "cancelled" && canPrepareOfficialResult) {
+      if (operation === "create" && goalType !== "committee_decision") {
+        throw new AppError("Only a Committee Decision goal can be added to a cancelled match awaiting an Official Result.", 409, "MATCH_GOAL_MANAGEMENT_NOT_ALLOWED");
+      }
+      return;
+    }
+    if (match.status !== "live" && !canCorrectAbandoned) {
       throw new AppError(
-        "Goals can be managed while Live, or corrected on an abandoned attempt while its decision is Pending or Resume. Settled attempts are read-only.",
+        "Goals can be managed while Live or corrected on an unresolved / approved abandoned attempt. Settled attempts are read-only.",
         409,
-        match.status === "abandoned" ? "MATCH_TERMINAL" : "MATCH_GOAL_MANAGEMENT_NOT_ALLOWED",
+        match.status === "abandoned" || match.status === "cancelled" ? "MATCH_TERMINAL" : "MATCH_GOAL_MANAGEMENT_NOT_ALLOWED",
       );
     }
   }
 
   private assertCardManagementAllowed(match: SeasonMatchEntity): void {
-    const canCorrectInterruptedAttempt = match.status === "abandoned"
+    const canCorrectInterrupted = match.status === "abandoned"
       && (match.resolution?.decision === "pending" || match.resolution?.decision === "resume");
-    if (match.status === "completed" || match.status === "cancelled")
-      throw new AppError("Completed or Cancelled match events are read-only.", 409, "MATCH_TERMINAL");
-    if (match.status !== "live" && !canCorrectInterruptedAttempt)
-      throw new AppError(
-        "Cards can be managed while Live, or corrected on an abandoned attempt while its decision is Pending or Resume. Settled attempts are read-only.",
-        409,
-        match.status === "abandoned" ? "MATCH_TERMINAL" : "MATCH_CARD_MANAGEMENT_NOT_ALLOWED",
-      );
+    const canPrepareOfficialResult = (match.status === "cancelled" || match.status === "abandoned")
+      && match.resolution?.decision === "pending";
+    if (match.status === "completed") throw new AppError("Completed match events are read-only.", 409, "MATCH_TERMINAL");
+    if (match.status !== "live" && !canCorrectInterrupted && !canPrepareOfficialResult)
+      throw new AppError("Cards can be managed while Live or while an interrupted match is awaiting / approved for a committee decision. Settled attempts are read-only.", 409, match.status === "cancelled" || match.status === "abandoned" ? "MATCH_TERMINAL" : "MATCH_CARD_MANAGEMENT_NOT_ALLOWED");
   }
   private async buildCompletedCorrectionCard(
     match: SeasonMatchEntity,
@@ -1754,9 +1772,11 @@ export class SeasonMatchService implements ISeasonMatchService {
       && existingTiming.minute == null
       && input.period == null
       && input.minute == null;
-    const timing = preserveLegacyUntimedGoal
-      ? {}
-      : resolveMatchEventTiming(match, input, new Date(), existingTiming, allowCompletedCorrection);
+    const timing = input.goalType === "committee_decision"
+      ? (input.period != null || input.minute != null ? resolveMatchEventTiming(match, input, new Date(), existingTiming, allowCompletedCorrection) : {})
+      : preserveLegacyUntimedGoal
+        ? {}
+        : resolveMatchEventTiming(match, input, new Date(), existingTiming, allowCompletedCorrection);
     const home = String(match.homeSeasonTeamRef),
       away = String(match.awaySeasonTeamRef),
       scoring = input.scoringSeasonTeamRef;
@@ -1766,6 +1786,21 @@ export class SeasonMatchService implements ISeasonMatchService {
         422,
         "INVALID_SCORING_TEAM",
       );
+    if (input.goalType === "committee_decision") {
+      if ((match.status !== "cancelled" && match.status !== "abandoned") || match.resolution?.decision !== "pending") {
+        throw new AppError("Committee Decision goals are only allowed while a cancelled or abandoned match is awaiting an Official Result.", 409, "MATCH_COMMITTEE_GOAL_NOT_ALLOWED");
+      }
+      if (input.scorerPlayerRef) {
+        throw new AppError("Committee Decision goals cannot reference an individual player.", 422, "COMMITTEE_GOAL_PLAYER_NOT_ALLOWED");
+      }
+      return {
+        scoringSeasonTeamRef: new Types.ObjectId(scoring),
+        scorerPlayerRef: null,
+        playerSeasonTeamRef: null,
+        goalType: "committee_decision",
+        ...timing,
+      };
+    }
     if (input.goalType === "normal") {
       if (!input.scorerPlayerRef)
         throw new AppError("Select the goal scorer", 422, "SCORER_REQUIRED");

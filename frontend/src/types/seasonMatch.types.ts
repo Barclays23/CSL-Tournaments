@@ -136,7 +136,7 @@ export interface SeasonMatchGoal {
   scoringSeasonTeamRef: SeasonMatchTeamRef;
   scorerPlayerRef: SeasonMatchPlayerRef | null;
   playerSeasonTeamRef: SeasonMatchTeamRef | null;
-  goalType: "normal" | "own_goal";
+  goalType: "normal" | "own_goal" | "committee_decision";
   period?: MatchTimedPeriod | null;
   minute?: number | null;
   addedMinutes?: number | null;
@@ -151,7 +151,7 @@ export interface SeasonMatchCorrectionResult {
     scoringSeasonTeamRef: string;
     scorerPlayerRef: string | null;
     playerSeasonTeamRef: string | null;
-    goalType: "normal" | "own_goal";
+    goalType: "normal" | "own_goal" | "committee_decision";
     period?: MatchTimedPeriod | null;
     minute?: number | null;
     addedMinutes?: number | null;
@@ -191,7 +191,7 @@ export interface SeasonMatchCorrectionWrite {
   goals: Array<{
     scoringSeasonTeamRef: string;
     scorerPlayerRef?: string | null;
-    goalType: "normal" | "own_goal";
+    goalType: "normal" | "own_goal" | "committee_decision";
     period?: MatchTimedPeriod | null;
     minute?: number | null;
     addedMinutes?: number;
@@ -245,7 +245,7 @@ export interface GoalEventAuditValue {
   scoringSeasonTeamRef: string;
   scorerPlayerRef: string | null;
   playerSeasonTeamRef: string | null;
-  goalType: "normal" | "own_goal";
+  goalType: "normal" | "own_goal" | "committee_decision";
   period: MatchTimedPeriod | null;
   minute: number | null;
   addedMinutes: number;
@@ -311,7 +311,7 @@ export interface SeasonMatchReplayAttempt {
     scoringSeasonTeamRef: string;
     scorerPlayerRef: string | null;
     playerSeasonTeamRef: string | null;
-    goalType: "normal" | "own_goal";
+    goalType: "normal" | "own_goal" | "committee_decision";
     period?: MatchTimedPeriod | null;
     minute?: number | null;
     addedMinutes?: number | null;
@@ -340,8 +340,6 @@ export type ResolveSeasonMatchWrite =
     }
   | {
       decision: "official_result";
-      homeScore: number;
-      awayScore: number;
       reason: string;
     }
   | { decision: "void"; reason: string };

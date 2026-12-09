@@ -57,6 +57,21 @@ function interruptedMatch(stage: SeasonMatchEntity["stage"] = "group"): SeasonMa
   };
 }
 
+function goalsForScore(home: number, away: number): SeasonMatchEntity["goals"] {
+  return Array.from({ length: home + away }, (_, index) => {
+    const scoringHome = index < home;
+    const team = new Types.ObjectId(scoringHome ? id.home : id.away);
+    return {
+      _id: new Types.ObjectId(),
+      scoringSeasonTeamRef: team,
+      scorerPlayerRef: new Types.ObjectId("607f1f77bcf86cd799439008"),
+      playerSeasonTeamRef: team,
+      goalType: "normal" as const,
+      createdAt: new Date("2026-11-20T12:10:00.000Z"),
+    };
+  });
+}
+
 function harness(initial = interruptedMatch(), groupStageEnabled = true) {
   let document = initial;
   const teams = new Map([
@@ -106,6 +121,16 @@ function harness(initial = interruptedMatch(), groupStageEnabled = true) {
       writes.push({ set, options, audit });
       return document;
     },
+    appendGoalWithWinner: async (_matchId: string, goal: SeasonMatchEntity["goals"][number], winnerSeasonTeamRef: Types.ObjectId | null, expectedUpdatedAt: Date, auditEntry: unknown) => {
+      if (document.updatedAt.getTime() !== expectedUpdatedAt.getTime()) throw new AppError("Match changed.", 409, "MATCH_EVENT_CONFLICT");
+      document = { ...document, goals: [...document.goals, goal], winnerSeasonTeamRef, eventAuditHistory: [...(document.eventAuditHistory ?? []), auditEntry as never], updatedAt: new Date(document.updatedAt.getTime() + 1) };
+      return document;
+    },
+    removeGoalWithWinner: async (_matchId: string, goalId: string, winnerSeasonTeamRef: Types.ObjectId | null, expectedUpdatedAt: Date, auditEntry: unknown) => {
+      if (document.updatedAt.getTime() !== expectedUpdatedAt.getTime()) throw new AppError("Match changed.", 409, "MATCH_EVENT_CONFLICT");
+      document = { ...document, goals: document.goals.filter(goal => String(goal._id) !== goalId), winnerSeasonTeamRef, eventAuditHistory: [...(document.eventAuditHistory ?? []), auditEntry as never], updatedAt: new Date(document.updatedAt.getTime() + 1) };
+      return document;
+    },
     findPopulatedById: async () => ({ ...document } as any),
   };
   return {
@@ -126,27 +151,99 @@ test("official group results cover home win, draw and away win, preserving offic
     { homeScore: 2, awayScore: 2, winner: null },
     { homeScore: 0, awayScore: 2, winner: id.away },
   ]) {
-    const h = harness();
+    const initial = { ...interruptedMatch(), goals: goalsForScore(result.homeScore, result.awayScore), cards: [{ _id: new Types.ObjectId(), seasonTeamRef: new Types.ObjectId(id.home), playerRef: new Types.ObjectId("607f1f77bcf86cd799439009"), cardType: "yellow_card" as const }] };
+    const h = harness(initial);
+    const originalGoalIds = initial.goals.map(goal => String(goal._id));
     const response = await h.service.resolveMatch(id.match, {
       decision: "official_result",
-      homeScore: result.homeScore,
-      awayScore: result.awayScore,
       reason: "Committee verified the group-stage result",
     }, id.admin);
     assert.equal(response.status, "completed");
     assert.equal(response.resolution?.decision, "official_result");
     assert.deepEqual(response.resolution?.officialResult, { homeScore: result.homeScore, awayScore: result.awayScore });
-    assert.equal(response.goals.length, 0);
+    assert.deepEqual(response.goals.map(goal => goal._id), originalGoalIds);
+    assert.equal(response.cards.length, 1);
     assert.equal(response.winnerSeasonTeamRef, result.winner);
     assert.equal(h.writes.length, 1);
     assert.deepEqual(h.writes[0].options, { serializeSeasonStart: false, requireAuctionCompleted: false, seasonTeamStatusChanges: [] });
   }
 });
 
+
+test("a committee-decision goal changes 2–1 to 2–2 without a player and the official snapshot preserves every event", async () => {
+  const initial = { ...interruptedMatch(), goals: goalsForScore(2, 1), cards: [{ _id: new Types.ObjectId(), seasonTeamRef: new Types.ObjectId(id.away), playerRef: new Types.ObjectId("607f1f77bcf86cd799439009"), cardType: "red_card" as const }] };
+  const h = harness(initial);
+  const beforeIds = initial.goals.map(goal => String(goal._id));
+  const withDecisionGoal = await h.service.addGoal(id.match, { scoringSeasonTeamRef: id.away, goalType: "committee_decision" }, id.admin);
+  assert.equal(withDecisionGoal.goals.length, 4);
+  const decisionGoal = withDecisionGoal.goals.find(goal => goal.goalType === "committee_decision");
+  assert.ok(decisionGoal);
+  assert.equal(decisionGoal.scorerPlayerRef, null);
+  assert.equal(decisionGoal.playerSeasonTeamRef, null);
+  assert.equal(withDecisionGoal.goals.filter(goal => String(goal.scoringSeasonTeamRef) === id.home).length, 2);
+  assert.equal(withDecisionGoal.goals.filter(goal => String(goal.scoringSeasonTeamRef) === id.away).length, 2);
+  assert.deepEqual(withDecisionGoal.goals.slice(0, 3).map(goal => goal._id), beforeIds);
+  assert.equal(withDecisionGoal.cards.length, 1);
+  const saved = await h.service.resolveMatch(id.match, { decision: "official_result", reason: "Committee awards the equalising goal" }, id.admin);
+  assert.deepEqual(saved.resolution?.officialResult, { homeScore: 2, awayScore: 2 });
+  assert.equal(saved.goals.length, 4);
+  assert.equal(saved.goals.filter(goal => goal.goalType === "committee_decision").length, 1);
+  assert.equal(saved.cards.length, 1);
+});
+
+test("removing existing goals produces a 0–0 Official Result and leaves cards intact", async () => {
+  const initial = { ...interruptedMatch(), goals: goalsForScore(2, 1), cards: [{ _id: new Types.ObjectId(), seasonTeamRef: new Types.ObjectId(id.home), playerRef: new Types.ObjectId("607f1f77bcf86cd799439009"), cardType: "yellow_card" as const }] };
+  const h = harness(initial);
+  for (const goal of [...initial.goals]) await h.service.deleteGoal(id.match, String(goal._id), id.admin, "Committee removed this goal after review");
+  assert.equal(h.document().goals.length, 0);
+  assert.equal(h.document().cards?.length, 1);
+  const saved = await h.service.resolveMatch(id.match, { decision: "official_result", reason: "Committee confirms a goalless official result" }, id.admin);
+  assert.deepEqual(saved.resolution?.officialResult, { homeScore: 0, awayScore: 0 });
+  assert.equal(saved.goals.length, 0);
+  assert.equal(saved.cards.length, 1);
+});
+
+test("a cancelled fixture that never kicked off can receive a playerless committee goal before the Official Result is saved", async () => {
+  const initial = {
+    ...interruptedMatch(),
+    status: "cancelled" as const,
+    actualStartedAt: null,
+    phase: null,
+    goals: [],
+    cards: [],
+  };
+  const h = harness(initial);
+  const prepared = await h.service.addGoal(id.match, {
+    scoringSeasonTeamRef: id.home,
+    goalType: "committee_decision",
+  }, id.admin);
+  assert.equal(prepared.goals.length, 1);
+  assert.equal(prepared.goals[0].goalType, "committee_decision");
+  assert.equal(prepared.goals[0].scorerPlayerRef, null);
+  const saved = await h.service.resolveMatch(id.match, {
+    decision: "official_result",
+    reason: "Committee awards a home win for the cancelled fixture",
+  }, id.admin);
+  assert.deepEqual(saved.resolution?.officialResult, { homeScore: 1, awayScore: 0 });
+  assert.equal(saved.winnerSeasonTeamRef, id.home);
+});
+test("committee-decision goals are rejected for live, completed and resumed matches", async () => {
+  const goal = { scoringSeasonTeamRef: id.home, goalType: "committee_decision" as const };
+  const invalidMatches = [
+    { ...interruptedMatch(), status: "live" as const, resolution: undefined },
+    { ...interruptedMatch(), status: "completed" as const, resolution: undefined },
+    { ...interruptedMatch(), resolution: { decision: "resume" as const, reason: "Continue", decidedAt: new Date(), decidedBy: new Types.ObjectId(id.admin), officialResult: null, scheduledAt: null } },
+  ] as unknown as SeasonMatchEntity[];
+  for (const invalid of invalidMatches) {
+    const h = harness(invalid);
+    await expectError(() => h.service.addGoal(id.match, goal, id.admin), "MATCH_COMMITTEE_GOAL_NOT_ALLOWED");
+  }
+});
+
 test("official knockout result assigns a valid winner and requests same-transaction loser elimination", async () => {
-  const h = harness(interruptedMatch("quarter_final"), false);
+  const h = harness({ ...interruptedMatch("quarter_final"), goals: goalsForScore(2, 1) }, false);
   const response = await h.service.resolveMatch(id.match, {
-    decision: "official_result", homeScore: 2, awayScore: 1,
+    decision: "official_result",
     reason: "Committee verified the quarter-final result",
   }, id.admin);
   assert.equal(response.status, "completed");
@@ -159,9 +256,9 @@ test("official knockout result assigns a valid winner and requests same-transact
 });
 
 test("official semifinal result records a winner but deliberately leaves the semifinal loser eligible", async () => {
-  const h = harness(interruptedMatch("semi_final"), false);
+  const h = harness({ ...interruptedMatch("semi_final"), goals: goalsForScore(0, 1) }, false);
   const response = await h.service.resolveMatch(id.match, {
-    decision: "official_result", homeScore: 0, awayScore: 1,
+    decision: "official_result",
     reason: "Committee verified the semi-final result",
   }, id.admin);
   assert.equal(response.winnerSeasonTeamRef, id.away);
@@ -173,9 +270,9 @@ test("official semifinal result records a winner but deliberately leaves the sem
 });
 
 test("tied knockout official result is rejected without any persistence", async () => {
-  const h = harness(interruptedMatch("final"), false);
+  const h = harness({ ...interruptedMatch("final"), goals: goalsForScore(1, 1) }, false);
   await expectError(() => h.service.resolveMatch(id.match, {
-    decision: "official_result", homeScore: 1, awayScore: 1,
+    decision: "official_result",
     reason: "An unresolved knockout tie",
   }, id.admin), "KNOCKOUT_OFFICIAL_RESULT_REQUIRES_WINNER");
   assert.equal(h.writes.length, 0);
@@ -201,16 +298,16 @@ test("Void is allowed for group fixtures only and keeps the cancelled match term
 });
 
 test("repeated official-result request is rejected after the first successful resolution", async () => {
-  const h = harness();
-  const request = { decision: "official_result" as const, homeScore: 1, awayScore: 0, reason: "Official group result" };
+  const h = harness({ ...interruptedMatch(), goals: goalsForScore(1, 0) });
+  const request = { decision: "official_result" as const, reason: "Official group result" };
   await h.service.resolveMatch(id.match, request, id.admin);
   await expectError(() => h.service.resolveMatch(id.match, request, id.admin), "MATCH_RESOLUTION_NOT_REQUIRED");
   assert.equal(h.writes.length, 1);
 });
 
 test("two concurrent official-result requests serialize through the expectedUpdatedAt conflict", async () => {
-  const h = harness();
-  const request = { decision: "official_result" as const, homeScore: 1, awayScore: 0, reason: "Official group result" };
+  const h = harness({ ...interruptedMatch(), goals: goalsForScore(1, 0) });
+  const request = { decision: "official_result" as const, reason: "Official group result" };
   const outcomes = await Promise.allSettled([
     h.service.resolveMatch(id.match, request, id.admin),
     h.service.resolveMatch(id.match, request, id.admin),

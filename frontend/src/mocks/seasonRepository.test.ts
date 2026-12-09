@@ -47,6 +47,23 @@ function goal(
   };
 }
 
+function recordedGoals(match: MockSeasonMatch, homeScore: number, awayScore: number): MockSeasonMatch["goals"] {
+  let index = 1;
+  const forTeam = (teamId: string, count: number) => Array.from({ length: count }, () => {
+    const value = goal({
+      _id: `e${String(index++).padStart(23, "0")}`,
+      scoringSeasonTeamRef: teamId,
+      scorerPlayerRef: null,
+      playerSeasonTeamRef: null,
+      goalType: "own_goal",
+      period: "first_half",
+      minute: 5 + index,
+    });
+    return value;
+  });
+  return [...forTeam(match.homeSeasonTeamRef, homeScore), ...forTeam(match.awaySeasonTeamRef, awayScore)];
+}
+
 function card(
   overrides: Partial<NonNullable<MockSeasonMatch["cards"]>[number]> = {},
 ): NonNullable<MockSeasonMatch["cards"]>[number] {
@@ -1042,7 +1059,7 @@ test("mock repository cannot roll back before recorded penalty shootout kicks", 
 });
 
 
-test("mock group official results support home wins, draws and away wins without manufacturing goals", async () => {
+test("mock group official results use saved events for home wins, draws and away wins", async () => {
   const outcomes = [
     { homeScore: 2, awayScore: 0, winner: "home" as const },
     { homeScore: 1, awayScore: 1, winner: null },
@@ -1058,17 +1075,16 @@ test("mock group official results support home wins, draws and away wins without
       clock: { isRunning: false, clockStartedAt: null, periodElapsedSecondsByPeriod: { firstHalf: 900, secondHalf: 0, extraTimeFirstHalf: 0, extraTimeSecondHalf: 0 } },
       goals: [],
     });
+    match.goals = recordedGoals(match, outcome.homeScore, outcome.awayScore);
     const response = await seasonPreviewRepository.resolveSeasonMatch(seasonId, match._id, {
       decision: "official_result",
-      homeScore: outcome.homeScore,
-      awayScore: outcome.awayScore,
       reason: "Committee confirmed the official group result",
     });
     assert.equal(response.data.status, "completed");
     assert.equal(response.data.resolution?.decision, "official_result");
     assert.deepEqual(response.data.resolution?.officialResult, { homeScore: outcome.homeScore, awayScore: outcome.awayScore });
     assert.equal(responseRefId(response.data.winnerSeasonTeamRef), outcome.winner === "home" ? match.homeSeasonTeamRef : outcome.winner === "away" ? match.awaySeasonTeamRef : null);
-    assert.equal(response.data.goals.length, 0, "Official scores must not create player goal events");
+    assert.equal(response.data.goals.length, outcome.homeScore + outcome.awayScore, "the saved match events must be preserved");
   }
 });
 
@@ -1082,13 +1098,12 @@ test("mock knockout official result eliminates the losing SeasonTeam exactly onc
     goals: [],
     resolution: { decision: "pending", reason: "Awaiting committee decision", decidedAt: null, decidedBy: null, officialResult: null, scheduledAt: null },
   });
+  match.goals = recordedGoals(match, 3, 1);
   const db = readSeasonDb();
   const loserBefore = db.seasonTeams.find(team => team._id === match.awaySeasonTeamRef)!;
   const originalHistoryCount = loserBefore.participationHistory?.length ?? 0;
   const response = await seasonPreviewRepository.resolveSeasonMatch(seasonId, match._id, {
     decision: "official_result",
-    homeScore: 3,
-    awayScore: 1,
     reason: "Committee confirmed the quarter-final winner",
   });
   assert.equal(response.data.status, "completed");
@@ -1099,14 +1114,14 @@ test("mock knockout official result eliminates the losing SeasonTeam exactly onc
   assert.match(updatedLoser.participationHistory?.at(-1)?.reason ?? "", /Match 990 \(quarter_final\)/);
   await expectCode(
     () => seasonPreviewRepository.resolveSeasonMatch(seasonId, match._id, {
-      decision: "official_result", homeScore: 3, awayScore: 1, reason: "Repeat committee request",
+      decision: "official_result", reason: "Repeat committee request",
     }),
     "MATCH_RESOLUTION_NOT_REQUIRED",
   );
   assert.equal(readSeasonDb().seasonTeams.find(team => team._id === match.awaySeasonTeamRef)?.participationHistory?.length, originalHistoryCount + 1);
 });
 
-test("mock semifinal official result records the winner but keeps both semifinal losers eligible for downstream fixtures", async () => {
+test("mock cancelled semifinal accepts a committee goal and records its event-derived winner", async () => {
   const { seasonId, match } = seedMockSeasonMatch({
     stage: "semi_final",
     status: "cancelled",
@@ -1118,13 +1133,21 @@ test("mock semifinal official result records the winner but keeps both semifinal
   const db = readSeasonDb();
   const home = db.seasonTeams.find(team => team._id === match.homeSeasonTeamRef)!;
   const away = db.seasonTeams.find(team => team._id === match.awaySeasonTeamRef)!;
-  const response = await seasonPreviewRepository.resolveSeasonMatch(seasonId, match._id, {
-    decision: "official_result", homeScore: 2, awayScore: 1, reason: "Committee confirmed semifinal result",
+  const eventResult = await seasonPreviewRepository.addSeasonMatchGoal(seasonId, match._id, {
+    scoringSeasonTeamRef: home._id,
+    goalType: "committee_decision",
   });
+  assert.equal(eventResult.data.goals[0].goalType, "committee_decision");
+  assert.equal(eventResult.data.goals[0].scorerPlayerRef, null);
+  const response = await seasonPreviewRepository.resolveSeasonMatch(seasonId, match._id, {
+    decision: "official_result",
+    reason: "Committee confirmed semifinal result",
+  });
+  assert.deepEqual(response.data.resolution?.officialResult, { homeScore: 1, awayScore: 0 });
   assert.equal(responseRefId(response.data.winnerSeasonTeamRef), home._id);
   const updatedTeams = readSeasonDb().seasonTeams;
-  const updatedHome = updatedTeams.find(team => team._id === match.homeSeasonTeamRef)!;
-  const updatedAway = updatedTeams.find(team => team._id === match.awaySeasonTeamRef)!;
+  const updatedHome = updatedTeams.find(team => team._id === home._id)!;
+  const updatedAway = updatedTeams.find(team => team._id === away._id)!;
   assert.equal(updatedHome.status, "active");
   assert.equal(updatedAway.status, "active");
   assert.equal(Boolean(updatedAway.participationHistory?.some(entry => entry.toStatus === "eliminated")), false);

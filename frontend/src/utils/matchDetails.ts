@@ -21,7 +21,7 @@ export function lotPlayer(lot: AuctionLot) { return typeof lot.playerRef === "st
 export function buildEvents(goals: SeasonMatch["goals"], cards: NonNullable<SeasonMatch["cards"]> = []): MatchEvent[] {
   const goalEvents: MatchEvent[] = goals.map((goal) => {
     const scorer = goal.scorerPlayerRef && typeof goal.scorerPlayerRef !== "string" ? goal.scorerPlayerRef.name : null;
-    return { id: `goal-${goal._id}`, kind: goal.goalType === "own_goal" ? "own_goal" : "goal", teamId: refId(goal.scoringSeasonTeamRef) ?? "", playerName: scorer ?? (goal.goalType === "own_goal" ? "Player" : "Scorer not recorded"), period: goal.period ?? null, minute: goal.minute ?? null, addedMinutes: goal.addedMinutes ?? 0, goalId: goal._id };
+    return { id: `goal-${goal._id}`, kind: goal.goalType === "committee_decision" ? "committee_decision" : goal.goalType === "own_goal" ? "own_goal" : "goal", teamId: refId(goal.scoringSeasonTeamRef) ?? "", playerName: goal.goalType === "committee_decision" ? "Committee Decision" : scorer ?? (goal.goalType === "own_goal" ? "Player" : "Scorer not recorded"), period: goal.period ?? null, minute: goal.minute ?? null, addedMinutes: goal.addedMinutes ?? 0, goalId: goal._id };
   });
   const cardEvents: MatchEvent[] = cards.map((card) => ({ id: `card-${card._id}`, kind: card.cardType, teamId: refId(card.seasonTeamRef) ?? "", playerName: typeof card.playerRef === "string" ? "Player" : card.playerRef.name, period: card.period ?? null, minute: card.minute ?? null, addedMinutes: card.addedMinutes ?? 0, cardId: card._id }));
   const periodOrder = (period: MatchTimedPeriod | null) => period ? MATCH_TIMED_PERIODS.indexOf(period) : 99;

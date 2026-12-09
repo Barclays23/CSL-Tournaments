@@ -1,11 +1,12 @@
 import { MdSportsSoccer } from "react-icons/md";
 import { TbRectangleVerticalFilled } from "react-icons/tb";
 
-export type MatchEventKind = "goal" | "own_goal" | "yellow_card" | "red_card" | "second_yellow";
+export type MatchEventKind = "goal" | "own_goal" | "committee_decision" | "yellow_card" | "red_card" | "second_yellow";
 
 const LABELS: Record<MatchEventKind, string> = {
   goal: "Goal",
   own_goal: "Own goal",
+  committee_decision: "Committee Decision",
   yellow_card: "Yellow card",
   red_card: "Red card",
   second_yellow: "Second yellow card",
@@ -31,6 +32,7 @@ export function MatchEventIcon({
         return <MdSportsSoccer className={className} aria-hidden="true" />;
 
       case "own_goal":
+      case "committee_decision":
         return <MdSportsSoccer className={className} aria-hidden="true" />;
 
       case "yellow_card":
@@ -53,6 +55,7 @@ export function MatchEventIcon({
     ? "text-fg"
     : kind === "own_goal" || kind === "red_card"
       ? "text-danger"
+      : kind === "committee_decision" ? "text-gold"
       : kind === "yellow_card"
         ? "text-warning"
         : "";

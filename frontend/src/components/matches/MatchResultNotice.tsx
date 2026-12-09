@@ -4,6 +4,7 @@ export interface MatchResultNoticeData {
   title: string;
   reason: string;
   kind: "toss" | "official" | "interruption";
+  finalScore?: string;
 }
 
 export function getMatchResultNoticeData(match: SeasonMatch): MatchResultNoticeData | null {
@@ -11,7 +12,8 @@ export function getMatchResultNoticeData(match: SeasonMatch): MatchResultNoticeD
     return { title: "Decided by Toss", reason: match.tossDecision.reason, kind: "toss" };
   }
   if (match.resolution?.decision === "official_result") {
-    return { title: "Official Result", reason: match.resolution.reason, kind: "official" };
+    const score = match.resolution.officialResult;
+    return { title: "Official Result · Committee Decision", reason: match.resolution.reason, kind: "official", ...(score ? { finalScore: `${score.homeScore} – ${score.awayScore}` } : {}) };
   }
   if (match.status !== "cancelled" && match.status !== "abandoned") return null;
   if (match.resolution && match.resolution.decision !== "pending") return null;
@@ -35,6 +37,7 @@ export function MatchResultNotice({ match }: { match: SeasonMatch }) {
   return (
     <aside className={`mt-4 rounded-xl border px-4 py-3 ${tone}`} aria-label="Match result reason">
       <p className="text-[11px] font-extrabold uppercase tracking-[0.14em]">{notice.title}</p>
+      {notice.finalScore ? <p className="mt-1 font-display text-2xl font-bold tabular-nums text-fg" aria-label="Official score">{notice.finalScore}</p> : null}
       <p className="mt-1 whitespace-pre-wrap text-sm leading-relaxed text-fg">{notice.reason}</p>
     </aside>
   );

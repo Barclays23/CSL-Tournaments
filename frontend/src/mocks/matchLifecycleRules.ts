@@ -43,7 +43,7 @@ type Goal = {
   scoringSeasonTeamRef: string;
   scorerPlayerRef: string | null;
   playerSeasonTeamRef: string | null;
-  goalType: "normal" | "own_goal";
+  goalType: "normal" | "own_goal" | "committee_decision";
 };
 type Shootout = {
   status: "pending" | "completed";
@@ -85,6 +85,8 @@ export function deriveMockMatchScore(match: CompletionMatch, fail: MockFail): { 
     } else if (goal.goalType === "own_goal") {
       if (Boolean(scorer) !== Boolean(playerTeam)) invalid(`Own-goal record ${index + 1} must either identify both the responsible player and their team, or leave both unknown.`);
       if (playerTeam && playerTeam === scoring) invalid(`Own-goal record ${index + 1} must identify a player from the opposing team.`);
+    } else if (goal.goalType === "committee_decision") {
+      if (scorer || playerTeam) invalid(`Committee-decision goal record ${index + 1} must not reference an individual player.`);
     } else invalid(`Goal record ${index + 1} has an unsupported goal type.`);
     if (scoring === homeId) homeScore += 1;
     else awayScore += 1;

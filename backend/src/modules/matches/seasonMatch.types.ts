@@ -6,7 +6,7 @@ export type MatchPhase=null|"first_half"|"half_time"|"second_half"|"regular_full
 export type MatchTimedPeriod="first_half"|"second_half"|"extra_time_first_half"|"extra_time_second_half";
 export interface MatchClock {isRunning:boolean;clockStartedAt:Date|null;periodElapsedSecondsByPeriod:{firstHalf:number;secondHalf:number;extraTimeFirstHalf:number;extraTimeSecondHalf:number};}
 export interface MatchTieBreakingRules {extraTime:{isAllowed:boolean;durationMinutes:number};penaltyShootout:{isAllowed:boolean};}
-export type SeasonGoalType="normal"|"own_goal";
+export type SeasonGoalType="normal"|"own_goal"|"committee_decision";
 export type SeasonCardType="yellow_card"|"red_card"|"second_yellow";
 export type ShootoutStatus="pending"|"completed";
 export type ShootoutKickResult="scored"|"missed"|"saved";
