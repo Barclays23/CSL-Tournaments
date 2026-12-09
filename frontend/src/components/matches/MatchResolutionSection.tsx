@@ -354,7 +354,7 @@ export function MatchResolutionSection({ seasonId, match, isAdmin, onMatchUpdate
                     />
                   </label>
                   <div className="flex justify-end">
-                    <Button color="danger" disabled={reopening || reopenReason.trim().length < 3} onClick={() => void reopen()}>
+                    <Button variant="danger" disabled={reopening || reopenReason.trim().length < 3} onClick={() => void reopen()}>
                       {reopening ? "Reopening…" : "Reopen Official Result"}
                     </Button>
                   </div>
