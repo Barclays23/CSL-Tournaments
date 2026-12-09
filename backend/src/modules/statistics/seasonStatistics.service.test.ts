@@ -29,7 +29,7 @@ function seasonTeam(id: string, teamId: string, name: string) {
 const home = seasonTeam(ids.homeSeasonTeam, ids.homeTeam, "Home FC");
 const away = seasonTeam(ids.awaySeasonTeam, ids.awayTeam, "Away FC");
 
-function goal(scoringTeamId: string, scorerId: string | null, playerTeam: typeof home | typeof away, goalType = "normal") {
+function goal(scoringTeamId: string, scorerId: string | null, playerTeam: typeof home | typeof away | null, goalType = "normal") {
   return {
     scoringSeasonTeamRef: new Types.ObjectId(scoringTeamId),
     scorerPlayerRef: scorerId ? new Types.ObjectId(scorerId) : null,
