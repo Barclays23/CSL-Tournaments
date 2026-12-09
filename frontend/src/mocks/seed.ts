@@ -26,13 +26,16 @@ export function createSeed(): Database {
     const home = seasonTeams.find((item) => item._id === match.homeSeasonTeamRef)!;
     const away = seasonTeams.find((item) => item._id === match.awaySeasonTeamRef)!;
     const group = source.groups.find((item) => item._id === match.groupRef);
-    const goals: StoredGoal[] = match.status === "scheduled" ? [] : match.goals.map((goal) => {
+    const goals: StoredGoal[] = match.status === "scheduled" ? [] : match.goals.flatMap((goal) => {
+      // The old global Match projection has no committee-decision event type.
+      // Keep that legacy view limited to its supported normal / own-goal events.
+      if (goal.goalType === "committee_decision") return [];
       const scoring = seasonTeams.find((item) => item._id === goal.scoringSeasonTeamRef)!;
       const responsible = goal.playerSeasonTeamRef ? seasonTeams.find((item) => item._id === goal.playerSeasonTeamRef) : null;
       const ownGoalPlayer = goal.goalType === "own_goal" && responsible
         ? source.auctionLots.find((lot) => lot.seasonRef === activeSeason._id && lot.seasonTeamRef === responsible._id && lot.auctionStatus === "sold")?.playerRef ?? null
         : null;
-      return { _id: goal._id, scoringTeamRef: scoring.teamRef, goalType: goal.goalType, scorerRef: goal.scorerPlayerRef, ownGoalPlayerRef: ownGoalPlayer, createdAt: goal.createdAt };
+      return [{ _id: goal._id, scoringTeamRef: scoring.teamRef, goalType: goal.goalType, scorerRef: goal.scorerPlayerRef, ownGoalPlayerRef: ownGoalPlayer, createdAt: goal.createdAt }];
     });
     const stage: StoredMatch["stage"] = match.stage === "group" ? "group" : match.stage === "final" ? "final" : match.stage === "semi_final" || match.stage === "third_place" ? "semi_final" : "quarter_final";
     return {

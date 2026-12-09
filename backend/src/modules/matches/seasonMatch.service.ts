@@ -1376,11 +1376,11 @@ export class SeasonMatchService implements ISeasonMatchService {
   async updateGoal(id: string, goalId: string, input: SeasonGoalDto, actor?: string): Promise<SeasonMatchResponseDto> {
     const match = await this.getExisting(id);
     await this.requireWritableSeason(match);
-    const actorId = this.requireEventActor(actor);
     this.id(goalId, "goal");
     const existingGoal = match.goals.find((goal) => String(goal._id) === goalId);
     if (!existingGoal) throw new AppError("Goal not found", 404, "GOAL_NOT_FOUND");
     this.assertGoalManagementAllowed(match, input.goalType, "update");
+    const actorId = this.requireEventActor(actor);
     const goal = await this.buildGoal(match, input, false, existingGoal);
     goal._id = existingGoal._id;
     goal.createdAt = existingGoal.createdAt ?? match.createdAt;
@@ -1407,11 +1407,11 @@ export class SeasonMatchService implements ISeasonMatchService {
   async deleteGoal(id: string, goalId: string, actor?: string, reason?: string): Promise<SeasonMatchResponseDto> {
     const match = await this.getExisting(id);
     await this.requireWritableSeason(match);
-    const actorId = this.requireEventActor(actor);
     this.id(goalId, "goal");
     const existingGoal = match.goals.find((goal) => String(goal._id) === goalId);
     if (!existingGoal) throw new AppError("Goal not found", 404, "GOAL_NOT_FOUND");
     this.assertGoalManagementAllowed(match, existingGoal.goalType, "delete");
+    const actorId = this.requireEventActor(actor);
     const goals = match.goals.filter((goal) => String(goal._id) !== goalId);
     const season = await this._seasonMatchRepo.findSeason(String(match.seasonRef));
     if (!season) throw new AppError("Season not found", 404, "SEASON_NOT_FOUND");
@@ -1663,6 +1663,9 @@ export class SeasonMatchService implements ISeasonMatchService {
       && (pendingDecision || match.resolution?.decision === "resume");
     const canPrepareOfficialResult = (match.status === "cancelled" || match.status === "abandoned")
       && pendingDecision;
+    if (goalType === "committee_decision" && !canPrepareOfficialResult) {
+      throw new AppError("Committee Decision goals are only allowed while a cancelled or abandoned match is awaiting an Official Result.", 409, "MATCH_COMMITTEE_GOAL_NOT_ALLOWED");
+    }
     if (match.status === "completed") {
       throw new AppError("Completed match events are read-only.", 409, "MATCH_TERMINAL");
     }
@@ -1678,9 +1681,6 @@ export class SeasonMatchService implements ISeasonMatchService {
         409,
         match.status === "abandoned" ? "MATCH_TERMINAL" : "MATCH_GOAL_MANAGEMENT_NOT_ALLOWED",
       );
-    }
-    if (goalType === "committee_decision" && !canPrepareOfficialResult) {
-      throw new AppError("Committee Decision goals are only allowed while a cancelled or abandoned match is awaiting an Official Result.", 409, "MATCH_COMMITTEE_GOAL_NOT_ALLOWED");
     }
   }
 

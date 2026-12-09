@@ -1,9 +1,9 @@
 import type { Types } from "mongoose";
 import type { Asset } from "../../shared/types/common.types.js";
-import type { SeasonMatchStage, SeasonMatchStatus, SeasonGoalType } from "../matches/seasonMatch.types.js";
+import type { SeasonMatchStage, SeasonMatchStatus } from "../matches/seasonMatch.types.js";
 export type MatchStage = SeasonMatchStage;
 export type MatchStatus = SeasonMatchStatus;
-export type GoalType = SeasonGoalType;
+export type GoalType = "normal" | "own_goal";
 export interface GoalFields { _id?: Types.ObjectId; scoringTeamRef: Types.ObjectId; goalType: GoalType; scorerRef: Types.ObjectId | null; ownGoalPlayerRef: Types.ObjectId | null; createdAt?: Date; }
 export interface MatchEntity { _id: Types.ObjectId; matchNo: string; stage: MatchStage; groupName: string | null; kickoffAt: Date; venue: string | null; team1Ref: Types.ObjectId; team2Ref: Types.ObjectId; status: MatchStatus; goals: GoalFields[]; penaltyShootout: { team1Score: number; team2Score: number } | null; notes: string | null; createdAt: Date; updatedAt: Date; }
 export interface MatchTeamReferenceEntity { _id: Types.ObjectId; name: string; shortName: string | null; logo: Asset | null; groupName: string | null; }
