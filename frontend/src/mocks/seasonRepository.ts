@@ -879,9 +879,10 @@ function populatedSeasonMatch(
     tossEligible: (() => {
       const homeScore = matchScore(match, match.homeSeasonTeamRef);
       const awayScore = matchScore(match, match.awaySeasonTeamRef);
-      if (match.stage === "group" || match.winnerSeasonTeamRef || match.tossDecision || !match.actualStartedAt || match.clock.isRunning || homeScore !== awayScore) return false;
+      if (match.stage === "group" || match.winnerSeasonTeamRef || match.tossDecision || !match.actualStartedAt || match.clock.isRunning || match.clock.clockStartedAt || homeScore !== awayScore) return false;
       if (match.status !== "live" && match.status !== "abandoned") return false;
       if (match.status === "abandoned" && match.resolution?.decision !== "pending") return false;
+      if (match.status === "live" && match.resolution?.decision && !["pending", "resume"].includes(match.resolution.decision)) return false;
       if (match.penaltyShootout?.status === "completed") return false;
       if (match.phase === "regular_full_time") return !match.tieBreakingRules.extraTime.isAllowed && !match.tieBreakingRules.penaltyShootout.isAllowed;
       if (match.phase === "extra_time_completed") return match.tieBreakingRules.extraTime.isAllowed && !match.tieBreakingRules.penaltyShootout.isAllowed;
@@ -2196,8 +2197,9 @@ export const seasonPreviewRepository = {
     const homeScore = matchScore(match, match.homeSeasonTeamRef);
     const awayScore = matchScore(match, match.awaySeasonTeamRef);
     const eligible = (() => {
-      if (!match.actualStartedAt || match.clock.isRunning || homeScore !== awayScore || (match.status !== "live" && match.status !== "abandoned")) return false;
-      if (match.status === "abandoned" && match.resolution && match.resolution.decision !== "pending") return false;
+      if (!match.actualStartedAt || match.clock.isRunning || match.clock.clockStartedAt || homeScore !== awayScore || (match.status !== "live" && match.status !== "abandoned")) return false;
+      if (match.status === "abandoned" && match.resolution?.decision !== "pending") return false;
+      if (match.status === "live" && match.resolution && !["pending", "resume"].includes(match.resolution.decision)) return false;
       if (match.penaltyShootout?.status === "completed") return false;
       if (match.phase === "regular_full_time") return !match.tieBreakingRules.extraTime.isAllowed && !match.tieBreakingRules.penaltyShootout.isAllowed;
       if (match.phase === "extra_time_completed") return match.tieBreakingRules.extraTime.isAllowed && !match.tieBreakingRules.penaltyShootout.isAllowed;
@@ -2210,6 +2212,7 @@ export const seasonPreviewRepository = {
     if (!actor) fail(401, "An authenticated administrator is required.", "UNAUTHENTICATED");
     const previous = mockMatchAuditSnapshot(match);
     const timestamp = now();
+    const fromStatus = match.status;
     const loserId = match.stage === "semi_final" ? null : input.winnerSeasonTeamRef === match.homeSeasonTeamRef ? match.awaySeasonTeamRef : match.homeSeasonTeamRef;
     if (loserId) {
       const loser = db.seasonTeams.find(team => team._id === loserId && team.seasonRef === seasonId);
@@ -2224,6 +2227,10 @@ export const seasonPreviewRepository = {
     match.winnerSeasonTeamRef = input.winnerSeasonTeamRef;
     match.tossDecision = { decision: "toss", winnerSeasonTeamRef: input.winnerSeasonTeamRef, reason: input.reason.trim(), decidedAt: timestamp, decidedBy: actor };
     match.status = "completed";
+    match.phase = "full_time";
+    match.clock = { ...match.clock, isRunning: false, clockStartedAt: null };
+    match.resolution = null;
+    appendMockStatusHistory(match, fromStatus, "completed", input.reason.trim(), timestamp);
     appendMockMatchAudit(match, "toss_decision", previous, input.reason.trim(), timestamp);
     match.updatedAt = timestamp;
     commitSeasonDb(db);
@@ -2719,6 +2726,9 @@ export const seasonPreviewRepository = {
         "Only Completed matches can use the correction workflow",
         "MATCH_NOT_COMPLETED",
       );
+    if (match.tossDecision) {
+      fail(409, "This match was decided by Toss. Ordinary score and goal-event correction is disabled so the recorded Toss winner cannot become inconsistent. A separate audited Toss-correction workflow is required.", "MATCH_TOSS_CORRECTION_NOT_ALLOWED");
+    }
     if (match.resolution?.decision === "official_result") {
       fail(
         409,

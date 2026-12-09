@@ -59,12 +59,12 @@ export function getSeasonCompletionBlockers(snapshot: SeasonCompletionSnapshot):
       statusCounts.set(match.status, (statusCounts.get(match.status) ?? 0) + 1);
     }
   }
-  for (const status of ["scheduled", "postponed", "live", "abandoned"]) {
+  for (const status of ["scheduled", "postponed", "live", "cancelled", "abandoned"]) {
     const count = statusCounts.get(status) ?? 0;
     if (count) blockers.push(`${count} ${status} match(es) remaining`);
   }
   for (const [status, count] of statusCounts) {
-    if (!["scheduled", "postponed", "live", "abandoned"].includes(status)) {
+    if (!["scheduled", "postponed", "live", "cancelled", "abandoned"].includes(status)) {
       blockers.push(`${count} match(es) have unsupported unfinished status "${status}"`);
     }
   }

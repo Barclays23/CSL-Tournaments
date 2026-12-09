@@ -1475,12 +1475,22 @@ test("mock Toss decision completes an eligible knockout, preserves goals and eli
   assert.equal(response.data.tossDecision?.decision, "toss");
   assert.equal(responseRefId(response.data.tossDecision?.winnerSeasonTeamRef), match.homeSeasonTeamRef);
   assert.equal(response.data.tossDecision?.reason, "Committee decided the tied knockout by Toss");
+  assert.equal(response.data.phase, "full_time");
+  assert.equal(response.data.resolution, null, "a final Toss decision must not leave the earlier pending interruption resolution active");
   assert.deepEqual(response.data.goals.map(item => item._id), goalsBefore.map(item => item._id));
   assert.equal(response.data.auditHistory?.at(-1)?.action, "toss_decision");
   const db = readSeasonDb();
   const loser = db.seasonTeams.find(item => item._id === match.awaySeasonTeamRef);
   assert.equal(loser?.status, "eliminated");
   assert.equal(loser?.participationHistory?.at(-1)?.toStatus, "eliminated");
+});
+
+test("mock Toss rejects a non-null stopped-clock timestamp", async () => {
+  const { seasonId, match } = seedTossEligibleMockFixture();
+  match.clock.clockStartedAt = "2026-12-01T12:00:00.000Z";
+  await expectCode(() => seasonPreviewRepository.decideSeasonMatchByToss(seasonId, match._id, {
+    winnerSeasonTeamRef: match.homeSeasonTeamRef, reason: "Attempt while clock timestamp remains",
+  }), "MATCH_TOSS_NOT_ELIGIBLE");
 });
 
 test("mock Toss rejects group matches and configured deciding methods that are not complete", async () => {
@@ -1500,6 +1510,24 @@ test("mock Toss rejects group matches and configured deciding methods that are n
   await expectCode(() => seasonPreviewRepository.decideSeasonMatchByToss(extraTime.seasonId, extraTime.match._id, {
     winnerSeasonTeamRef: extraTime.match.homeSeasonTeamRef, reason: "Skip ET",
   }), "MATCH_TOSS_NOT_ELIGIBLE");
+});
+
+test("mock ordinary completed-match correction is blocked for a Toss-decided match", async () => {
+  const { seasonId, match } = seedMockSeasonMatch({
+    stage: "final",
+    status: "completed",
+    phase: "full_time",
+    winnerSeasonTeamRef: "mock-team",
+    tossDecision: { decision: "toss", winnerSeasonTeamRef: "mock-team", reason: "Saved Toss", decidedAt: "2026-12-01T12:00:00.000Z", decidedBy: "admin" },
+  });
+  await expectCode(() => seasonPreviewRepository.correctCompletedSeasonMatch(seasonId, match._id, {
+    reason: "Try to change the result",
+    goals: [],
+    penaltyShootout: null,
+  }), "MATCH_TOSS_CORRECTION_NOT_ALLOWED");
+  const unchanged = readSeasonDb().matches.find(item => item._id === match._id)!;
+  assert.equal(unchanged.tossDecision?.winnerSeasonTeamRef, "mock-team");
+  assert.equal(unchanged.winnerSeasonTeamRef, "mock-team");
 });
 
 test("mock Toss requires a reason and rejects repeated decisions", async () => {

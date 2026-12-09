@@ -56,5 +56,6 @@ test("backend and mock season date validation stay in parity at timezone boundar
   ]) {
     const date = new Date(kickoff);
     assert.equal(getMockKickoffSeasonDateError(date, mockWindow) === null, isKickoffWithinSeasonDateWindow(date, window), kickoff);
+    if (kickoff === "2026-12-02T12:00:00.000Z") assert.equal(isKickoffWithinSeasonDateWindow(date, window), true, "past dates inside the inclusive season window must remain valid");
   }
 });
