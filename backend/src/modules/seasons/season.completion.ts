@@ -8,6 +8,7 @@ export interface CompletionMatch {
   homeSeasonTeamRef: unknown;
   awaySeasonTeamRef: unknown;
   winnerSeasonTeamRef: unknown;
+  resolution?: { decision?: string } | null;
 }
 
 export interface CompletionSeasonTeam {
@@ -41,13 +42,20 @@ const id = (value: unknown): string => {
 };
 
 const ELIGIBLE_TEAM_STATUSES = new Set(["registered", "active"]);
-const TERMINAL_MATCH_STATUSES = new Set(["completed", "cancelled"]);
+function isTerminalMatch(match: CompletionMatch): boolean {
+  return match.status === "completed"
+    || ((match.status === "cancelled" || match.status === "abandoned") && match.resolution?.decision === "void");
+}
+
+export function getSeasonTeamCompletionIds(snapshot: SeasonCompletionSnapshot): string[] {
+  return snapshot.seasonTeams.filter((team) => team.status === "active").map((team) => id(team._id));
+}
 
 export function getSeasonCompletionBlockers(snapshot: SeasonCompletionSnapshot): string[] {
   const blockers: string[] = [];
   const statusCounts = new Map<string, number>();
   for (const match of snapshot.matches) {
-    if (!TERMINAL_MATCH_STATUSES.has(match.status)) {
+    if (!isTerminalMatch(match)) {
       statusCounts.set(match.status, (statusCounts.get(match.status) ?? 0) + 1);
     }
   }
@@ -74,6 +82,9 @@ export function getSeasonCompletionBlockers(snapshot: SeasonCompletionSnapshot):
   if (invalidParticipants.length) {
     blockers.push(`${invalidParticipants.length} match(es) reference invalid or cross-season participants`);
   }
+
+  const invalidKnockoutVoid = snapshot.matches.filter((match) => match.stage !== "group" && match.resolution?.decision === "void");
+  if (invalidKnockoutVoid.length) blockers.push("Void resolution is only valid for group-stage matches");
 
   const invalidKnockout = snapshot.matches.filter((match) => {
     if (match.stage === "group" || match.status !== "completed") return false;

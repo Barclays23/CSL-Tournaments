@@ -14,6 +14,18 @@ function service(overrides: Record<string, unknown> = {}) {
   return new SeasonService(repository as never, {} as never, {} as never);
 }
 
+test("completing an already Completed season is idempotent", async () => {
+  const completed = { _id: id, status: "completed", auctionLifecycleStatus: "completed" };
+  let repositoryCalls = 0;
+  const instance = service({
+    findById: async () => completed,
+    completeIfReady: async () => { repositoryCalls += 1; return { season: completed, blockers: [] }; },
+  });
+  const result = await instance.complete(id);
+  assert.equal(result.status, "completed");
+  assert.equal(repositoryCalls, 0);
+});
+
 test("deleting a missing season returns 404, not a dependency conflict", async () => {
   const instance = service({ deleteIfEmptyDraft: async () => false });
   await assert.rejects(instance.delete(id), (error: unknown) =>
