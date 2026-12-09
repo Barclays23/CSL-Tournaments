@@ -1,4 +1,6 @@
 import { useEffect, useMemo } from "react";
+import { useServiceQuery } from "@/hooks/useServiceQuery";
+import { getSeasonMatches } from "@/services/seasonMatchService";
 import { Controller, useForm, useWatch, type FieldPath } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { CalendarClock, Hash, Info, StickyNote, Swords, Users } from "lucide-react";
@@ -121,6 +123,14 @@ export function SeasonMatchForm({
   const stage = useWatch({ control, name: "stage" });
   const groupRef = useWatch({ control, name: "groupRef" }) ?? "";
   const homeTeamRef = useWatch({ control, name: "homeSeasonTeamRef" }) ?? "";
+  const awayTeamRef = useWatch({ control, name: "awaySeasonTeamRef" }) ?? "";
+
+  const stageFixturesQuery = useServiceQuery(
+    () => getSeasonMatches(season!._id, { page: 1, limit: 60, stage: stage as SeasonMatchStage }),
+    [season?._id, stage],
+    Boolean(season?._id && stage && stage !== "group"),
+  );
+  const stageFixtures = stageFixturesQuery.data?.data ?? [];
 
   useEffect(() => {
     if (stage === "group") {
@@ -133,11 +143,24 @@ export function SeasonMatchForm({
     () => seasonTeams.filter((team) => ["registered", "active"].includes(team.status)),
     [seasonTeams],
   );
+  const alreadyAssignedTeamIds = useMemo(() => {
+    if (!stage || stage === "group") return new Set<string>();
+    return new Set(stageFixtures
+      .filter((fixture) => fixture.stage === stage && fixture._id !== match?._id)
+      .flatMap((fixture) => [
+        refId(fixture.homeSeasonTeamRef),
+        refId(fixture.awaySeasonTeamRef),
+      ])
+      .filter((teamId): teamId is string => Boolean(teamId)));
+  }, [match?._id, stage, stageFixtures]);
+
   const selectableTeams = useMemo(
     () => stage === "group"
       ? eligibleTeams.filter((team) => team.groupRef === groupRef && Boolean(groupRef))
-      : eligibleTeams,
-    [eligibleTeams, groupRef, stage],
+      : eligibleTeams.filter((team) =>
+          !alreadyAssignedTeamIds.has(team._id) || team._id === homeTeamRef || team._id === awayTeamRef,
+        ),
+    [alreadyAssignedTeamIds, awayTeamRef, eligibleTeams, groupRef, homeTeamRef, stage],
   );
 
   const changeGroup = (nextGroup: string) => {

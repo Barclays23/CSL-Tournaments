@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { getMockFixtureGroupReadinessBlockers, hasMockMatchIncidents, resolveMockFixtureTieBreakingRulesForStage, isMockActiveFixtureVenue } from "./seasonFixtureRules.js";
+import { getMockFixtureGroupReadinessBlockers, getMockKickoffSeasonDateError, getMockKnockoutStageTeamAssignmentConflict, hasMockMatchIncidents, resolveMockFixtureTieBreakingRulesForStage, isMockActiveFixtureVenue } from "./seasonFixtureRules.js";
 
 test("fixture readiness rejects a participating team without a valid group", () => {
   const blockers = getMockFixtureGroupReadinessBlockers({
@@ -84,4 +84,22 @@ test("mock fixture create and edit venue validation only accepts active Venues",
   assert.equal(isMockActiveFixtureVenue("inactive"), false);
   assert.equal(isMockActiveFixtureVenue(undefined), false);
   assert.equal(isMockActiveFixtureVenue(null), false);
+});
+
+
+test("mock season scheduling accepts inclusive start/end dates and past in-season kickoffs", () => {
+  const window = { startDate: "2026-12-01", endDate: "2026-12-15", timeZone: "Asia/Kolkata" };
+  assert.equal(getMockKickoffSeasonDateError(new Date("2026-11-30T18:30:00.000Z"), window), null);
+  assert.equal(getMockKickoffSeasonDateError(new Date("2026-12-15T18:29:59.999Z"), window), null);
+  assert.equal(getMockKickoffSeasonDateError(new Date("2026-11-30T18:29:59.999Z"), window), "before_season");
+  assert.equal(getMockKickoffSeasonDateError(new Date("2026-12-15T18:30:00.000Z"), window), "after_season");
+  assert.equal(getMockKickoffSeasonDateError(new Date("2026-12-02T12:00:00.000Z"), window), null);
+  assert.equal(getMockKickoffSeasonDateError(new Date("invalid"), window), "invalid");
+});
+
+test("mock knockout assignment blocks same-stage duplicates, excludes current updates and allows another stage", () => {
+  const fixtures = [{ _id: "semi-1", stage: "semi_final" as const, homeSeasonTeamRef: "A", awaySeasonTeamRef: "B" }];
+  assert.equal(getMockKnockoutStageTeamAssignmentConflict(fixtures, "semi_final", "A", "C"), "A");
+  assert.equal(getMockKnockoutStageTeamAssignmentConflict(fixtures, "semi_final", "A", "B", "semi-1"), null);
+  assert.equal(getMockKnockoutStageTeamAssignmentConflict(fixtures, "third_place", "B", "C"), null);
 });

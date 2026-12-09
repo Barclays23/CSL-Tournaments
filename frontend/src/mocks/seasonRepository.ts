@@ -64,6 +64,8 @@ import type {
 } from "@/types/seasonMatch.types";
 import {
   getMockFixtureGroupReadinessBlockers,
+  getMockKickoffSeasonDateError,
+  getMockKnockoutStageTeamAssignmentConflict,
   hasMockMatchIncidents,
   isMockActiveFixtureVenue,
   resolveMockFixtureTieBreakingRulesForStage,
@@ -492,14 +494,19 @@ function mockGroupFixtureResolved(match: MockSeasonMatch): boolean {
     && (match.resolution?.decision === "official_result" || match.resolution?.decision === "void");
 }
 
+function assertMockKickoffWithinSeason(season: MockSeason, kickoffAt: Date): void {
+  const issue = getMockKickoffSeasonDateError(kickoffAt, {
+    startDate: season.startDate,
+    endDate: season.endDate,
+    timeZone: season.timeZone,
+  });
+  if (issue === "invalid") fail(422, "Enter a valid kickoff date and time.", "INVALID_KICKOFF_DATE");
+  if (issue === "before_season") fail(422, "The kickoff is before the season start date.", "FIXTURE_BEFORE_SEASON");
+  if (issue === "after_season") fail(422, "The kickoff is after the season end date.", "FIXTURE_AFTER_SEASON");
+}
+
 function mockValidateResolutionKickoff(season: MockSeason, kickoffAt: Date): void {
-  if (!Number.isFinite(kickoffAt.getTime()) || kickoffAt.getTime() <= Date.now())
-    fail(422, "Choose a valid future kickoff time.", "RESOLUTION_KICKOFF_NOT_FUTURE");
-  const day = kickoffAt.toISOString().slice(0, 10);
-  if (season.startDate && day < season.startDate.slice(0, 10))
-    fail(422, "The new kickoff is before the season start date.", "FIXTURE_BEFORE_SEASON");
-  if (season.endDate && day > season.endDate.slice(0, 10))
-    fail(422, "The new kickoff is after the season end date.", "FIXTURE_AFTER_SEASON");
+  assertMockKickoffWithinSeason(season, kickoffAt);
 }
 
 function mockResolutionVenue(db: SeasonMockDatabase, match: MockSeasonMatch, venueRef?: string) {
@@ -647,6 +654,21 @@ function validateMockPair(
   awayId: string,
   excludeId?: string,
 ) {
+  const stageConflict = getMockKnockoutStageTeamAssignmentConflict(
+    db.matches.filter((item) => item.seasonRef === season._id),
+    stage,
+    homeId,
+    awayId,
+    excludeId,
+  );
+  if (stageConflict) {
+    fail(
+      409,
+      "A team can participate in only one fixture in the same knockout stage. A semifinal loser may still play the separate third-place fixture.",
+      "KNOCKOUT_TEAM_ALREADY_ASSIGNED",
+      { [stageConflict === homeId ? "homeSeasonTeamRef" : "awaySeasonTeamRef"]: "This team already has a fixture in this knockout stage" },
+    );
+  }
   const fixtures = db.matches.filter(
     (item) =>
       item.seasonRef === season._id &&
@@ -663,12 +685,12 @@ function validateMockPair(
       409,
       "These two teams already have a fixture in this round. Reversing home and away does not create a separate fixture.",
     );
-  if (!season.homeAndAwayFixtures && fixtures.length)
+  if (!(stage === "group" && season.homeAndAwayFixtures) && fixtures.length)
     fail(
       409,
       "This team pair already has a fixture. Enable Home and Away Fixtures in season settings to schedule the return fixture.",
     );
-  if (season.homeAndAwayFixtures) {
+  if (stage === "group" && season.homeAndAwayFixtures) {
     if (fixtures.length >= 2)
       fail(
         409,
@@ -2611,13 +2633,7 @@ export const seasonPreviewRepository = {
         "RESCHEDULE_KICKOFF_REQUIRED",
         { kickoffAt: "Enter a valid date and kick-off time" },
       );
-    if (kickoff.getTime() <= Date.now())
-      fail(
-        422,
-        "Choose a future date and kick-off time when rescheduling",
-        "RESCHEDULE_KICKOFF_NOT_FUTURE",
-        { kickoffAt: "The new kickoff must be in the future" },
-      );
+
     if (kickoff.getTime() === new Date(match.kickoffAt).getTime())
       fail(
         422,
@@ -2625,31 +2641,7 @@ export const seasonPreviewRepository = {
         "RESCHEDULE_KICKOFF_UNCHANGED",
         { kickoffAt: "Choose a different date or time" },
       );
-    const day = new Intl.DateTimeFormat("en-CA", {
-      timeZone: season.timeZone,
-    }).format(kickoff);
-    const start = season.startDate
-      ? new Intl.DateTimeFormat("en-CA", { timeZone: season.timeZone }).format(
-          new Date(season.startDate),
-        )
-      : null;
-    const end = season.endDate
-      ? new Intl.DateTimeFormat("en-CA", { timeZone: season.timeZone }).format(
-          new Date(season.endDate),
-        )
-      : null;
-    if (start && day < start)
-      fail(
-        422,
-        "Fixture date is before the season start date",
-        "FIXTURE_BEFORE_SEASON",
-      );
-    if (end && day > end)
-      fail(
-        422,
-        "Fixture date is after the season end date",
-        "FIXTURE_AFTER_SEASON",
-      );
+    assertMockKickoffWithinSeason(season, kickoff);
 
     const reason = input.reason?.trim() || null;
     if (reason !== null && (reason.length < 3 || reason.length > 500)) {
@@ -3218,8 +3210,7 @@ export const seasonPreviewRepository = {
       }
     }
     const kickoff = new Date(input.kickoffAt);
-    if (Number.isNaN(kickoff.getTime()))
-      fail(422, "Enter a valid kick-off date and time");
+    assertMockKickoffWithinSeason(season, kickoff);
     const status = "scheduled" as const;
     const effectiveDuration =
       input.matchDurationMinutes ??
@@ -3432,17 +3423,16 @@ export const seasonPreviewRepository = {
       stage !== match.stage ||
       groupRef !== match.groupRef ||
       roundNumber !== match.roundNumber;
-    if (pairingChanged)
-      validateMockPair(
-        db,
-        season,
-        stage,
-        groupRef,
-        roundNumber,
-        homeId,
-        awayId,
-        matchId,
+    if (pairingChanged) {
+      validateMockPair(db, season, stage, groupRef, roundNumber, homeId, awayId, matchId);
+    } else if (stage !== "group") {
+      const stageConflict = getMockKnockoutStageTeamAssignmentConflict(
+        db.matches.filter((item) => item.seasonRef === seasonId),
+        stage, homeId, awayId, matchId,
       );
+      if (stageConflict)
+        fail(409, "A team can participate in only one fixture in the same knockout stage.", "KNOCKOUT_TEAM_ALREADY_ASSIGNED");
+    }
     const venue = db.venues.find(
       (item) => item._id === venueRef && isMockActiveFixtureVenue(item.status),
     );
@@ -3501,27 +3491,7 @@ export const seasonPreviewRepository = {
     const kickoff = new Date(input.kickoffAt ?? match.kickoffAt);
     if (Number.isNaN(kickoff.getTime()))
       fail(422, "Enter a valid kick-off date and time");
-    const start = season.startDate ? new Date(season.startDate) : null;
-    const end = season.endDate ? new Date(season.endDate) : null;
-    const day = new Intl.DateTimeFormat("en-CA", {
-      timeZone: season.timeZone,
-    }).format(kickoff);
-    if (
-      start &&
-      day <
-        new Intl.DateTimeFormat("en-CA", { timeZone: season.timeZone }).format(
-          start,
-        )
-    )
-      fail(422, "Fixture date is before the season start date");
-    if (
-      end &&
-      day >
-        new Intl.DateTimeFormat("en-CA", { timeZone: season.timeZone }).format(
-          end,
-        )
-    )
-      fail(422, "Fixture date is after the season end date");
+    assertMockKickoffWithinSeason(season, kickoff);
     if (
       input.matchNumber !== undefined &&
       db.matches.some(
