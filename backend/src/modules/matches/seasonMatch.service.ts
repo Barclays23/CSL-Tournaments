@@ -1679,7 +1679,7 @@ export class SeasonMatchService implements ISeasonMatchService {
       throw new AppError(
         "Goals can be managed while Live or corrected on an unresolved / approved abandoned attempt. Settled attempts are read-only.",
         409,
-        match.status === "abandoned" ? "MATCH_TERMINAL" : "MATCH_GOAL_MANAGEMENT_NOT_ALLOWED",
+        match.status === "abandoned" || match.status === "cancelled" ? "MATCH_TERMINAL" : "MATCH_GOAL_MANAGEMENT_NOT_ALLOWED",
       );
     }
   }

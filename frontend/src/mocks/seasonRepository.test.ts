@@ -53,9 +53,9 @@ function recordedGoals(match: MockSeasonMatch, homeScore: number, awayScore: num
     const value = goal({
       _id: `e${String(index++).padStart(23, "0")}`,
       scoringSeasonTeamRef: teamId,
-      scorerPlayerRef: "0000000000000000000000c1",
-      playerSeasonTeamRef: teamId,
-      goalType: "normal",
+      scorerPlayerRef: null,
+      playerSeasonTeamRef: null,
+      goalType: "own_goal",
       period: "first_half",
       minute: 5 + index,
     });

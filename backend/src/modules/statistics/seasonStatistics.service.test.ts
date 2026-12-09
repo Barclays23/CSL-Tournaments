@@ -75,6 +75,12 @@ const liveKnockoutMatch = match("live", "final", [
   goal(ids.awaySeasonTeam, ids.awayPlayer, away),
   goal(ids.homeSeasonTeam, ids.homePlayer, home, "own_goal"),
   goal(ids.homeSeasonTeam, null, home),
+  {
+    scoringSeasonTeamRef: new Types.ObjectId(ids.homeSeasonTeam),
+    scorerPlayerRef: null,
+    playerSeasonTeamRef: null,
+    goalType: "committee_decision",
+  },
 ]);
 
 const players = [
@@ -124,12 +130,20 @@ test("top scorers include normal goals from live matches across all stages", asy
 });
 
 
-test("official results use official scores while real recorded goal events remain scorer statistics", async () => {
+test("committee-decision goals count for team results but never increase player scorer statistics", async () => {
   const liveMatch = {
     ...match("live", "group", [goal(ids.homeSeasonTeam, ids.homePlayer, home)]),
   };
   const officialMatch = {
-    ...match("completed", "group", [goal(ids.homeSeasonTeam, ids.homePlayer, home)]),
+    ...match("completed", "group", [
+      goal(ids.homeSeasonTeam, ids.homePlayer, home),
+      {
+        scoringSeasonTeamRef: new Types.ObjectId(ids.homeSeasonTeam),
+        scorerPlayerRef: null,
+        playerSeasonTeamRef: null,
+        goalType: "committee_decision",
+      },
+    ]),
     status: "abandoned",
     resolution: { decision: "official_result", officialResult: { homeScore: 2, awayScore: 0 } },
   };

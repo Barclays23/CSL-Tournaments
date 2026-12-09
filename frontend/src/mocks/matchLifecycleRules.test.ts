@@ -5,6 +5,7 @@ import {
   assertMockGoalManagementAllowed,
   assertMockStatusTransition,
   calculateMockCompletedWinner,
+  deriveMockMatchScore,
 } from "./matchLifecycleRules.ts";
 
 const failure = (status: number, message: string, errorCode?: string, details?: Record<string, string>): never => {
@@ -66,6 +67,30 @@ test("completed group result calculates winner from goal events only", () => {
   const match = { status: "completed" as const, stage: "group", homeSeasonTeamRef: home, awaySeasonTeamRef: away, goals: [normalGoal(home)], penaltyShootout: null };
   assert.equal(calculateMockCompletedWinner(match, season(), failure), home);
 });
+
+test("committee-decision goals count for team score without requiring a player reference", () => {
+  const match = {
+    status: "completed" as const,
+    stage: "group",
+    homeSeasonTeamRef: home,
+    awaySeasonTeamRef: away,
+    goals: [{
+      scoringSeasonTeamRef: home,
+      scorerPlayerRef: null,
+      playerSeasonTeamRef: null,
+      goalType: "committee_decision" as const,
+    }],
+    penaltyShootout: null,
+  };
+  assert.deepEqual(
+    (awaitScore(match)),
+    { homeScore: 1, awayScore: 0 },
+  );
+});
+
+function awaitScore(match: Parameters<typeof calculateMockCompletedWinner>[0]) {
+  return deriveMockMatchScore(match, failure);
+}
 
 test("knockout tied result requires a valid completed shootout and derives its winner", () => {
   const match={status:"completed" as const,stage:"final",homeSeasonTeamRef:home,awaySeasonTeamRef:away,goals:[],tieBreakingRules:{extraTime:{isAllowed:false,durationMinutes:10},penaltyShootout:{isAllowed:true}},penaltyShootout:{status:"completed" as const,homeTeamScore:4,awayTeamScore:3,kicks:[]}};
