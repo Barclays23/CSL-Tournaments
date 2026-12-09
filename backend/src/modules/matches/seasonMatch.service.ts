@@ -49,6 +49,7 @@ import type {
   MatchEventAuditHistoryEntry,
   MatchEventAuditValue,
   SeasonGoalFields,
+  SeasonGoalType,
   MatchClock,
   MatchTimedPeriod,
 } from "./seasonMatch.types.js";
@@ -1375,6 +1376,7 @@ export class SeasonMatchService implements ISeasonMatchService {
   async updateGoal(id: string, goalId: string, input: SeasonGoalDto, actor?: string): Promise<SeasonMatchResponseDto> {
     const match = await this.getExisting(id);
     await this.requireWritableSeason(match);
+    const actorId = this.requireEventActor(actor);
     this.id(goalId, "goal");
     const existingGoal = match.goals.find((goal) => String(goal._id) === goalId);
     if (!existingGoal) throw new AppError("Goal not found", 404, "GOAL_NOT_FOUND");
@@ -1405,7 +1407,6 @@ export class SeasonMatchService implements ISeasonMatchService {
   async deleteGoal(id: string, goalId: string, actor?: string, reason?: string): Promise<SeasonMatchResponseDto> {
     const match = await this.getExisting(id);
     await this.requireWritableSeason(match);
-    this.assertGoalManagementAllowed(match);
     const actorId = this.requireEventActor(actor);
     this.id(goalId, "goal");
     const existingGoal = match.goals.find((goal) => String(goal._id) === goalId);

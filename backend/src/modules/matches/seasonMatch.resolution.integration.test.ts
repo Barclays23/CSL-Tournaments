@@ -203,6 +203,30 @@ test("removing existing goals produces a 0–0 Official Result and leaves cards 
   assert.equal(saved.cards.length, 1);
 });
 
+test("a cancelled fixture that never kicked off can receive a playerless committee goal before the Official Result is saved", async () => {
+  const initial = {
+    ...interruptedMatch(),
+    status: "cancelled" as const,
+    actualStartedAt: null,
+    phase: null,
+    goals: [],
+    cards: [],
+  };
+  const h = harness(initial);
+  const prepared = await h.service.addGoal(id.match, {
+    scoringSeasonTeamRef: id.home,
+    goalType: "committee_decision",
+  }, id.admin);
+  assert.equal(prepared.goals.length, 1);
+  assert.equal(prepared.goals[0].goalType, "committee_decision");
+  assert.equal(prepared.goals[0].scorerPlayerRef, null);
+  const saved = await h.service.resolveMatch(id.match, {
+    decision: "official_result",
+    reason: "Committee awards a home win for the cancelled fixture",
+  }, id.admin);
+  assert.deepEqual(saved.resolution?.officialResult, { homeScore: 1, awayScore: 0 });
+  assert.equal(saved.winnerSeasonTeamRef, id.home);
+});
 test("committee-decision goals are rejected for live, completed and resumed matches", async () => {
   const goal = { scoringSeasonTeamRef: id.home, goalType: "committee_decision" as const };
   const invalidMatches = [
