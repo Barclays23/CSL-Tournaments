@@ -1,5 +1,5 @@
 import type { PaginatedResult } from "../../shared/types/common.types.js";
-import type { CreateSeasonMatchDto, UpdateSeasonMatchDto, SeasonMatchQueryDto, SeasonGoalDto, SeasonMatchCardDto, SeasonMatchResponseDto, RescheduleSeasonMatchDto, CorrectCompletedMatchDto, UpdateMatchTieBreakingRulesDto, MatchStatusActionDto, CorrectActualKickoffDto, CorrectMatchClockDto, UpdateMatchShootoutDto, CorrectMatchPhaseDto, PauseMatchClockDto, UndoAccidentalStartDto, ResolveSeasonMatchDto, DecideMatchByTossDto } from "./seasonMatch.dto.js";
+import type { CreateSeasonMatchDto, UpdateSeasonMatchDto, SeasonMatchQueryDto, SeasonGoalDto, SeasonMatchCardDto, SeasonMatchResponseDto, RescheduleSeasonMatchDto, CorrectCompletedMatchDto, UpdateMatchTieBreakingRulesDto, MatchStatusActionDto, CorrectActualKickoffDto, CorrectMatchClockDto, UpdateMatchShootoutDto, CorrectMatchPhaseDto, PauseMatchClockDto, UndoAccidentalStartDto, ResolveSeasonMatchDto, DecideMatchByTossDto, ReopenOfficialResultDto } from "./seasonMatch.dto.js";
 export interface ISeasonMatchService {
   list(seasonId: string, query: SeasonMatchQueryDto): Promise<PaginatedResult<SeasonMatchResponseDto>>;
   get(id: string): Promise<SeasonMatchResponseDto>;
@@ -14,6 +14,7 @@ export interface ISeasonMatchService {
   updateTieBreakingRules(id: string, input: UpdateMatchTieBreakingRulesDto, actor?: string): Promise<SeasonMatchResponseDto>;
   changeStatus(id: string, input: MatchStatusActionDto, actor?: string): Promise<SeasonMatchResponseDto>;
   resolveMatch(id: string, input: ResolveSeasonMatchDto, actor?: string): Promise<SeasonMatchResponseDto>;
+  reopenOfficialResult(id: string, input: ReopenOfficialResultDto, actor?: string): Promise<SeasonMatchResponseDto>;
   decideByToss(id: string, input: DecideMatchByTossDto, actor?: string): Promise<SeasonMatchResponseDto>;
   resumeResolvedMatch(id: string, actor?: string): Promise<SeasonMatchResponseDto>;
   correctActualKickoff(id: string, input: CorrectActualKickoffDto, actor?: string): Promise<SeasonMatchResponseDto>;
