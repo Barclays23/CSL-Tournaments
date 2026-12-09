@@ -15,7 +15,17 @@ function service(overrides: Record<string, unknown> = {}) {
 }
 
 test("completing an already Completed season is idempotent", async () => {
-  const completed = { _id: id, status: "completed", auctionLifecycleStatus: "completed" };
+  const timestamp = new Date("2026-12-01T00:00:00.000Z");
+  const completed = {
+    _id: id, seasonNumber: 9, name: "Season Nine", year: 2026,
+    startDate: null, endDate: null, timeZone: "Asia/Kolkata" as const,
+    groupStageEnabled: true, isGroupStageCompleted: true, knockoutQualifiersPerGroup: 1,
+    homeAndAwayFixtures: false, status: "completed" as const, historyCompleteness: "not_applicable" as const,
+    auctionSettings: { currency: "INR" as const, budgetPerTeam: 10000, playersCount: 24, seasonTeamCount: 2, teamSquadSize: 9, iconPlayerLimit: 1, goalkeeperLimit: 1 },
+    auctionLifecycleStatus: "completed" as const,
+    pointsRules: { win: 3, draw: 1, loss: 0 }, standingsTieBreakers: ["points" as const],
+    matchRules: null, createdAt: timestamp, updatedAt: timestamp,
+  };
   let repositoryCalls = 0;
   const instance = service({
     findById: async () => completed,
