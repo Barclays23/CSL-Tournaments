@@ -92,6 +92,44 @@ function harness(initial = interruptedMatch(), groupStageEnabled = true) {
       knockoutStages: ["round_of_16", "quarter_final", "semi_final", "final"],
       thirdPlaceMatchEnabled: true,
     }),
+    reopenOfficialResult: async (
+      matchId: string,
+      expectedUpdatedAt: Date,
+      reason: string,
+      actor: Types.ObjectId,
+      reopenedAt: Date,
+      audit: unknown,
+    ) => {
+      if (matchId !== id.match || document.updatedAt.getTime() !== expectedUpdatedAt.getTime()) {
+        throw new AppError("Official Result changed.", 409, "OFFICIAL_RESULT_REOPEN_CONFLICT");
+      }
+      const interruption = document.resolutionHistory.at(-1)!;
+      const previousSnapshot = document.auditHistory!.at(-1)!.previousValue;
+      const previousDecision = document.resolution!;
+      document = {
+        ...document,
+        status: interruption.status,
+        phase: previousSnapshot.phase ?? null,
+        actualStartedAt: previousSnapshot.actualStartedAt ?? null,
+        clock: previousSnapshot.clock!,
+        winnerSeasonTeamRef: null,
+        resolution: { decision: "pending", reason: interruption.reason, decidedAt: null, decidedBy: null, officialResult: null, scheduledAt: null },
+        officialResultReopenHistory: [...(document.officialResultReopenHistory ?? []), {
+          previousDecision: {
+            reason: previousDecision.reason,
+            decidedAt: previousDecision.decidedAt!,
+            decidedBy: previousDecision.decidedBy!,
+            officialResult: previousDecision.officialResult!,
+          },
+          reason,
+          reopenedAt,
+          reopenedBy: actor,
+        }],
+        auditHistory: [...(document.auditHistory ?? []), audit as never],
+        updatedAt: new Date(document.updatedAt.getTime() + 1),
+      };
+      return document;
+    },
     applyOperationalUpdate: async (
       matchId: string,
       expectedUpdatedAt: Date,
@@ -426,3 +464,73 @@ test("Toss in a semifinal keeps the loser eligible for the third-place match", a
   assert.equal(response.winnerSeasonTeamRef, id.home);
   assert.deepEqual((h.writes[0].options as { seasonTeamStatusChanges?: unknown[] }).seasonTeamStatusChanges, []);
 });
+
+test("saved Official Result can be reopened with a reason and its previous decision is retained", async () => {
+  const initial = interruptedMatch();
+  const originalClock = { ...initial.clock, periodElapsedSecondsByPeriod: { ...initial.clock.periodElapsedSecondsByPeriod } };
+  const decisionAt = new Date("2026-11-20T13:00:00.000Z");
+  initial.status = "completed";
+  initial.phase = "full_time";
+  initial.winnerSeasonTeamRef = new Types.ObjectId(id.home);
+  initial.resolution = {
+    decision: "official_result",
+    reason: "Committee confirmed the recorded score",
+    decidedAt: decisionAt,
+    decidedBy: new Types.ObjectId(id.admin),
+    officialResult: { homeScore: 2, awayScore: 1 },
+    scheduledAt: null,
+  };
+  initial.auditHistory = [{
+    action: "status_change",
+    actor: new Types.ObjectId(id.admin),
+    timestamp: decisionAt,
+    previousValue: {
+      status: "abandoned",
+      phase: "second_half",
+      actualStartedAt: initial.actualStartedAt,
+      clock: originalClock,
+      winnerSeasonTeamRef: null,
+      score: { homeScore: 2, awayScore: 1 },
+    },
+    newValue: { status: "completed", phase: "full_time", score: { homeScore: 2, awayScore: 1 } },
+    reason: "Committee confirmed the recorded score",
+  }];
+  const h = harness(initial);
+  const reopened = await h.service.reopenOfficialResult(
+    id.match,
+    { reason: "The committee needs to review the scorer attribution." },
+    id.admin,
+  );
+  assert.equal(reopened.status, "abandoned");
+  assert.equal(reopened.phase, "second_half");
+  assert.equal(reopened.resolution?.decision, "pending");
+  assert.equal(reopened.resolution?.reason, "Unsafe weather conditions");
+  assert.equal(reopened.winnerSeasonTeamRef, null);
+  assert.equal(reopened.officialResultReopenHistory.length, 1);
+  assert.equal(reopened.officialResultReopenHistory[0]?.previousDecision.officialResult.homeScore, 2);
+  assert.equal(reopened.officialResultReopenHistory[0]?.reason, "The committee needs to review the scorer attribution.");
+  assert.equal(reopened.auditHistory.at(-1)?.action, "official_result_reopened");
+});
+
+test("Official Result reopening requires an authenticated admin and a meaningful reason", async () => {
+  const initial = interruptedMatch();
+  initial.status = "completed";
+  initial.resolution = {
+    decision: "official_result",
+    reason: "Committee decision",
+    decidedAt: new Date(),
+    decidedBy: new Types.ObjectId(id.admin),
+    officialResult: { homeScore: 1, awayScore: 0 },
+    scheduledAt: null,
+  };
+  const h = harness(initial);
+  await expectError(
+    () => h.service.reopenOfficialResult(id.match, { reason: "Reopen result" }),
+    "UNAUTHENTICATED",
+  );
+  await expectError(
+    () => h.service.reopenOfficialResult(id.match, { reason: "  " }, id.admin),
+    "OFFICIAL_RESULT_REOPEN_REASON_REQUIRED",
+  );
+});
+
