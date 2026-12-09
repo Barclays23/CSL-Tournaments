@@ -121,7 +121,7 @@ export const seasonMatchCorrectionSchema = z
           .object({
             scoringSeasonTeamRef: objectId,
             scorerPlayerRef: objectId.nullable().optional(),
-            goalType:z.enum(["normal","own_goal","committee_decision"]),...eventTiming.shape,
+            goalType:z.enum(["normal","own_goal"]),...eventTiming.shape,
     reason: z.string().trim().min(3).max(1000).optional(),
           })
           .strict(),

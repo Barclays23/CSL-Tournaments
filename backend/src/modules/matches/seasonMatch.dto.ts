@@ -121,7 +121,7 @@ export interface SeasonMatchCorrectionGoalDto {
   scoringSeasonTeamRef: string;
   scorerPlayerRef: string | null;
   playerSeasonTeamRef: string | null;
-  goalType: SeasonGoalType;
+  goalType: "normal" | "own_goal";
   period?: MatchTimedPeriod | null;
   minute?: number | null;
   addedMinutes?: number | null;

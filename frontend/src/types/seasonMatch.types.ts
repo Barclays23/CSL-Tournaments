@@ -151,7 +151,7 @@ export interface SeasonMatchCorrectionResult {
     scoringSeasonTeamRef: string;
     scorerPlayerRef: string | null;
     playerSeasonTeamRef: string | null;
-    goalType: "normal" | "own_goal" | "committee_decision";
+    goalType: "normal" | "own_goal";
     period?: MatchTimedPeriod | null;
     minute?: number | null;
     addedMinutes?: number | null;
@@ -191,7 +191,7 @@ export interface SeasonMatchCorrectionWrite {
   goals: Array<{
     scoringSeasonTeamRef: string;
     scorerPlayerRef?: string | null;
-    goalType: "normal" | "own_goal" | "committee_decision";
+    goalType: "normal" | "own_goal";
     period?: MatchTimedPeriod | null;
     minute?: number | null;
     addedMinutes?: number;
