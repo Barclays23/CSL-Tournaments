@@ -291,7 +291,6 @@ test("ordinary completed-match correction is rejected for a Toss-decided match w
   const tossMatch = completedMatch({
     stage: "final",
     groupRef: null,
-    goals: [normalGoal(new Types.ObjectId(ids.home)), normalGoal(new Types.ObjectId(ids.away))],
     winnerSeasonTeamRef: new Types.ObjectId(ids.home),
     tossDecision: {
       decision: "toss",

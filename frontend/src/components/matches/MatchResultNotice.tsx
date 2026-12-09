@@ -1,6 +1,19 @@
 import type { SeasonMatch } from "@/types/seasonMatch.types";
-import { readTeam } from "@/components/matches/MatchTeamBadge";
-import { refId } from "@/utils/refs";
+
+function referenceId(value: unknown): string | null {
+  if (typeof value === "string") return value;
+  if (!value || typeof value !== "object" || !("_id" in value)) return null;
+  const id = (value as { _id: unknown })._id;
+  return id == null ? null : String(id);
+}
+
+function teamName(value: unknown): string {
+  if (!value || typeof value !== "object") return "Selected participating team";
+  const team = value as { displayName?: string; team?: { name?: string } | string | null };
+  return team.displayName
+    ?? (team.team && typeof team.team === "object" ? team.team.name : undefined)
+    ?? "Selected participating team";
+}
 
 export interface MatchResultNoticeData {
   title: string;
@@ -12,11 +25,9 @@ export interface MatchResultNoticeData {
 
 export function getMatchResultNoticeData(match: SeasonMatch): MatchResultNoticeData | null {
   if (match.tossDecision) {
-    const winnerId = refId(match.tossDecision.winnerSeasonTeamRef);
-    const winnerRef = [match.homeSeasonTeamRef, match.awaySeasonTeamRef].find((team) => refId(team) === winnerId);
-    const winner = winnerRef
-      ? readTeam(winnerRef, "Selected team").name
-      : "Selected participating team";
+    const winnerId = referenceId(match.tossDecision.winnerSeasonTeamRef);
+    const winnerRef = [match.homeSeasonTeamRef, match.awaySeasonTeamRef].find((team) => referenceId(team) === winnerId);
+    const winner = teamName(winnerRef);
     return { title: "Decided by Toss", reason: match.tossDecision.reason, kind: "toss", winner };
   }
   if (match.resolution?.decision === "official_result") {

@@ -347,8 +347,9 @@ test("Toss completes a tied knockout match, preserves its score/events and elimi
   assert.equal(response.tossDecision?.reason, "The competition committee resolved the tied knockout match by Toss.");
   assert.equal(response.goals.length, 2);
   assert.equal(response.cards.length, 1);
-  assert.deepEqual(response.clock, initial.clock);
-  assert.equal(response.phase, initial.phase);
+  assert.deepEqual(response.clock, { ...initial.clock, isRunning: false, clockStartedAt: null });
+  assert.equal(response.phase, "full_time");
+  assert.equal(response.resolution, null, "the final Toss decision must clear the pending resolution state");
   assert.deepEqual(response.resolutionHistory.map(entry => ({ status: entry.status, reason: entry.reason })), initial.resolutionHistory.map(entry => ({ status: entry.status, reason: entry.reason })));
   assert.equal((h.writes[0].audit as { action: string }).action, "toss_decision");
   assert.equal((h.writes[0].audit as { reason: string }).reason, "The competition committee resolved the tied knockout match by Toss.");
