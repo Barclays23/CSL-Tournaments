@@ -1463,6 +1463,57 @@ function seedTossEligibleMockFixture(stage: MockSeasonMatch["stage"] = "quarter_
   return { ...seeded, match: stored };
 }
 
+test("mock season completion matches the real lifecycle and does not require a Final", async () => {
+  resetMockSeasonRepositoryState();
+  const db = readSeasonDb();
+  const season = db.seasons.find((item) => item.status === "active")!;
+  const teams = db.seasonTeams.filter((team) => team.seasonRef === season._id);
+  assert.ok(teams.length >= 4);
+  teams[0].status = "active";
+  teams[1].status = "active";
+  teams[2].status = "eliminated";
+  teams[3].status = "withdrawn";
+  if (teams[4]) teams[4].status = "registered";
+  db.matches = db.matches.filter((match) => match.seasonRef !== season._id);
+  db.auctionLots = db.auctionLots.filter((lot) => lot.seasonRef !== season._id || lot.auctionStatus !== "pending");
+  const timestamp = "2026-12-01T12:00:00.000Z";
+  const makeAward = (awardType: "champions" | "runner_up", team: (typeof teams)[number]) => ({
+    _id: awardType === "champions" ? "mock-champions-award" : "mock-runner-award",
+    seasonRef: season._id,
+    awardType,
+    title: awardType === "champions" ? "Champions" : "Runner-up",
+    description: null,
+    recipients: [{
+      _id: awardType + "-recipient",
+      recipientType: "season_team" as const,
+      seasonTeamRef: team._id,
+      playerRef: null,
+      displayNameSnapshot: team.displayName,
+      profileImageSnapshot: null,
+      teamNameSnapshot: team.displayName,
+      teamLogoSnapshot: team.logoSnapshot,
+    }],
+    createdAt: timestamp,
+    updatedAt: timestamp,
+  });
+  db.awards = db.awards.filter((award) => award.seasonRef !== season._id);
+  db.awards.push(makeAward("champions", teams[0]), makeAward("runner_up", teams[1]));
+  season.auctionLifecycleStatus = "completed";
+  commitSeasonDb(db);
+
+  const response = await seasonPreviewRepository.completeSeason(season._id);
+  assert.equal(response.data.status, "completed");
+  const after = readSeasonDb().seasonTeams.filter((team) => team.seasonRef === season._id);
+  assert.equal(after.find((team) => team._id === teams[0]._id)?.status, "completed");
+  assert.equal(after.find((team) => team._id === teams[1]._id)?.status, "completed");
+  assert.equal(after.find((team) => team._id === teams[2]._id)?.status, "eliminated");
+  assert.equal(after.find((team) => team._id === teams[3]._id)?.status, "withdrawn");
+  assert.equal(after.find((team) => team._id === teams[0]._id)?.participationHistory?.at(-1)?.toStatus, "completed");
+  const historyCount = after.find((team) => team._id === teams[0]._id)?.participationHistory?.length;
+  await seasonPreviewRepository.completeSeason(season._id);
+  assert.equal(readSeasonDb().seasonTeams.find((team) => team._id === teams[0]._id)?.participationHistory?.length, historyCount);
+});
+
 test("mock Toss decision completes an eligible knockout, preserves goals and eliminates the loser", async () => {
   const { seasonId, match } = seedTossEligibleMockFixture();
   const goalsBefore = structuredClone(match.goals);

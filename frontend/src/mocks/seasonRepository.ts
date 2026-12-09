@@ -4736,6 +4736,7 @@ export const seasonPreviewRepository = {
     requireAdmin();
     const db = readSeasonDb();
     const season = seasonById(db, id);
+    if (season.status === "completed") return ok("Season already completed", season as unknown as Season);
     if (season.status !== "active")
       fail(409, "Only an Active season can be completed");
     if (season.auctionLifecycleStatus !== "completed")
@@ -4745,46 +4746,65 @@ export const seasonPreviewRepository = {
         "AUCTION_NOT_COMPLETED",
       );
     const matches = db.matches.filter((match) => match.seasonRef === id);
-    const blockers = matches.filter((match) => match.status !== "completed");
+    const blockers = matches.filter((match) =>
+      match.status !== "completed"
+      && !((match.status === "cancelled" || match.status === "abandoned") && match.resolution?.decision === "void"),
+    );
     if (blockers.length)
-      fail(
-        422,
-        blockers
-          .map((match) => "Match " + match.matchNumber + " is " + match.status)
-          .join("; "),
-      );
-    const invalidKnockouts = matches.filter(
-      (match) =>
-        match.stage !== "group" &&
-        (!match.winnerSeasonTeamRef ||
-          (match.winnerSeasonTeamRef !== match.homeSeasonTeamRef &&
-            match.winnerSeasonTeamRef !== match.awaySeasonTeamRef)),
+      fail(422, blockers.map((match) => "Match " + match.matchNumber + " is " + match.status + " and has no final resolution").join("; "));
+
+    const invalidKnockoutVoid = matches.filter((match) => match.stage !== "group" && match.resolution?.decision === "void");
+    if (invalidKnockoutVoid.length)
+      fail(422, "Void resolution is only valid for group-stage matches.");
+
+    const invalidKnockouts = matches.filter((match) =>
+      match.stage !== "group"
+      && match.status === "completed"
+      && (!match.winnerSeasonTeamRef
+        || (match.winnerSeasonTeamRef !== match.homeSeasonTeamRef && match.winnerSeasonTeamRef !== match.awaySeasonTeamRef)),
     );
     if (invalidKnockouts.length)
-      fail(
-        422,
-        invalidKnockouts
-          .map(
-            (match) =>
-              "Knockout match " +
-              match.matchNumber +
-              " has no valid winner among its participants",
-          )
-          .join("; "),
-      );
-    const finalMatch = matches
-      .filter((match) => match.stage === "final")
-      .sort((a, b) => b.matchNumber - a.matchNumber)[0];
-    if (!finalMatch || !finalMatch.winnerSeasonTeamRef)
-      fail(422, "The final must be completed with a determinable winner");
-    if (
-      db.auctionLots.some(
-        (lot) => lot.seasonRef === id && lot.auctionStatus === "pending",
-      )
-    )
+      fail(422, invalidKnockouts.map((match) => "Knockout match " + match.matchNumber + " has no valid winner among its participants").join("; "));
+
+    const validFinalLosers = new Set<string>();
+    for (const match of matches) {
+      if (match.stage !== "final" || match.status !== "completed" || !match.winnerSeasonTeamRef) continue;
+      validFinalLosers.add(match.winnerSeasonTeamRef === match.homeSeasonTeamRef ? match.awaySeasonTeamRef : match.homeSeasonTeamRef);
+    }
+    const mandatoryAward = (type: "champions" | "runner_up"): string | null => {
+      const records = db.awards.filter((award) => award.seasonRef === id && award.awardType === type);
+      if (records.length !== 1 || records[0].recipients.length !== 1) return null;
+      const recipient = records[0].recipients[0];
+      if (!recipient || recipient.recipientType !== "season_team" || recipient.playerRef) return null;
+      const team = db.seasonTeams.find((item) => item._id === recipient.seasonTeamRef && item.seasonRef === id);
+      if (!team) return null;
+      const eligible = team.status === "registered" || team.status === "active" || (type === "runner_up" && validFinalLosers.has(team._id));
+      return eligible ? team._id : null;
+    };
+    const champion = mandatoryAward("champions");
+    const runnerUp = mandatoryAward("runner_up");
+    if (!champion) fail(422, "Champion not assigned to one eligible participating SeasonTeam");
+    if (!runnerUp) fail(422, "Runner-up not assigned to one eligible participating SeasonTeam");
+    if (champion === runnerUp) fail(422, "Champion and Runner-up must be different participating teams");
+
+    if (db.auctionLots.some((lot) => lot.seasonRef === id && lot.auctionStatus === "pending"))
       fail(422, "Pending auction lots must be resolved before completion");
+
+    const completedAt = now();
+    for (const seasonTeam of db.seasonTeams) {
+      if (seasonTeam.seasonRef !== id || seasonTeam.status !== "active") continue;
+      seasonTeam.participationHistory ??= [];
+      seasonTeam.participationHistory.push({
+        fromStatus: "active",
+        toStatus: "completed",
+        reason: "Season completed.",
+        changedAt: completedAt,
+      });
+      seasonTeam.status = "completed";
+      seasonTeam.updatedAt = completedAt;
+    }
     season.status = "completed";
-    season.updatedAt = now();
+    season.updatedAt = completedAt;
     commitSeasonDb(db);
     return ok("Season completed", season as unknown as Season);
   },
