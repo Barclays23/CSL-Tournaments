@@ -181,13 +181,13 @@ export function GoalManagementDrawer({
           </div>
           <label className="mt-3 block text-sm">Match period
             <select className={fieldClass("gold", "mt-1 w-full")} required value={period ?? ""} onChange={(event) => { const value = event.target.value as MatchTimedPeriod | ""; onPeriodChange(value || null); }}>
-              <option value="">{goalType === "committee_decision" ? "No minute recorded" : "Select a completed period"}</option>
+              <option value="">Select a completed period</option>
               {periodOptions.map((value) => <option key={value} value={value}>{getPeriodLabel(value)}</option>)}
             </select>
           </label>
           <div className="mt-3 grid grid-cols-2 gap-3">
             <label className="block text-sm">Match minute
-              <input className={fieldClass("gold", "mt-1 w-full")} type="number" min={1} step={1} required={goalType !== "committee_decision" || Boolean(period)} value={minute} onChange={(event) => onMinuteChange(Number(event.target.value))} />
+              <input className={fieldClass("gold", "mt-1 w-full")} type="number" min={1} step={1} required value={minute} onChange={(event) => onMinuteChange(Number(event.target.value))} />
             </label>
             <label className="block text-sm">Added / stoppage minutes
               <input className={fieldClass("gold", "mt-1 w-full disabled:opacity-50")} type="number" min={0} step={1} value={addedMinutes} disabled={!period || !stoppageTimeAllowed} onChange={(event) => onAddedMinutesChange(Number(event.target.value))} />
