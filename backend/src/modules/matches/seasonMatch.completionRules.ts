@@ -5,7 +5,7 @@ import type { SeasonPointsRules } from "../seasons/season.types.js";
 export type MatchCompletionInput = Pick<
   SeasonMatchFields,
   "status" | "stage" | "homeSeasonTeamRef" | "awaySeasonTeamRef" | "goals" | "penaltyShootout"
-> & Partial<Pick<SeasonMatchFields,"phase"|"tieBreakingRules">>;
+> & Partial<Pick<SeasonMatchFields,"phase"|"tieBreakingRules"|"winnerSeasonTeamRef"|"tossDecision"|"resolution">>;
 
 export interface MatchScore {
   homeScore: number;
@@ -185,9 +185,35 @@ export function calculateCompletedMatchWinner(
 ): string | null {
   if (match.status !== "completed") return null;
 
-  const score = deriveMatchScore(match);
   const homeId = String(match.homeSeasonTeamRef);
   const awayId = String(match.awaySeasonTeamRef);
+
+  if (match.tossDecision) {
+    const tossWinner = referenceId(match.tossDecision.winnerSeasonTeamRef);
+    if (!tossWinner || (tossWinner !== homeId && tossWinner !== awayId)) {
+      throw new AppError("The recorded Toss winner must be one of the participating teams.", 409, "MATCH_TOSS_WINNER_INVALID");
+    }
+    if (referenceId(match.winnerSeasonTeamRef) !== tossWinner) {
+      throw new AppError("The match winner does not match the recorded Toss winner. Correct the Toss decision through an audited workflow before changing this result.", 409, "MATCH_TOSS_WINNER_CONFLICT");
+    }
+    return tossWinner;
+  }
+
+  const score = deriveMatchScore(match);
+  if (match.resolution?.decision === "official_result") {
+    const official = match.resolution.officialResult;
+    if (!official || ![official.homeScore, official.awayScore].every((value) => Number.isSafeInteger(value) && value >= 0)) {
+      throw new AppError("The saved Official Result score is missing or invalid.", 409, "OFFICIAL_RESULT_SCORE_INVALID");
+    }
+    if (official.homeScore !== score.homeScore || official.awayScore !== score.awayScore) {
+      throw new AppError("The saved Official Result score does not match the preserved match goal events.", 409, "OFFICIAL_RESULT_SCORE_MISMATCH");
+    }
+    if (match.stage !== "group" && official.homeScore === official.awayScore) {
+      throw new AppError("A completed knockout Official Result must have exactly one winner.", 409, "KNOCKOUT_OFFICIAL_RESULT_REQUIRES_WINNER");
+    }
+    if (official.homeScore === official.awayScore) return null;
+    return official.homeScore > official.awayScore ? homeId : awayId;
+  }
 
   if (match.stage === "group") {
     if (!pointsRules

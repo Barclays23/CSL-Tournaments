@@ -78,6 +78,16 @@ test("Toss is rejected for an abandoned match with a non-pending resolution", ()
   }), tied), false);
 });
 
+test("Toss is rejected when the clock start timestamp is still set even if isRunning is false", () => {
+  assert.equal(isTossDecisionEligible(fixture({ clock: { ...fixture().clock, clockStartedAt: new Date("2026-12-01T12:00:00.000Z") } }), tied), false);
+});
+
+test("Toss is rejected when a live match already has a final resolution", () => {
+  for (const decision of ["official_result", "void", "replay", "reschedule"] as const) {
+    assert.equal(isTossDecisionEligible(fixture({ resolution: { decision } as never }), tied), false);
+  }
+});
+
 test("Toss is rejected for a completed shootout and for group matches", () => {
   assert.equal(isTossDecisionEligible(fixture({
     penaltyShootout: { status: "completed" } as never,
