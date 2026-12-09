@@ -560,8 +560,15 @@ test("rescheduling accepts a past kickoff inside the season window but still rej
   assert.equal(response.status, "scheduled");
   assert.equal(harness.document().kickoffAt.getTime(), pastInSeasonKickoff.getTime());
 
+  const unchangedHarness = makeHarness(createMatch({
+    status: "postponed",
+    kickoffAt: pastInSeasonKickoff,
+  }), {
+    startDate: new Date("2026-12-01T00:00:00.000Z"),
+    endDate: new Date("2026-12-15T00:00:00.000Z"),
+  });
   await assert.rejects(
-    () => harness.service.reschedule(matchId, { kickoffAt: pastInSeasonKickoff }, actorId),
+    () => unchangedHarness.service.reschedule(matchId, { kickoffAt: pastInSeasonKickoff }, actorId),
     (error: unknown) => error instanceof AppError && error.errorCode === "RESCHEDULE_KICKOFF_UNCHANGED",
   );
 });
