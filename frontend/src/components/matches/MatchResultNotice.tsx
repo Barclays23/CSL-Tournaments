@@ -18,7 +18,7 @@ function teamName(value: unknown): string {
 export interface MatchResultNoticeData {
   title: string;
   reason: string;
-  kind: "toss" | "official" | "interruption";
+  kind: "toss" | "official" | "interruption" | "void";
   finalScore?: string;
   winner?: string;
 }
@@ -33,6 +33,9 @@ export function getMatchResultNoticeData(match: SeasonMatch): MatchResultNoticeD
   if (match.resolution?.decision === "official_result") {
     const score = match.resolution.officialResult;
     return { title: "Official Result · Committee Decision", reason: match.resolution.reason, kind: "official", ...(score ? { finalScore: `${score.homeScore} – ${score.awayScore}` } : {}) };
+  }
+  if (match.resolution?.decision === "void") {
+    return { title: "Match Voided", reason: match.resolution.reason, kind: "void" };
   }
   if (match.status !== "cancelled" && match.status !== "abandoned") return null;
   if (match.resolution && match.resolution.decision !== "pending") return null;
@@ -49,7 +52,7 @@ export function getMatchResultNoticeData(match: SeasonMatch): MatchResultNoticeD
 export function MatchResultNotice({ match }: { match: SeasonMatch }) {
   const notice = getMatchResultNoticeData(match);
   if (!notice) return null;
-  const tone = notice.kind === "interruption"
+  const tone = notice.kind === "interruption" || notice.kind === "void"
     ? "border-warning/30 bg-warning/10 text-warning"
     : "border-gold/35 bg-gold/10 text-gold";
 
