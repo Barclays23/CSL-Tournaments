@@ -588,6 +588,7 @@ export function SeasonMatchDetailsPage(props: {
         onOpenShootout={() => setShootoutOpen(true)}
       />
 
+      {/* For Match Events Manipulation (Add/Edit Goal, Card) */}
       {canAccessAdminTools ? (
         <MatchDetailDrawers
           goalProps={{
@@ -755,6 +756,7 @@ export function SeasonMatchDetailsPage(props: {
         />
       ) : null}
 
+      {/* For Fixture Manipulation (Edit Fixture) */}
       {canAccessAdminTools ? (
         <MatchFixtureEditDrawer
           open={editing}
