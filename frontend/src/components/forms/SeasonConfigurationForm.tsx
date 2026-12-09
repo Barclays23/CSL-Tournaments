@@ -191,7 +191,7 @@ export function SeasonConfigurationFields({
             {(!value.knockoutStages.includes("final") || (value.thirdPlaceMatchEnabled && !value.knockoutStages.includes("semi_final"))) ?
               <p className="mt-2 text-xs text-danger">Final must be selected. Third-place match requires Semi-Final.</p> : null}
           </div>
-          <ToggleField label="Home and away fixtures" description="Allow up to two meetings between a team pair, with the return fixture reversing home and away." checked={value.homeAndAwayFixtures} disabled={matchDisabled}
+          <ToggleField label="Home and away fixtures" description="Allow up to two meetings in the group stage, with the return fixture reversing home and away. Knockout stages always use single-leg fixtures." checked={value.homeAndAwayFixtures} disabled={matchDisabled}
             onChange={(next) => onChange("homeAndAwayFixtures", next)} />
         </div>
         {mode === "edit" && matchRulesLocked ? <p className="mt-3 text-xs text-muted">Competition format is locked because fixtures already exist.</p> : null}

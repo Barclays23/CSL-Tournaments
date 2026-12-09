@@ -155,7 +155,7 @@ export function MatchResolutionSection({ seasonId, match, isAdmin, onMatchUpdate
       toast.success("Committee decision saved");
     } catch (reason) {
       const message = reason instanceof Error ? reason.message : "Unable to save the committee decision.";
-      reportError(message, isScheduleDecision ? "schedule" : decision === "official_result" ? "official_result" : "general");
+      reportError(message, isScheduleDecision ? "schedule" : decision === "official_result" ? "official_result" : "void");
       toast.error(message);
     } finally {
       setSaving(false);
@@ -202,6 +202,7 @@ export function MatchResolutionSection({ seasonId, match, isAdmin, onMatchUpdate
   ) : null;
   const scheduleErrorBox = errorScope === "schedule" ? errorBox : null;
   const officialResultErrorBox = errorScope === "official_result" ? errorBox : null;
+  const voidErrorBox = errorScope === "void" ? errorBox : null;
   const sharedErrorBox = errorScope === "reason" || errorScope === "general" ? errorBox : null;
 
   const changeDecision = (nextDecision: Decision) => {
@@ -480,9 +481,12 @@ export function MatchResolutionSection({ seasonId, match, isAdmin, onMatchUpdate
                   ) : null}
 
                   {decision === "void" ? (
+                    <>
+                    {voidErrorBox}
                     <p className={"rounded-xl border p-3 text-xs " + t.note}>
                       This fixture will not award points, goals, matches played or player statistics.
                     </p>
+                    </>
                   ) : null}
 
                   <label className="grid gap-1.5 text-sm">
