@@ -515,6 +515,9 @@ export class SeasonMatchService implements ISeasonMatchService {
     const changes = loser ? [{ seasonTeamId: loser, reason: knockoutEliminationReason(match.stage, match.matchNumber) + " Decision: Toss." }] : [];
     return this.persistOperation(match, {
       status: "completed",
+      phase: "full_time",
+      clock: { ...match.clock, isRunning: false, clockStartedAt: null },
+      resolution: null,
       winnerSeasonTeamRef: new Types.ObjectId(input.winnerSeasonTeamRef),
       tossDecision: { decision: "toss", winnerSeasonTeamRef: new Types.ObjectId(input.winnerSeasonTeamRef), reason, decidedAt: new Date(), decidedBy: actorRef },
     }, "toss_decision", actor, reason, false, false, undefined, changes);
@@ -1097,6 +1100,7 @@ export class SeasonMatchService implements ISeasonMatchService {
     if (!existing)
       throw new AppError("Match not found", 404, "MATCH_NOT_FOUND");
     if (existing.status !== "completed") throw new AppError("Only Completed matches can use the correction workflow", 409, "MATCH_NOT_COMPLETED");
+    if (existing.tossDecision) throw new AppError("This match was decided by Toss. Ordinary score and goal-event correction is disabled so the recorded Toss winner cannot become inconsistent. A separate audited Toss-correction workflow is required.", 409, "MATCH_TOSS_CORRECTION_NOT_ALLOWED");
     if (existing.resolution?.decision === "official_result") throw new AppError("Official committee results cannot be changed through goal-event correction. Use a dedicated audited official-result correction workflow.", 409, "OFFICIAL_RESULT_CORRECTION_NOT_ALLOWED");
     const season = await this._seasonMatchRepo.findSeason(String(existing.seasonRef));
     if (!season)

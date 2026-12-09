@@ -10,9 +10,10 @@ export function isTossDecisionEligible(
   score: { homeScore: number; awayScore: number },
 ): boolean {
   if (match.stage === "group" || match.winnerSeasonTeamRef || match.tossDecision) return false;
-  if (!match.actualStartedAt || match.clock.isRunning || score.homeScore !== score.awayScore) return false;
+  if (!match.actualStartedAt || match.clock.isRunning || match.clock.clockStartedAt !== null || score.homeScore !== score.awayScore) return false;
   if (match.status !== "live" && match.status !== "abandoned") return false;
   if (match.status === "abandoned" && match.resolution?.decision !== "pending") return false;
+  if (match.status === "live" && match.resolution?.decision && !["pending", "resume"].includes(match.resolution.decision)) return false;
   if (match.penaltyShootout?.status === "completed") return false;
   if (match.phase === "regular_full_time") {
     return !match.tieBreakingRules.extraTime.isAllowed && !match.tieBreakingRules.penaltyShootout.isAllowed;

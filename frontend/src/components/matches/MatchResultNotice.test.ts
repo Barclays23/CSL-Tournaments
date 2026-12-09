@@ -10,6 +10,8 @@ function match(overrides: Record<string, unknown> = {}) {
     resolution: null,
     resolutionHistory: [],
     tossDecision: null,
+    homeSeasonTeamRef: { _id: "team-a", displayName: "Home Team", logoSnapshot: null, team: null },
+    awaySeasonTeamRef: { _id: "team-b", displayName: "Away Team", logoSnapshot: null, team: null },
     ...overrides,
   } as unknown as SeasonMatch;
 }
@@ -40,7 +42,15 @@ test("Toss reason takes priority over any earlier interruption or official resul
     status: "completed",
     resolution: { decision: "official_result", reason: "Old official ruling" },
     tossDecision: { decision: "toss", winnerSeasonTeamRef: "team-a", reason: "Toss decided the winner", decidedAt: "2026-12-01T12:00:00.000Z", decidedBy: "admin-1" },
-  })), { title: "Decided by Toss", reason: "Toss decided the winner", kind: "toss" });
+  })), { title: "Decided by Toss", reason: "Toss decided the winner", kind: "toss", winner: "Home Team" });
+});
+
+test("a final Void decision displays its own reason instead of an unresolved interruption", () => {
+  assert.deepEqual(getMatchResultNoticeData(match({
+    status: "cancelled",
+    resolution: { decision: "void", reason: "Committee confirmed the fixture is not required" },
+    resolutionHistory: [{ status: "cancelled", reason: "Venue became unavailable", decidedAt: "2026-12-01T12:00:00.000Z" }],
+  })), { title: "Match Voided", reason: "Committee confirmed the fixture is not required", kind: "void" });
 });
 
 test("approved continuation, replay and normal completed matches do not show stale reasons", () => {

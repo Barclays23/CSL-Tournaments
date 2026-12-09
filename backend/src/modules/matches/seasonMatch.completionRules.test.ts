@@ -41,7 +41,7 @@ function completedMatch(
   | "goals"
   | "penaltyShootout"
 > &
-  Partial<Pick<SeasonMatchFields, "phase" | "tieBreakingRules">> {
+  Partial<Pick<SeasonMatchFields, "phase" | "tieBreakingRules" | "winnerSeasonTeamRef" | "tossDecision" | "resolution">> {
   const stage = overrides.stage ?? "group";
   return {
     status: "completed",
@@ -77,6 +77,42 @@ function getErrorCode(work: () => unknown, code: string): void {
     (error: unknown) => error instanceof AppError && error.errorCode === code,
   );
 }
+
+test("Toss decision is the authoritative winner and inconsistent winner references are rejected", () => {
+  const decision = {
+    decision: "toss" as const,
+    winnerSeasonTeamRef: home,
+    reason: "Committee Toss decision",
+    decidedAt: new Date("2026-12-01T12:00:00.000Z"),
+    decidedBy: player,
+  };
+  const tossMatch = completedMatch({
+    stage: "final",
+    goals: [normalGoal(home), normalGoal(away)],
+    winnerSeasonTeamRef: home,
+    tossDecision: decision,
+    tieBreakingRules: { extraTime: { isAllowed: false, durationMinutes: 10 }, penaltyShootout: { isAllowed: false } },
+  });
+  assert.equal(calculateCompletedMatchWinner(tossMatch, matchRules, pointsRules), String(home));
+  getErrorCode(() => calculateCompletedMatchWinner({ ...tossMatch, winnerSeasonTeamRef: away }, matchRules, pointsRules), "MATCH_TOSS_WINNER_CONFLICT");
+});
+
+test("saved Official Result snapshot is used and must agree with preserved goal events", () => {
+  const officialMatch = completedMatch({
+    stage: "group",
+    goals: [normalGoal(home), normalGoal(away)],
+    resolution: {
+      decision: "official_result",
+      reason: "Committee decision",
+      decidedAt: new Date("2026-12-01T12:00:00.000Z"),
+      decidedBy: player,
+      officialResult: { homeScore: 1, awayScore: 1 },
+      scheduledAt: null,
+    },
+  });
+  assert.equal(calculateCompletedMatchWinner(officialMatch, matchRules, pointsRules), null);
+  getErrorCode(() => calculateCompletedMatchWinner({ ...officialMatch, resolution: { ...officialMatch.resolution!, officialResult: { homeScore: 2, awayScore: 1 } } }, matchRules, pointsRules), "OFFICIAL_RESULT_SCORE_MISMATCH");
+});
 
 test("valid group-stage completion calculates the winner from recorded goal events", () => {
   const winner = calculateCompletedMatchWinner(

@@ -52,7 +52,7 @@ export function MatchOperationsPanel({
     isAdmin &&
     (match.status === "live" || canCorrectInterruptedAttempt) &&
     Boolean(match.actualStartedAt);
-  const showCompletedCorrection = isAdmin && match.status === "completed" && match.resolution?.decision !== "official_result";
+  const showCompletedCorrection = isAdmin && match.status === "completed" && match.resolution?.decision !== "official_result" && !match.tossDecision;
   const tabs: { value: OperationsTab; label: string; tone: Tone }[] = [
     { value: "status&clock", label: "Status & Clock", tone: "success" },
   ];
@@ -75,6 +75,12 @@ export function MatchOperationsPanel({
   return (
     <>
       <MatchFixtureBanner match={match} className="mt-4" />
+      {isAdmin && match.status === "completed" && match.tossDecision ? (
+        <aside className="mt-3 rounded-xl border border-gold/30 bg-gold/5 px-4 py-3 text-sm text-fg" role="status">
+          <p className="font-semibold">Toss-decided result is protected</p>
+          <p className="mt-1 text-muted">This match was decided by Toss. Ordinary score and goal-event correction is disabled so the recorded Toss winner cannot become inconsistent. A separate audited Toss-correction workflow is not currently available.</p>
+        </aside>
+      ) : null}
 
       <div className="mt-4">
         <Tabs

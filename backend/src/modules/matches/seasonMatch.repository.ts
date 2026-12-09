@@ -500,6 +500,7 @@ export class SeasonMatchRepository {
         if (!latest) return null;
         throw new AppError("This completed match changed while the correction was being prepared. Refresh and try again.", 409, "MATCH_CORRECTION_CONFLICT");
       }
+      if (current.tossDecision) throw new AppError("This match was decided by Toss. Ordinary score and goal-event correction is disabled; a separate audited Toss-correction workflow is required.", 409, "MATCH_TOSS_CORRECTION_NOT_ALLOWED");
 
       const correctionChangesWinner = current.stage !== "group"
         && String(current.winnerSeasonTeamRef ?? "") !== String(winnerSeasonTeamRef ?? "");

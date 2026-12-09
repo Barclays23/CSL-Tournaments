@@ -287,6 +287,28 @@ test("ordinary goal CRUD and generic updates remain unavailable for completed ma
   );
 });
 
+test("ordinary completed-match correction is rejected for a Toss-decided match without clearing its decision", async () => {
+  const tossMatch = completedMatch({
+    stage: "final",
+    groupRef: null,
+    winnerSeasonTeamRef: new Types.ObjectId(ids.home),
+    tossDecision: {
+      decision: "toss",
+      winnerSeasonTeamRef: new Types.ObjectId(ids.home),
+      reason: "Recorded Toss winner",
+      decidedAt: new Date("2026-10-01T13:00:00.000Z"),
+      decidedBy: new Types.ObjectId(ids.admin),
+    },
+  });
+  const { service } = serviceFor(tossMatch);
+  await assert.rejects(
+    () => service.correctCompletedMatch(ids.match, { reason: "Change the result", goals: [], penaltyShootout: null }, ids.admin),
+    (error: unknown) => error instanceof AppError && error.errorCode === "MATCH_TOSS_CORRECTION_NOT_ALLOWED",
+  );
+  assert.equal(String(tossMatch.tossDecision?.winnerSeasonTeamRef), ids.home);
+  assert.equal(String(tossMatch.winnerSeasonTeamRef), ids.home);
+});
+
 function completedCard(
   overrides: Partial<NonNullable<SeasonMatchEntity["cards"]>[number]> = {},
 ) {

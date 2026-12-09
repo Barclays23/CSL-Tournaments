@@ -8,7 +8,7 @@ import { AuctionLotModel } from "../auctionLots/auctionLot.model.js";
 import { SeasonMatchModel } from "../matches/seasonMatch.model.js";
 import { TeamModel } from "../teams/team.model.js";
 import { SeasonAwardModel } from "../seasonAwards/seasonAward.model.js";
-import { getSeasonCompletionBlockers } from "./season.completion.js";
+import { getSeasonCompletionBlockers, getSeasonTeamCompletionIds } from "./season.completion.js";
 import { getAuctionCompletionBlockers, getAuctionStartBlockers } from "./auction.completion.js";
 import type { CreateSeasonDto } from "./season.dto.js";
 import type { SeasonTeamEntity, SeasonTeamFields } from "../seasonTeams/seasonTeam.types.js";
@@ -167,6 +167,15 @@ export class SeasonRepository implements ISeasonRepository {
         ]);
         const blockers = getSeasonCompletionBlockers({ matches, seasonTeams, awards, pendingAuctionLots });
         if (blockers.length) { result = { season: null, blockers }; return; }
+        const completedAt = new Date();
+        const teamsToComplete = getSeasonTeamCompletionIds({ matches, seasonTeams, awards, pendingAuctionLots });
+        if (teamsToComplete.length) {
+          await SeasonTeamModel.updateMany(
+            { _id: { $in: teamsToComplete.map((teamId) => new Types.ObjectId(teamId)) }, seasonRef: season._id, status: "active" },
+            { $set: { status: "completed" }, $push: { participationHistory: { fromStatus: "active", toStatus: "completed", reason: "Season completed.", changedAt: completedAt } } },
+            { session, runValidators: true },
+          ).exec();
+        }
         const completed = await SeasonModel.findOneAndUpdate({ _id: season._id, status: "active", auctionLifecycleStatus: "completed" }, { $set: { status: "completed" } }, { session, returnDocument: "after" }).lean<SeasonEntity>().exec();
         result = { season: completed, blockers: [] };
       });

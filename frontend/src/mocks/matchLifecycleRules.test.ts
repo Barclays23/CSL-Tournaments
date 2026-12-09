@@ -92,6 +92,17 @@ function awaitScore(match: Parameters<typeof calculateMockCompletedWinner>[0]) {
   return deriveMockMatchScore(match, failure);
 }
 
+test("mock completed result uses the recorded Toss winner and rejects mismatched winner fields", () => {
+  const match = {
+    status: "completed" as const, stage: "final", homeSeasonTeamRef: home, awaySeasonTeamRef: away,
+    goals: [normalGoal(home), normalGoal(away)], penaltyShootout: null, winnerSeasonTeamRef: home,
+    tossDecision: { winnerSeasonTeamRef: home },
+  };
+  assert.equal(calculateMockCompletedWinner(match, season(), failure), home);
+  assert.throws(() => calculateMockCompletedWinner({ ...match, winnerSeasonTeamRef: away }, season(), failure),
+    (error: unknown) => isMockError(error, 409, "MATCH_TOSS_WINNER_CONFLICT"));
+});
+
 test("knockout tied result requires a valid completed shootout and derives its winner", () => {
   const match={status:"completed" as const,stage:"final",homeSeasonTeamRef:home,awaySeasonTeamRef:away,goals:[],tieBreakingRules:{extraTime:{isAllowed:false,durationMinutes:10},penaltyShootout:{isAllowed:true}},penaltyShootout:{status:"completed" as const,homeTeamScore:4,awayTeamScore:3,kicks:[]}};
   assert.equal(calculateMockCompletedWinner(match, season(), failure), home);

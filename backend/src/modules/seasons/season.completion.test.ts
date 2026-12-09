@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { getSeasonCompletionBlockers, type SeasonCompletionSnapshot } from "./season.completion.js";
+import { getSeasonCompletionBlockers, getSeasonTeamCompletionIds, type SeasonCompletionSnapshot } from "./season.completion.js";
 
 const home = "507f1f77bcf86cd799439011";
 const away = "507f1f77bcf86cd799439012";
@@ -12,6 +12,16 @@ const base = (): SeasonCompletionSnapshot => ({
     { awardType: "runner_up", recipients: [{ recipientType: "season_team", seasonTeamRef: away, playerRef: null }] },
   ],
   pendingAuctionLots: 0,
+});
+
+test("only Active SeasonTeams are marked Completed; eliminated and withdrawn teams remain unchanged", () => {
+  const snapshot = base();
+  snapshot.seasonTeams.push(
+    { _id: "507f1f77bcf86cd799439013", status: "eliminated" },
+    { _id: "507f1f77bcf86cd799439014", status: "withdrawn" },
+    { _id: "507f1f77bcf86cd799439015", status: "registered" },
+  );
+  assert.deepEqual(getSeasonTeamCompletionIds(snapshot), [home]);
 });
 
 test("league season can complete without a Final fixture", () => {
@@ -31,10 +41,20 @@ test("scheduled, postponed, live and abandoned matches block completion", () => 
   ]);
 });
 
-test("cancelled matches are terminal and do not require a knockout winner", () => {
+test("cancelled or abandoned matches block completion until an audited Void decision is recorded", () => {
   const snapshot = base();
-  snapshot.matches.push({ matchNumber: 2, stage: "final", status: "cancelled", homeSeasonTeamRef: home, awaySeasonTeamRef: away, winnerSeasonTeamRef: null });
+  snapshot.matches.push({ matchNumber: 2, stage: "group", status: "cancelled", homeSeasonTeamRef: home, awaySeasonTeamRef: away, winnerSeasonTeamRef: null, resolution: { decision: "pending" } });
+  assert.ok(getSeasonCompletionBlockers(snapshot).some((message) => message.includes("cancelled match(es) remaining")));
+  snapshot.matches[1].resolution = { decision: "void" };
   assert.deepEqual(getSeasonCompletionBlockers(snapshot), []);
+  snapshot.matches[1].status = "abandoned";
+  assert.deepEqual(getSeasonCompletionBlockers(snapshot), []);
+});
+
+test("Void resolution cannot be used to bypass a knockout winner requirement", () => {
+  const snapshot = base();
+  snapshot.matches.push({ matchNumber: 2, stage: "final", status: "cancelled", homeSeasonTeamRef: home, awaySeasonTeamRef: away, winnerSeasonTeamRef: null, resolution: { decision: "void" } });
+  assert.ok(getSeasonCompletionBlockers(snapshot).some((message) => message.includes("Void resolution is only valid")));
 });
 
 test("completed knockout matches require a winner who participated", () => {
