@@ -2237,6 +2237,118 @@ export const seasonPreviewRepository = {
     return ok("Match decided by Toss", populatedSeasonMatch(db, match));
   },
 
+  async reopenOfficialResult(
+    seasonId: string,
+    matchId: string,
+    input: import("@/types/seasonMatch.types").ReopenOfficialResultWrite,
+  ) {
+    requireAdmin();
+    const db = readSeasonDb();
+    const season = seasonById(db, seasonId);
+    assertActiveSeasonForMatchOperations(season, "Official Result reopening");
+    const match = db.matches.find(item => item._id === matchId && item.seasonRef === seasonId);
+    if (!match) return fail(404, "Season fixture not found", "MATCH_NOT_FOUND");
+    assertMockGroupStageOpen(db, match);
+    if (match.status !== "completed" || match.resolution?.decision !== "official_result")
+      fail(409, "Only a settled Official Result can be reopened.", "OFFICIAL_RESULT_REOPEN_NOT_ALLOWED");
+    const reason = input.reason.trim();
+    if (reason.length < 3 || reason.length > 1000)
+      fail(422, "Enter a reopening reason between 3 and 1000 characters.", "OFFICIAL_RESULT_REOPEN_REASON_REQUIRED");
+    const actor = readSession()?._id;
+    if (!actor) fail(401, "An authenticated administrator is required.", "UNAUTHENTICATED");
+    const interruption = match.resolutionHistory?.at(-1);
+    const previousAudit = match.auditHistory?.at(-1);
+    const previousSnapshot = previousAudit?.previousValue;
+    if (
+      !interruption
+      || (interruption.status !== "cancelled" && interruption.status !== "abandoned")
+      || previousAudit?.action !== "status_change"
+      || previousSnapshot?.status !== interruption.status
+      || previousAudit.newValue.status !== "completed"
+      || !previousSnapshot.clock
+      || previousSnapshot.actualStartedAt === undefined
+    ) fail(409, "The original interrupted match state cannot be verified. Reopening was blocked.", "OFFICIAL_RESULT_REOPEN_HISTORY_MISSING");
+
+    let restoreLoser: { team: (typeof db.seasonTeams)[number]; status: "registered" | "active"; eliminationReason: string } | null = null;
+    if (match.stage !== "group" && match.winnerSeasonTeamRef) {
+      const stageOrder: Record<import("@/types/seasonMatch.types").SeasonMatchStage, number> = {
+        group: 0, round_of_16: 1, quarter_final: 2, semi_final: 3, third_place: 4, final: 5,
+      };
+      const downstreamStages = (["round_of_16", "quarter_final", "semi_final", "third_place", "final"] as const)
+        .filter(stage => stageOrder[stage] > stageOrder[match.stage]);
+      const dependent = db.matches.find(item =>
+        item.seasonRef === seasonId
+        && item._id !== match._id
+        && downstreamStages.includes(item.stage as typeof downstreamStages[number])
+        && ([item.homeSeasonTeamRef, item.awaySeasonTeamRef].some(id => id === match.homeSeasonTeamRef || id === match.awaySeasonTeamRef)),
+      );
+      if (dependent) fail(409, "A later knockout fixture already depends on one of this match's teams. Resolve the dependent fixture first.", "OFFICIAL_RESULT_REOPEN_AFFECTS_DOWNSTREAM_FIXTURES");
+      if (match.stage === "final" && db.awards.some(award =>
+        award.seasonRef === seasonId
+        && ["champions", "runner_up"].includes(award.awardType)
+        && (award.recipients ?? []).some(recipient => recipient.seasonTeamRef === match.homeSeasonTeamRef || recipient.seasonTeamRef === match.awaySeasonTeamRef),
+      )) fail(409, "Reassign Champion or Runner-up awards before reopening the Final result.", "OFFICIAL_RESULT_REOPEN_AWARD_CONFLICT");
+      const loserId = mockKnockoutLoser(match, match.winnerSeasonTeamRef);
+      if (loserId) {
+        const eliminationReason = mockKnockoutEliminationReason(match);
+        const loser = db.seasonTeams.find(team => team._id === loserId && team.seasonRef === seasonId);
+        const lastHistory = loser?.participationHistory?.at(-1);
+        if (!loser || loser.status !== "eliminated" || lastHistory?.toStatus !== "eliminated" || lastHistory.reason !== eliminationReason || (lastHistory.fromStatus !== "registered" && lastHistory.fromStatus !== "active"))
+          fail(409, "The previous knockout elimination history has changed. This result cannot be safely reopened.", "OFFICIAL_RESULT_REOPEN_ELIMINATION_CONFLICT");
+        restoreLoser = { team: loser, status: lastHistory.fromStatus, eliminationReason };
+      }
+    }
+
+    const previous = mockMatchAuditSnapshot(match);
+    const timestamp = now();
+    const previousDecision = match.resolution;
+    const fromStatus = match.status;
+    match.status = interruption.status;
+    match.phase = previousSnapshot.phase ?? null;
+    match.actualStartedAt = previousSnapshot.actualStartedAt;
+    match.clock = {
+      ...previousSnapshot.clock,
+      periodElapsedSecondsByPeriod: { ...previousSnapshot.clock.periodElapsedSecondsByPeriod },
+    };
+    match.winnerSeasonTeamRef = null;
+    match.resolution = {
+      decision: "pending",
+      reason: interruption.reason,
+      decidedAt: null,
+      decidedBy: null,
+      officialResult: null,
+      scheduledAt: null,
+    };
+    match.officialResultReopenHistory ??= [];
+    match.officialResultReopenHistory.push({
+      previousDecision: {
+        reason: previousDecision.reason,
+        decidedAt: previousDecision.decidedAt!,
+        decidedBy: previousDecision.decidedBy!,
+        officialResult: { ...previousDecision.officialResult! },
+      },
+      reason,
+      reopenedAt: timestamp,
+      reopenedBy: actor,
+    });
+    if (restoreLoser) {
+      restoreLoser.team.status = restoreLoser.status;
+      restoreLoser.team.participationHistory ??= [];
+      restoreLoser.team.participationHistory.push({
+        fromStatus: "eliminated",
+        toStatus: restoreLoser.status,
+        reason: "Official Result reopened: reversed " + restoreLoser.eliminationReason,
+        changedAt: timestamp,
+      });
+      restoreLoser.team.updatedAt = timestamp;
+    }
+    appendMockStatusHistory(match, fromStatus, interruption.status, reason, timestamp);
+    appendMockMatchAudit(match, "official_result_reopened", previous, reason, timestamp);
+    match.updatedAt = timestamp;
+    commitSeasonDb(db);
+    return ok("Official Result reopened", populatedSeasonMatch(db, match));
+  },
+
   async resolveSeasonMatch(
     seasonId: string,
     matchId: string,
