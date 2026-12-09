@@ -1664,13 +1664,13 @@ export class SeasonMatchService implements ISeasonMatchService {
         : null;
       if (start && day < start)
         throw new AppError(
-          "Fixture date is before the season start date",
+          "Fixture date should not be before the season start date",
           422,
           "FIXTURE_BEFORE_SEASON",
           { kickoffAt: "Choose a fixture date on or after " + start },
         );
       throw new AppError(
-        "Fixture date is after the season end date",
+        "Fixture date should not be after the season end date",
         422,
         "FIXTURE_AFTER_SEASON",
         { kickoffAt: "Choose a fixture date on or before " + end },
