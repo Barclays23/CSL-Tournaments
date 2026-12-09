@@ -20,6 +20,7 @@ import type { ResolveSeasonMatchWrite, SeasonMatch } from "@/types/seasonMatch.t
 import { refId } from "@/utils/refs";
 import { readTeam, TeamBadge } from "@/components/matches/MatchTeamBadge";
 import { MatchTossDecisionSection } from "@/components/matches/MatchTossDecisionSection";
+import { isResolutionErrorVisible, shouldClearResolutionError, type ResolutionErrorScope } from "./MatchResolutionSection.rules.js";
 
 type Decision = ResolveSeasonMatchWrite["decision"];
 
@@ -68,6 +69,18 @@ export function MatchResolutionSection({ seasonId, match, isAdmin, onMatchUpdate
   const [now, setNow] = useState(() => Date.now());
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
+  const [errorScope, setErrorScope] = useState<ResolutionErrorScope>("general");
+
+  const reportError = (message: string, scope: ResolutionErrorScope = "general") => {
+    setError(message);
+    setErrorScope(scope);
+  };
+  const clearError = (scope: ResolutionErrorScope) => {
+    if (errorScope === scope) {
+      setError("");
+      setErrorScope("general");
+    }
+  };
 
   const resolution = match.resolution ?? null;
   const isInterrupted = match.status === "cancelled" || match.status === "abandoned";
@@ -80,7 +93,7 @@ export function MatchResolutionSection({ seasonId, match, isAdmin, onMatchUpdate
     let active = true;
     getVenues("active")
       .then(response => { if (active) setVenues(response.data); })
-      .catch(reason => { if (active) setError(reason instanceof Error ? reason.message : "Unable to load active venues."); })
+      .catch(reason => { if (active) { setError(reason instanceof Error ? reason.message : "Unable to load active venues."); setErrorScope("general"); } })
       .finally(() => { if (active) setLoadingVenues(false); });
     return () => { active = false; };
   }, [canDecide]);
@@ -107,25 +120,25 @@ export function MatchResolutionSection({ seasonId, match, isAdmin, onMatchUpdate
   const submit = async () => {
     const normalizedReason = reason.trim();
     if (normalizedReason.length < 3) {
-      setError("Enter the committee decision reason (at least 3 characters).");
+      reportError("Enter the committee decision reason (at least 3 characters).", "reason");
       return;
     }
     let payload: ResolveSeasonMatchWrite;
     if (isScheduleDecision) {
       if (!kickoffAt || !venueRef) {
-        setError("Choose the restart date, time and an active venue.");
+        reportError("Choose the restart date, time and an active venue.", "schedule");
         return;
       }
       const date = new Date(kickoffAt);
       if (!Number.isFinite(date.getTime())) {
-        setError("Enter a valid restart date and time.");
+        reportError("Enter a valid restart date and time.", "schedule");
         return;
       }
       payload = { decision: decision as "reschedule" | "resume" | "replay", kickoffAt: date.toISOString(), venueRef, reason: normalizedReason };
     } else if (decision === "official_result") {
       const home = Number(homeScore), away = Number(awayScore);
       if (!Number.isSafeInteger(home) || home < 0 || !Number.isSafeInteger(away) || away < 0) {
-        setError("Official scores must be non-negative whole numbers.");
+        reportError("Official scores must be non-negative whole numbers.", "official_result");
         return;
       }
       payload = { decision, homeScore: home, awayScore: away, reason: normalizedReason };
@@ -134,6 +147,7 @@ export function MatchResolutionSection({ seasonId, match, isAdmin, onMatchUpdate
     }
     setSaving(true);
     setError("");
+    setErrorScope("general");
     try {
       const response = await resolveSeasonMatch(seasonId, match._id, payload);
       onMatchUpdated(response.data);
@@ -141,7 +155,7 @@ export function MatchResolutionSection({ seasonId, match, isAdmin, onMatchUpdate
       toast.success("Committee decision saved");
     } catch (reason) {
       const message = reason instanceof Error ? reason.message : "Unable to save the committee decision.";
-      setError(message);
+      reportError(message, isScheduleDecision ? "schedule" : decision === "official_result" ? "official_result" : "void");
       toast.error(message);
     } finally {
       setSaving(false);
@@ -151,13 +165,14 @@ export function MatchResolutionSection({ seasonId, match, isAdmin, onMatchUpdate
   const resume = async () => {
     setSaving(true);
     setError("");
+    setErrorScope("general");
     try {
       const response = await resumeResolvedSeasonMatch(seasonId, match._id);
       onMatchUpdated(response.data);
       toast.success("Match continuation started");
     } catch (reason) {
       const message = reason instanceof Error ? reason.message : "Unable to resume the match.";
-      setError(message);
+      reportError(message);
       toast.error(message);
     } finally {
       setSaving(false);
@@ -180,11 +195,33 @@ export function MatchResolutionSection({ seasonId, match, isAdmin, onMatchUpdate
     ]?.icon ?? ICONS.note;
   const rt = TONES[recordTone];
 
-  const errorBox = error ? (
+  const errorBox = error && isResolutionErrorVisible(errorScope, decision) ? (
     <p role="alert" className="rounded-xl border border-danger/40 bg-danger/10 p-3 text-sm font-semibold text-danger">
       {error}
     </p>
   ) : null;
+  const scheduleErrorBox = errorScope === "schedule" ? errorBox : null;
+  const officialResultErrorBox = errorScope === "official_result" ? errorBox : null;
+  const voidErrorBox = errorScope === "void" ? errorBox : null;
+  const sharedErrorBox = errorScope === "reason" || errorScope === "general" ? errorBox : null;
+
+  const changeDecision = (nextDecision: Decision) => {
+    if (nextDecision === decision) return;
+    if (shouldClearResolutionError(errorScope, decision, nextDecision)) {
+      setError("");
+      setErrorScope("general");
+    }
+    setDecision(nextDecision);
+    const nextIsSchedule = nextDecision === "reschedule" || nextDecision === "resume" || nextDecision === "replay";
+    if (!nextIsSchedule) {
+      setKickoffAt("");
+      setVenueRef(refId(match.venueRef) ?? "");
+    }
+    if (nextDecision !== "official_result") {
+      setHomeScore("0");
+      setAwayScore("0");
+    }
+  };
 
   return (
     <CollapsibleSection
@@ -330,7 +367,7 @@ export function MatchResolutionSection({ seasonId, match, isAdmin, onMatchUpdate
                       type="button"
                       role="radio"
                       aria-checked={selected}
-                      onClick={() => setDecision(option)}
+                      onClick={() => changeDecision(option)}
                       className={
                         "group relative flex flex-col items-start gap-2 rounded-2xl border p-3.5 text-left backdrop-blur-md transition-all hover:-translate-y-0.5 " +
                         (selected ? tone.cardOn + " shadow-glass" : tone.cardOff)
@@ -374,7 +411,10 @@ export function MatchResolutionSection({ seasonId, match, isAdmin, onMatchUpdate
                             type="datetime-local"
                             className={t.input}
                             value={kickoffAt}
-                            onChange={event => setKickoffAt(event.target.value)}
+                            onChange={event => {
+                              setKickoffAt(event.target.value);
+                              clearError("schedule");
+                            }}
                           />
                         </label>
                         <label className="grid gap-1.5 text-sm">
@@ -382,7 +422,10 @@ export function MatchResolutionSection({ seasonId, match, isAdmin, onMatchUpdate
                           <select
                             className={fieldClass(meta.tone, "min-h-11 w-full disabled:opacity-60")}
                             value={venueRef}
-                            onChange={event => setVenueRef(event.target.value)}
+                            onChange={event => {
+                              setVenueRef(event.target.value);
+                              clearError("schedule");
+                            }}
                             disabled={loadingVenues}
                           >
                             <option value="">Select Active Venue</option>
@@ -390,6 +433,7 @@ export function MatchResolutionSection({ seasonId, match, isAdmin, onMatchUpdate
                           </select>
                         </label>
                       </div>
+                      {scheduleErrorBox}
                       <p className={"rounded-xl border p-3 text-xs " + t.note}>
                         {decision === "resume"
                           ? "The saved score, events, match phase and clock are preserved. The match remains Abandoned until the approved restart time."
@@ -429,6 +473,7 @@ export function MatchResolutionSection({ seasonId, match, isAdmin, onMatchUpdate
                           />
                         </label>
                       </div>
+                      {officialResultErrorBox}
                       <p className={"rounded-xl border p-3 text-xs " + t.note}>
                         This score affects standings and team statistics. No artificial goal or scorer events are created.
                       </p>
@@ -436,9 +481,12 @@ export function MatchResolutionSection({ seasonId, match, isAdmin, onMatchUpdate
                   ) : null}
 
                   {decision === "void" ? (
-                    <p className={"rounded-xl border p-3 text-xs " + t.note}>
-                      This fixture will not award points, goals, matches played or player statistics.
-                    </p>
+                    <>
+                      {voidErrorBox}
+                      <p className={"rounded-xl border p-3 text-xs " + t.note}>
+                        This fixture will not award points, goals, matches played or player statistics.
+                      </p>
+                    </>
                   ) : null}
 
                   <label className="grid gap-1.5 text-sm">
@@ -446,14 +494,17 @@ export function MatchResolutionSection({ seasonId, match, isAdmin, onMatchUpdate
                     <Textarea
                       className={t.input}
                       value={reason}
-                      onChange={event => setReason(event.target.value)}
+                      onChange={event => {
+                        setReason(event.target.value);
+                        clearError("reason");
+                      }}
                       minLength={3}
                       maxLength={1000}
                       placeholder="Record the committee decision and reason"
                     />
                   </label>
 
-                  {errorBox}
+                  {sharedErrorBox}
 
                   <div className={"flex flex-wrap items-center justify-between gap-3 border-t pt-4 " + t.divider}>
                     <span className="text-xs text-muted">{reason.trim().length}/1000 · recorded permanently</span>

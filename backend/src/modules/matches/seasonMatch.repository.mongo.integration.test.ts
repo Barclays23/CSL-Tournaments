@@ -117,6 +117,44 @@ function rawMatch(stage: SeasonMatchFields["stage"] = "quarter_final", status: S
   };
 }
 
+function fixtureFields(
+  stage: SeasonMatchFields["stage"],
+  homeSeasonTeamRef: Types.ObjectId,
+  awaySeasonTeamRef: Types.ObjectId,
+  matchNumber: number,
+): SeasonMatchFields {
+  return {
+    seasonRef: ids.season,
+    matchNumber,
+    roundNumber: 1,
+    stage,
+    groupRef: null,
+    kickoffAt: new Date("2026-11-22T12:00:00.000Z"),
+    venueRef: ids.venue,
+    homeSeasonTeamRef,
+    awaySeasonTeamRef,
+    status: "scheduled",
+    matchDurationMinutes: 30,
+    tieBreakingRules: {
+      extraTime: { isAllowed: false, durationMinutes: 10 },
+      penaltyShootout: { isAllowed: stage !== "group" },
+    },
+    actualStartedAt: null,
+    phase: null,
+    clock: {
+      isRunning: false,
+      clockStartedAt: null,
+      periodElapsedSecondsByPeriod: { firstHalf: 0, secondHalf: 0, extraTimeFirstHalf: 0, extraTimeSecondHalf: 0 },
+    },
+    goals: [],
+    cards: [],
+    penaltyShootout: null,
+    winnerSeasonTeamRef: null,
+    notes: null,
+    resolutionHistory: [],
+  };
+}
+
 function audit(match: SeasonMatchEntity, status: SeasonMatchEntity["status"], winner: Types.ObjectId | null): MatchAuditHistoryEntry {
   const timestamp = new Date();
   return {
@@ -426,4 +464,58 @@ test("MongoDB repository resolution and correction transactions", { skip: skipRe
     const corrected = await SeasonMatchModel.findById(ids.match).lean<SeasonMatchEntity>().exec();
     assert.equal(corrected?.correctionHistory?.length, 1);
   });
+
+  await t.test("repository blocks duplicate knockout team assignment during fixture creation", async () => {
+    await clearAndSeed();
+    await assert.rejects(
+      () => repository.create(fixtureFields("quarter_final", ids.home, ids.third, 13), false),
+      (error: unknown) => error instanceof AppError && error.errorCode === "KNOCKOUT_TEAM_ALREADY_ASSIGNED",
+    );
+    assert.equal(await SeasonMatchModel.countDocuments({ seasonRef: ids.season, stage: "quarter_final" }).exec(), 1);
+  });
+
+  await t.test("repository blocks duplicate knockout team assignment during fixture update", async () => {
+    await clearAndSeed();
+    const currentId = new Types.ObjectId();
+    await SeasonMatchModel.collection.insertOne({
+      ...fixtureFields("semi_final", ids.third, ids.home, 13),
+      _id: currentId,
+      createdAt: new Date("2026-11-22T10:00:00.000Z"),
+      updatedAt: new Date("2026-11-22T10:00:00.000Z"),
+    });
+    await assert.rejects(
+      () => repository.update(String(currentId), { stage: "quarter_final" }, false, undefined, { requireEditableWithoutEvents: false }),
+      (error: unknown) => error instanceof AppError && error.errorCode === "KNOCKOUT_TEAM_ALREADY_ASSIGNED",
+    );
+    const unchanged = await SeasonMatchModel.findById(currentId).lean<SeasonMatchEntity>().exec();
+    assert.equal(unchanged?.stage, "semi_final");
+  });
+
+  await t.test("repository excludes the current fixture from its update duplicate check", async () => {
+    await clearAndSeed();
+    const saved = await repository.update(String(ids.match), { notes: "Fixture self-exclusion check" }, false, undefined, { requireEditableWithoutEvents: false });
+    assert.equal(saved?.notes, "Fixture self-exclusion check");
+  });
+
+  await t.test("repository allows semifinal participants to appear in the separate third-place stage", async () => {
+    await clearAndSeed();
+    await SeasonTeamModel.updateMany({ seasonRef: ids.season }, { $set: { status: "active", participationHistory: [] } }).exec();
+    await SeasonMatchModel.updateOne({ _id: ids.match }, { $set: { stage: "semi_final", winnerSeasonTeamRef: ids.home } }).exec();
+
+    const created = await repository.create(fixtureFields("third_place", ids.home, ids.away, 13), false);
+    assert.equal(created.stage, "third_place");
+    assert.equal(String(created.homeSeasonTeamRef), String(ids.home));
+    assert.equal(String(created.awaySeasonTeamRef), String(ids.away));
+  });
+
+  await t.test("repository rejects a SeasonTeam reference from another season", async () => {
+    await clearAndSeed();
+    const foreignSeasonTeamId = new Types.ObjectId();
+    await assert.rejects(
+      () => repository.create(fixtureFields("semi_final", ids.home, foreignSeasonTeamId, 13), false),
+      (error: unknown) => error instanceof AppError && error.errorCode === "INVALID_SEASON_TEAMS",
+    );
+    assert.equal(await SeasonMatchModel.countDocuments({ seasonRef: ids.season, stage: "semi_final" }).exec(), 0);
+  });
+
 });

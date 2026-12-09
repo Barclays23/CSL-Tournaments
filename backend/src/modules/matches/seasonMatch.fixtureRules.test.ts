@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { getLiveMatchConflictingTeamIds, getPairFixtureError, resolveFixtureTieBreakingRulesForStage, isActiveFixtureVenue } from "./seasonMatch.fixtureRules.js";
+import { getKnockoutStageTeamAssignmentConflict, getLiveMatchConflictingTeamIds, getPairFixtureError, resolveFixtureTieBreakingRulesForStage, isActiveFixtureVenue } from "./seasonMatch.fixtureRules.js";
 const fixture = (roundNumber:number, homeSeasonTeamRef:string, awaySeasonTeamRef:string, _id:string) => ({roundNumber,homeSeasonTeamRef,awaySeasonTeamRef,_id});
 test("blocks same pair in same round even when home and away are reversed", () => {
   assert.equal(getPairFixtureError([fixture(1,"A","B","1")],1,"B","A",true),"DUPLICATE_PAIR_IN_ROUND");
@@ -77,4 +77,31 @@ test("fixture venue selection requires an active Venue for creation and editing"
   assert.equal(isActiveFixtureVenue({ status: "inactive" }), false);
   assert.equal(isActiveFixtureVenue(null), false);
   assert.equal(isActiveFixtureVenue(undefined), false);
+});
+
+
+const stageFixture = (stage: "group" | "round_of_16" | "quarter_final" | "semi_final" | "third_place" | "final", homeSeasonTeamRef: string, awaySeasonTeamRef: string, _id: string) => ({
+  stage, homeSeasonTeamRef, awaySeasonTeamRef, _id,
+});
+
+test("knockout fixture creation blocks a team already assigned in the same stage", () => {
+  const fixtures = [stageFixture("semi_final", "A", "B", "semi-1")];
+  assert.equal(getKnockoutStageTeamAssignmentConflict(fixtures, "semi_final", "A", "C"), "A");
+  assert.equal(getKnockoutStageTeamAssignmentConflict(fixtures, "semi_final", "C", "B"), "B");
+});
+
+test("knockout fixture update excludes its own fixture from duplicate assignment checks", () => {
+  const fixtures = [stageFixture("quarter_final", "A", "B", "current")];
+  assert.equal(getKnockoutStageTeamAssignmentConflict(fixtures, "quarter_final", "A", "B", "current"), null);
+});
+
+test("knockout assignment checks do not block the same participant in another stage", () => {
+  const fixtures = [stageFixture("semi_final", "A", "B", "semi-1")];
+  assert.equal(getKnockoutStageTeamAssignmentConflict(fixtures, "final", "A", "C"), null);
+  assert.equal(getKnockoutStageTeamAssignmentConflict(fixtures, "third_place", "B", "D"), null);
+});
+
+test("group-stage fixtures are outside the knockout stage assignment rule", () => {
+  const fixtures = [stageFixture("group", "A", "B", "group-1")];
+  assert.equal(getKnockoutStageTeamAssignmentConflict(fixtures, "group", "A", "C"), null);
 });

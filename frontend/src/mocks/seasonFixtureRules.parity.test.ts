@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { resolveFixtureTieBreakingRulesForStage } from "../../../backend/src/modules/matches/seasonMatch.fixtureRules.js";
-import { resolveMockFixtureTieBreakingRulesForStage } from "./seasonFixtureRules.js";
+import { isKickoffWithinSeasonDateWindow } from "../../../backend/src/modules/seasons/season.rules.js";
+import { getMockKickoffSeasonDateError, resolveMockFixtureTieBreakingRulesForStage } from "./seasonFixtureRules.js";
 
 const defaults = {
   extraTime: { isAllowedByDefault: true, defaultDurationMinutes: 14 },
@@ -36,4 +37,24 @@ test("real and mock fixture conversions preserve knockout rules when moving betw
     resolveMockFixtureTieBreakingRulesForStage("semi_final", "final", current, defaults),
     resolveFixtureTieBreakingRulesForStage("semi_final", "final", current, defaults),
   );
+});
+
+
+test("backend and mock season date validation stay in parity at timezone boundaries", () => {
+  const window = {
+    startDate: new Date("2026-12-01T00:00:00.000Z"),
+    endDate: new Date("2026-12-15T00:00:00.000Z"),
+    timeZone: "Asia/Kolkata",
+  };
+  const mockWindow = { startDate: "2026-12-01", endDate: "2026-12-15", timeZone: "Asia/Kolkata" };
+  for (const kickoff of [
+    "2026-11-30T18:29:59.999Z",
+    "2026-11-30T18:30:00.000Z",
+    "2026-12-02T12:00:00.000Z",
+    "2026-12-15T18:29:59.999Z",
+    "2026-12-15T18:30:00.000Z",
+  ]) {
+    const date = new Date(kickoff);
+    assert.equal(getMockKickoffSeasonDateError(date, mockWindow) === null, isKickoffWithinSeasonDateWindow(date, window), kickoff);
+  }
 });

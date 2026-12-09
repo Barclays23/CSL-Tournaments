@@ -74,3 +74,54 @@ export function resolveMockFixtureTieBreakingRulesForStage(
 export function isMockActiveFixtureVenue(status: string | null | undefined): boolean {
   return status === "active";
 }
+
+
+export type MockKickoffSeasonDateError = "invalid" | "before_season" | "after_season";
+
+export interface MockKickoffSeasonDateWindow {
+  startDate?: string | null;
+  endDate?: string | null;
+  timeZone?: string;
+}
+
+export function getMockKickoffSeasonDateError(
+  kickoffAt: Date,
+  window: MockKickoffSeasonDateWindow,
+): MockKickoffSeasonDateError | null {
+  if (!Number.isFinite(kickoffAt.getTime())) return "invalid";
+  const day = new Intl.DateTimeFormat("en-CA", {
+    timeZone: window.timeZone ?? "Asia/Kolkata",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(kickoffAt);
+  const start = window.startDate?.slice(0, 10) ?? null;
+  const end = window.endDate?.slice(0, 10) ?? null;
+  if (start && day < start) return "before_season";
+  if (end && day > end) return "after_season";
+  return null;
+}
+
+export interface MockKnockoutStageFixture {
+  _id?: string;
+  stage: "group" | "round_of_16" | "quarter_final" | "semi_final" | "third_place" | "final";
+  homeSeasonTeamRef: string;
+  awaySeasonTeamRef: string;
+}
+
+export function getMockKnockoutStageTeamAssignmentConflict(
+  fixtures: readonly MockKnockoutStageFixture[],
+  stage: MockKnockoutStageFixture["stage"],
+  homeId: string,
+  awayId: string,
+  excludeId?: string,
+): string | null {
+  if (stage === "group") return null;
+  for (const fixture of fixtures) {
+    if (fixture.stage !== stage || (excludeId !== undefined && fixture._id === excludeId)) continue;
+    for (const participantId of [fixture.homeSeasonTeamRef, fixture.awaySeasonTeamRef]) {
+      if (participantId === homeId || participantId === awayId) return participantId;
+    }
+  }
+  return null;
+}
