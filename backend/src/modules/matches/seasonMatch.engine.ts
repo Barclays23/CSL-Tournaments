@@ -448,8 +448,8 @@ function defaultMinuteAndAdded(
 }
 
 /**
- * Resolves event time using the server clock. Completed matches are accepted only
- * for the dedicated audited correction workflow and require explicit time for new events.
+ * Resolves event time using the server clock. Completed-match and unresolved
+ * abandoned-match corrections are audited and require an explicit period/minute.
  */
 export function resolveMatchEventTiming(
   match: SeasonMatchEntity,
@@ -457,6 +457,7 @@ export function resolveMatchEventTiming(
   now = new Date(),
   existing?: MatchEventTimingInput,
   allowCompletedCorrection = false,
+  allowInterruptedCorrection = false,
 ): ResolvedMatchEventTiming {
   const isLive = match.status === "live" && Boolean(match.actualStartedAt);
   const isCompletedCorrection =
@@ -466,10 +467,19 @@ export function resolveMatchEventTiming(
     !match.clock.isRunning &&
     !match.clock.clockStartedAt &&
     Boolean(match.actualStartedAt);
+  const isInterruptedCorrection =
+    allowInterruptedCorrection &&
+    match.status === "abandoned" &&
+    (match.resolution?.decision === "pending" || match.resolution?.decision === "resume") &&
+    Boolean(match.actualStartedAt) &&
+    match.phase !== null &&
+    !match.clock.isRunning &&
+    !match.clock.clockStartedAt;
+  const isHistoricalCorrection = isCompletedCorrection || isInterruptedCorrection;
 
-  if (!isLive && !isCompletedCorrection) {
+  if (!isLive && !isHistoricalCorrection) {
     throw new AppError(
-      "Timed goals and cards can only be changed during a Live match or through the audited completed-match correction workflow.",
+      "Timed goals and cards can only be changed during a Live match or through an audited completed-match / unresolved abandoned-match correction workflow.",
       409,
       "MATCH_EVENT_MANAGEMENT_NOT_ALLOWED",
     );
@@ -480,7 +490,7 @@ export function resolveMatchEventTiming(
   const isShootoutPhase =
     match.phase === "penalty_shootout" ||
     match.phase === "penalty_shootout_completed";
-  if (!isCompletedCorrection && match.phase === "full_time") {
+  if (!isHistoricalCorrection && match.phase === "full_time") {
     throw new AppError(
       "Normal timed events cannot be recorded after the Match is completed.",
       409,
@@ -492,7 +502,7 @@ export function resolveMatchEventTiming(
   // a period that has already been played; getLastAvailablePeriodIndex rejects ET
   // when it was never started.
   const defaultPeriod =
-    isCompletedCorrection || isShootoutPhase
+    isHistoricalCorrection || isShootoutPhase
       ? undefined
       : (phasePeriod ??
         (maxIndex >= 0 ? MATCH_TIMED_PERIODS[maxIndex] : undefined));
@@ -525,7 +535,7 @@ export function resolveMatchEventTiming(
   const minute =
     input.minute ??
     existing?.minute ??
-    (isCompletedCorrection ? null : defaults.minute);
+    (isHistoricalCorrection ? null : defaults.minute);
   const eventTimeChanged = Boolean(
     existing &&
     ((input.period !== undefined && input.period !== existing.period) ||
@@ -536,13 +546,13 @@ export function resolveMatchEventTiming(
     (eventTimeChanged
       ? 0
       : (existing?.addedMinutes ??
-        (input.minute === undefined && !isCompletedCorrection
+        (input.minute === undefined && !isHistoricalCorrection
           ? defaults.addedMinutes
           : 0)));
 
   if (minute === null || !Number.isSafeInteger(minute)) {
     throw new AppError(
-      "Enter an event minute when correcting a completed match.",
+      "Enter an event minute when correcting a completed or abandoned match.",
       422,
       "MATCH_EVENT_MINUTE_REQUIRED",
     );
