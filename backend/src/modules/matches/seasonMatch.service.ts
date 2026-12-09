@@ -1379,10 +1379,11 @@ export class SeasonMatchService implements ISeasonMatchService {
     await this.requireWritableSeason(match);
     this.assertCardManagementAllowed(match);
     const actorId = this.requireEventActor(actor);
-    const card = await this.buildCard(match, input);
+    const allowInterruptedCorrection = this.isInterruptedEventCorrection(match);
+    const card = await this.buildCard(match, input, undefined, allowInterruptedCorrection);
     card._id = new Types.ObjectId();
     card.createdAt = new Date();
-    const auditEntry = this.createCardAuditEntry(card, "created", actorId, null, this.auditReason(input.reason));
+    const auditEntry = this.createCardAuditEntry(card, "created", actorId, null, this.auditReason(input.reason, allowInterruptedCorrection));
     const saved = await this._seasonMatchRepo.appendCard(id, card, match.updatedAt, auditEntry);
     if (!saved) throw new AppError("Match changed while the card was being recorded. Refresh and try again.", 409, "MATCH_EVENT_CONFLICT");
     const populated = await this._seasonMatchRepo.findPopulatedById(id);
@@ -1398,7 +1399,7 @@ export class SeasonMatchService implements ISeasonMatchService {
     this.id(cardId, "card");
     const old = (match.cards ?? []).find((card) => String(card._id) === cardId);
     if (!old) throw new AppError("Card not found", 404, "CARD_NOT_FOUND");
-    const card = await this.buildCard(match, input, old);
+    const card = await this.buildCard(match, input, old, this.isInterruptedEventCorrection(match));
     card._id = new Types.ObjectId(cardId);
     card.createdAt = old.createdAt ?? new Date();
     const auditEntry = this.createCardAuditEntry(card, "updated", actorId, old, this.auditReason(input.reason, true));
@@ -1430,7 +1431,8 @@ export class SeasonMatchService implements ISeasonMatchService {
     await this.requireWritableSeason(match);
     this.assertGoalManagementAllowed(match, input.goalType, "create");
     const actorId = this.requireEventActor(actor);
-    const goal = await this.buildGoal(match, input);
+    const allowInterruptedCorrection = this.isInterruptedEventCorrection(match);
+    const goal = await this.buildGoal(match, input, false, undefined, allowInterruptedCorrection);
     goal._id = new Types.ObjectId();
     goal.createdAt = new Date();
     const goals = [...match.goals, goal];
@@ -1438,7 +1440,13 @@ export class SeasonMatchService implements ISeasonMatchService {
     if (!season) throw new AppError("Season not found", 404, "SEASON_NOT_FOUND");
     if (!season.matchRules) throw new AppError("Match rules are unavailable for this season", 409, "SEASON_RULES_UNAVAILABLE");
     const winner = this.calculateWinner({ ...match, goals }, season.matchRules, season.pointsRules);
-    const auditEntry = this.createGoalAuditEntry(goal, "created", actorId, null, this.auditReason(input.reason));
+    const auditEntry = this.createGoalAuditEntry(
+      goal,
+      "created",
+      actorId,
+      null,
+      this.auditReason(input.reason, input.goalType === "committee_decision" || allowInterruptedCorrection),
+    );
     const saved = await this._seasonMatchRepo.appendGoalWithWinner(
       id,
       goal,
@@ -1460,7 +1468,7 @@ export class SeasonMatchService implements ISeasonMatchService {
     if (!existingGoal) throw new AppError("Goal not found", 404, "GOAL_NOT_FOUND");
     this.assertGoalManagementAllowed(match, input.goalType, "update");
     const actorId = this.requireEventActor(actor);
-    const goal = await this.buildGoal(match, input, false, existingGoal);
+    const goal = await this.buildGoal(match, input, false, existingGoal, this.isInterruptedEventCorrection(match));
     goal._id = existingGoal._id;
     goal.createdAt = existingGoal.createdAt ?? match.createdAt;
     const goals = match.goals.map((item) => String(item._id) === goalId ? goal : item);
@@ -1732,6 +1740,15 @@ export class SeasonMatchService implements ISeasonMatchService {
       );
     }
   }
+  private isInterruptedEventCorrection(match: SeasonMatchEntity): boolean {
+    return match.status === "abandoned"
+      && (match.resolution?.decision === "pending" || match.resolution?.decision === "resume")
+      && Boolean(match.actualStartedAt)
+      && match.phase !== null
+      && !match.clock.isRunning
+      && !match.clock.clockStartedAt;
+  }
+
   private assertGoalManagementAllowed(
     match: SeasonMatchEntity,
     goalType: SeasonGoalType,
@@ -1766,11 +1783,9 @@ export class SeasonMatchService implements ISeasonMatchService {
   private assertCardManagementAllowed(match: SeasonMatchEntity): void {
     const canCorrectInterrupted = match.status === "abandoned"
       && (match.resolution?.decision === "pending" || match.resolution?.decision === "resume");
-    const canPrepareOfficialResult = (match.status === "cancelled" || match.status === "abandoned")
-      && match.resolution?.decision === "pending";
     if (match.status === "completed") throw new AppError("Completed match events are read-only.", 409, "MATCH_TERMINAL");
-    if (match.status !== "live" && !canCorrectInterrupted && !canPrepareOfficialResult)
-      throw new AppError("Cards can be managed while Live or while an interrupted match is awaiting / approved for a committee decision. Settled attempts are read-only.", 409, match.status === "cancelled" || match.status === "abandoned" ? "MATCH_TERMINAL" : "MATCH_CARD_MANAGEMENT_NOT_ALLOWED");
+    if (match.status !== "live" && !canCorrectInterrupted)
+      throw new AppError("Cards can be managed while Live or corrected on an unresolved / approved abandoned attempt. Cancelled and settled attempts are read-only.", 409, match.status === "cancelled" || match.status === "abandoned" ? "MATCH_TERMINAL" : "MATCH_CARD_MANAGEMENT_NOT_ALLOWED");
   }
   private async buildCompletedCorrectionCard(
     match: SeasonMatchEntity,
@@ -1803,6 +1818,7 @@ export class SeasonMatchService implements ISeasonMatchService {
     match: SeasonMatchEntity,
     input: SeasonMatchCardDto,
     existingTiming?: MatchEventTimingInput,
+    allowInterruptedCorrection = false,
   ): Promise<SeasonMatchCardFields> {
     const teamId = input.seasonTeamRef;
     if (
@@ -1829,7 +1845,7 @@ export class SeasonMatchService implements ISeasonMatchService {
         422,
         "INVALID_CARD_PLAYER",
       );
-    const timing = resolveMatchEventTiming(match, input, new Date(), existingTiming);
+    const timing = resolveMatchEventTiming(match, input, new Date(), existingTiming, false, allowInterruptedCorrection);
     return {
       seasonTeamRef: new Types.ObjectId(teamId),
       playerRef: new Types.ObjectId(input.playerRef),
@@ -1842,6 +1858,7 @@ export class SeasonMatchService implements ISeasonMatchService {
     input: SeasonGoalDto,
     allowCompletedCorrection = false,
     existingTiming?: MatchEventTimingInput,
+    allowInterruptedCorrection = false,
   ): Promise<SeasonMatchFields["goals"][number]> {
     // Preserve legacy completed-match goals that predate explicit period/minute
     // fields. Do not infer a historical event minute from createdAt.
@@ -1851,11 +1868,13 @@ export class SeasonMatchService implements ISeasonMatchService {
       && existingTiming.minute == null
       && input.period == null
       && input.minute == null;
+    // Committee-awarded goals are score adjustments, not timed on-field events.
+    // Ignore stale period/minute values supplied by older clients.
     const timing = input.goalType === "committee_decision"
-      ? (input.period != null || input.minute != null ? resolveMatchEventTiming(match, input, new Date(), existingTiming, allowCompletedCorrection) : {})
+      ? {}
       : preserveLegacyUntimedGoal
         ? {}
-        : resolveMatchEventTiming(match, input, new Date(), existingTiming, allowCompletedCorrection);
+        : resolveMatchEventTiming(match, input, new Date(), existingTiming, allowCompletedCorrection, allowInterruptedCorrection);
     const home = String(match.homeSeasonTeamRef),
       away = String(match.awaySeasonTeamRef),
       scoring = input.scoringSeasonTeamRef;

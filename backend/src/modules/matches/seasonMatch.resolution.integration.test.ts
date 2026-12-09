@@ -212,7 +212,7 @@ test("a committee-decision goal changes 2–1 to 2–2 without a player and the 
   const initial = { ...interruptedMatch(), goals: goalsForScore(2, 1), cards: [{ _id: new Types.ObjectId(), seasonTeamRef: new Types.ObjectId(id.away), playerRef: new Types.ObjectId("607f1f77bcf86cd799439009"), cardType: "red_card" as const }] };
   const h = harness(initial);
   const beforeIds = initial.goals.map(goal => String(goal._id));
-  const withDecisionGoal = await h.service.addGoal(id.match, { scoringSeasonTeamRef: id.away, goalType: "committee_decision" }, id.admin);
+  const withDecisionGoal = await h.service.addGoal(id.match, { scoringSeasonTeamRef: id.away, goalType: "committee_decision", reason: "Committee awards the equalising goal" }, id.admin);
   assert.equal(withDecisionGoal.goals.length, 4);
   const decisionGoal = withDecisionGoal.goals.find(goal => goal.goalType === "committee_decision");
   assert.ok(decisionGoal);
@@ -254,6 +254,7 @@ test("a cancelled fixture that never kicked off can receive a playerless committ
   const prepared = await h.service.addGoal(id.match, {
     scoringSeasonTeamRef: id.home,
     goalType: "committee_decision",
+    reason: "Committee awards a goal after review",
   }, id.admin);
   assert.equal(prepared.goals.length, 1);
   assert.equal(prepared.goals[0].goalType, "committee_decision");

@@ -237,6 +237,90 @@ test("unresolved abandoned attempts allow audited goal correction but settled at
   );
 });
 
+test("a Committee Decision goal is untimed and retains no player attribution", async () => {
+  const cancelled = makeMatch("cancelled");
+  cancelled.resolution = {
+    decision: "pending",
+    reason: "Awaiting committee decision",
+    decidedAt: null,
+    decidedBy: null,
+    officialResult: null,
+    scheduledAt: null,
+  };
+  const service = makeService(cancelled);
+  const internal = service as unknown as {
+    buildGoal: (
+      match: SeasonMatchEntity,
+      input: {
+        scoringSeasonTeamRef: string;
+        scorerPlayerRef?: string | null;
+        goalType: "normal" | "own_goal" | "committee_decision";
+        period?: "first_half" | "second_half" | "extra_time_first_half" | "extra_time_second_half" | null;
+        minute?: number | null;
+        addedMinutes?: number | null;
+      },
+    ) => Promise<SeasonMatchEntity["goals"][number]>;
+  };
+  const goal = await internal.buildGoal(cancelled, {
+    scoringSeasonTeamRef: "507f1f77bcf86cd799439013",
+    goalType: "committee_decision",
+    period: "first_half",
+    minute: 8,
+    addedMinutes: 1,
+  });
+  assert.equal(goal.goalType, "committee_decision");
+  assert.equal(goal.scorerPlayerRef, null);
+  assert.equal(goal.playerSeasonTeamRef, null);
+  assert.equal(goal.period, undefined);
+  assert.equal(goal.minute, undefined);
+});
+
+test("a referee-confirmed on-field goal can be added to an unresolved abandoned attempt with its original time", async () => {
+  const abandoned = makeMatch("abandoned");
+  abandoned.actualStartedAt = new Date("2027-01-01T12:00:00.000Z");
+  abandoned.phase = "half_time";
+  abandoned.resolution = {
+    decision: "pending",
+    reason: "Goal controversy",
+    decidedAt: null,
+    decidedBy: null,
+    officialResult: null,
+    scheduledAt: null,
+  };
+  const repository = {
+    findPlayer: async () => ({ status: "active" }),
+    findSoldLot: async () => ({ seasonTeamRef: abandoned.homeSeasonTeamRef }),
+  };
+  const service = new SeasonMatchService(repository as unknown as SeasonMatchRepository);
+  const internal = service as unknown as {
+    buildGoal: (
+      match: SeasonMatchEntity,
+      input: {
+        scoringSeasonTeamRef: string;
+        scorerPlayerRef?: string | null;
+        goalType: "normal" | "own_goal" | "committee_decision";
+        period?: "first_half" | "second_half" | "extra_time_first_half" | "extra_time_second_half" | null;
+        minute?: number | null;
+        addedMinutes?: number | null;
+      },
+      allowCompletedCorrection?: boolean,
+      existingTiming?: undefined,
+      allowInterruptedCorrection?: boolean,
+    ) => Promise<SeasonMatchEntity["goals"][number]>;
+  };
+  const goal = await internal.buildGoal(abandoned, {
+    scoringSeasonTeamRef: "507f1f77bcf86cd799439013",
+    scorerPlayerRef: "507f1f77bcf86cd799439019",
+    goalType: "normal",
+    period: "first_half",
+    minute: 8,
+  }, false, undefined, true);
+  assert.equal(goal.goalType, "normal");
+  assert.equal(String(goal.scorerPlayerRef), "507f1f77bcf86cd799439019");
+  assert.equal(goal.period, "first_half");
+  assert.equal(goal.minute, 8);
+});
+
 test("fixture scheduling fields cannot be changed once a Match has actually started", async () => {
   const service = makeService(makeMatch("live"));
   await assert.rejects(

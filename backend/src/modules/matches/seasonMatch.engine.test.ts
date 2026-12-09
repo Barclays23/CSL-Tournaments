@@ -420,6 +420,58 @@ test("completed-match corrections require explicit event period and minute", () 
   );
 });
 
+test("unresolved abandoned matches accept audited event times only within periods already played", () => {
+  const abandoned = match({
+    status: "abandoned",
+    phase: "half_time",
+    resolution: {
+      decision: "pending",
+      reason: "Goal controversy",
+      decidedAt: null,
+      decidedBy: null,
+      officialResult: null,
+      scheduledAt: null,
+    },
+    clock: {
+      isRunning: false,
+      clockStartedAt: null,
+      periodElapsedSecondsByPeriod: {
+        ...zeroElapsed,
+        firstHalf: 900,
+      },
+    },
+  });
+  errorCode(
+    () => resolveMatchEventTiming(abandoned, {}, new Date(), undefined, false, true),
+    "MATCH_EVENT_PERIOD_REQUIRED",
+  );
+  errorCode(
+    () => resolveMatchEventTiming(abandoned, { period: "first_half" }, new Date(), undefined, false, true),
+    "MATCH_EVENT_MINUTE_REQUIRED",
+  );
+  assert.deepEqual(
+    resolveMatchEventTiming(abandoned, { period: "first_half", minute: 12 }, new Date(), undefined, false, true),
+    { period: "first_half", minute: 12, addedMinutes: 0 },
+  );
+  errorCode(
+    () => resolveMatchEventTiming(abandoned, { period: "first_half", minute: 15, addedMinutes: 1 }, new Date(), undefined, false, true),
+    "MATCH_EVENT_IN_FUTURE",
+  );
+  const settled = { ...abandoned, resolution: { ...abandoned.resolution!, decision: "void" as const } };
+  errorCode(
+    () => resolveMatchEventTiming(settled, { period: "first_half", minute: 12 }, new Date(), undefined, false, true),
+    "MATCH_EVENT_MANAGEMENT_NOT_ALLOWED",
+  );
+  const running = {
+    ...abandoned,
+    clock: { ...abandoned.clock, isRunning: true, clockStartedAt: new Date("2026-11-27T10:00:00.000Z") },
+  };
+  errorCode(
+    () => resolveMatchEventTiming(running, { period: "first_half", minute: 12 }, new Date(), undefined, false, true),
+    "MATCH_EVENT_MANAGEMENT_NOT_ALLOWED",
+  );
+});
+
 test("scheduled matches cannot add timed events", () => {
   const scheduled = match({
     status: "scheduled",

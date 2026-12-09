@@ -97,13 +97,17 @@ export function GoalManagementDrawer({
   const clockPosition = formatMatchClock(match, now);
   const creditedTeam = scoringTeamId === away.id ? away : home;
   const playerTeam = goalType === "normal" ? creditedTeam : creditedTeam.id === home.id ? away : home;
-  const canSave = !saving && (!period || !timeIsAhead) && (goalType === "committee_decision" || (Boolean(period) && minute > 0 && (goalType === "own_goal" || selectedPlayerId !== "")));
+  const requiresAuditReason = editing || goalType === "committee_decision" || match.status === "abandoned";
+  const canSave = !saving
+    && (goalType === "committee_decision" || (Boolean(period) && minute > 0 && !timeIsAhead))
+    && (goalType === "committee_decision" || goalType === "own_goal" || selectedPlayerId !== "")
+    && (!requiresAuditReason || reason.trim().length >= 3);
 
   return (
     <Drawer
       open={open}
       title={editing ? "Edit Goal" : "Record a Goal"}
-      description={goalType === "committee_decision" ? "Record a team-level goal awarded by the committee. No player is credited." : "Choose the goal details and the match-clock time. The event time does not change the Match clock."}
+      description={goalType === "committee_decision" ? "Record a team-level goal awarded by the committee. It has no player or match minute; its reason appears under Official score adjustments." : "Choose the goal details and the match-clock time. The event time does not change the Match clock."}
       onClose={onClose}
     >
       <form className="grid gap-5" onSubmit={(event) => { event.preventDefault(); onSubmit(); }}>
@@ -132,7 +136,7 @@ export function GoalManagementDrawer({
                 { value: "normal" as const, label: "Normal goal", hint: "Scored for the team", symbol: "⚽" },
                 { value: "own_goal" as const, label: "Own goal", hint: "Credited to opponent", symbol: "↗" },
               ] : []),
-              ...(allowCommitteeDecision ? [{ value: "committee_decision" as const, label: "Committee Decision", hint: "Team-level goal; no player scorer", symbol: "⚖" }] : []),
+              ...(allowCommitteeDecision ? [{ value: "committee_decision" as const, label: "Committee Decision", hint: "Team-level award; no player or minute", symbol: "⚖" }] : []),
             ]).map((option) => {
               const selected = goalType === option.value;
               return (
@@ -170,20 +174,20 @@ export function GoalManagementDrawer({
           <p className="mt-2 text-xs text-muted">{goalType === "own_goal" ? "Select a player from the opposing team. The goal will be credited to the selected team." : "Only players registered to the credited team are shown."}</p>
         </section> : null}
 
-        <section className={`rounded-2xl border p-3 backdrop-blur-xl ${T_TIME.section} ${T_TIME.labels}`}>
+        {goalType !== "committee_decision" ? <section className={`rounded-2xl border p-3 backdrop-blur-xl ${T_TIME.section} ${T_TIME.labels}`}>
           <div className="flex items-center justify-between gap-2">
             <ToneHeader tone="gold" icon={<ToneIcon d={ICONS.clock} />} title="Event time" />
             <span className={`rounded-full border px-2.5 py-0.5 text-xs font-semibold ${T_TIME.pill}`}>Clock position · {clockPosition}</span>
           </div>
           <label className="mt-3 block text-sm">Match period
             <select className={fieldClass("gold", "mt-1 w-full")} required value={period ?? ""} onChange={(event) => { const value = event.target.value as MatchTimedPeriod | ""; onPeriodChange(value || null); }}>
-              <option value="">{goalType === "committee_decision" ? "No minute recorded" : "Select a completed period"}</option>
+              <option value="">Select a completed period</option>
               {periodOptions.map((value) => <option key={value} value={value}>{getPeriodLabel(value)}</option>)}
             </select>
           </label>
           <div className="mt-3 grid grid-cols-2 gap-3">
             <label className="block text-sm">Match minute
-              <input className={fieldClass("gold", "mt-1 w-full")} type="number" min={1} step={1} required={goalType !== "committee_decision" || Boolean(period)} value={minute} onChange={(event) => onMinuteChange(Number(event.target.value))} />
+              <input className={fieldClass("gold", "mt-1 w-full")} type="number" min={1} step={1} required value={minute} onChange={(event) => onMinuteChange(Number(event.target.value))} />
             </label>
             <label className="block text-sm">Added / stoppage minutes
               <input className={fieldClass("gold", "mt-1 w-full disabled:opacity-50")} type="number" min={0} step={1} value={addedMinutes} disabled={!period || !stoppageTimeAllowed} onChange={(event) => onAddedMinutesChange(Number(event.target.value))} />
@@ -193,12 +197,13 @@ export function GoalManagementDrawer({
           <p className={`mt-2 rounded-lg border px-3 py-1.5 text-sm font-semibold ${T_TIME.note}`}>Event notation · {period ? formatMatchEventTime(period, minute, addedMinutes) : "Minute not recorded"}</p>
           {period && timeIsAhead ? <p className="mt-2 text-xs text-danger" role="alert">This event time is later than the current or stored Match clock position, or belongs to an unavailable period.</p> : null}
           {error ? <p className="mt-2 text-xs text-danger">{error}</p> : null}
-        </section>
+        </section> : null}
 
-        {editing ? <section className={`rounded-2xl border p-3 backdrop-blur-xl ${T_REASON.section} ${T_REASON.labels}`}>
-          <label className="grid gap-1 text-sm">Correction reason
-            <input className={fieldClass("primary")} maxLength={1000} value={reason} onChange={(event) => onReasonChange(event.target.value)} placeholder="Why is this Goal being corrected?" />
+        {requiresAuditReason ? <section className={`rounded-2xl border p-3 backdrop-blur-xl ${T_REASON.section} ${T_REASON.labels}`}>
+          <label className="grid gap-1 text-sm">{editing ? "Correction reason" : goalType === "committee_decision" ? "Committee decision reason" : "Reason for recording this goal after abandonment"}
+            <input className={fieldClass("primary")} maxLength={1000} minLength={3} required value={reason} onChange={(event) => onReasonChange(event.target.value)} placeholder={goalType === "committee_decision" ? "Why was this goal awarded by the committee?" : "Explain why this goal is being entered now"} />
           </label>
+          <p className="mt-1 text-xs text-muted">This reason is saved in the event audit history and shown with the goal / score adjustment.</p>
         </section> : null}
         <div className="flex gap-2 border-t border-line pt-4"><Button type="button" variant="surface" className="flex-1" onClick={onClose}>Cancel</Button><Button type="submit" className="flex-1" disabled={!canSave || (editing && reason.trim().length < 3)}>{saving ? "Saving…" : editing ? "Save changes" : "Save goal"}</Button></div>
       </form>

@@ -38,6 +38,7 @@ export function CardManagementDrawer({
   const tPlayer = TONES.info;
   const tTime = TONES.accent;
   const tReason = TONES.success;
+  const requiresAuditReason = editing || match.status === "abandoned";
   return <Drawer open={open} title={editing ? "Edit card" : "Record a card"} description="Choose the team, player and card time. Event time changes do not change the Match clock." onClose={onClose}>
     <form className="grid gap-5" onSubmit={(event) => { event.preventDefault(); onSubmit(); }}>
       <section className={`grid gap-3 rounded-2xl border p-3 backdrop-blur-xl ${tTeam.section} ${tTeam.labels}`}>
@@ -69,8 +70,8 @@ export function CardManagementDrawer({
         {timeIsAhead ? <p className="mt-2 text-xs text-danger" role="alert">This event time is later than the current or stored Match clock position, or belongs to an unavailable period.</p> : null}
         {error ? <p className="mt-2 text-xs text-danger">{error}</p> : null}
       </section>
-      {editing ? <section className={`rounded-2xl border p-3 backdrop-blur-xl ${tReason.section} ${tReason.labels}`}><label className="grid gap-1 text-sm">Correction reason<input className={fieldClass("success")} maxLength={1000} value={reason} onChange={(event) => onReasonChange(event.target.value)} placeholder="Why is this card being corrected?" /></label></section> : null}
-      <div className="flex gap-2 border-t border-line pt-4"><Button type="button" variant="surface" className="flex-1" onClick={onClose}>Cancel</Button><Button type="submit" className="flex-1" disabled={saving || !playerId || !period || timeIsAhead || (editing && reason.trim().length < 3)}>{saving ? "Saving…" : editing ? "Save changes" : "Record card"}</Button></div>
+      {requiresAuditReason ? <section className={`rounded-2xl border p-3 backdrop-blur-xl ${tReason.section} ${tReason.labels}`}><label className="grid gap-1 text-sm">{editing ? "Correction reason" : "Reason for recording this card after abandonment"}<input className={fieldClass("success")} maxLength={1000} minLength={3} required value={reason} onChange={(event) => onReasonChange(event.target.value)} placeholder="Explain why this card is being entered now" /></label><p className="mt-1 text-xs text-muted">This reason is saved in the event audit history.</p></section> : null}
+      <div className="flex gap-2 border-t border-line pt-4"><Button type="button" variant="surface" className="flex-1" onClick={onClose}>Cancel</Button><Button type="submit" className="flex-1" disabled={saving || !playerId || !period || timeIsAhead || (requiresAuditReason && reason.trim().length < 3)}>{saving ? "Saving…" : editing ? "Save changes" : "Record card"}</Button></div>
     </form>
   </Drawer>;
 }
