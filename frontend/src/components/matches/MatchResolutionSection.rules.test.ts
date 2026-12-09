@@ -23,3 +23,10 @@ test("official-score errors are hidden when another decision is selected", () =>
   assert.equal(shouldClearResolutionError("official_result", "official_result", "reschedule"), true);
   assert.equal(isResolutionErrorVisible("official_result", "reschedule"), false);
 });
+
+
+test("void validation errors are cleared when the committee switches to another option", () => {
+  assert.equal(isResolutionErrorVisible("void", "void"), true);
+  assert.equal(shouldClearResolutionError("void", "void", "official_result"), true);
+  assert.equal(isResolutionErrorVisible("void", "official_result"), false);
+});

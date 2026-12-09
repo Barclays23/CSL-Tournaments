@@ -482,10 +482,10 @@ export function MatchResolutionSection({ seasonId, match, isAdmin, onMatchUpdate
 
                   {decision === "void" ? (
                     <>
-                    {voidErrorBox}
-                    <p className={"rounded-xl border p-3 text-xs " + t.note}>
-                      This fixture will not award points, goals, matches played or player statistics.
-                    </p>
+                      {voidErrorBox}
+                      <p className={"rounded-xl border p-3 text-xs " + t.note}>
+                        This fixture will not award points, goals, matches played or player statistics.
+                      </p>
                     </>
                   ) : null}
 
