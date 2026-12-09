@@ -454,7 +454,7 @@ test("unresolved abandoned matches accept audited event times only within period
     { period: "first_half", minute: 12, addedMinutes: 0 },
   );
   errorCode(
-    () => resolveMatchEventTiming(abandoned, { period: "first_half", minute: 16 }, new Date(), undefined, false, true),
+    () => resolveMatchEventTiming(abandoned, { period: "first_half", minute: 15, addedMinutes: 1 }, new Date(), undefined, false, true),
     "MATCH_EVENT_IN_FUTURE",
   );
   const settled = { ...abandoned, resolution: { ...abandoned.resolution!, decision: "void" as const } };

@@ -187,11 +187,17 @@ export function SeasonMatchDetailsPage(props: {
     (lot) => lotTeamId(lot) === playerTeamId && lotPlayer(lot),
   );
   const canCorrectInterruptedAttempt = match.status === "abandoned"
-    && (match.resolution?.decision === "pending" || match.resolution?.decision === "resume");
+    && (match.resolution?.decision === "pending" || match.resolution?.decision === "resume")
+    && Boolean(match.actualStartedAt)
+    && match.phase !== null
+    && !match.clock.isRunning
+    && !match.clock.clockStartedAt;
   const canPrepareOfficialResultEvents = Boolean(
     canManageActiveSeason
-      && (match.status === "cancelled" || match.status === "abandoned")
-      && (!match.resolution || match.resolution.decision === "pending"),
+      && (
+        (match.status === "cancelled" && (!match.resolution || match.resolution.decision === "pending"))
+        || (match.status === "abandoned" && match.resolution?.decision === "pending" && canCorrectInterruptedAttempt)
+      ),
   );
   const canManageGoals = Boolean(canManageActiveSeason && (match.status === "live" || canCorrectInterruptedAttempt || canPrepareOfficialResultEvents));
   const canManageCards = Boolean(canManageActiveSeason && (match.status === "live" || canCorrectInterruptedAttempt));
