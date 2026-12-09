@@ -194,7 +194,7 @@ export function SeasonMatchDetailsPage(props: {
       && (!match.resolution || match.resolution.decision === "pending"),
   );
   const canManageGoals = Boolean(canManageActiveSeason && (match.status === "live" || canCorrectInterruptedAttempt || canPrepareOfficialResultEvents));
-  const canManageCards = Boolean(canManageActiveSeason && (match.status === "live" || canCorrectInterruptedAttempt || canPrepareOfficialResultEvents));
+  const canManageCards = Boolean(canManageActiveSeason && (match.status === "live" || canCorrectInterruptedAttempt));
   const canManageShootout =
     canManageActiveSeason &&
     match.stage !== "group" &&
@@ -207,7 +207,7 @@ export function SeasonMatchDetailsPage(props: {
     (match.status !== "scheduled" && match.goals.length > 0);
   const hasPreMatchGoals =
     match.status === "scheduled" && match.goals.length > 0;
-  const events = buildEvents(match.goals, match.cards ?? []);
+  const events = buildEvents(match.goals, match.cards ?? [], match.eventAuditHistory ?? []);
   const availableEventPeriods = getAvailableEventPeriods(match);
   const goalStoppageTimeAllowed = Boolean(
     goalPeriod && goalMinute === getPeriodBoundaryMinute(match, goalPeriod),
@@ -250,9 +250,7 @@ export function SeasonMatchDetailsPage(props: {
 
   const saveGoal = async () => {
     if (!canManageGoals) {
-      toast.error(
-        "Goals can only be managed by an admin while the match is Live.",
-      );
+      toast.error("Goals can be managed while Live or through an unresolved abandoned-match / Official Result workflow.");
       return;
     }
     if (!scoringTeamId || (!goalPlayerId && goalType === "normal")) {
@@ -261,20 +259,28 @@ export function SeasonMatchDetailsPage(props: {
     }
     setSavingGoal(true);
     try {
-      if (
-        (goalType !== "committee_decision" && !goalPeriod) ||
-        (goalPeriod && isEventTimeAheadOfClock(match, goalPeriod, goalMinute, goalAddedMinutes, Date.now()))
-      ) {
-        toast.error("Choose a valid event time that is not ahead of the Match clock.");
+      const needsAuditReason = Boolean(editingGoalId) || goalType === "committee_decision" || match.status === "abandoned";
+      if (needsAuditReason && goalReason.trim().length < 3) {
+        toast.error("Enter a reason of at least 3 characters. It will be saved in the event audit history.");
+        return;
+      }
+      if (goalType !== "committee_decision" && (
+        !goalPeriod
+        || goalMinute < 1
+        || isEventTimeAheadOfClock(match, goalPeriod, goalMinute, goalAddedMinutes, Date.now())
+      )) {
+        toast.error("Choose a valid event period and minute that are not ahead of the Match clock.");
         return;
       }
       const payload = {
         scoringSeasonTeamRef: scoringTeamId,
         scorerPlayerRef: goalType === "committee_decision" ? null : goalPlayerId || null,
         goalType,
-        period: goalPeriod,
-        minute: goalPeriod ? goalMinute : null,
-        addedMinutes: goalAddedMinutes,
+        ...(goalType !== "committee_decision" ? {
+          period: goalPeriod,
+          minute: goalMinute,
+          addedMinutes: goalAddedMinutes,
+        } : {}),
         ...(goalReason.trim() ? { reason: goalReason.trim() } : {}),
       };
       if (editingGoalId)
@@ -307,7 +313,7 @@ export function SeasonMatchDetailsPage(props: {
     setGoalType(goal.goalType);
     setGoalPlayerId(refId(goal.scorerPlayerRef) ?? "");
     setGoalReason("");
-    setGoalPeriod(goal.period ?? timing.period);
+    setGoalPeriod(goal.goalType === "committee_decision" ? null : goal.period ?? timing.period);
     setGoalMinute(goal.minute ?? timing.minute);
     setGoalAddedMinutes(goal.addedMinutes ?? timing.addedMinutes);
     setGoalOpen(true);
@@ -315,9 +321,7 @@ export function SeasonMatchDetailsPage(props: {
 
   const removeGoal = async (goalId: string) => {
     if (!canManageGoals) {
-      toast.error(
-        "Goals can only be managed by an admin while the match is Live.",
-      );
+      toast.error("Goals can be managed while Live or through an unresolved abandoned-match / Official Result workflow.");
       return;
     }
     const reason = await confirm.withInput({
@@ -346,9 +350,7 @@ export function SeasonMatchDetailsPage(props: {
 
   const saveCard = async () => {
     if (!canManageCards) {
-      toast.error(
-        "Cards can only be managed by an admin while the match is Live.",
-      );
+      toast.error("Cards can be managed while Live or corrected on an unresolved abandoned attempt.");
       return;
     }
     if (!cardTeamId || !cardPlayerId) {
@@ -357,6 +359,10 @@ export function SeasonMatchDetailsPage(props: {
     }
     setSavingCard(true);
     try {
+      if (match.status === "abandoned" && cardReason.trim().length < 3) {
+        toast.error("Enter a reason of at least 3 characters for this post-abandonment card entry.");
+        return;
+      }
       if (
         !cardPeriod ||
         isEventTimeAheadOfClock(
@@ -470,12 +476,13 @@ export function SeasonMatchDetailsPage(props: {
   const openGoalDrawer = () => {
     setEditingGoalId(null);
     setGoalTeamId(home.id);
-    setGoalType(match.status === "cancelled" && canPrepareOfficialResultEvents ? "committee_decision" : "normal");
+    const initialGoalType = match.status === "cancelled" && canPrepareOfficialResultEvents ? "committee_decision" : "normal";
+    setGoalType(initialGoalType);
     setGoalPlayerId("");
     const timing = getDefaultEventTiming(match, Date.now());
-    setGoalPeriod(timing.period);
+    setGoalPeriod(initialGoalType === "committee_decision" ? null : timing.period);
     setGoalMinute(timing.minute);
-    setGoalAddedMinutes(timing.addedMinutes);
+    setGoalAddedMinutes(0);
     setGoalOpen(true);
   };
 
@@ -614,6 +621,14 @@ export function SeasonMatchDetailsPage(props: {
             onGoalTypeChange: (type) => {
               setGoalType(type);
               setGoalPlayerId("");
+              if (type === "committee_decision") {
+                setGoalPeriod(null);
+                setGoalAddedMinutes(0);
+              } else if (!goalPeriod) {
+                const timing = getDefaultEventTiming(match, Date.now());
+                setGoalPeriod(timing.period);
+                setGoalMinute(timing.minute);
+              }
             },
             selectedPlayerId: goalPlayerId,
             onPlayerChange: setGoalPlayerId,

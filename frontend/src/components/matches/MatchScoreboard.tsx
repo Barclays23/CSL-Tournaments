@@ -233,6 +233,7 @@ function TimelineEventRow({
           {event.kind === "own_goal" ? <span className="ml-1 text-[9px] font-medium text-danger @md:text-xs">(OG)</span> : null}
         </p>
         <p className={`text-[10px] font-medium leading-tight @sm:text-[11px] @md:text-xs ${t.text}`}>{title}</p>
+        {event.auditReason ? <p className="mt-0.5 line-clamp-2 max-w-64 text-[9px] leading-snug text-muted @sm:text-[10px]">Audit note: {event.auditReason}</p> : null}
       </div>
     </div>
   );
@@ -344,6 +345,12 @@ export function MatchScoreboard(props: MatchScoreboardProps) {
   const tFixture = TONES.primary;
   const tShootout = TONES.accent;
   const canManageEvents = canManageGoals || canManageCards;
+  const timedEvents = events.filter((event) => event.kind !== "committee_decision");
+  const committeeDecisionGoals = match.goals.filter((goal) => goal.goalType === "committee_decision");
+  const getCommitteeDecisionReason = (goalId: string) => [...(match.eventAuditHistory ?? [])]
+    .reverse()
+    .find((entry) => entry.eventType === "goal" && entry.eventId === goalId && entry.operation !== "deleted")
+    ?.reason ?? null;
 
   /* ----- Live clock / phase ----- */
   const phaseKey = String(match.phase ?? "").toLowerCase();
@@ -371,7 +378,7 @@ export function MatchScoreboard(props: MatchScoreboardProps) {
     let h = 0;
     let a = 0;
     for (const goal of match.goals) {
-      if (!stages.includes(stageOf(goal.period))) continue;
+      if (goal.goalType === "committee_decision" || !stages.includes(stageOf(goal.period))) continue;
       const id = refId(goal.scoringSeasonTeamRef);
       if (id === home.id) h++;
       else if (id === away.id) a++;
@@ -381,12 +388,12 @@ export function MatchScoreboard(props: MatchScoreboardProps) {
 
   const completed = match.status === "completed";
   const hasExtra =
-    events.some((e) => stageOf(e.period) === "extra") ||
+    timedEvents.some((e) => stageOf(e.period) === "extra") ||
     /extra/.test(phaseKey) ||
     Boolean(match.penaltyShootout);
   const pastFirst =
     completed ||
-    events.some((e) => stageOf(e.period) !== "first") ||
+    timedEvents.some((e) => stageOf(e.period) !== "first") ||
     /half_time|second|full_time|extra|penalt|shootout/.test(phaseKey);
   const pastSecond = completed || hasExtra || /full_time/.test(phaseKey);
   const pastExtra =
@@ -394,7 +401,7 @@ export function MatchScoreboard(props: MatchScoreboardProps) {
 
   const rows: TimelineRow[] = [];
   const pushStage = (stage: Stage, marker: TimelineRow | null) => {
-    for (const event of events) {
+    for (const event of timedEvents) {
       if (stageOf(event.period) === stage) rows.push({ type: "event", event });
     }
     if (marker) rows.push(marker);
@@ -572,7 +579,7 @@ export function MatchScoreboard(props: MatchScoreboardProps) {
                 <span className="flex h-10 w-10 items-center justify-center rounded-full border border-line bg-glass text-faint @sm:h-12 @sm:w-12">
                   <ToneIcon d={ICONS.list} />
                 </span>
-                <p className="text-center text-xs text-muted @sm:text-sm">No match events recorded yet.</p>
+                <p className="text-center text-xs text-muted @sm:text-sm">No timed on-field events recorded.</p>
               </div>
             ) : (
               <div className="relative mx-auto max-w-2xl">
@@ -629,6 +636,35 @@ export function MatchScoreboard(props: MatchScoreboardProps) {
                   </Button>
                 </div>
               </div>
+            ) : null}
+
+            {committeeDecisionGoals.length > 0 ? (
+              <section className={`mt-4 rounded-xl border p-3 backdrop-blur-md @sm:mt-6 ${TONES.gold.section}`}>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <p className={`text-sm font-semibold ${TONES.gold.text}`}>Official score adjustments</p>
+                    <p className="mt-0.5 text-xs text-muted">Committee-awarded goals are included in the final score, but have no match-clock minute.</p>
+                  </div>
+                  <span className="rounded-full border border-gold/30 bg-gold/10 px-2.5 py-1 text-[10px] font-bold uppercase tracking-wide text-gold">Outside match timeline</span>
+                </div>
+                <ul className="mt-3 grid gap-2">
+                  {committeeDecisionGoals.map((goal) => {
+                    const teamId = refId(goal.scoringSeasonTeamRef);
+                    const teamName = teamId === home.id ? home.name : teamId === away.id ? away.name : "Participating team";
+                    const reason = getCommitteeDecisionReason(goal._id);
+                    return (
+                      <li key={goal._id} className="rounded-lg border border-gold/20 bg-surface/50 p-3">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <span className="text-sm font-semibold text-fg">{teamName}</span>
+                          <span className={`text-sm font-bold ${TONES.gold.text}`}>+1 goal awarded</span>
+                        </div>
+                        <p className="mt-1 text-xs text-muted">{reason || "Recorded as a committee-awarded goal."}</p>
+                        <p className="mt-1 text-[10px] text-muted">No player or match minute is assigned to this team-level score adjustment.</p>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </section>
             ) : null}
           </div>
         </div>
