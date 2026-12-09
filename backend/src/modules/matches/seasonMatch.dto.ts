@@ -59,6 +59,7 @@ export interface SeasonMatchReplayAttemptDto {
   awayScore: number;
 }
 export interface DecideMatchByTossDto { winnerSeasonTeamRef: string; reason: string; }
+export interface ReopenOfficialResultDto { reason: string; }
 export type ResolveSeasonMatchDto =
   | {
       decision: "reschedule" | "resume" | "replay";
