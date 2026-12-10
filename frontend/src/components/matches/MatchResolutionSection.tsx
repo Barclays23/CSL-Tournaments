@@ -61,8 +61,7 @@ export function MatchResolutionSection({ seasonId, match, isAdmin, onMatchUpdate
 }) {
   const [decision, setDecision] = useState<Decision>(match.status === "cancelled" ? "reschedule" : "resume");
   const [reason, setReason] = useState("");
-  const [homeAdjustment, setHomeAdjustment] = useState("0");
-  const [awayAdjustment, setAwayAdjustment] = useState("0");
+  const [adjustmentInputState, setAdjustmentInputState] = useState<{ key: string; home: string; away: string } | null>(null);
   const [kickoffAt, setKickoffAt] = useState("");
   const [venueRef, setVenueRef] = useState(refId(match.venueRef) ?? "");
   const [venues, setVenues] = useState<Venue[]>([]);
@@ -79,10 +78,21 @@ export function MatchResolutionSection({ seasonId, match, isAdmin, onMatchUpdate
   const lastOfficialBreakdown = match.officialResultReopenHistory?.at(-1)?.previousDecision.officialResult;
   const initialHomeAdjustment = lastOfficialBreakdown?.homeAdjustment ?? legacyHomeAdjustment;
   const initialAwayAdjustment = lastOfficialBreakdown?.awayAdjustment ?? legacyAwayAdjustment;
-  useEffect(() => {
-    setHomeAdjustment(String(initialHomeAdjustment));
-    setAwayAdjustment(String(initialAwayAdjustment));
-  }, [match._id, initialHomeAdjustment, initialAwayAdjustment]);
+  const adjustmentInputKey = `${match._id}:${match.officialResultReopenHistory?.at(-1)?.reopenedAt ?? "initial"}:${initialHomeAdjustment}:${initialAwayAdjustment}`;
+  const homeAdjustment = adjustmentInputState?.key === adjustmentInputKey
+    ? adjustmentInputState.home
+    : String(initialHomeAdjustment);
+  const awayAdjustment = adjustmentInputState?.key === adjustmentInputKey
+    ? adjustmentInputState.away
+    : String(initialAwayAdjustment);
+  const updateAdjustmentInput = (side: "home" | "away", value: string) => {
+    setAdjustmentInputState(current => {
+      const currentValues = current?.key === adjustmentInputKey
+        ? current
+        : { key: adjustmentInputKey, home: String(initialHomeAdjustment), away: String(initialAwayAdjustment) };
+      return { ...currentValues, [side]: value };
+    });
+  };
   const parsedHomeAdjustment = parseNonNegativeInteger(homeAdjustment);
   const parsedAwayAdjustment = parseNonNegativeInteger(awayAdjustment);
   const adjustmentValuesValid = parsedHomeAdjustment !== null && parsedAwayAdjustment !== null;
@@ -167,8 +177,7 @@ export function MatchResolutionSection({ seasonId, match, isAdmin, onMatchUpdate
       const response = await resolveSeasonMatch(seasonId, match._id, payload);
       onMatchUpdated(response.data);
       setReason("");
-      setHomeAdjustment("0");
-      setAwayAdjustment("0");
+      setAdjustmentInputState({ key: adjustmentInputKey, home: "0", away: "0" });
       toast.success("Committee decision saved");
     } catch (reason) {
       const message = reason instanceof Error ? reason.message : "Unable to save the committee decision.";
@@ -554,11 +563,11 @@ export function MatchResolutionSection({ seasonId, match, isAdmin, onMatchUpdate
                         <div className="grid gap-3 border-t border-line pt-3 sm:grid-cols-2">
                           <label className="grid gap-1.5 text-sm">
                             Additional goals awarded to {home.name}
-                            <input aria-label={home.name + " additional goals"} className={fieldClass(meta.tone, "min-h-11 w-full")} type="number" min={0} step={1} inputMode="numeric" value={homeAdjustment} onChange={event => { setHomeAdjustment(event.target.value); clearError("official_result"); }} />
+                            <input aria-label={home.name + " additional goals"} className={fieldClass(meta.tone, "min-h-11 w-full")} type="number" min={0} step={1} inputMode="numeric" value={homeAdjustment} onChange={event => { updateAdjustmentInput("home", event.target.value); clearError("official_result"); }} />
                           </label>
                           <label className="grid gap-1.5 text-sm">
                             Additional goals awarded to {away.name}
-                            <input aria-label={away.name + " additional goals"} className={fieldClass(meta.tone, "min-h-11 w-full")} type="number" min={0} step={1} inputMode="numeric" value={awayAdjustment} onChange={event => { setAwayAdjustment(event.target.value); clearError("official_result"); }} />
+                            <input aria-label={away.name + " additional goals"} className={fieldClass(meta.tone, "min-h-11 w-full")} type="number" min={0} step={1} inputMode="numeric" value={awayAdjustment} onChange={event => { updateAdjustmentInput("away", event.target.value); clearError("official_result"); }} />
                           </label>
                         </div>
                         <div className={"rounded-xl border p-3 " + t.note}>
