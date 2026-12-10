@@ -1,4 +1,5 @@
 import type { SeasonMatch } from "@/types/seasonMatch.types";
+import { getOfficialMatchDecisionSummary } from "@/utils/officialScoreAdjustment";
 
 function referenceId(value: unknown): string | null {
   if (typeof value === "string") return value;
@@ -19,8 +20,9 @@ export interface MatchResultNoticeData {
   title: string;
   reason: string;
   kind: "toss" | "official" | "interruption" | "void";
-  finalScore?: string;
-  scoreAdjustmentSummary?: string;
+  onFieldScore?: string;
+  declaredScore?: string;
+  officialOutcome?: "Home Team Won" | "Away Team Won" | "Draw";
   winner?: string;
 }
 
@@ -32,19 +34,15 @@ export function getMatchResultNoticeData(match: SeasonMatch): MatchResultNoticeD
     return { title: "Decided by Toss", reason: match.tossDecision.reason, kind: "toss", winner };
   }
   if (match.resolution?.decision === "official_result") {
-    const score = match.resolution.officialResult;
-    const hasAdjustmentBreakdown = score
-      && typeof score.originalHomeScore === "number"
-      && typeof score.originalAwayScore === "number"
-      && typeof score.homeAdjustment === "number"
-      && typeof score.awayAdjustment === "number";
+    const decision = getOfficialMatchDecisionSummary(match);
     return {
-      title: "Official Result · Committee Decision",
+      title: "Official Result Declared",
       reason: match.resolution.reason,
       kind: "official",
-      ...(score ? { finalScore: `${score.homeScore} – ${score.awayScore}` } : {}),
-      ...(hasAdjustmentBreakdown ? {
-        scoreAdjustmentSummary: `On-field: ${score.originalHomeScore} – ${score.originalAwayScore} · Official Score Adjustment: Home +${score.homeAdjustment}, Away +${score.awayAdjustment}`,
+      ...(decision ? {
+        onFieldScore: `${decision.onFieldScore.homeScore} – ${decision.onFieldScore.awayScore}`,
+        declaredScore: `${decision.declaredScore.homeScore} – ${decision.declaredScore.awayScore}`,
+        officialOutcome: decision.outcome,
       } : {}),
     };
   }
@@ -74,8 +72,9 @@ export function MatchResultNotice({ match }: { match: SeasonMatch }) {
     <aside className={`mt-4 rounded-xl border px-4 py-3 ${tone}`} aria-label="Match result reason">
       <p className="text-[11px] font-extrabold uppercase tracking-[0.14em]">{notice.title}</p>
       {notice.winner ? <p className="mt-1 text-sm font-semibold text-fg">Winner: {notice.winner}</p> : null}
-      {notice.finalScore ? <p className="mt-1 font-display text-2xl font-bold tabular-nums text-fg" aria-label="Official score">{notice.finalScore}</p> : null}
-      {notice.scoreAdjustmentSummary ? <p className="mt-1 text-xs leading-relaxed text-muted">{notice.scoreAdjustmentSummary}</p> : null}
+      {notice.onFieldScore ? <p className="mt-1 text-xs text-muted">On-field Score: <span className="font-semibold text-fg">{notice.onFieldScore}</span></p> : null}
+      {notice.declaredScore ? <p className="mt-1 text-xs text-muted">Declared Score: <span className="font-semibold text-fg">{notice.declaredScore}</span></p> : null}
+      {notice.officialOutcome ? <p className="mt-1 text-xs text-muted">Official Result: <span className="font-semibold text-fg">{notice.officialOutcome}</span></p> : null}
       <p className="mt-1 whitespace-pre-wrap text-sm leading-relaxed text-fg">{notice.reason}</p>
     </aside>
   );

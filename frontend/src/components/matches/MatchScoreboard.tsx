@@ -21,7 +21,7 @@ import {
 import { refId } from "@/utils/refs";
 import { STATUS_LABEL, STATUS_TONE, STAGE_LABEL } from "@/utils/matchDetails";
 import { MatchResultNotice } from "@/components/matches/MatchResultNotice";
-import { getOfficialScoreAdjustmentSummary } from "@/utils/officialScoreAdjustment";
+import { getOfficialMatchDecisionSummary } from "@/utils/officialScoreAdjustment";
 
 /*
  * RESPONSIVE STRATEGY
@@ -347,7 +347,7 @@ export function MatchScoreboard(props: MatchScoreboardProps) {
   const tShootout = TONES.accent;
   const canManageEvents = canManageGoals || canManageCards;
   const timedEvents = events;
-  const officialAdjustment = getOfficialScoreAdjustmentSummary(match);
+  const officialMatchDecision = getOfficialMatchDecisionSummary(match);
 
   /* ----- Live clock / phase ----- */
   const phaseKey = String(match.phase ?? "").toLowerCase();
@@ -635,34 +635,36 @@ export function MatchScoreboard(props: MatchScoreboardProps) {
               </div>
             ) : null}
 
-            {officialAdjustment ? (
-              <section className={`mt-4 rounded-xl border p-3 backdrop-blur-md @sm:mt-6 ${TONES.gold.section}`}>
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div>
-                    <p className={`text-sm font-semibold ${TONES.gold.text}`}>Official Score Adjustment</p>
-                    <p className="mt-0.5 text-xs text-muted">A single committee/official decision is kept outside the on-field timeline and player statistics.</p>
-                  </div>
-                  <span className="rounded-full border border-gold/30 bg-gold/10 px-2.5 py-1 text-[10px] font-bold uppercase tracking-wide text-gold">Aggregate decision</span>
+            {officialMatchDecision ? (
+              <section
+                aria-label="Official Match Decision"
+                className={`mt-4 rounded-xl border p-3 backdrop-blur-md @sm:mt-6 ${TONES.gold.section}`}
+              >
+                <div>
+                  <p className={`text-sm font-semibold ${TONES.gold.text}`}>Official Match Decision</p>
+                  <p className="mt-0.5 text-xs text-muted">The final result declared by the committee or match officials.</p>
                 </div>
-                <dl className="mt-3 grid gap-3 rounded-lg border border-gold/20 bg-surface/50 p-3 text-sm sm:grid-cols-2">
+                <dl className="mt-3 grid gap-3 rounded-lg border border-gold/20 bg-surface/50 p-3 text-sm sm:grid-cols-3">
                   <div>
-                    <dt className="text-xs text-muted">Original on-field score</dt>
-                    <dd className="mt-0.5 font-semibold tabular-nums text-fg">{officialAdjustment.originalHomeScore} – {officialAdjustment.originalAwayScore}</dd>
+                    <dt className="text-xs text-muted">On-field Score</dt>
+                    <dd className="mt-0.5 font-semibold tabular-nums text-fg">
+                      {officialMatchDecision.onFieldScore.homeScore} – {officialMatchDecision.onFieldScore.awayScore}
+                    </dd>
                   </div>
                   <div>
-                    <dt className="text-xs text-muted">Final official score</dt>
-                    <dd className={`mt-0.5 font-bold tabular-nums ${TONES.gold.text}`}>{officialAdjustment.finalHomeScore} – {officialAdjustment.finalAwayScore}</dd>
+                    <dt className="text-xs text-muted">Declared Score</dt>
+                    <dd className={`mt-0.5 font-bold tabular-nums ${TONES.gold.text}`}>
+                      {officialMatchDecision.declaredScore.homeScore} – {officialMatchDecision.declaredScore.awayScore}
+                    </dd>
                   </div>
                   <div>
-                    <dt className="text-xs text-muted">Additional {home.name} goals</dt>
-                    <dd className="mt-0.5 font-semibold tabular-nums text-fg">+{officialAdjustment.homeAdjustment}</dd>
-                  </div>
-                  <div>
-                    <dt className="text-xs text-muted">Additional {away.name} goals</dt>
-                    <dd className="mt-0.5 font-semibold tabular-nums text-fg">+{officialAdjustment.awayAdjustment}</dd>
+                    <dt className="text-xs text-muted">Official Result</dt>
+                    <dd className={`mt-0.5 font-semibold ${TONES.gold.text}`}>{officialMatchDecision.outcome}</dd>
                   </div>
                 </dl>
-                <p className="mt-2 text-xs text-muted"><span className="font-semibold text-fg">Decision reason:</span> {officialAdjustment.reason}</p>
+                <p className="mt-2 text-xs text-muted">
+                  <span className="font-semibold text-fg">Decision reason:</span> {officialMatchDecision.reason}
+                </p>
               </section>
             ) : null}
           </div>
