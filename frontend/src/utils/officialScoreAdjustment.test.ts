@@ -3,8 +3,7 @@ import test from "node:test";
 import type { SeasonMatch } from "../types/seasonMatch.types";
 import {
   calculateOfficialScoreAdjustment,
-  getOfficialScoreAdjustmentSummary,
-  getOnFieldScore,
+  getOfficialMatchDecisionSummary,
   parseNonNegativeInteger,
 } from "./officialScoreAdjustment.js";
 
@@ -76,7 +75,7 @@ function event(team: string, goalType: "normal" | "own_goal" = "normal") {
   };
 }
 
-test("frontend score preview calculates all requested Official Score Adjustment examples", () => {
+test("frontend declared-score preview calculates the existing score-entry examples", () => {
   const examples = [
     { original: { homeScore: 0, awayScore: 0 }, home: 1, away: 0, expected: { homeScore: 1, awayScore: 0 } },
     { original: { homeScore: 1, awayScore: 2 }, home: 1, away: 0, expected: { homeScore: 2, awayScore: 2 } },
@@ -91,6 +90,75 @@ test("frontend score preview calculates all requested Official Score Adjustment 
   }
 });
 
+test("Official Match Decision identifies home and away wins from the declared score", () => {
+  const cases = [
+    { homeScore: 2, awayScore: 1, outcome: "Home Team Won" as const },
+    { homeScore: 1, awayScore: 2, outcome: "Away Team Won" as const },
+  ];
+  for (const result of cases) {
+    const match = matchFixture({
+      goals: [event("home")] as unknown as SeasonMatch["goals"],
+      resolution: {
+        decision: "official_result",
+        reason: "The officials declared the final result",
+        decidedAt: "2026-12-01T12:00:00.000Z",
+        decidedBy: "admin-1",
+        officialResult: {
+          originalHomeScore: 1,
+          originalAwayScore: 0,
+          homeAdjustment: result.homeScore - 1,
+          awayAdjustment: result.awayScore,
+          homeScore: result.homeScore,
+          awayScore: result.awayScore,
+        },
+        scheduledAt: null,
+      },
+    });
+    assert.equal(getOfficialMatchDecisionSummary(match)?.outcome, result.outcome);
+  }
+});
+
+test("zero-zero declared score is shown as a draw", () => {
+  const match = matchFixture({
+    resolution: {
+      decision: "official_result",
+      reason: "The committee declared a goalless draw",
+      decidedAt: "2026-12-01T12:00:00.000Z",
+      decidedBy: "admin-1",
+      officialResult: {
+        originalHomeScore: 0,
+        originalAwayScore: 0,
+        homeAdjustment: 0,
+        awayAdjustment: 0,
+        homeScore: 0,
+        awayScore: 0,
+      },
+      scheduledAt: null,
+    },
+  });
+  assert.deepEqual(getOfficialMatchDecisionSummary(match), {
+    onFieldScore: { homeScore: 0, awayScore: 0 },
+    declaredScore: { homeScore: 0, awayScore: 0 },
+    outcome: "Draw",
+    reason: "The committee declared a goalless draw",
+  });
+});
+
+test("a withdrawn Official Result is not presented as the active match decision", () => {
+  const match = matchFixture({
+    status: "abandoned",
+    resolution: {
+      decision: "pending",
+      reason: "Unsafe weather conditions",
+      decidedAt: null,
+      decidedBy: null,
+      officialResult: null,
+      scheduledAt: null,
+    },
+  });
+  assert.equal(getOfficialMatchDecisionSummary(match), null);
+});
+
 test("frontend rejects negative, decimal and malformed adjustment input", () => {
   for (const value of ["-1", "1.5", "1e2", " 1", "", "9007199254740992"]) {
     assert.equal(parseNonNegativeInteger(value), null, value);
@@ -99,7 +167,7 @@ test("frontend rejects negative, decimal and malformed adjustment input", () => 
   assert.equal(parseNonNegativeInteger("12"), 12);
 });
 
-test("new Official Result summary uses the stored breakdown and final score rather than counting goal events", () => {
+test("active Official Result summary shows on-field and declared scores with the correct outcome", () => {
   const match = matchFixture({
     goals: [event("home"), event("away"), event("away")] as unknown as SeasonMatch["goals"],
     resolution: {
@@ -118,14 +186,11 @@ test("new Official Result summary uses the stored breakdown and final score rath
       scheduledAt: null,
     },
   });
-  assert.deepEqual(getOfficialScoreAdjustmentSummary(match), {
-    originalHomeScore: 1,
-    originalAwayScore: 2,
-    homeAdjustment: 1,
-    awayAdjustment: 0,
-    finalHomeScore: 2,
-    finalAwayScore: 2,
+  assert.deepEqual(getOfficialMatchDecisionSummary(match), {
+    onFieldScore: { homeScore: 1, awayScore: 2 },
+    declaredScore: { homeScore: 2, awayScore: 2 },
+    outcome: "Draw",
     reason: "Committee confirmed 2–2",
   });
-  assert.equal(match.goals.length, 3, "official adjustments must not be represented as new player goal records");
+  assert.equal(match.goals.length, 3, "Official Result must not create or mutate player goal records");
 });

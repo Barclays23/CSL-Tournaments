@@ -1059,12 +1059,13 @@ test("mock repository cannot roll back before recorded penalty shootout kicks", 
 });
 
 
-test("mock Official Score Adjustment matches backend arithmetic and preserves on-field goal events", async () => {
+test("mock Official Result matches backend declared-score outcomes and preserves on-field goal events", async () => {
   const outcomes = [
     { originalHome: 0, originalAway: 0, homeAdjustment: 1, awayAdjustment: 0, finalHome: 1, finalAway: 0, winner: "home" as const },
     { originalHome: 1, originalAway: 2, homeAdjustment: 1, awayAdjustment: 0, finalHome: 2, finalAway: 2, winner: null },
     { originalHome: 1, originalAway: 3, homeAdjustment: 0, awayAdjustment: 1, finalHome: 1, finalAway: 4, winner: "away" as const },
     { originalHome: 1, originalAway: 1, homeAdjustment: 0, awayAdjustment: 0, finalHome: 1, finalAway: 1, winner: null },
+    { originalHome: 0, originalAway: 0, homeAdjustment: 0, awayAdjustment: 0, finalHome: 0, finalAway: 0, winner: null },
   ];
   for (const outcome of outcomes) {
     resetMockSeasonRepositoryState();
@@ -1099,7 +1100,7 @@ test("mock Official Score Adjustment matches backend arithmetic and preserves on
   }
 });
 
-test("mock Official Score Adjustment rejects negative, fractional and unsafe values without settling the match", async () => {
+test("mock Official Result rejects negative, fractional and unsafe score additions without settling the match", async () => {
   const { seasonId, match } = seedMockSeasonMatch({
     stage: "group",
     status: "abandoned",
@@ -1154,7 +1155,7 @@ test("mock knockout official result eliminates the losing SeasonTeam exactly onc
   assert.equal(readSeasonDb().seasonTeams.find(team => team._id === match.awaySeasonTeamRef)?.participationHistory?.length, originalHistoryCount + 1);
 });
 
-test("mock cancelled semifinal uses an Official Score Adjustment without creating a goal event", async () => {
+test("mock cancelled semifinal uses an Official Result without creating a goal event", async () => {
   const { seasonId, match } = seedMockSeasonMatch({
     stage: "semi_final",
     status: "cancelled",
@@ -1708,7 +1709,44 @@ test("mock Voided Match reopening blocks dependent knockout fixtures and finaliz
   await expectCode(() => seasonPreviewRepository.reopenVoidedMatch(other.seasonId, other.match._id, { reason: "Attempt after qualification" }), "GROUP_STAGE_ALREADY_COMPLETED");
 });
 
-test("mock Official Result reopening preserves the full score-adjustment decision history", async () => {
+test("mock withdrawal restores a cancelled fixture to its pre-kickoff state", async () => {
+  const { seasonId, match } = seedMockSeasonMatch({
+    stage: "group",
+    status: "cancelled",
+    phase: null,
+    actualStartedAt: null,
+    clock: { isRunning: false, clockStartedAt: null, periodElapsedSecondsByPeriod: { firstHalf: 0, secondHalf: 0, extraTimeFirstHalf: 0, extraTimeSecondHalf: 0 } },
+    resolution: { decision: "pending", reason: "Awaiting committee decision", decidedAt: null, decidedBy: null, officialResult: null, scheduledAt: null },
+    resolutionHistory: [{ status: "cancelled", reason: "Venue unavailable before kickoff", decidedAt: "2026-11-20T12:30:00.000Z" }],
+  });
+  const originalClock = structuredClone(match.clock);
+  const declared = await seasonPreviewRepository.resolveSeasonMatch(seasonId, match._id, {
+    decision: "official_result",
+    homeAdjustment: 1,
+    awayAdjustment: 0,
+    reason: "Officials declared a home win",
+  });
+  const previousDecision = declared.data.resolution!;
+  const withdrawn = await seasonPreviewRepository.reopenOfficialResult(seasonId, match._id, {
+    reason: "Withdraw the decision after the fixture schedule changed",
+  });
+
+  assert.equal(withdrawn.data.status, "cancelled");
+  assert.equal(withdrawn.data.phase, null);
+  assert.equal(withdrawn.data.actualStartedAt, null);
+  assert.deepEqual(withdrawn.data.clock, originalClock);
+  assert.equal(withdrawn.data.resolution?.decision, "pending");
+  assert.equal(withdrawn.data.resolution?.officialResult, null);
+  assert.equal(withdrawn.data.resolution?.reason, "Venue unavailable before kickoff");
+  const history = withdrawn.data.officialResultReopenHistory?.at(-1);
+  assert.ok(history);
+  assert.deepEqual(history.previousDecision.officialResult, previousDecision.officialResult);
+  assert.equal(history.previousDecision.reason, previousDecision.reason);
+  assert.equal(history.reason, "Withdraw the decision after the fixture schedule changed");
+  assert.equal(withdrawn.data.resolutionEligibility?.actions.find(item => item.decision === "official_result")?.eligible, true);
+});
+
+test("mock withdrawal restores the interrupted match and preserves the previous Official Result history", async () => {
   const { seasonId, match } = seedMockSeasonMatch({
     stage: "group",
     status: "abandoned",
@@ -1718,6 +1756,12 @@ test("mock Official Result reopening preserves the full score-adjustment decisio
     resolution: { decision: "pending", reason: "Awaiting committee decision", decidedAt: null, decidedBy: null, officialResult: null, scheduledAt: null },
     resolutionHistory: [{ status: "abandoned", reason: "Unsafe weather conditions", decidedAt: "2026-11-20T12:30:00.000Z" }],
   });
+  match.goals = recordedGoals(match, 1, 1);
+  match.cards = [card({ seasonTeamRef: match.homeSeasonTeamRef })];
+  const originalGoalIds = match.goals.map(goal => goal._id);
+  const originalCardIds = (match.cards ?? []).map(item => item._id);
+  const originalClock = structuredClone(match.clock);
+  const originalStartedAt = match.actualStartedAt;
   const settled = await seasonPreviewRepository.resolveSeasonMatch(seasonId, match._id, {
     decision: "official_result",
     homeAdjustment: 1,
@@ -1727,9 +1771,14 @@ test("mock Official Result reopening preserves the full score-adjustment decisio
   const previous = settled.data.resolution!;
   const officialResult = previous.officialResult!;
   const reopened = await seasonPreviewRepository.reopenOfficialResult(seasonId, match._id, {
-    reason: "Reopen to review the committee award",
+    reason: "The officials need to review the recorded match events",
   });
   assert.equal(reopened.data.status, "abandoned");
+  assert.equal(reopened.data.phase, "second_half");
+  assert.equal(reopened.data.actualStartedAt, originalStartedAt);
+  assert.deepEqual(reopened.data.clock, originalClock);
+  assert.deepEqual(reopened.data.goals.map(goal => goal._id), originalGoalIds);
+  assert.deepEqual((reopened.data.cards ?? []).map(item => item._id), originalCardIds);
   assert.equal(reopened.data.resolution?.decision, "pending");
   const history = reopened.data.officialResultReopenHistory?.at(-1);
   assert.ok(history);
@@ -1737,5 +1786,7 @@ test("mock Official Result reopening preserves the full score-adjustment decisio
   assert.equal(history.previousDecision.reason, previous.reason);
   assert.equal(history.previousDecision.decidedAt, previous.decidedAt);
   assert.equal(history.previousDecision.decidedBy, previous.decidedBy);
-  assert.equal(history.reason, "Reopen to review the committee award");
+  assert.equal(history.reason, "The officials need to review the recorded match events");
+  assert.equal(reopened.data.resolutionEligibility?.actions.find(item => item.decision === "official_result")?.eligible, true);
+  assert.equal(reopened.data.resolutionEligibility?.actions.some(item => item.eligible), true);
 });

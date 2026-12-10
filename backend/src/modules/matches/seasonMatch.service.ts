@@ -540,12 +540,12 @@ export class SeasonMatchService implements ISeasonMatchService {
     const match = await this.getExisting(id);
     await this.requireWritableSeason(match);
     if (match.status !== "completed" || match.resolution?.decision !== "official_result") {
-      throw new AppError("Only a settled Official Result can be reopened.", 409, "OFFICIAL_RESULT_REOPEN_NOT_ALLOWED");
+      throw new AppError("Only an active, declared Official Result can be withdrawn.", 409, "OFFICIAL_RESULT_REOPEN_NOT_ALLOWED");
     }
     const reason = input.reason.trim();
     if (reason.length < 3 || reason.length > 1000) {
-      throw new AppError("Enter a reopening reason between 3 and 1000 characters.", 422, "OFFICIAL_RESULT_REOPEN_REASON_REQUIRED", {
-        reason: "A reopening reason is required",
+      throw new AppError("Enter a withdrawal reason between 3 and 1000 characters.", 422, "OFFICIAL_RESULT_REOPEN_REASON_REQUIRED", {
+        reason: "A withdrawal reason is required",
       });
     }
     const actorRef = this.requireActor(actor);
@@ -564,7 +564,7 @@ export class SeasonMatchService implements ISeasonMatchService {
       || !lastAudit.previousValue.clock
       || lastAudit.previousValue.actualStartedAt === undefined
     ) {
-      throw new AppError("The original interrupted match state cannot be verified from its audit history. Reopening was blocked.", 409, "OFFICIAL_RESULT_REOPEN_HISTORY_MISSING");
+      throw new AppError("The original interrupted match state cannot be verified from its audit history. Withdrawal was blocked.", 409, "OFFICIAL_RESULT_REOPEN_HISTORY_MISSING");
     }
     const reopenedAt = new Date();
     const pendingResolution = {
@@ -602,7 +602,7 @@ export class SeasonMatchService implements ISeasonMatchService {
     );
     if (!saved) throw new AppError("Match not found.", 404, "MATCH_NOT_FOUND");
     const populated = await this._seasonMatchRepo.findPopulatedById(id);
-    if (!populated) throw new AppError("Reopened Match could not be retrieved.", 500, "MATCH_UPDATE_FAILED");
+    if (!populated) throw new AppError("Withdrawn Match could not be retrieved.", 500, "MATCH_UPDATE_FAILED");
     return this.map(populated);
   }
 
@@ -1855,7 +1855,7 @@ export class SeasonMatchService implements ISeasonMatchService {
     }
     if (match.status === "cancelled" && pendingDecision) {
       if (operation === "create") {
-        throw new AppError("Cancelled matches awaiting an Official Result cannot receive new goal events. Enter any score adjustment in the Official Result form.", 409, "MATCH_GOAL_MANAGEMENT_NOT_ALLOWED");
+        throw new AppError("Cancelled matches awaiting an Official Result cannot receive new goal events. Set the declared score in the Official Result form.", 409, "MATCH_GOAL_MANAGEMENT_NOT_ALLOWED");
       }
       return;
     }

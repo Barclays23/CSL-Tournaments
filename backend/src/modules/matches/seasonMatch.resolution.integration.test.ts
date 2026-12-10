@@ -242,7 +242,7 @@ test("official group results cover home win, draw and away win, preserving offic
 });
 
 
-test("Official Score Adjustment changes 2–1 to 2–2 without creating a goal event or changing player statistics", async () => {
+test("Official Result changes 2–1 to 2–2 without creating a goal event or changing player statistics", async () => {
   const initial = { ...interruptedMatch(), goals: goalsForScore(2, 1), cards: [{ _id: new Types.ObjectId(), seasonTeamRef: new Types.ObjectId(id.away), playerRef: new Types.ObjectId("607f1f77bcf86cd799439009"), cardType: "red_card" as const }] };
   const h = harness(initial);
   const beforeIds = initial.goals.map(goal => String(goal._id));
@@ -277,7 +277,7 @@ test("removing existing goals produces a 0–0 Official Result and leaves cards 
   assert.equal(saved.cards.length, 1);
 });
 
-test("a cancelled fixture receives its Official Score Adjustment directly without creating a goal event", async () => {
+test("a cancelled fixture receives its Official Result directly without creating a goal event", async () => {
   const initial = {
     ...interruptedMatch(),
     status: "cancelled" as const,
@@ -521,9 +521,22 @@ test("Toss in a semifinal keeps the loser eligible for the third-place match", a
   assert.deepEqual((h.writes[0].options as { seasonTeamStatusChanges?: unknown[] }).seasonTeamStatusChanges, []);
 });
 
-test("saved Official Result can be reopened with a reason and its previous decision is retained", async () => {
+test("withdrawing Official Result restores the interrupted match, preserves events and retains the previous decision", async () => {
   const initial = interruptedMatch();
   const originalClock = { ...initial.clock, periodElapsedSecondsByPeriod: { ...initial.clock.periodElapsedSecondsByPeriod } };
+  initial.goals = goalsForScore(1, 1);
+  initial.cards = [{
+    _id: new Types.ObjectId(),
+    seasonTeamRef: new Types.ObjectId(id.home),
+    playerRef: new Types.ObjectId("607f1f77bcf86cd799439008"),
+    cardType: "yellow_card",
+    period: "second_half",
+    minute: 20,
+    addedMinutes: 0,
+    createdAt: new Date("2026-11-20T12:20:00.000Z"),
+  }];
+  const originalGoalIds = initial.goals.map(goal => String(goal._id));
+  const originalCardIds = initial.cards.map(card => String(card._id));
   const decisionAt = new Date("2026-11-20T13:00:00.000Z");
   initial.status = "completed";
   initial.phase = "full_time";
@@ -546,7 +559,7 @@ test("saved Official Result can be reopened with a reason and its previous decis
       actualStartedAt: initial.actualStartedAt,
       clock: originalClock,
       winnerSeasonTeamRef: null,
-      score: { homeScore: 2, awayScore: 1 },
+      score: { homeScore: 1, awayScore: 1 },
     },
     newValue: { status: "completed", phase: "full_time", score: { homeScore: 2, awayScore: 1 } },
     reason: "Committee confirmed the recorded score",
@@ -554,12 +567,17 @@ test("saved Official Result can be reopened with a reason and its previous decis
   const h = harness(initial);
   const reopened = await h.service.reopenOfficialResult(
     id.match,
-    { reason: "The committee needs to review the scorer attribution." },
+    { reason: "The officials need to review the recorded match events." },
     id.admin,
   );
   assert.equal(reopened.status, "abandoned");
   assert.equal(reopened.phase, "second_half");
+  assert.equal(reopened.actualStartedAt, initial.actualStartedAt?.toISOString());
+  assert.deepEqual(reopened.clock, originalClock);
+  assert.deepEqual(reopened.goals.map(goal => goal._id), originalGoalIds);
+  assert.deepEqual((reopened.cards ?? []).map(card => card._id), originalCardIds);
   assert.equal(reopened.resolution?.decision, "pending");
+  assert.equal(reopened.resolution?.officialResult, null);
   assert.equal(reopened.resolution?.reason, "Unsafe weather conditions");
   assert.equal(reopened.winnerSeasonTeamRef, null);
   assert.equal(reopened.officialResultReopenHistory.length, 1);
@@ -567,11 +585,84 @@ test("saved Official Result can be reopened with a reason and its previous decis
   assert.equal(reopened.officialResultReopenHistory[0]?.previousDecision.reason, "Committee confirmed the recorded score");
   assert.equal(reopened.officialResultReopenHistory[0]?.previousDecision.decidedAt, decisionAt.toISOString());
   assert.equal(reopened.officialResultReopenHistory[0]?.previousDecision.decidedBy, id.admin);
-  assert.equal(reopened.officialResultReopenHistory[0]?.reason, "The committee needs to review the scorer attribution.");
+  assert.equal(reopened.officialResultReopenHistory[0]?.reason, "The officials need to review the recorded match events.");
   assert.equal(reopened.auditHistory.at(-1)?.action, "official_result_reopened");
+  const eligibility = await h.service.getResolutionEligibility(id.match);
+  assert.equal(eligibility.actions.find(item => item.decision === "official_result")?.eligible, true);
+  assert.equal(eligibility.actions.some(item => item.eligible), true);
 });
 
-test("Official Result reopening requires an authenticated admin and a meaningful reason", async () => {
+test("withdrawing Official Result restores a cancelled fixture to its pre-kickoff state", async () => {
+  const initial = interruptedMatch();
+  initial.status = "completed";
+  initial.actualStartedAt = null;
+  initial.phase = null;
+  initial.clock = {
+    isRunning: false,
+    clockStartedAt: null,
+    periodElapsedSecondsByPeriod: { firstHalf: 0, secondHalf: 0, extraTimeFirstHalf: 0, extraTimeSecondHalf: 0 },
+  };
+  const originalClock = structuredClone(initial.clock);
+  const decidedAt = new Date("2026-11-20T13:00:00.000Z");
+  initial.resolutionHistory = [{
+    status: "cancelled",
+    reason: "Venue unavailable before kickoff",
+    decidedAt: new Date("2026-11-20T12:30:00.000Z"),
+  }];
+  initial.winnerSeasonTeamRef = new Types.ObjectId(id.home);
+  initial.resolution = {
+    decision: "official_result",
+    reason: "Officials declared a home win",
+    decidedAt,
+    decidedBy: new Types.ObjectId(id.admin),
+    officialResult: { originalHomeScore: 0, originalAwayScore: 0, homeAdjustment: 1, awayAdjustment: 0, homeScore: 1, awayScore: 0 },
+    scheduledAt: null,
+  };
+  initial.auditHistory = [{
+    action: "status_change",
+    actor: new Types.ObjectId(id.admin),
+    timestamp: decidedAt,
+    previousValue: {
+      status: "cancelled",
+      phase: null,
+      actualStartedAt: null,
+      clock: originalClock,
+      winnerSeasonTeamRef: null,
+      score: { homeScore: 0, awayScore: 0 },
+    },
+    newValue: { status: "completed", phase: "full_time", score: { homeScore: 1, awayScore: 0 } },
+    reason: "Officials declared a home win",
+  }];
+  const h = harness(initial);
+  const withdrawn = await h.service.reopenOfficialResult(
+    id.match,
+    { reason: "Withdraw the decision after the fixture schedule changed." },
+    id.admin,
+  );
+
+  assert.equal(withdrawn.status, "cancelled");
+  assert.equal(withdrawn.phase, null);
+  assert.equal(withdrawn.actualStartedAt, null);
+  assert.deepEqual(withdrawn.clock, originalClock);
+  assert.equal(withdrawn.resolution?.decision, "pending");
+  assert.equal(withdrawn.resolution?.officialResult, null);
+  assert.equal(withdrawn.resolution?.reason, "Venue unavailable before kickoff");
+  assert.equal(withdrawn.winnerSeasonTeamRef, null);
+  assert.deepEqual(withdrawn.officialResultReopenHistory.at(-1)?.previousDecision.officialResult, {
+    originalHomeScore: 0,
+    originalAwayScore: 0,
+    homeAdjustment: 1,
+    awayAdjustment: 0,
+    homeScore: 1,
+    awayScore: 0,
+  });
+  assert.equal(withdrawn.officialResultReopenHistory.at(-1)?.reason, "Withdraw the decision after the fixture schedule changed.");
+  assert.equal(withdrawn.auditHistory.at(-1)?.action, "official_result_reopened");
+  const eligibility = await h.service.getResolutionEligibility(id.match);
+  assert.equal(eligibility.actions.find(item => item.decision === "official_result")?.eligible, true);
+});
+
+test("Official Result withdrawal requires an authenticated admin and a meaningful reason", async () => {
   const initial = interruptedMatch();
   initial.status = "completed";
   initial.resolution = {

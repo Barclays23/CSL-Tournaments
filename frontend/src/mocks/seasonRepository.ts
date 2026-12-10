@@ -2244,15 +2244,15 @@ export const seasonPreviewRepository = {
     requireAdmin();
     const db = readSeasonDb();
     const season = seasonById(db, seasonId);
-    assertActiveSeasonForMatchOperations(season, "Official Result reopening");
+    assertActiveSeasonForMatchOperations(season, "Official Result withdrawal");
     const match = db.matches.find(item => item._id === matchId && item.seasonRef === seasonId);
     if (!match) return fail(404, "Season fixture not found", "MATCH_NOT_FOUND");
     assertMockGroupStageOpen(db, match);
     if (match.status !== "completed" || match.resolution?.decision !== "official_result")
-      fail(409, "Only a settled Official Result can be reopened.", "OFFICIAL_RESULT_REOPEN_NOT_ALLOWED");
+      fail(409, "Only an active, declared Official Result can be withdrawn.", "OFFICIAL_RESULT_REOPEN_NOT_ALLOWED");
     const reason = input.reason.trim();
     if (reason.length < 3 || reason.length > 1000)
-      fail(422, "Enter a reopening reason between 3 and 1000 characters.", "OFFICIAL_RESULT_REOPEN_REASON_REQUIRED");
+      fail(422, "Enter a withdrawal reason between 3 and 1000 characters.", "OFFICIAL_RESULT_REOPEN_REASON_REQUIRED");
     const actor = readSession()?._id;
     if (!actor) fail(401, "An authenticated administrator is required.", "UNAUTHENTICATED");
     const interruption = match.resolutionHistory?.at(-1);
@@ -2266,7 +2266,7 @@ export const seasonPreviewRepository = {
       || previousAudit.newValue.status !== "completed"
       || !previousSnapshot.clock
       || previousSnapshot.actualStartedAt === undefined
-    ) fail(409, "The original interrupted match state cannot be verified. Reopening was blocked.", "OFFICIAL_RESULT_REOPEN_HISTORY_MISSING");
+    ) fail(409, "The original interrupted match state cannot be verified. Withdrawal was blocked.", "OFFICIAL_RESULT_REOPEN_HISTORY_MISSING");
 
     let restoreLoser: { team: (typeof db.seasonTeams)[number]; status: "registered" | "active"; eliminationReason: string } | null = null;
     if (match.stage !== "group" && match.winnerSeasonTeamRef) {
@@ -2336,7 +2336,7 @@ export const seasonPreviewRepository = {
       restoreLoser.team.participationHistory.push({
         fromStatus: "eliminated",
         toStatus: restoreLoser.status,
-        reason: "Official Result reopened: reversed " + restoreLoser.eliminationReason,
+        reason: "Official Result withdrawn: reversed " + restoreLoser.eliminationReason,
         changedAt: timestamp,
       });
       restoreLoser.team.updatedAt = timestamp;
@@ -2345,7 +2345,7 @@ export const seasonPreviewRepository = {
     appendMockMatchAudit(match, "official_result_reopened", previous, reason, timestamp);
     match.updatedAt = timestamp;
     commitSeasonDb(db);
-    return ok("Official Result reopened", populatedSeasonMatch(db, match));
+    return ok("Official Result withdrawn", populatedSeasonMatch(db, match));
   },
 
   async reopenVoidedMatch(
@@ -2483,7 +2483,7 @@ export const seasonPreviewRepository = {
       const homeAdjustment = input.homeAdjustment ?? 0;
       const awayAdjustment = input.awayAdjustment ?? 0;
       if (!Number.isSafeInteger(homeAdjustment) || homeAdjustment < 0 || !Number.isSafeInteger(awayAdjustment) || awayAdjustment < 0)
-        fail(422, "Official score adjustments must be non-negative whole numbers.", "OFFICIAL_SCORE_ADJUSTMENT_INVALID");
+        fail(422, "Official Result score values must be non-negative whole numbers.", "OFFICIAL_SCORE_ADJUSTMENT_INVALID");
       const originalHomeScore = match.goals.filter(goal => goal.scoringSeasonTeamRef === match.homeSeasonTeamRef).length;
       const originalAwayScore = match.goals.filter(goal => goal.scoringSeasonTeamRef === match.awaySeasonTeamRef).length;
       const homeScore = originalHomeScore + homeAdjustment;

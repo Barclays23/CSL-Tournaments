@@ -9,6 +9,7 @@ function match(overrides: Record<string, unknown> = {}) {
     status: "completed",
     resolution: null,
     resolutionHistory: [],
+    goals: [],
     tossDecision: null,
     homeSeasonTeamRef: { _id: "team-a", displayName: "Home Team", logoSnapshot: null, team: null },
     awaySeasonTeamRef: { _id: "team-b", displayName: "Away Team", logoSnapshot: null, team: null },
@@ -34,20 +35,52 @@ test("official result reason takes priority over the original interruption reaso
     status: "completed",
     resolution: { decision: "official_result", reason: "Committee verified the score", officialResult: { homeScore: 2, awayScore: 1 } },
     resolutionHistory: [{ status: "abandoned", reason: "Heavy rain" }],
-  })), { title: "Official Result · Committee Decision", reason: "Committee verified the score", kind: "official", finalScore: "2 – 1" });
+  })), { title: "Official Result Declared", reason: "Committee verified the score", kind: "official" });
 });
 
-test("Official Result notice shows aggregate score adjustment separately from timed goals", () => {
+test("active Official Result notice is labelled as declared and retains its decision reason", () => {
+  assert.deepEqual(getMatchResultNoticeData(match({
+    status: "completed",
+    resolution: {
+      decision: "official_result",
+      reason: "Committee confirmed the declared score",
+      officialResult: { originalHomeScore: 1, originalAwayScore: 1, homeAdjustment: 1, awayAdjustment: 0, homeScore: 2, awayScore: 1 },
+    },
+  })), {
+    title: "Official Result Declared",
+    reason: "Committee confirmed the declared score",
+    kind: "official",
+  });
+});
+
+test("Official Result notice does not duplicate timeline score details", () => {
   const notice = getMatchResultNoticeData(match({
     status: "completed",
     resolution: {
       decision: "official_result",
-      reason: "Committee confirmed the score adjustment",
-      officialResult: { originalHomeScore: 1, originalAwayScore: 1, homeAdjustment: 2, awayAdjustment: 0, homeScore: 3, awayScore: 1 },
+      reason: "The committee declared a goalless draw",
+      officialResult: { originalHomeScore: 0, originalAwayScore: 0, homeAdjustment: 0, awayAdjustment: 0, homeScore: 0, awayScore: 0 },
     },
   }));
-  assert.equal(notice?.finalScore, "3 – 1");
-  assert.equal(notice?.scoreAdjustmentSummary, "On-field: 1 – 1 · Official Score Adjustment: Home +2, Away +0");
+  assert.equal(notice?.title, "Official Result Declared");
+  assert.equal(notice?.reason, "The committee declared a goalless draw");
+});
+
+test("Official Result notice keeps the declared-result reason for an away win", () => {
+  const notice = getMatchResultNoticeData(match({
+    status: "completed",
+    resolution: { decision: "official_result", reason: "Away team declared winner", officialResult: { homeScore: 0, awayScore: 1 } },
+  }));
+  assert.equal(notice?.reason, "Away team declared winner");
+});
+
+test("withdrawing an Official Result removes the active declaration from the result notice", () => {
+  const notice = getMatchResultNoticeData(match({
+    status: "abandoned",
+    resolution: { decision: "pending", reason: "Unsafe weather conditions" },
+  }));
+  assert.equal(notice?.kind, "interruption");
+  assert.equal(notice?.title, "Match Abandoned");
 });
 
 test("Toss reason takes priority over any earlier interruption or official result notice", () => {

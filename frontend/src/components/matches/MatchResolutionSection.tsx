@@ -36,7 +36,7 @@ const DECISION_META: Record<Decision, { tone: Tone; icon: string; title: string;
   reschedule: { tone: "info", icon: ICONS.calendar, title: "Reschedule Match", hint: "Give the cancelled fixture a new kickoff and process the match." },
   resume: { tone: "primary", icon: ICONS.clock, title: "Resume", hint: "Continue from the saved score and clock. Play the remaining part of the match" },
   replay: { tone: "accent", icon: ICONS.flag, title: "Replay", hint: "Archive this attempt and restart at 0–0 from 1st minute." },
-  official_result: { tone: "gold", icon: ICONS.trophy, title: "Announce Official Result", hint: "Confirm the result using the on-field score and any audited Official Score Adjustment." },
+  official_result: { tone: "gold", icon: ICONS.trophy, title: "Declare Official Result", hint: "Declare the final result using the recorded on-field score and the decision details." },
   void: { tone: "success", icon: ICONS.alert, title: "Void Match", hint: "No points, goals or stats awarded. Just settle the case." },
 };
 
@@ -145,7 +145,7 @@ export function MatchResolutionSection({ seasonId, match, isAdmin, onMatchUpdate
     }
     const normalizedReason = reason.trim();
     if (normalizedReason.length < 3) {
-      reportError("Enter the committee decision reason (at least 3 characters).", "reason");
+      reportError("Enter the decision reason (at least 3 characters).", "reason");
       return;
     }
     let payload: ResolveSeasonMatchWrite;
@@ -177,9 +177,9 @@ export function MatchResolutionSection({ seasonId, match, isAdmin, onMatchUpdate
       onMatchUpdated(response.data);
       setReason("");
       setAdjustmentInputState({ key: adjustmentInputKey, home: "0", away: "0" });
-      toast.success("Committee decision saved");
+      toast.success(decision === "official_result" ? "Official Result declared" : "Match decision saved");
     } catch (reason) {
-      const message = reason instanceof Error ? reason.message : "Unable to save the committee decision.";
+      const message = reason instanceof Error ? reason.message : decision === "official_result" ? "Unable to declare the Official Result." : "Unable to save the match decision.";
       reportError(message, isScheduleDecision ? "schedule" : decision === "official_result" ? "official_result" : "void");
       toast.error(message);
     } finally {
@@ -187,10 +187,10 @@ export function MatchResolutionSection({ seasonId, match, isAdmin, onMatchUpdate
     }
   };
 
-  const reopen = async () => {
+  const withdrawOfficialResult = async () => {
     const normalizedReason = reopenReason.trim();
     if (normalizedReason.length < 3) {
-      toast.error("Enter a reason for reopening the Official Result (at least 3 characters).");
+      toast.error("Enter a reason for withdrawing the Official Result (at least 3 characters).");
       return;
     }
     setReopening(true);
@@ -198,9 +198,9 @@ export function MatchResolutionSection({ seasonId, match, isAdmin, onMatchUpdate
       const response = await reopenOfficialResult(seasonId, match._id, { reason: normalizedReason });
       onMatchUpdated(response.data);
       setReopenReason("");
-      toast.success("Official Result reopened. Match events can now be corrected.");
+      toast.success("Official Result withdrawn. The match has been restored to its previous interrupted state.");
     } catch (reason) {
-      const message = reason instanceof Error ? reason.message : "Unable to reopen the Official Result.";
+      const message = reason instanceof Error ? reason.message : "Unable to withdraw the Official Result.";
       toast.error(message);
     } finally {
       setReopening(false);
@@ -317,7 +317,7 @@ export function MatchResolutionSection({ seasonId, match, isAdmin, onMatchUpdate
                   </span>
                   <div className="min-w-0">
                     <p className={"text-[11px] font-semibold uppercase tracking-[0.18em] " + rt.text}>
-                      Committee Ruling Decision
+                      Current Match Decision
                     </p>
                     <h3 className="font-display text-xl text-fg sm:text-2xl">
                       {decisionLabel(resolution.decision)}
@@ -335,7 +335,7 @@ export function MatchResolutionSection({ seasonId, match, isAdmin, onMatchUpdate
                   </div>
                   <div className="flex flex-col items-center gap-1">
                     <span className={"text-[10px] font-bold uppercase tracking-[0.2em] " + rt.text}>
-                      Official Score
+                      Declared Score
                     </span>
                     <p className="font-display text-4xl tabular-nums text-fg sm:text-5xl">
                       {resolution.officialResult.homeScore}
@@ -366,30 +366,26 @@ export function MatchResolutionSection({ seasonId, match, isAdmin, onMatchUpdate
                 ) : null}
               </dl>
 
-              <p className="text-xs text-muted">The current decision reason is displayed in the match scoreboard notice.</p>
+              <p className="text-xs text-muted">The current decision reason is displayed with the match result.</p>
 
               {(match.officialResultReopenHistory ?? []).length > 0 ? (
                 <div className="grid gap-2 rounded-xl border border-line p-3">
-                  <p className="text-xs font-semibold uppercase tracking-[0.14em] text-muted">Previous Official Result reopenings</p>
+                  <p className="text-xs font-semibold uppercase tracking-[0.14em] text-muted">Previous Official Result withdrawals</p>
                   {[...(match.officialResultReopenHistory ?? [])].reverse().map((entry, index) => (
                     <div key={entry.reopenedAt + index} className="border-t border-line pt-2 text-xs">
                       <p className="font-semibold text-fg">
-                        Previous official score: {entry.previousDecision.officialResult.homeScore} – {entry.previousDecision.officialResult.awayScore}
+                        Previous declared score: {entry.previousDecision.officialResult.homeScore} – {entry.previousDecision.officialResult.awayScore}
                       </p>
                       {typeof entry.previousDecision.officialResult.originalHomeScore === "number"
-                        && typeof entry.previousDecision.officialResult.originalAwayScore === "number"
-                        && typeof entry.previousDecision.officialResult.homeAdjustment === "number"
-                        && typeof entry.previousDecision.officialResult.awayAdjustment === "number" ? (
+                        && typeof entry.previousDecision.officialResult.originalAwayScore === "number" ? (
                           <p className="mt-1 text-muted">
-                            Original on-field: {entry.previousDecision.officialResult.originalHomeScore} – {entry.previousDecision.officialResult.originalAwayScore}
-                            <span className="mx-1">·</span>
-                            Additional goals: Home +{entry.previousDecision.officialResult.homeAdjustment}, Away +{entry.previousDecision.officialResult.awayAdjustment}
+                            On-field Score: {entry.previousDecision.officialResult.originalHomeScore} – {entry.previousDecision.officialResult.originalAwayScore}
                           </p>
                         ) : null}
                       <p className="mt-1 text-muted">Previous decision: {entry.previousDecision.reason}</p>
                       <p className="mt-1 text-muted">Decision recorded: {new Date(entry.previousDecision.decidedAt).toLocaleString()} · Admin: {entry.previousDecision.decidedBy}</p>
-                      <p className="mt-1 text-muted">Reopened: {new Date(entry.reopenedAt).toLocaleString()} · Admin: {entry.reopenedBy}</p>
-                      <p className="mt-1 text-fg">Reopening reason: {entry.reason}</p>
+                      <p className="mt-1 text-muted">Withdrawn: {new Date(entry.reopenedAt).toLocaleString()} · Admin: {entry.reopenedBy}</p>
+                      <p className="mt-1 text-fg">Withdrawal reason: {entry.reason}</p>
                     </div>
                   ))}
                 </div>
@@ -412,24 +408,24 @@ export function MatchResolutionSection({ seasonId, match, isAdmin, onMatchUpdate
               {isAdmin && resolution.decision === "official_result" ? (
                 <div className="grid gap-3 rounded-xl border border-danger/30 bg-danger/5 p-4">
                   <div>
-                    <p className="text-sm font-semibold text-fg">Reopen this Official Result</p>
+                    <p className="text-sm font-semibold text-fg">Withdraw this Official Result</p>
                     <p className="mt-1 text-xs text-muted">
-                      This restores the original Cancelled/Abandoned state and unlocks event corrections. The previous result, decision reason, admin and reopening reason remain in the audit history. Reopening is blocked if later knockout fixtures or final awards depend on this result.
+                      This withdraws the active Official Result and restores the original Cancelled/Abandoned state. The decision is retained in the match history with its reason, recording administrator and withdrawal reason; it is not deleted. Withdrawal is blocked if later knockout fixtures or final awards depend on this result.
                     </p>
                   </div>
                   <label className="grid gap-1.5 text-sm">
-                    Reason for reopening
+                    Reason for withdrawal
                     <Textarea
                       value={reopenReason}
                       onChange={event => setReopenReason(event.target.value)}
                       minLength={3}
                       maxLength={1000}
-                      placeholder="Explain why this official result must be reopened"
+                      placeholder="Explain why this Official Result should be withdrawn"
                     />
                   </label>
                   <div className="flex justify-end">
-                    <Button variant="danger" disabled={reopening || reopenReason.trim().length < 3} onClick={() => void reopen()}>
-                      {reopening ? "Reopening…" : "Reopen Official Result"}
+                    <Button variant="danger" disabled={reopening || reopenReason.trim().length < 3} onClick={() => void withdrawOfficialResult()}>
+                      {reopening ? "Withdrawing…" : "Withdraw Official Result"}
                     </Button>
                   </div>
                 </div>
@@ -500,7 +496,7 @@ export function MatchResolutionSection({ seasonId, match, isAdmin, onMatchUpdate
           </article>
         ) : isInterrupted ? (
           <div className={"rounded-2xl border p-4 text-sm backdrop-blur-xl " + TONES.gold.note}>
-            <span className="font-semibold">Committee decision pending.</span> The original interruption reason is shown in the match scoreboard notice.
+            <span className="font-semibold">Match decision pending.</span> The original interruption reason is shown in the match scoreboard notice.
           </div>
         ) : null}
 
@@ -508,8 +504,8 @@ export function MatchResolutionSection({ seasonId, match, isAdmin, onMatchUpdate
         {canDecide ? (
           <>
             <div className="grid gap-3">
-              <p className="text-xs font-semibold uppercase tracking-[0.16em] text-muted">1 · Choose a decision</p>
-              <div role="radiogroup" aria-label="Committee decision" className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
+              <p className="text-xs font-semibold uppercase tracking-[0.16em] text-muted">1 · Choose a match decision</p>
+              <div role="radiogroup" aria-label="Match decision" className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
                 {availableDecisions.map(option => {
                   const m = DECISION_META[option.decision];
                   const tone = TONES[m.tone];
@@ -629,16 +625,16 @@ export function MatchResolutionSection({ seasonId, match, isAdmin, onMatchUpdate
                         </div>
                         <div className="grid gap-3 border-t border-line pt-3 sm:grid-cols-2">
                           <label className="grid gap-1.5 text-sm">
-                            Additional goals awarded to {home.name}
-                            <input aria-label={home.name + " additional goals"} className={fieldClass(meta.tone, "min-h-11 w-full")} type="number" min={0} step={1} inputMode="numeric" value={homeAdjustment} onChange={event => { updateAdjustmentInput("home", event.target.value); clearError("official_result"); }} />
+                            Additional goals for {home.name}
+                            <input aria-label={"Additional goals for " + home.name} className={fieldClass(meta.tone, "min-h-11 w-full")} type="number" min={0} step={1} inputMode="numeric" value={homeAdjustment} onChange={event => { updateAdjustmentInput("home", event.target.value); clearError("official_result"); }} />
                           </label>
                           <label className="grid gap-1.5 text-sm">
-                            Additional goals awarded to {away.name}
-                            <input aria-label={away.name + " additional goals"} className={fieldClass(meta.tone, "min-h-11 w-full")} type="number" min={0} step={1} inputMode="numeric" value={awayAdjustment} onChange={event => { updateAdjustmentInput("away", event.target.value); clearError("official_result"); }} />
+                            Additional goals for {away.name}
+                            <input aria-label={"Additional goals for " + away.name} className={fieldClass(meta.tone, "min-h-11 w-full")} type="number" min={0} step={1} inputMode="numeric" value={awayAdjustment} onChange={event => { updateAdjustmentInput("away", event.target.value); clearError("official_result"); }} />
                           </label>
                         </div>
                         <div className={"rounded-xl border p-3 " + t.note}>
-                          <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-muted">Final official score preview</p>
+                          <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-muted">Declared score preview</p>
                           <p className="mt-1 font-display text-3xl font-bold tabular-nums text-fg">
                             {adjustmentValuesValid ? originalOnFieldScore.homeScore + parsedHomeAdjustment : "—"}
                             <span className="mx-2 text-faint">–</span>
@@ -653,7 +649,7 @@ export function MatchResolutionSection({ seasonId, match, isAdmin, onMatchUpdate
                       </div>
                       {officialResultErrorBox}
                       <p className={"rounded-xl border p-3 text-xs " + t.note}>
-                        Enter only additional goals included in the Official Score Adjustment. Zero is valid for either team. Existing on-field goals and cards remain unchanged; score adjustments do not create player goals or timed timeline events.
+                        Enter any additional goals included in the declared score. Zero is valid for either team. Recorded on-field goals and cards remain unchanged; the Official Result does not create player goals or timeline events.
                       </p>
                     </>
                   ) : null}
@@ -668,7 +664,7 @@ export function MatchResolutionSection({ seasonId, match, isAdmin, onMatchUpdate
                   ) : null}
 
                   <label className="grid gap-1.5 text-sm">
-                    Committee Decision Reason
+                    {decision === "official_result" ? "Official Result Reason" : "Decision Reason"}
                     <Textarea
                       className={t.input}
                       value={reason}
@@ -678,19 +674,19 @@ export function MatchResolutionSection({ seasonId, match, isAdmin, onMatchUpdate
                       }}
                       minLength={3}
                       maxLength={1000}
-                      placeholder="Record the committee decision and reason"
+                      placeholder={decision === "official_result" ? "Record the reason for the declared result" : "Record the decision and reason"}
                     />
                   </label>
 
                   {sharedErrorBox}
 
                   <div className={"flex flex-wrap items-center justify-between gap-3 border-t pt-4 " + t.divider}>
-                    <span className="text-xs text-muted">{reason.trim().length}/1000 · recorded permanently</span>
+                    <span className="text-xs text-muted">{reason.trim().length}/1000 · recorded in match history</span>
                     <Button
                       disabled={saving || (isScheduleDecision && (loadingVenues || !kickoffAt || !venueRef)) || (decision === "official_result" && !adjustmentValuesValid) || reason.trim().length < 3}
                       onClick={() => void submit()}
                     >
-                      {saving ? "Saving…" : "Save committee decision"}
+                      {saving ? (decision === "official_result" ? "Declaring Official Result…" : "Saving match decision…") : decision === "official_result" ? "Declare Official Result" : "Save match decision"}
                     </Button>
                   </div>
                 </div>

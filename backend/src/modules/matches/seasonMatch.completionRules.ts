@@ -104,7 +104,7 @@ export interface OfficialScoreAdjustmentResult extends MatchScore {
   awayAdjustment: number;
 }
 
-/** Backend-authoritative score calculation for a newly announced Official Result. */
+/** Backend-authoritative score calculation for a newly declared Official Result. */
 export function calculateOfficialScoreAdjustment(
   match: MatchCompletionInput,
   homeAdjustment: number,
@@ -115,7 +115,7 @@ export function calculateOfficialScoreAdjustment(
     || !Number.isSafeInteger(awayAdjustment) || awayAdjustment < 0
   ) {
     throw new AppError(
-      "Official score adjustments must be non-negative whole numbers.",
+      "Official Result score values must be non-negative whole numbers.",
       422,
       "OFFICIAL_SCORE_ADJUSTMENT_INVALID",
       {
@@ -256,13 +256,13 @@ export function calculateCompletedMatchWinner(
     if (hasBreakdown) {
       const breakdownValues = [official.originalHomeScore, official.originalAwayScore, official.homeAdjustment, official.awayAdjustment];
       if (!breakdownValues.every((value) => Number.isSafeInteger(value) && Number(value) >= 0)) {
-        throw new AppError("The saved Official Result score adjustment breakdown is invalid.", 409, "OFFICIAL_RESULT_SCORE_INVALID");
+        throw new AppError("The saved Official Result score details are invalid.", 409, "OFFICIAL_RESULT_SCORE_INVALID");
       }
       const original = deriveOnFieldMatchScore(match);
       if (official.originalHomeScore !== original.homeScore || official.originalAwayScore !== original.awayScore
         || official.homeScore !== original.homeScore + official.homeAdjustment!
         || official.awayScore !== original.awayScore + official.awayAdjustment!) {
-        throw new AppError("The saved Official Result score does not match its preserved on-field score and adjustments.", 409, "OFFICIAL_RESULT_SCORE_MISMATCH");
+        throw new AppError("The declared Official Result does not match its preserved on-field score.", 409, "OFFICIAL_RESULT_SCORE_MISMATCH");
       }
     } else {
       // Previously saved Official Results without a breakdown are checked against
