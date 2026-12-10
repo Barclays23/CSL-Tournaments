@@ -80,7 +80,10 @@ export function reopenOfficialResult(seasonId: string, matchId: string, data: im
     : api.post<ApiResponse<SeasonMatch>>(`/seasons/${seasonId}/matches/${matchId}/resolution/reopen`, data).then((response) => response.data));
 }
 
-NaN, data).then((response) => response.data));
+export function reopenVoidedSeasonMatch(seasonId: string, matchId: string, data: import("@/types/seasonMatch.types").ReopenVoidedMatchWrite) {
+  return run(() => USE_MOCK_API
+    ? seasonPreviewRepository.reopenVoidedMatch(seasonId, matchId, data)
+    : api.post<ApiResponse<SeasonMatch>>("/seasons/" + seasonId + "/matches/" + matchId + "/resolution/reopen-void", data).then((response) => response.data));
 }
 
 export function resumeResolvedSeasonMatch(seasonId: string, matchId: string) {
