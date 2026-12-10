@@ -23,6 +23,7 @@ export interface MatchResultNoticeData {
   winner?: string;
 }
 
+// eslint-disable-next-line react-refresh/only-export-components -- exported pure mapper is also consumed by unit tests.
 export function getMatchResultNoticeData(match: SeasonMatch): MatchResultNoticeData | null {
   if (match.tossDecision) {
     const winnerId = referenceId(match.tossDecision.winnerSeasonTeamRef);

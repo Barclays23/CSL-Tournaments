@@ -362,6 +362,7 @@ export function MatchScoreboard(props: MatchScoreboardProps) {
 
   useEffect(() => {
     if (!clockRunning) return;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- refresh the displayed clock immediately when a timed phase starts
     setNow(Date.now());
     const id = window.setInterval(() => setNow(Date.now()), 1000);
     return () => window.clearInterval(id);

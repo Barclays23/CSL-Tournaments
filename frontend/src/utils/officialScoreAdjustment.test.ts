@@ -4,7 +4,6 @@ import type { SeasonMatch } from "../types/seasonMatch.types";
 import {
   calculateOfficialScoreAdjustment,
   getOfficialMatchDecisionSummary,
-  getOnFieldScore,
   parseNonNegativeInteger,
 } from "./officialScoreAdjustment.js";
 
