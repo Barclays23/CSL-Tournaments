@@ -23,7 +23,6 @@ export function getOnFieldScore(match: Pick<SeasonMatch, "goals" | "homeSeasonTe
   const homeId = idOf(match.homeSeasonTeamRef);
   const awayId = idOf(match.awaySeasonTeamRef);
   return match.goals.reduce<OnFieldScore>((score, goal) => {
-    if (goal.goalType === "committee_decision") return score;
     const creditedTeamId = typeof goal.scoringSeasonTeamRef === "string"
       ? goal.scoringSeasonTeamRef
       : goal.scoringSeasonTeamRef._id;
@@ -63,36 +62,25 @@ export function getOfficialScoreAdjustmentSummary(
 ): OfficialScoreAdjustmentSummary | null {
   const homeId = idOf(match.homeSeasonTeamRef);
   const awayId = idOf(match.awaySeasonTeamRef);
-  const legacyGoals = match.goals.filter(goal => goal.goalType === "committee_decision");
-  const legacyHome = legacyGoals.filter(goal => (typeof goal.scoringSeasonTeamRef === "string"
-    ? goal.scoringSeasonTeamRef : goal.scoringSeasonTeamRef._id) === homeId).length;
-  const legacyAway = legacyGoals.filter(goal => (typeof goal.scoringSeasonTeamRef === "string"
-    ? goal.scoringSeasonTeamRef : goal.scoringSeasonTeamRef._id) === awayId).length;
   const official = match.resolution?.decision === "official_result"
     ? match.resolution.officialResult
     : null;
-  if (!official && legacyGoals.length === 0) return null;
+  if (!official) return null;
 
-  const original = getOnFieldScore(match);
-  const hasBreakdown = official
-    && [official.originalHomeScore, official.originalAwayScore, official.homeAdjustment, official.awayAdjustment]
-      .every(value => typeof value === "number" && Number.isSafeInteger(value) && value >= 0);
-  const originalHomeScore = hasBreakdown ? official.originalHomeScore! : original.homeScore;
-  const originalAwayScore = hasBreakdown ? official.originalAwayScore! : original.awayScore;
-  const homeAdjustment = hasBreakdown ? official.homeAdjustment! : legacyHome;
-  const awayAdjustment = hasBreakdown ? official.awayAdjustment! : legacyAway;
-  const reasons = [...new Set(match.eventAuditHistory
-    ?.filter(entry => entry.eventType === "goal" && entry.operation !== "deleted"
-      && legacyGoals.some(goal => goal._id === entry.eventId))
-    .map(entry => entry.reason?.trim())
-    .filter((value): value is string => Boolean(value)) ?? [])];
+  const hasBreakdown = [official.originalHomeScore, official.originalAwayScore, official.homeAdjustment, official.awayAdjustment]
+    .every(value => typeof value === "number" && Number.isSafeInteger(value) && value >= 0);
+  if (!hasBreakdown) return null;
+  const originalHomeScore = official.originalHomeScore!;
+  const originalAwayScore = official.originalAwayScore!;
+  const homeAdjustment = official.homeAdjustment!;
+  const awayAdjustment = official.awayAdjustment!;
   return {
     originalHomeScore,
     originalAwayScore,
     homeAdjustment,
     awayAdjustment,
-    finalHomeScore: official?.homeScore ?? originalHomeScore + homeAdjustment,
-    finalAwayScore: official?.awayScore ?? originalAwayScore + awayAdjustment,
-    reason: match.resolution?.decision === "official_result" ? match.resolution.reason : reasons.join(" · ") || "Historical committee-awarded goals",
+    finalHomeScore: official.homeScore,
+    finalAwayScore: official.awayScore,
+    reason: match.resolution!.reason,
   };
 }

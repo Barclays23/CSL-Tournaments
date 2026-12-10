@@ -2203,7 +2203,6 @@ export const seasonPreviewRepository = {
     if (match.winnerSeasonTeamRef) fail(409, "This Match already has a valid winner.", "MATCH_WINNER_ALREADY_EXISTS");
     const homeScore = matchScore(match, match.homeSeasonTeamRef);
     const awayScore = matchScore(match, match.awaySeasonTeamRef);
-    if (match.goals.some(goal => goal.goalType === "committee_decision")) fail(409, "This match contains a legacy committee-decision goal. Use Official Result to preserve the historical score record.", "COMMITTEE_GOAL_REQUIRES_OFFICIAL_RESULT");
     const tossEligibility = getMockMatchResolutionEligibility(match, { homeScore, awayScore }).toss;
     if (!tossEligibility.eligible) fail(409, tossEligibility.reason ?? "Toss is not available for this Match.", "MATCH_TOSS_NOT_ELIGIBLE");
     if (input.reason.trim().length < 3 || input.reason.trim().length > 1000) fail(422, "A Toss decision reason is required.", "MATCH_AUDIT_REASON_REQUIRED");
@@ -2473,9 +2472,6 @@ export const seasonPreviewRepository = {
       scheduledAt: null,
     } as const;
 
-    const hasCommitteeDecisionGoal = match.goals.some(goal => goal.goalType === "committee_decision");
-    if (input.decision !== "official_result" && hasCommitteeDecisionGoal)
-      fail(409, "This match contains a legacy committee-decision goal. Use Official Result so the historical score record is retained.", "COMMITTEE_GOAL_REQUIRES_OFFICIAL_RESULT");
     const actionEligibility = getMockMatchResolutionEligibility(match, {
       homeScore: matchScore(match, match.homeSeasonTeamRef),
       awayScore: matchScore(match, match.awaySeasonTeamRef),
@@ -2488,8 +2484,8 @@ export const seasonPreviewRepository = {
       const awayAdjustment = input.awayAdjustment ?? 0;
       if (!Number.isSafeInteger(homeAdjustment) || homeAdjustment < 0 || !Number.isSafeInteger(awayAdjustment) || awayAdjustment < 0)
         fail(422, "Official score adjustments must be non-negative whole numbers.", "OFFICIAL_SCORE_ADJUSTMENT_INVALID");
-      const originalHomeScore = match.goals.filter(goal => goal.goalType !== "committee_decision" && goal.scoringSeasonTeamRef === match.homeSeasonTeamRef).length;
-      const originalAwayScore = match.goals.filter(goal => goal.goalType !== "committee_decision" && goal.scoringSeasonTeamRef === match.awaySeasonTeamRef).length;
+      const originalHomeScore = match.goals.filter(goal => goal.scoringSeasonTeamRef === match.homeSeasonTeamRef).length;
+      const originalAwayScore = match.goals.filter(goal => goal.scoringSeasonTeamRef === match.awaySeasonTeamRef).length;
       const homeScore = originalHomeScore + homeAdjustment;
       const awayScore = originalAwayScore + awayAdjustment;
       if (!Number.isSafeInteger(homeScore) || !Number.isSafeInteger(awayScore))
@@ -2916,7 +2912,7 @@ export const seasonPreviewRepository = {
       goals: Array<{
         scoringSeasonTeamRef: string;
         scorerPlayerRef?: string | null;
-        goalType: "normal" | "own_goal" | "committee_decision";
+        goalType: "normal" | "own_goal";
         period?: MatchTimedPeriod | null;
         minute?: number | null;
         addedMinutes?: number | null;
@@ -3813,7 +3809,7 @@ export const seasonPreviewRepository = {
     input: {
       scoringSeasonTeamRef: string;
       scorerPlayerRef?: string | null;
-      goalType: "normal" | "own_goal" | "committee_decision";
+      goalType: "normal" | "own_goal";
       period?: MatchTimedPeriod | null;
       minute?: number | null;
       addedMinutes?: number | null;
@@ -3830,7 +3826,6 @@ export const seasonPreviewRepository = {
     );
     if (!match) return fail(404, "Season fixture not found");
     assertMockGroupStageOpen(db, match);
-    if (input.goalType === "committee_decision") fail(409, "Historical Committee Decision goal events are read-only. Use the Official Score Adjustment when announcing a result.", "HISTORICAL_COMMITTEE_GOAL_READ_ONLY");
     assertLiveMatch(match);
     const reason = mockAuditReason(input.reason);
     const timing = resolveMockEventTiming(match, input, fail);
@@ -3896,7 +3891,7 @@ export const seasonPreviewRepository = {
     input: {
       scoringSeasonTeamRef: string;
       scorerPlayerRef?: string | null;
-      goalType: "normal" | "own_goal" | "committee_decision";
+      goalType: "normal" | "own_goal";
       period?: MatchTimedPeriod | null;
       minute?: number | null;
       addedMinutes?: number | null;
@@ -3915,10 +3910,8 @@ export const seasonPreviewRepository = {
     assertMockGroupStageOpen(db, match);
     const canCorrectCancelledMatch = match.status === "cancelled" && match.resolution?.decision === "pending";
     if (!canCorrectCancelledMatch) assertLiveMatch(match);
-    if (input.goalType === "committee_decision") fail(409, "Historical Committee Decision goal events are read-only. Use the Official Score Adjustment when announcing a result.", "HISTORICAL_COMMITTEE_GOAL_READ_ONLY");
     const index = match.goals.findIndex((goal) => goal._id === goalId);
     if (index < 0) return fail(404, "Goal not found");
-    if (match.goals[index].goalType === "committee_decision") fail(409, "Historical Committee Decision goal events are read-only and must remain preserved.", "HISTORICAL_COMMITTEE_GOAL_READ_ONLY");
     const reason = mockAuditReason(input.reason);
     const existing = match.goals[index];
     const timing = resolveMockEventTiming(
@@ -4002,7 +3995,6 @@ export const seasonPreviewRepository = {
     if (!canCorrectCancelledMatch) assertLiveMatch(match);
     const index = match.goals.findIndex((goal) => goal._id === goalId);
     if (index < 0) return fail(404, "Goal not found");
-    if (match.goals[index].goalType === "committee_decision") fail(409, "Historical Committee Decision goal events are read-only and must remain preserved.", "HISTORICAL_COMMITTEE_GOAL_READ_ONLY");
     const reason = mockAuditReason(reasonInput);
     const [removed] = match.goals.splice(index, 1);
     appendMockEventAudit(
