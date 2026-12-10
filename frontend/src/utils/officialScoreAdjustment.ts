@@ -5,13 +5,10 @@ export interface OnFieldScore {
   awayScore: number;
 }
 
-export interface OfficialScoreAdjustmentSummary {
-  originalHomeScore: number;
-  originalAwayScore: number;
-  homeAdjustment: number;
-  awayAdjustment: number;
-  finalHomeScore: number;
-  finalAwayScore: number;
+export interface OfficialMatchDecisionSummary {
+  onFieldScore: OnFieldScore;
+  declaredScore: OnFieldScore;
+  outcome: "Home Team Won" | "Away Team Won" | "Draw";
   reason: string;
 }
 
@@ -41,7 +38,7 @@ export function calculateOfficialScoreAdjustment(
     !Number.isSafeInteger(homeAdjustment) || homeAdjustment < 0
     || !Number.isSafeInteger(awayAdjustment) || awayAdjustment < 0
   ) {
-    throw new Error("Official score adjustments must be non-negative whole numbers.");
+    throw new Error("Score additions must be non-negative whole numbers.");
   }
   const homeScore = original.homeScore + homeAdjustment;
   const awayScore = original.awayScore + awayAdjustment;
@@ -57,28 +54,22 @@ export function parseNonNegativeInteger(value: string): number | null {
   return Number.isSafeInteger(parsed) ? parsed : null;
 }
 
-export function getOfficialScoreAdjustmentSummary(
+export function getOfficialMatchDecisionSummary(
   match: SeasonMatch,
-): OfficialScoreAdjustmentSummary | null {
-  const official = match.resolution?.decision === "official_result"
-    ? match.resolution.officialResult
-    : null;
-  if (!official) return null;
+): OfficialMatchDecisionSummary | null {
+  const resolution = match.resolution;
+  if (!resolution || resolution.decision !== "official_result" || !resolution.officialResult) return null;
 
-  const hasBreakdown = [official.originalHomeScore, official.originalAwayScore, official.homeAdjustment, official.awayAdjustment]
-    .every(value => typeof value === "number" && Number.isSafeInteger(value) && value >= 0);
-  if (!hasBreakdown) return null;
-  const originalHomeScore = official.originalHomeScore!;
-  const originalAwayScore = official.originalAwayScore!;
-  const homeAdjustment = official.homeAdjustment!;
-  const awayAdjustment = official.awayAdjustment!;
-  return {
-    originalHomeScore,
-    originalAwayScore,
-    homeAdjustment,
-    awayAdjustment,
-    finalHomeScore: official.homeScore,
-    finalAwayScore: official.awayScore,
-    reason: match.resolution!.reason,
+  const onFieldScore = getOnFieldScore(match);
+  const declaredScore = {
+    homeScore: resolution.officialResult.homeScore,
+    awayScore: resolution.officialResult.awayScore,
   };
+  const outcome = declaredScore.homeScore === declaredScore.awayScore
+    ? "Draw"
+    : declaredScore.homeScore > declaredScore.awayScore
+      ? "Home Team Won"
+      : "Away Team Won";
+
+  return { onFieldScore, declaredScore, outcome, reason: resolution.reason };
 }
