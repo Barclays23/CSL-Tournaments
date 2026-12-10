@@ -6,7 +6,6 @@ import type {
   SeasonMatchResolution,
   SeasonMatchStage,
   SeasonMatchStatus,
-  SeasonGoalType,
   SeasonPenaltyShootout,
 } from "./seasonMatch.types.js";
 import { getTossDecisionEligibility } from "./seasonMatch.tossRules.js";
@@ -33,7 +32,6 @@ export interface MatchResolutionRulesInput {
   clock: MatchClock;
   tieBreakingRules: MatchTieBreakingRules;
   penaltyShootout: SeasonPenaltyShootout | null;
-  goals: ReadonlyArray<{ goalType: SeasonGoalType }>;
   winnerSeasonTeamRef: unknown;
   resolution?: SeasonMatchResolution | null;
   tossDecision?: unknown;
@@ -68,14 +66,10 @@ export function getMatchResolutionEligibility(
 ): SeasonMatchResolutionEligibility {
   const isInterrupted = match.status === "cancelled" || match.status === "abandoned";
   const isPending = isInterrupted && (!match.resolution || match.resolution.decision === "pending");
-  const hasLegacyCommitteeGoal = match.goals.some((goal) => goal.goalType === "committee_decision");
 
   const actions = ACTIONS.map((decision): MatchResolutionActionEligibility => {
     if (!isPending) {
       return action(decision, false, "This match is not awaiting a resolution. Only a Cancelled or Abandoned match with a pending decision can be resolved.", "MATCH_RESOLUTION_NOT_REQUIRED");
-    }
-    if (hasLegacyCommitteeGoal && decision !== "official_result") {
-      return action(decision, false, "This match contains a legacy committee-decision goal. Use Official Result so the historical score record is retained.", "COMMITTEE_GOAL_REQUIRES_OFFICIAL_RESULT");
     }
 
     switch (decision) {

@@ -308,7 +308,7 @@ export function SeasonMatchDetailsPage(props: {
   const beginGoalEdit = (goalId: string) => {
     if (!canManageGoals) return;
     const goal = match.goals.find((g) => g._id === goalId);
-    if (!goal || goal.goalType === "committee_decision") return;
+    if (!goal) return;
     const timing = getDefaultEventTiming(match);
     setEditingGoalId(goal._id);
     setGoalTeamId(refId(goal.scoringSeasonTeamRef) ?? home.id);

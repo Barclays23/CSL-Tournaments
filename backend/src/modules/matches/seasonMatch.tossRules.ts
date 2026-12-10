@@ -5,7 +5,6 @@ import type {
   SeasonMatchResolution,
   SeasonMatchStage,
   SeasonMatchStatus,
-  SeasonGoalType,
   SeasonPenaltyShootout,
 } from "./seasonMatch.types.js";
 
@@ -20,7 +19,6 @@ export interface MatchTossRulesInput {
   penaltyShootout: SeasonPenaltyShootout | null;
   resolution?: SeasonMatchResolution | null;
   tossDecision?: unknown;
-  goals: ReadonlyArray<{ goalType: SeasonGoalType }>;
 }
 
 export interface TossDecisionEligibility {
@@ -54,9 +52,6 @@ export function getTossDecisionEligibility(
     return unavailable("Stop the match clock completely before recording a Toss decision.");
   }
   if (score.homeScore !== score.awayScore) return unavailable("Toss is only available when the on-field score is tied.");
-  if (match.goals.some((goal) => goal.goalType === "committee_decision")) {
-    return unavailable("This match contains a legacy committee-decision goal. Use Official Result to preserve the historical score record.");
-  }
 
   const rules = match.tieBreakingRules;
   if (rules.extraTime.isAllowed) {

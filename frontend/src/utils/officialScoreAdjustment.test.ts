@@ -62,12 +62,12 @@ function matchFixture(overrides: Partial<SeasonMatch> = {}): SeasonMatch {
   } as SeasonMatch;
 }
 
-function event(team: string, goalType: "normal" | "own_goal" | "committee_decision" = "normal") {
+function event(team: string, goalType: "normal" | "own_goal" = "normal") {
   return {
     _id: "event-" + team + "-" + goalType,
     scoringSeasonTeamRef: team,
-    scorerPlayerRef: goalType === "committee_decision" ? null : "player-1",
-    playerSeasonTeamRef: goalType === "committee_decision" ? null : team,
+    scorerPlayerRef: "player-1",
+    playerSeasonTeamRef: goalType === "normal" ? team : "opponent",
     goalType,
     period: "first_half" as const,
     minute: 10,
@@ -97,36 +97,6 @@ test("frontend rejects negative, decimal and malformed adjustment input", () => 
   }
   assert.equal(parseNonNegativeInteger("0"), 0);
   assert.equal(parseNonNegativeInteger("12"), 12);
-});
-
-test("historical committee goals remain outside the on-field score and produce one aggregate display model", () => {
-  const legacy = matchFixture({
-    goals: [
-      event("home"),
-      event("home", "committee_decision"),
-      event("away"),
-    ] as unknown as SeasonMatch["goals"],
-    eventAuditHistory: [{
-      eventType: "goal",
-      eventId: "event-home-committee_decision",
-      operation: "created",
-      timestamp: "2026-12-01T10:20:00.000Z",
-      actor: "admin",
-      previousValue: null,
-      newValue: null,
-      reason: "Committee awarded an additional home goal",
-    }],
-  });
-  assert.deepEqual(getOnFieldScore(legacy), { homeScore: 1, awayScore: 1 });
-  assert.deepEqual(getOfficialScoreAdjustmentSummary(legacy), {
-    originalHomeScore: 1,
-    originalAwayScore: 1,
-    homeAdjustment: 1,
-    awayAdjustment: 0,
-    finalHomeScore: 2,
-    finalAwayScore: 1,
-    reason: "Committee awarded an additional home goal",
-  });
 });
 
 test("new Official Result summary uses the stored breakdown and final score rather than counting goal events", () => {

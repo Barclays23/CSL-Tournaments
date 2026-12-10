@@ -381,28 +381,6 @@ test("Official Score Adjustment rejects negative, fractional and unsafe integer 
   }
 });
 
-test("historical committee-decision goals remain readable in legacy scores but are excluded from new on-field calculations", () => {
-  const historicalGoal: SeasonGoalFields = {
-    scoringSeasonTeamRef: home,
-    scorerPlayerRef: null,
-    playerSeasonTeamRef: null,
-    goalType: "committee_decision",
-  };
-  const match = completedMatch({ goals: [normalGoal(away), historicalGoal] });
-  assert.deepEqual(deriveOnFieldMatchScore(match), { homeScore: 0, awayScore: 1 });
-  assert.deepEqual(deriveMatchScore(match), { homeScore: 1, awayScore: 1 });
-  const official = calculateOfficialScoreAdjustment(match, 1, 0);
-  assert.deepEqual(official, {
-    originalHomeScore: 0,
-    originalAwayScore: 1,
-    homeAdjustment: 1,
-    awayAdjustment: 0,
-    homeScore: 1,
-    awayScore: 1,
-  });
-  assert.equal(match.goals.length, 2, "historical event and player goal statistics stay untouched");
-});
-
 test("saved adjustment breakdown is the authoritative completed result and is validated against unchanged events", () => {
   const goals = [normalGoal(home), normalGoal(away), normalGoal(away)];
   const adjustment = calculateOfficialScoreAdjustment(completedMatch({ goals }), 1, 0);

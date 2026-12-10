@@ -237,44 +237,6 @@ test("unresolved abandoned attempts allow audited goal correction but settled at
   );
 });
 
-test("a Committee Decision goal is untimed and retains no player attribution", async () => {
-  const cancelled = makeMatch("cancelled");
-  cancelled.resolution = {
-    decision: "pending",
-    reason: "Awaiting committee decision",
-    decidedAt: null,
-    decidedBy: null,
-    officialResult: null,
-    scheduledAt: null,
-  };
-  const service = makeService(cancelled);
-  const internal = service as unknown as {
-    buildGoal: (
-      match: SeasonMatchEntity,
-      input: {
-        scoringSeasonTeamRef: string;
-        scorerPlayerRef?: string | null;
-        goalType: "normal" | "own_goal" | "committee_decision";
-        period?: "first_half" | "second_half" | "extra_time_first_half" | "extra_time_second_half" | null;
-        minute?: number | null;
-        addedMinutes?: number | null;
-      },
-    ) => Promise<SeasonMatchEntity["goals"][number]>;
-  };
-  const goal = await internal.buildGoal(cancelled, {
-    scoringSeasonTeamRef: "507f1f77bcf86cd799439013",
-    goalType: "committee_decision",
-    period: "first_half",
-    minute: 8,
-    addedMinutes: 1,
-  });
-  assert.equal(goal.goalType, "committee_decision");
-  assert.equal(goal.scorerPlayerRef, null);
-  assert.equal(goal.playerSeasonTeamRef, null);
-  assert.equal(goal.period, undefined);
-  assert.equal(goal.minute, undefined);
-});
-
 test("a referee-confirmed on-field goal can be added to an unresolved abandoned attempt with its original time", async () => {
   const abandoned = makeMatch("abandoned");
   abandoned.actualStartedAt = new Date("2027-01-01T12:00:00.000Z");
@@ -298,7 +260,7 @@ test("a referee-confirmed on-field goal can be added to an unresolved abandoned 
       input: {
         scoringSeasonTeamRef: string;
         scorerPlayerRef?: string | null;
-        goalType: "normal" | "own_goal" | "committee_decision";
+        goalType: "normal" | "own_goal";
         period?: "first_half" | "second_half" | "extra_time_first_half" | "extra_time_second_half" | null;
         minute?: number | null;
         addedMinutes?: number | null;

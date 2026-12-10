@@ -72,11 +72,9 @@ export function MatchResolutionSection({ seasonId, match, isAdmin, onMatchUpdate
   const [error, setError] = useState("");
   const [errorScope, setErrorScope] = useState<ResolutionErrorScope>("general");
   const originalOnFieldScore = getOnFieldScore(match);
-  const legacyHomeAdjustment = match.goals.filter(goal => goal.goalType === "committee_decision" && refId(goal.scoringSeasonTeamRef) === refId(match.homeSeasonTeamRef)).length;
-  const legacyAwayAdjustment = match.goals.filter(goal => goal.goalType === "committee_decision" && refId(goal.scoringSeasonTeamRef) === refId(match.awaySeasonTeamRef)).length;
   const lastOfficialBreakdown = match.officialResultReopenHistory?.at(-1)?.previousDecision.officialResult;
-  const initialHomeAdjustment = lastOfficialBreakdown?.homeAdjustment ?? legacyHomeAdjustment;
-  const initialAwayAdjustment = lastOfficialBreakdown?.awayAdjustment ?? legacyAwayAdjustment;
+  const initialHomeAdjustment = lastOfficialBreakdown?.homeAdjustment ?? 0;
+  const initialAwayAdjustment = lastOfficialBreakdown?.awayAdjustment ?? 0;
   const adjustmentInputKey = `${match._id}:${match.officialResultReopenHistory?.at(-1)?.reopenedAt ?? "initial"}:${initialHomeAdjustment}:${initialAwayAdjustment}`;
   const homeAdjustment = adjustmentInputState?.key === adjustmentInputKey
     ? adjustmentInputState.home
@@ -650,7 +648,7 @@ export function MatchResolutionSection({ seasonId, match, isAdmin, onMatchUpdate
                         <dl className="grid gap-2 border-t border-line pt-3 text-xs sm:grid-cols-3">
                           <div><dt className="text-muted">Minutes played</dt><dd className="font-semibold text-fg">{match.actualStartedAt ? Math.floor(Object.values(match.clock.periodElapsedSecondsByPeriod).reduce((total, value) => total + value, 0) / 60) + " min" : "Not started"}</dd></div>
                           <div><dt className="text-muted">Current phase</dt><dd className="font-semibold text-fg">{match.phase ? match.phase.replaceAll("_", " ").replace(/\\b\\w/g, value => value.toUpperCase()) : "Not started"}</dd></div>
-                          <div><dt className="text-muted">Match events</dt><dd className="font-semibold text-fg">{match.goals.filter(goal => goal.goalType !== "committee_decision").length} goals · {(match.cards ?? []).length} cards</dd></div>
+                          <div><dt className="text-muted">Match events</dt><dd className="font-semibold text-fg">{match.goals.length} goals · {(match.cards ?? []).length} cards</dd></div>
                         </dl>
                       </div>
                       {officialResultErrorBox}

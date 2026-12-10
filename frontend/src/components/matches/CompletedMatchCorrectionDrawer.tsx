@@ -6,7 +6,7 @@ import type { MatchTimedPeriod, SeasonMatch, SeasonMatchCorrectionWrite } from "
 
 type Team = { id: string; name: string };
 type Player = { id: string; name: string; seasonTeamId: string };
-type EditableGoal = { scoringSeasonTeamRef: string; scorerPlayerRef: string | null; goalType: "normal" | "own_goal" | "committee_decision"; period: MatchTimedPeriod | null; minute: number | null; addedMinutes: number };
+type EditableGoal = { scoringSeasonTeamRef: string; scorerPlayerRef: string | null; goalType: "normal" | "own_goal"; period: MatchTimedPeriod | null; minute: number | null; addedMinutes: number };
 type EditableCard = { _id?: string; seasonTeamRef: string; playerRef: string; cardType: "yellow_card" | "red_card" | "second_yellow"; period: MatchTimedPeriod | null; minute: number | null; addedMinutes: number };
 
 function refId(value: string | { _id: string } | null | undefined): string {
@@ -129,7 +129,7 @@ export function CompletedMatchCorrectionDrawer({
           {goals.length ? <ul className="space-y-2">
             {goals.map((goal, index) => {
               const team = goal.scoringSeasonTeamRef === home.id ? home : away;
-              const scorer = goal.goalType === "committee_decision" ? "Committee Decision" : players.find((player) => player.id === goal.scorerPlayerRef)?.name ?? (goal.goalType === "own_goal" ? "Unspecified own goal" : "Unknown scorer");
+              const scorer = players.find((player) => player.id === goal.scorerPlayerRef)?.name ?? (goal.goalType === "own_goal" ? "Unspecified own goal" : "Unknown scorer");
               return <li key={index} className={`grid gap-2 rounded-xl border p-3 text-sm ${tRow.cardOff} ${tRow.labels}`}>
                 <div className="flex items-start justify-between gap-3">
                   <span className="min-w-0"><strong className="text-fg">{team.name}</strong><span className="block truncate text-muted">{scorer}{goal.goalType === "own_goal" ? " · Own goal" : ""}</span></span>

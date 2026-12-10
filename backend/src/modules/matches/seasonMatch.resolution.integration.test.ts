@@ -262,7 +262,6 @@ test("Official Score Adjustment changes 2–1 to 2–2 without creating a goal e
   });
   assert.deepEqual(saved.goals.map(goal => String(goal._id)), beforeIds);
   assert.equal(saved.goals.length, 3);
-  assert.equal(saved.goals.every(goal => goal.goalType !== "committee_decision"), true);
   assert.equal(saved.cards.length, 1);
 });
 
@@ -288,11 +287,6 @@ test("a cancelled fixture receives its Official Score Adjustment directly withou
     cards: [],
   };
   const h = harness(initial);
-  await expectError(() => h.service.addGoal(id.match, {
-    scoringSeasonTeamRef: id.home,
-    goalType: "committee_decision",
-    reason: "This is no longer a goal event",
-  }, id.admin), "HISTORICAL_COMMITTEE_GOAL_READ_ONLY");
   const saved = await h.service.resolveMatch(id.match, {
     decision: "official_result",
     homeAdjustment: 1,
@@ -310,19 +304,6 @@ test("a cancelled fixture receives its Official Score Adjustment directly withou
   assert.equal(saved.goals.length, 0);
   assert.equal(saved.winnerSeasonTeamRef, id.home);
 });
-test("new committee-decision goal events are rejected for live, completed and resumed matches", async () => {
-  const goal = { scoringSeasonTeamRef: id.home, goalType: "committee_decision" as const };
-  const invalidMatches = [
-    { ...interruptedMatch(), status: "live" as const, resolution: undefined },
-    { ...interruptedMatch(), status: "completed" as const, resolution: undefined },
-    { ...interruptedMatch(), resolution: { decision: "resume" as const, reason: "Continue", decidedAt: new Date(), decidedBy: new Types.ObjectId(id.admin), officialResult: null, scheduledAt: null } },
-  ] as unknown as SeasonMatchEntity[];
-  for (const invalid of invalidMatches) {
-    const h = harness(invalid);
-    await expectError(() => h.service.addGoal(id.match, goal, id.admin), "HISTORICAL_COMMITTEE_GOAL_READ_ONLY");
-  }
-});
-
 test("official knockout result assigns a valid winner and requests same-transaction loser elimination", async () => {
   const h = harness({ ...interruptedMatch("quarter_final"), goals: goalsForScore(2, 1) }, false);
   const response = await h.service.resolveMatch(id.match, {
@@ -525,21 +506,6 @@ test("Toss can be the final decision after a completed configured knockout shoot
   assert.equal(saved.winnerSeasonTeamRef, id.home);
   assert.equal(saved.penaltyShootout?.status, "completed");
   assert.equal(saved.goals.length, 2);
-});
-
-test("Toss is blocked when a legacy committee-decision goal remains on the match", async () => {
-  const h = harness({
-    ...interruptedMatch("final"),
-    status: "live",
-    phase: "regular_full_time",
-    tieBreakingRules: { extraTime: { isAllowed: false, durationMinutes: 10 }, penaltyShootout: { isAllowed: false } },
-    goals: [{ scoringSeasonTeamRef: new Types.ObjectId(id.home), goalType: "committee_decision" } as never],
-  }, false);
-  await expectError(() => h.service.decideByToss(id.match, {
-    winnerSeasonTeamRef: id.home,
-    reason: "Legacy committee goal data must be settled through Official Result.",
-  }, id.admin), "COMMITTEE_GOAL_REQUIRES_OFFICIAL_RESULT");
-  assert.equal(h.writes.length, 0);
 });
 
 test("Toss in a semifinal keeps the loser eligible for the third-place match", async () => {

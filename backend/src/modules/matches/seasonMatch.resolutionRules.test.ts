@@ -5,7 +5,7 @@ import type { SeasonMatchFields } from "./seasonMatch.types.js";
 
 function fixture(overrides: Partial<Pick<SeasonMatchFields,
   | "status" | "stage" | "actualStartedAt" | "phase" | "clock" | "tieBreakingRules"
-  | "penaltyShootout" | "goals" | "winnerSeasonTeamRef" | "resolution" | "tossDecision" | "voidReopenHistory"
+  | "penaltyShootout" | "winnerSeasonTeamRef" | "resolution" | "tossDecision" | "voidReopenHistory"
 >> = {}) {
   return {
     status: "abandoned" as const,
@@ -15,12 +15,11 @@ function fixture(overrides: Partial<Pick<SeasonMatchFields,
     clock: { isRunning: false, clockStartedAt: null, periodElapsedSecondsByPeriod: { firstHalf: 900, secondHalf: 600, extraTimeFirstHalf: 0, extraTimeSecondHalf: 0 } },
     tieBreakingRules: { extraTime: { isAllowed: false, durationMinutes: 10 }, penaltyShootout: { isAllowed: false } },
     penaltyShootout: null,
-    goals: [],
     winnerSeasonTeamRef: null,
     resolution: { decision: "pending" as const, reason: "Awaiting committee decision", decidedAt: null, decidedBy: null, officialResult: null, scheduledAt: null },
     tossDecision: null,
     ...overrides,
-  } as Pick<SeasonMatchFields, "status" | "stage" | "actualStartedAt" | "phase" | "clock" | "tieBreakingRules" | "penaltyShootout" | "goals" | "winnerSeasonTeamRef" | "resolution" | "tossDecision">;
+  } as Pick<SeasonMatchFields, "status" | "stage" | "actualStartedAt" | "phase" | "clock" | "tieBreakingRules" | "penaltyShootout" | "winnerSeasonTeamRef" | "resolution" | "tossDecision">;
 }
 
 const score = { homeScore: 1, awayScore: 0 };
@@ -64,16 +63,6 @@ test("Void is available only for group fixtures", () => {
   const reopened = fixture({ voidReopenHistory: [{ reason: "Reopening reason" }] as never });
   assert.equal(option(reopened, "void").eligible, false);
   assert.match(option(reopened, "void").reason ?? "", /Reschedule, Resume, Replay or Official Result/);
-});
-
-test("legacy committee-decision goal records permit only Official Result", () => {
-  const match = fixture({ stage: "quarter_final", goals: [{ goalType: "committee_decision" } as never] });
-  for (const decision of ["reschedule", "resume", "replay", "void"] as const) {
-    assert.equal(option(match, decision).eligible, false);
-    assert.match(option(match, decision).reason ?? "", /Official Result/);
-  }
-  assert.equal(option(match, "official_result").eligible, true);
-  assert.equal(getMatchResolutionEligibility(match, { homeScore: 0, awayScore: 0 }).toss.eligible, false);
 });
 
 test("resolved and ordinary Live matches do not expose actionable committee resolutions", () => {

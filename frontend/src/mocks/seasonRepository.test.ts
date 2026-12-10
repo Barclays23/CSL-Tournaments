@@ -1166,13 +1166,6 @@ test("mock cancelled semifinal uses an Official Score Adjustment without creatin
   const db = readSeasonDb();
   const home = db.seasonTeams.find(team => team._id === match.homeSeasonTeamRef)!;
   const away = db.seasonTeams.find(team => team._id === match.awaySeasonTeamRef)!;
-  await expectCode(
-    () => seasonPreviewRepository.addSeasonMatchGoal(seasonId, match._id, {
-      scoringSeasonTeamRef: home._id,
-      goalType: "committee_decision",
-    }),
-    "HISTORICAL_COMMITTEE_GOAL_READ_ONLY",
-  );
   const response = await seasonPreviewRepository.resolveSeasonMatch(seasonId, match._id, {
     decision: "official_result",
     homeAdjustment: 1,

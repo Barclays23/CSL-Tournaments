@@ -43,7 +43,7 @@ type Goal = {
   scoringSeasonTeamRef: string;
   scorerPlayerRef: string | null;
   playerSeasonTeamRef: string | null;
-  goalType: "normal" | "own_goal" | "committee_decision";
+  goalType: "normal" | "own_goal";
 };
 type Shootout = {
   status: "pending" | "completed";
@@ -61,7 +61,7 @@ type CompletionMatch = {
   penaltyShootout: Shootout | null;
   winnerSeasonTeamRef?: string | null;
   tossDecision?: { winnerSeasonTeamRef: string } | null;
-  resolution?: { decision: string; officialResult?: { homeScore: number; awayScore: number } | null } | null;
+  resolution?: { decision: string; officialResult?: { homeScore: number; awayScore: number; originalHomeScore?: number; originalAwayScore?: number; homeAdjustment?: number; awayAdjustment?: number } | null } | null;
 };
 type CompletionSeason = {
   matchRules?: {defaultMatchDurationMinutes:number;extraTime:{isAllowedByDefault:boolean;defaultDurationMinutes:number};penaltyShootout:{isAllowedByDefault:boolean}} | null;
@@ -88,8 +88,6 @@ export function deriveMockMatchScore(match: CompletionMatch, fail: MockFail): { 
     } else if (goal.goalType === "own_goal") {
       if (Boolean(scorer) !== Boolean(playerTeam)) invalid(`Own-goal record ${index + 1} must either identify both the responsible player and their team, or leave both unknown.`);
       if (playerTeam && playerTeam === scoring) invalid(`Own-goal record ${index + 1} must identify a player from the opposing team.`);
-    } else if (goal.goalType === "committee_decision") {
-      if (scorer || playerTeam) invalid(`Committee-decision goal record ${index + 1} must not reference an individual player.`);
     } else invalid(`Goal record ${index + 1} has an unsupported goal type.`);
     if (scoring === homeId) homeScore += 1;
     else awayScore += 1;
@@ -136,7 +134,14 @@ export function calculateMockCompletedWinner(match: CompletionMatch, season: Com
   if (match.resolution?.decision === "official_result") {
     const official = match.resolution.officialResult;
     if (!official || ![official.homeScore, official.awayScore].every(value => Number.isSafeInteger(value) && value >= 0)) fail(409, "The saved Official Result score is missing or invalid.", "OFFICIAL_RESULT_SCORE_INVALID");
-    if (official.homeScore !== score.homeScore || official.awayScore !== score.awayScore) fail(409, "The saved Official Result score does not match the preserved goal events.", "OFFICIAL_RESULT_SCORE_MISMATCH");
+    const breakdown = [official.originalHomeScore, official.originalAwayScore, official.homeAdjustment, official.awayAdjustment];
+    const hasBreakdown = breakdown.some(value => value !== undefined);
+    if (hasBreakdown) {
+      if (!breakdown.every(value => Number.isSafeInteger(value) && Number(value) >= 0)) fail(409, "The saved Official Result score adjustment breakdown is invalid.", "OFFICIAL_RESULT_SCORE_INVALID");
+      if (official.originalHomeScore !== score.homeScore || official.originalAwayScore !== score.awayScore
+        || official.homeScore !== score.homeScore + official.homeAdjustment!
+        || official.awayScore !== score.awayScore + official.awayAdjustment!) fail(409, "The saved Official Result score does not match its preserved on-field score and adjustments.", "OFFICIAL_RESULT_SCORE_MISMATCH");
+    } else if (official.homeScore !== score.homeScore || official.awayScore !== score.awayScore) fail(409, "The saved Official Result score does not match the preserved goal events.", "OFFICIAL_RESULT_SCORE_MISMATCH");
     if (match.stage !== "group" && official.homeScore === official.awayScore) fail(409, "A completed knockout Official Result must have exactly one winner.", "KNOCKOUT_OFFICIAL_RESULT_REQUIRES_WINNER");
     return official.homeScore === official.awayScore ? null : official.homeScore > official.awayScore ? homeId : awayId;
   }

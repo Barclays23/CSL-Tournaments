@@ -32,10 +32,8 @@ export function getMockMatchResolutionEligibility(
 ): SeasonMatchResolutionEligibility {
   const isInterrupted = match.status === "cancelled" || match.status === "abandoned";
   const isPending = isInterrupted && (!match.resolution || match.resolution.decision === "pending");
-  const hasLegacyCommitteeGoal = match.goals.some((goal) => goal.goalType === "committee_decision");
   const actions = (["reschedule", "resume", "replay", "official_result", "void"] as const).map((decision) => {
     if (!isPending) return action(decision, false, "This match is not awaiting a resolution. Only a Cancelled or Abandoned match with a pending decision can be resolved.", "MATCH_RESOLUTION_NOT_REQUIRED");
-    if (hasLegacyCommitteeGoal && decision !== "official_result") return action(decision, false, "This match contains a legacy committee-decision goal. Use Official Result so the historical score record is retained.", "COMMITTEE_GOAL_REQUIRES_OFFICIAL_RESULT");
     switch (decision) {
       case "reschedule":
         return match.status === "cancelled" && !match.actualStartedAt
@@ -71,7 +69,6 @@ export function getMockMatchResolutionEligibility(
   else if (match.status === "live" && match.resolution && !["pending", "resume"].includes(match.resolution.decision)) tossReason = "This match already has a resolution decision that conflicts with Toss.";
   else if (match.clock.isRunning || match.clock.clockStartedAt) tossReason = "Stop the match clock completely before recording a Toss decision.";
   else if (!homeScoreTied) tossReason = "Toss is only available when the on-field score is tied.";
-  else if (hasLegacyCommitteeGoal) tossReason = "This match contains a legacy committee-decision goal. Use Official Result to preserve the historical score record.";
   else if (match.tieBreakingRules.extraTime.isAllowed && !["extra_time_completed", "penalty_shootout", "penalty_shootout_completed"].includes(match.phase ?? "")) tossReason = "Complete both Extra Time periods before using Toss.";
   else if (!match.tieBreakingRules.extraTime.isAllowed && !["regular_full_time", "penalty_shootout", "penalty_shootout_completed"].includes(match.phase ?? "")) tossReason = "Complete Regular Full Time before using Toss.";
   else if (match.tieBreakingRules.penaltyShootout.isAllowed && (match.phase !== "penalty_shootout_completed" || match.penaltyShootout?.status !== "completed")) tossReason = "Complete the configured Penalty Shootout and record its completed result before using Toss.";

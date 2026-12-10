@@ -66,16 +66,6 @@ test("mock Toss remains blocked until enabled shootout is complete", () => {
   assert.match(result.toss.reason ?? "", /Complete the configured Penalty Shootout/);
 });
 
-test("legacy committee goals make Official Result the only resolution option and prevent Toss", () => {
-  const result = getMockMatchResolutionEligibility(fixture({
-    goals: [{ _id: "goal-1", scoringSeasonTeamRef: "home-1", scorerPlayerRef: null, playerSeasonTeamRef: null, goalType: "committee_decision", createdAt: "2026-12-01T12:10:00.000Z" }],
-  }), score);
-  assert.equal(result.actions.find((item) => item.decision === "official_result")?.eligible, true);
-  assert.equal(result.actions.filter((item) => item.decision !== "official_result").every((item) => !item.eligible), true);
-  assert.equal(result.toss.eligible, false);
-});
-
-
 test("mock does not allow a second Void decision after the same fixture has been reopened", () => {
   const result = getMockMatchResolutionEligibility(fixture({
     stage: "group",
