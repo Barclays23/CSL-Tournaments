@@ -1,8 +1,10 @@
 import type { PaginatedResult } from "../../shared/types/common.types.js";
+import type { SeasonMatchResolutionEligibility } from "./seasonMatch.resolutionRules.js";
 import type { CreateSeasonMatchDto, UpdateSeasonMatchDto, SeasonMatchQueryDto, SeasonGoalDto, SeasonMatchCardDto, SeasonMatchResponseDto, RescheduleSeasonMatchDto, CorrectCompletedMatchDto, UpdateMatchTieBreakingRulesDto, MatchStatusActionDto, CorrectActualKickoffDto, CorrectMatchClockDto, UpdateMatchShootoutDto, CorrectMatchPhaseDto, PauseMatchClockDto, UndoAccidentalStartDto, ResolveSeasonMatchDto, DecideMatchByTossDto, ReopenOfficialResultDto } from "./seasonMatch.dto.js";
 export interface ISeasonMatchService {
   list(seasonId: string, query: SeasonMatchQueryDto): Promise<PaginatedResult<SeasonMatchResponseDto>>;
   get(id: string): Promise<SeasonMatchResponseDto>;
+  getResolutionEligibility(id: string): Promise<SeasonMatchResolutionEligibility>;
   create(seasonId: string, input: CreateSeasonMatchDto): Promise<SeasonMatchResponseDto>;
   update(id: string, input: UpdateSeasonMatchDto, changedBy?: string): Promise<SeasonMatchResponseDto>;
   startMatch(id: string, actor?: string): Promise<SeasonMatchResponseDto>;

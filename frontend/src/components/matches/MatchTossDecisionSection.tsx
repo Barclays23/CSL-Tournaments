@@ -36,22 +36,16 @@ export function MatchTossDecisionSection({
   const isTossCandidate = match.stage !== "group"
     && Boolean(match.actualStartedAt)
     && (match.status === "live" || match.status === "abandoned")
-    && (match.phase === "regular_full_time" || match.phase === "extra_time_completed")
     && homeScore === awayScore
     && !match.winnerSeasonTeamRef
     && !match.tossDecision;
   if (!isAdmin || !isTossCandidate) return null;
 
-  if (match.tossEligible !== true) {
-    const eligibilityMessage = match.clock.isRunning || match.clock.clockStartedAt
-      ? "Stop the match clock completely before recording a Toss decision."
-      : match.status === "abandoned" && match.resolution?.decision !== "pending"
-        ? "This abandoned match already has a committee resolution. A conflicting Toss decision is not allowed."
-        : match.phase === "regular_full_time" && match.tieBreakingRules.extraTime.isAllowed
-          ? "Complete the configured Extra Time periods before using Toss."
-          : match.tieBreakingRules.penaltyShootout.isAllowed
-            ? "Complete the configured Penalty Shootout before using Toss."
-            : "Toss is unavailable until every configured deciding phase is complete and no final result has been recorded.";
+  const tossEligibility = match.resolutionEligibility?.toss;
+  const tossEligible = tossEligibility?.eligible ?? match.tossEligible === true;
+  if (!tossEligible) {
+    const eligibilityMessage = tossEligibility?.reason
+      ?? "Toss eligibility details are not available. Refresh the match to retrieve the latest backend rules.";
     return (
       <section className="mt-4 rounded-2xl border border-gold/35 bg-gold/5 p-4 sm:p-5" aria-label="Toss decision">
         <p className="text-sm font-bold text-fg">Toss decision not yet available</p>

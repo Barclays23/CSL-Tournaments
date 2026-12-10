@@ -39,6 +39,7 @@ import type {
 import type { SeasonAward, SeasonAwardInput } from "@/types/seasonAward.types";
 import { ApiError } from "../utils/errorHandler.js";
 import { getMockAuctionSetupBlockers } from "./auctionCompletionRules.js";
+import { getMockMatchResolutionEligibility } from "./matchResolutionEligibility.js";
 import { createMockObjectId } from "./objectId.js";
 import {
   assertMockPhaseCorrectionAllowed,
@@ -873,22 +874,15 @@ function populatedSeasonMatch(
   db: SeasonMockDatabase,
   match: MockSeasonMatch,
 ): SeasonMatch {
+  const homeScore = matchScore(match, match.homeSeasonTeamRef);
+  const awayScore = matchScore(match, match.awaySeasonTeamRef);
+  const resolutionEligibility = getMockMatchResolutionEligibility(match, { homeScore, awayScore });
   return {
     ...match,
     resolution: match.resolution ?? null,
     tossDecision: match.tossDecision ?? null,
-    tossEligible: (() => {
-      const homeScore = matchScore(match, match.homeSeasonTeamRef);
-      const awayScore = matchScore(match, match.awaySeasonTeamRef);
-      if (match.stage === "group" || match.winnerSeasonTeamRef || match.tossDecision || !match.actualStartedAt || match.clock.isRunning || match.clock.clockStartedAt || homeScore !== awayScore) return false;
-      if (match.status !== "live" && match.status !== "abandoned") return false;
-      if (match.status === "abandoned" && match.resolution?.decision !== "pending") return false;
-      if (match.status === "live" && match.resolution?.decision && !["pending", "resume"].includes(match.resolution.decision)) return false;
-      if (match.penaltyShootout?.status === "completed") return false;
-      if (match.phase === "regular_full_time") return !match.tieBreakingRules.extraTime.isAllowed && !match.tieBreakingRules.penaltyShootout.isAllowed;
-      if (match.phase === "extra_time_completed") return match.tieBreakingRules.extraTime.isAllowed && !match.tieBreakingRules.penaltyShootout.isAllowed;
-      return false;
-    })(),
+    tossEligible: resolutionEligibility.toss.eligible,
+    resolutionEligibility,
     replayHistory: match.replayHistory ?? [],
     resolutionHistory: match.resolutionHistory ?? [],
     statusHistory: match.statusHistory ?? [],
@@ -1455,6 +1449,17 @@ export const seasonPreviewRepository = {
     );
     if (!match) return fail(404, "Season fixture not found");
     return ok("Season fixture loaded", populatedSeasonMatch(db, match));
+  },
+
+  async getSeasonMatchResolutionEligibility(seasonId: string, matchId: string) {
+    const db = readSeasonDb();
+    seasonById(db, seasonId);
+    const match = db.matches.find((item) => item._id === matchId && item.seasonRef === seasonId);
+    if (!match) return fail(404, "Season fixture not found", "MATCH_NOT_FOUND");
+    return ok("Match resolution eligibility fetched", getMockMatchResolutionEligibility(match, {
+      homeScore: matchScore(match, match.homeSeasonTeamRef),
+      awayScore: matchScore(match, match.awaySeasonTeamRef),
+    }));
   },
   async startSeasonMatch(seasonId: string, matchId: string) {
     requireAdmin();
@@ -2197,16 +2202,9 @@ export const seasonPreviewRepository = {
     if (match.winnerSeasonTeamRef) fail(409, "This Match already has a valid winner.", "MATCH_WINNER_ALREADY_EXISTS");
     const homeScore = matchScore(match, match.homeSeasonTeamRef);
     const awayScore = matchScore(match, match.awaySeasonTeamRef);
-    const eligible = (() => {
-      if (!match.actualStartedAt || match.clock.isRunning || match.clock.clockStartedAt || homeScore !== awayScore || (match.status !== "live" && match.status !== "abandoned")) return false;
-      if (match.status === "abandoned" && match.resolution?.decision !== "pending") return false;
-      if (match.status === "live" && match.resolution && !["pending", "resume"].includes(match.resolution.decision)) return false;
-      if (match.penaltyShootout?.status === "completed") return false;
-      if (match.phase === "regular_full_time") return !match.tieBreakingRules.extraTime.isAllowed && !match.tieBreakingRules.penaltyShootout.isAllowed;
-      if (match.phase === "extra_time_completed") return match.tieBreakingRules.extraTime.isAllowed && !match.tieBreakingRules.penaltyShootout.isAllowed;
-      return false;
-    })();
-    if (!eligible) fail(409, "Toss is available only after a tied knockout match has completed every configured deciding method. Cancelled fixtures that never kicked off cannot use Toss.", "MATCH_TOSS_NOT_ELIGIBLE");
+    if (match.goals.some(goal => goal.goalType === "committee_decision")) fail(409, "This match contains a legacy committee-decision goal. Use Official Result to preserve the historical score record.", "COMMITTEE_GOAL_REQUIRES_OFFICIAL_RESULT");
+    const tossEligibility = getMockMatchResolutionEligibility(match, { homeScore, awayScore }).toss;
+    if (!tossEligibility.eligible) fail(409, tossEligibility.reason ?? "Toss is not available for this Match.", "MATCH_TOSS_NOT_ELIGIBLE");
     if (input.reason.trim().length < 3 || input.reason.trim().length > 1000) fail(422, "A Toss decision reason is required.", "MATCH_AUDIT_REASON_REQUIRED");
     if (input.winnerSeasonTeamRef !== match.homeSeasonTeamRef && input.winnerSeasonTeamRef !== match.awaySeasonTeamRef) fail(422, "Select one of the two participating teams as the Toss winner.", "INVALID_TOSS_WINNER");
     const actor = readSession()?._id;
@@ -2384,7 +2382,14 @@ export const seasonPreviewRepository = {
 
     const hasCommitteeDecisionGoal = match.goals.some(goal => goal.goalType === "committee_decision");
     if (input.decision !== "official_result" && hasCommitteeDecisionGoal)
-      fail(409, "Remove committee-decision goals before choosing a non-Official Result resolution.", "COMMITTEE_GOAL_REQUIRES_OFFICIAL_RESULT");
+      fail(409, "This match contains a legacy committee-decision goal. Use Official Result so the historical score record is retained.", "COMMITTEE_GOAL_REQUIRES_OFFICIAL_RESULT");
+    const actionEligibility = getMockMatchResolutionEligibility(match, {
+      homeScore: matchScore(match, match.homeSeasonTeamRef),
+      awayScore: matchScore(match, match.awaySeasonTeamRef),
+    }).actions.find((item) => item.decision === input.decision);
+    if (!actionEligibility?.eligible) {
+      fail(409, actionEligibility?.reason ?? "This resolution action is not available for the current Match state.", actionEligibility?.errorCode ?? "MATCH_RESOLUTION_ACTION_NOT_ALLOWED");
+    }
     if (input.decision === "official_result") {
       const homeAdjustment = input.homeAdjustment ?? 0;
       const awayAdjustment = input.awayAdjustment ?? 0;
