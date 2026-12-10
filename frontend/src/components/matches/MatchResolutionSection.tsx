@@ -14,7 +14,7 @@ import {
   type Tone,
 } from "@/components/ui/Tones";
 import { getVenues } from "@/services/venueService";
-import { resolveSeasonMatch, resumeResolvedSeasonMatch, reopenOfficialResult } from "@/services/seasonMatchService";
+import { resolveSeasonMatch, resumeResolvedSeasonMatch, reopenOfficialResult, reopenVoidedSeasonMatch } from "@/services/seasonMatchService";
 import type { Venue } from "@/types/venue.types";
 import type { ResolveSeasonMatchWrite, SeasonMatch } from "@/types/seasonMatch.types";
 import { refId } from "@/utils/refs";
@@ -209,6 +209,26 @@ export function MatchResolutionSection({ seasonId, match, isAdmin, onMatchUpdate
     }
   };
 
+  const reopenVoided = async () => {
+    const normalizedReason = reopenReason.trim();
+    if (normalizedReason.length < 3) {
+      toast.error("Enter a reason for reopening the Voided Match (at least 3 characters).");
+      return;
+    }
+    setReopening(true);
+    try {
+      const response = await reopenVoidedSeasonMatch(seasonId, match._id, { reason: normalizedReason });
+      onMatchUpdated(response.data);
+      setReopenReason("");
+      toast.success("Voided Match reopened. The original fixture is ready for another resolution decision.");
+    } catch (reason) {
+      const message = reason instanceof Error ? reason.message : "Unable to reopen the Voided Match.";
+      toast.error(message);
+    } finally {
+      setReopening(false);
+    }
+  };
+
   const resume = async () => {
     setSaving(true);
     setError("");
@@ -377,6 +397,20 @@ export function MatchResolutionSection({ seasonId, match, isAdmin, onMatchUpdate
                 </div>
               ) : null}
 
+              {(match.voidReopenHistory ?? []).length > 0 ? (
+                <div className="grid gap-2 rounded-xl border border-line p-3">
+                  <p className="text-xs font-semibold uppercase tracking-[0.14em] text-muted">Previous Void decisions and reopenings</p>
+                  {[...(match.voidReopenHistory ?? [])].reverse().map((entry, index) => (
+                    <div key={entry.reopenedAt + index} className="border-t border-line pt-2 text-xs">
+                      <p className="font-semibold text-fg">Previous Void decision: {entry.previousDecision.reason}</p>
+                      <p className="mt-1 text-muted">Decision recorded: {new Date(entry.previousDecision.decidedAt).toLocaleString()} · Admin: {entry.previousDecision.decidedBy}</p>
+                      <p className="mt-1 text-muted">Reopened: {new Date(entry.reopenedAt).toLocaleString()} · Admin: {entry.reopenedBy}</p>
+                      <p className="mt-1 text-fg">Reopening reason: {entry.reason}</p>
+                    </div>
+                  ))}
+                </div>
+              ) : null}
+
               {isAdmin && resolution.decision === "official_result" ? (
                 <div className="grid gap-3 rounded-xl border border-danger/30 bg-danger/5 p-4">
                   <div>
@@ -398,6 +432,32 @@ export function MatchResolutionSection({ seasonId, match, isAdmin, onMatchUpdate
                   <div className="flex justify-end">
                     <Button variant="danger" disabled={reopening || reopenReason.trim().length < 3} onClick={() => void reopen()}>
                       {reopening ? "Reopening…" : "Reopen Official Result"}
+                    </Button>
+                  </div>
+                </div>
+              ) : null}
+
+              {isAdmin && resolution.decision === "void" ? (
+                <div className="grid gap-3 rounded-xl border border-warning/30 bg-warning/5 p-4">
+                  <div>
+                    <p className="text-sm font-semibold text-fg">Reopen this Voided Match</p>
+                    <p className="mt-1 text-xs text-muted">
+                      This restores the same fixture ID to its original Cancelled or Abandoned state, including its saved phase and clock. Existing events and resolution history remain intact. Reopening is blocked after group qualification is finalized, when a knockout fixture depends on either team, or when team participation or final team awards have changed.
+                    </p>
+                  </div>
+                  <label className="grid gap-1.5 text-sm">
+                    Reason for reopening
+                    <Textarea
+                      value={reopenReason}
+                      onChange={event => setReopenReason(event.target.value)}
+                      minLength={3}
+                      maxLength={1000}
+                      placeholder="Explain why this Voided Match must be reopened"
+                    />
+                  </label>
+                  <div className="flex justify-end">
+                    <Button variant="danger" disabled={reopening || reopenReason.trim().length < 3} onClick={() => void reopenVoided()}>
+                      {reopening ? "Reopening…" : "Reopen Voided Match"}
                     </Button>
                   </div>
                 </div>
