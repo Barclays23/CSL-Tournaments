@@ -1590,7 +1590,7 @@ export class SeasonMatchService implements ISeasonMatchService {
     this.id(goalId, "goal");
     const existingGoal = match.goals.find((goal) => String(goal._id) === goalId);
     if (!existingGoal) throw new AppError("Goal not found", 404, "GOAL_NOT_FOUND");
-    this.assertGoalManagementAllowed(match, existingGoal.goalType, "delete");
+    this.assertGoalManagementAllowed(match, "delete");
     const actorId = this.requireEventActor(actor);
     const goals = match.goals.filter((goal) => String(goal._id) !== goalId);
     const season = await this._seasonMatchRepo.findSeason(String(match.seasonRef));

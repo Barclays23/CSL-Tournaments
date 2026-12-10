@@ -27,9 +27,6 @@ export function createSeed(): Database {
     const away = seasonTeams.find((item) => item._id === match.awaySeasonTeamRef)!;
     const group = source.groups.find((item) => item._id === match.groupRef);
     const goals: StoredGoal[] = match.status === "scheduled" ? [] : match.goals.flatMap((goal) => {
-      // The old global Match projection has no committee-decision event type.
-      // Keep that legacy view limited to its supported normal / own-goal events.
-      if (goal.goalType === "committee_decision") return [];
       const scoring = seasonTeams.find((item) => item._id === goal.scoringSeasonTeamRef)!;
       const responsible = goal.playerSeasonTeamRef ? seasonTeams.find((item) => item._id === goal.playerSeasonTeamRef) : null;
       const ownGoalPlayer = goal.goalType === "own_goal" && responsible
