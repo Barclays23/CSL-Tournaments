@@ -242,7 +242,7 @@ test("official group results cover home win, draw and away win, preserving offic
 });
 
 
-test("Official Score Adjustment changes 2–1 to 2–2 without creating a goal event or changing player statistics", async () => {
+test("Official Result changes 2–1 to 2–2 without creating a goal event or changing player statistics", async () => {
   const initial = { ...interruptedMatch(), goals: goalsForScore(2, 1), cards: [{ _id: new Types.ObjectId(), seasonTeamRef: new Types.ObjectId(id.away), playerRef: new Types.ObjectId("607f1f77bcf86cd799439009"), cardType: "red_card" as const }] };
   const h = harness(initial);
   const beforeIds = initial.goals.map(goal => String(goal._id));
@@ -277,7 +277,7 @@ test("removing existing goals produces a 0–0 Official Result and leaves cards 
   assert.equal(saved.cards.length, 1);
 });
 
-test("a cancelled fixture receives its Official Score Adjustment directly without creating a goal event", async () => {
+test("a cancelled fixture receives its Official Result directly without creating a goal event", async () => {
   const initial = {
     ...interruptedMatch(),
     status: "cancelled" as const,
@@ -521,9 +521,22 @@ test("Toss in a semifinal keeps the loser eligible for the third-place match", a
   assert.deepEqual((h.writes[0].options as { seasonTeamStatusChanges?: unknown[] }).seasonTeamStatusChanges, []);
 });
 
-test("saved Official Result can be reopened with a reason and its previous decision is retained", async () => {
+test("withdrawing Official Result restores the interrupted match, preserves events and retains the previous decision", async () => {
   const initial = interruptedMatch();
   const originalClock = { ...initial.clock, periodElapsedSecondsByPeriod: { ...initial.clock.periodElapsedSecondsByPeriod } };
+  initial.goals = goalsForScore(1, 1);
+  initial.cards = [{
+    _id: new Types.ObjectId(),
+    seasonTeamRef: new Types.ObjectId(id.home),
+    playerRef: new Types.ObjectId("607f1f77bcf86cd799439008"),
+    cardType: "yellow_card",
+    period: "second_half",
+    minute: 20,
+    addedMinutes: 0,
+    createdAt: new Date("2026-11-20T12:20:00.000Z"),
+  }];
+  const originalGoalIds = initial.goals.map(goal => String(goal._id));
+  const originalCardIds = initial.cards.map(card => String(card._id));
   const decisionAt = new Date("2026-11-20T13:00:00.000Z");
   initial.status = "completed";
   initial.phase = "full_time";
@@ -554,11 +567,15 @@ test("saved Official Result can be reopened with a reason and its previous decis
   const h = harness(initial);
   const reopened = await h.service.reopenOfficialResult(
     id.match,
-    { reason: "The committee needs to review the scorer attribution." },
+    { reason: "The officials need to review the recorded match events." },
     id.admin,
   );
   assert.equal(reopened.status, "abandoned");
   assert.equal(reopened.phase, "second_half");
+  assert.equal(reopened.actualStartedAt, initial.actualStartedAt?.toISOString());
+  assert.deepEqual(reopened.clock, originalClock);
+  assert.deepEqual(reopened.goals.map(goal => goal._id), originalGoalIds);
+  assert.deepEqual((reopened.cards ?? []).map(card => card._id), originalCardIds);
   assert.equal(reopened.resolution?.decision, "pending");
   assert.equal(reopened.resolution?.reason, "Unsafe weather conditions");
   assert.equal(reopened.winnerSeasonTeamRef, null);
@@ -567,8 +584,11 @@ test("saved Official Result can be reopened with a reason and its previous decis
   assert.equal(reopened.officialResultReopenHistory[0]?.previousDecision.reason, "Committee confirmed the recorded score");
   assert.equal(reopened.officialResultReopenHistory[0]?.previousDecision.decidedAt, decisionAt.toISOString());
   assert.equal(reopened.officialResultReopenHistory[0]?.previousDecision.decidedBy, id.admin);
-  assert.equal(reopened.officialResultReopenHistory[0]?.reason, "The committee needs to review the scorer attribution.");
+  assert.equal(reopened.officialResultReopenHistory[0]?.reason, "The officials need to review the recorded match events.");
   assert.equal(reopened.auditHistory.at(-1)?.action, "official_result_reopened");
+  const eligibility = await h.service.getResolutionEligibility(id.match);
+  assert.equal(eligibility.actions.find(item => item.decision === "official_result")?.eligible, true);
+  assert.equal(eligibility.actions.some(item => item.eligible), true);
 });
 
 test("Official Result reopening requires an authenticated admin and a meaningful reason", async () => {
