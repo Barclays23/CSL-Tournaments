@@ -1059,12 +1059,13 @@ test("mock repository cannot roll back before recorded penalty shootout kicks", 
 });
 
 
-test("mock Official Score Adjustment matches backend arithmetic and preserves on-field goal events", async () => {
+test("mock Official Result matches backend declared-score outcomes and preserves on-field goal events", async () => {
   const outcomes = [
     { originalHome: 0, originalAway: 0, homeAdjustment: 1, awayAdjustment: 0, finalHome: 1, finalAway: 0, winner: "home" as const },
     { originalHome: 1, originalAway: 2, homeAdjustment: 1, awayAdjustment: 0, finalHome: 2, finalAway: 2, winner: null },
     { originalHome: 1, originalAway: 3, homeAdjustment: 0, awayAdjustment: 1, finalHome: 1, finalAway: 4, winner: "away" as const },
     { originalHome: 1, originalAway: 1, homeAdjustment: 0, awayAdjustment: 0, finalHome: 1, finalAway: 1, winner: null },
+    { originalHome: 0, originalAway: 0, homeAdjustment: 0, awayAdjustment: 0, finalHome: 0, finalAway: 0, winner: null },
   ];
   for (const outcome of outcomes) {
     resetMockSeasonRepositoryState();
@@ -1099,7 +1100,7 @@ test("mock Official Score Adjustment matches backend arithmetic and preserves on
   }
 });
 
-test("mock Official Score Adjustment rejects negative, fractional and unsafe values without settling the match", async () => {
+test("mock Official Result rejects negative, fractional and unsafe score additions without settling the match", async () => {
   const { seasonId, match } = seedMockSeasonMatch({
     stage: "group",
     status: "abandoned",
@@ -1154,7 +1155,7 @@ test("mock knockout official result eliminates the losing SeasonTeam exactly onc
   assert.equal(readSeasonDb().seasonTeams.find(team => team._id === match.awaySeasonTeamRef)?.participationHistory?.length, originalHistoryCount + 1);
 });
 
-test("mock cancelled semifinal uses an Official Score Adjustment without creating a goal event", async () => {
+test("mock cancelled semifinal uses an Official Result without creating a goal event", async () => {
   const { seasonId, match } = seedMockSeasonMatch({
     stage: "semi_final",
     status: "cancelled",

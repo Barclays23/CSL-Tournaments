@@ -559,7 +559,7 @@ test("withdrawing Official Result restores the interrupted match, preserves even
       actualStartedAt: initial.actualStartedAt,
       clock: originalClock,
       winnerSeasonTeamRef: null,
-      score: { homeScore: 2, awayScore: 1 },
+      score: { homeScore: 1, awayScore: 1 },
     },
     newValue: { status: "completed", phase: "full_time", score: { homeScore: 2, awayScore: 1 } },
     reason: "Committee confirmed the recorded score",
@@ -577,6 +577,7 @@ test("withdrawing Official Result restores the interrupted match, preserves even
   assert.deepEqual(reopened.goals.map(goal => goal._id), originalGoalIds);
   assert.deepEqual((reopened.cards ?? []).map(card => card._id), originalCardIds);
   assert.equal(reopened.resolution?.decision, "pending");
+  assert.equal(reopened.resolution?.officialResult, null);
   assert.equal(reopened.resolution?.reason, "Unsafe weather conditions");
   assert.equal(reopened.winnerSeasonTeamRef, null);
   assert.equal(reopened.officialResultReopenHistory.length, 1);
@@ -591,7 +592,7 @@ test("withdrawing Official Result restores the interrupted match, preserves even
   assert.equal(eligibility.actions.some(item => item.eligible), true);
 });
 
-test("Official Result reopening requires an authenticated admin and a meaningful reason", async () => {
+test("Official Result withdrawal requires an authenticated admin and a meaningful reason", async () => {
   const initial = interruptedMatch();
   initial.status = "completed";
   initial.resolution = {
