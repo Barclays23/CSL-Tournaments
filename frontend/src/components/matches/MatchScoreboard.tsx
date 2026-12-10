@@ -512,8 +512,6 @@ export function MatchScoreboard(props: MatchScoreboardProps) {
             <TeamSide team={away} side="away" adminMode={adminMode} />
           </div>
 
-          <MatchResultNotice match={match} />
-
           {/* Match status is independent from clock status. */}
           <div className="mt-2 flex flex-col items-center gap-1.5 text-center">
             {phaseLabel ? <span className="text-[11px] font-extrabold text-muted @sm:text-[12px]">{phaseLabel}</span> : null}
@@ -555,6 +553,8 @@ export function MatchScoreboard(props: MatchScoreboardProps) {
               </span>
             ) : null}
           </div>
+
+          <MatchResultNotice match={match} />
 
           {match.notes ? <p className="mt-4 text-center text-xs text-muted @sm:mt-6 @sm:text-sm">{match.notes}</p> : null}
           {hasPreMatchGoals ? (
