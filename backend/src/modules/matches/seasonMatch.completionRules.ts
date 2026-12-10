@@ -22,10 +22,10 @@ function invalidScore(message: string): never {
 }
 
 /**
- * Derives the normal-time score from embedded goal events.
- * An empty, valid goals array represents a legitimate 0-0 score.
+ * Derives the score from persisted goal events. Historical committee-decision
+ * records remain part of the legacy score, but are excluded from on-field score.
  */
-export function deriveMatchScore(match: MatchCompletionInput): MatchScore {
+function deriveMatchScoreForGoals(match: MatchCompletionInput, includeCommitteeDecisions: boolean): MatchScore {
   const homeId = referenceId(match.homeSeasonTeamRef);
   const awayId = referenceId(match.awaySeasonTeamRef);
 
@@ -84,9 +84,10 @@ export function deriveMatchScore(match: MatchCompletionInput): MatchScore {
     } else if (goal.goalType === "committee_decision") {
       if (scorerId || playerTeamId) {
         invalidScore(
-          "Committee-decision goals must not reference an individual player.",
+          "Historical committee-decision goals must not reference an individual player.",
         );
       }
+      if (!includeCommitteeDecisions) continue;
     } else {
       invalidScore("Goal record " + (index + 1) + " has an unsupported goal type.");
     }
@@ -96,6 +97,63 @@ export function deriveMatchScore(match: MatchCompletionInput): MatchScore {
   }
 
   return { homeScore, awayScore };
+}
+
+export function deriveMatchScore(match: MatchCompletionInput): MatchScore {
+  return deriveMatchScoreForGoals(match, true);
+}
+
+export function deriveOnFieldMatchScore(match: MatchCompletionInput): MatchScore {
+  return deriveMatchScoreForGoals(match, false);
+}
+
+export interface OfficialScoreAdjustmentResult extends MatchScore {
+  originalHomeScore: number;
+  originalAwayScore: number;
+  homeAdjustment: number;
+  awayAdjustment: number;
+}
+
+/** Backend-authoritative score calculation for a newly announced Official Result. */
+export function calculateOfficialScoreAdjustment(
+  match: MatchCompletionInput,
+  homeAdjustment: number,
+  awayAdjustment: number,
+): OfficialScoreAdjustmentResult {
+  if (
+    !Number.isSafeInteger(homeAdjustment) || homeAdjustment < 0
+    || !Number.isSafeInteger(awayAdjustment) || awayAdjustment < 0
+  ) {
+    throw new AppError(
+      "Official score adjustments must be non-negative whole numbers.",
+      422,
+      "OFFICIAL_SCORE_ADJUSTMENT_INVALID",
+      {
+        homeAdjustment: "Enter a non-negative whole number.",
+        awayAdjustment: "Enter a non-negative whole number.",
+      },
+    );
+  }
+
+  const original = deriveOnFieldMatchScore(match);
+  const homeScore = original.homeScore + homeAdjustment;
+  const awayScore = original.awayScore + awayAdjustment;
+  if (!Number.isSafeInteger(homeScore) || !Number.isSafeInteger(awayScore)) {
+    throw new AppError(
+      "The final official score exceeds the supported whole-number range.",
+      422,
+      "OFFICIAL_SCORE_ADJUSTMENT_INVALID",
+    );
+  }
+
+  return {
+    originalHomeScore: original.homeScore,
+    originalAwayScore: original.awayScore,
+    homeAdjustment,
+    awayAdjustment,
+    homeScore,
+    awayScore,
+  };
 }
 
 /**
@@ -199,14 +257,30 @@ export function calculateCompletedMatchWinner(
     return tossWinner;
   }
 
-  const score = deriveMatchScore(match);
   if (match.resolution?.decision === "official_result") {
     const official = match.resolution.officialResult;
     if (!official || ![official.homeScore, official.awayScore].every((value) => Number.isSafeInteger(value) && value >= 0)) {
       throw new AppError("The saved Official Result score is missing or invalid.", 409, "OFFICIAL_RESULT_SCORE_INVALID");
     }
-    if (official.homeScore !== score.homeScore || official.awayScore !== score.awayScore) {
-      throw new AppError("The saved Official Result score does not match the preserved match goal events.", 409, "OFFICIAL_RESULT_SCORE_MISMATCH");
+    const hasBreakdown = [official.originalHomeScore, official.originalAwayScore, official.homeAdjustment, official.awayAdjustment].some((value) => value !== undefined);
+    if (hasBreakdown) {
+      const breakdownValues = [official.originalHomeScore, official.originalAwayScore, official.homeAdjustment, official.awayAdjustment];
+      if (!breakdownValues.every((value) => Number.isSafeInteger(value) && Number(value) >= 0)) {
+        throw new AppError("The saved Official Result score adjustment breakdown is invalid.", 409, "OFFICIAL_RESULT_SCORE_INVALID");
+      }
+      const original = deriveOnFieldMatchScore(match);
+      if (official.originalHomeScore !== original.homeScore || official.originalAwayScore !== original.awayScore
+        || official.homeScore !== original.homeScore + official.homeAdjustment!
+        || official.awayScore !== original.awayScore + official.awayAdjustment!) {
+        throw new AppError("The saved Official Result score does not match its preserved on-field score and adjustments.", 409, "OFFICIAL_RESULT_SCORE_MISMATCH");
+      }
+    } else {
+      // Legacy Official Results stored only the final score; their historical
+      // committee_decision goal records remain part of the compatibility score.
+      const legacyScore = deriveMatchScore(match);
+      if (official.homeScore !== legacyScore.homeScore || official.awayScore !== legacyScore.awayScore) {
+        throw new AppError("The saved Official Result score does not match the preserved match goal events.", 409, "OFFICIAL_RESULT_SCORE_MISMATCH");
+      }
     }
     if (match.stage !== "group" && official.homeScore === official.awayScore) {
       throw new AppError("A completed knockout Official Result must have exactly one winner.", 409, "KNOCKOUT_OFFICIAL_RESULT_REQUIRES_WINNER");
@@ -214,6 +288,8 @@ export function calculateCompletedMatchWinner(
     if (official.homeScore === official.awayScore) return null;
     return official.homeScore > official.awayScore ? homeId : awayId;
   }
+
+  const score = deriveMatchScore(match);
 
   if (match.stage === "group") {
     if (!pointsRules

@@ -11,7 +11,16 @@ export type SeasonCardType="yellow_card"|"red_card"|"second_yellow";
 export type ShootoutStatus="pending"|"completed";
 export type ShootoutKickResult="scored"|"missed"|"saved";
 export type MatchResolutionDecision = "pending" | "reschedule" | "resume" | "replay" | "official_result" | "void";
-export interface MatchOfficialResult { homeScore: number; awayScore: number; }
+export interface MatchOfficialResult {
+  /** Final official score; retained as the stable consumer-facing score. */
+  homeScore: number;
+  awayScore: number;
+  /** Optional for backwards compatibility with previously settled results. */
+  originalHomeScore?: number;
+  originalAwayScore?: number;
+  homeAdjustment?: number;
+  awayAdjustment?: number;
+}
 export interface SeasonMatchTossDecision { decision: "toss"; winnerSeasonTeamRef: Types.ObjectId; reason: string; decidedAt: Date; decidedBy: Types.ObjectId; }
 export interface SeasonMatchResolution {
   decision: MatchResolutionDecision;
@@ -56,6 +65,7 @@ export interface MatchAuditSnapshot{
  winnerSeasonTeamRef?:Types.ObjectId|null;
  penaltyShootout?:SeasonPenaltyShootout|null;
  score?:{homeScore:number;awayScore:number};
+ officialResult?: MatchOfficialResult | null;
 }
 export interface MatchAuditHistoryEntry{action:MatchAuditAction;actor:Types.ObjectId;timestamp:Date;previousValue:MatchAuditSnapshot;newValue:MatchAuditSnapshot;reason:string|null;pauseReasonCode?:MatchPauseReason;pauseReasonCategory?:MatchPauseCategory;pauseDetails?:string|null;}
 export type MatchEventType = "goal" | "card";

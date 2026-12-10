@@ -37,8 +37,6 @@ export function GoalManagementDrawer({
   scoringTeamId,
   onScoringTeamChange,
   goalType,
-  allowCommitteeDecision = false,
-  committeeOnly = false,
   onGoalTypeChange,
   selectedPlayerId,
   onPlayerChange,
@@ -65,10 +63,8 @@ export function GoalManagementDrawer({
   away: GoalTeamOption;
   scoringTeamId: string;
   onScoringTeamChange: (id: string) => void;
-  goalType: "normal" | "own_goal" | "committee_decision";
-  allowCommitteeDecision?: boolean;
-  committeeOnly?: boolean;
-  onGoalTypeChange: (type: "normal" | "own_goal" | "committee_decision") => void;
+  goalType: "normal" | "own_goal";
+  onGoalTypeChange: (type: "normal" | "own_goal") => void;
   selectedPlayerId: string;
   onPlayerChange: (id: string) => void;
   players: GoalPlayerOption[];
@@ -97,17 +93,17 @@ export function GoalManagementDrawer({
   const clockPosition = formatMatchClock(match, now);
   const creditedTeam = scoringTeamId === away.id ? away : home;
   const playerTeam = goalType === "normal" ? creditedTeam : creditedTeam.id === home.id ? away : home;
-  const requiresAuditReason = editing || goalType === "committee_decision" || match.status === "abandoned";
+  const requiresAuditReason = editing || match.status === "abandoned";
   const canSave = !saving
-    && (goalType === "committee_decision" || (Boolean(period) && minute > 0 && !timeIsAhead))
-    && (goalType === "committee_decision" || goalType === "own_goal" || selectedPlayerId !== "")
+    && Boolean(period) && minute > 0 && !timeIsAhead
+    && (goalType === "own_goal" || selectedPlayerId !== "")
     && (!requiresAuditReason || reason.trim().length >= 3);
 
   return (
     <Drawer
       open={open}
       title={editing ? "Edit Goal" : "Record a Goal"}
-      description={goalType === "committee_decision" ? "Record a team-level goal awarded by the committee. It has no player or match minute; its reason appears under Official score adjustments." : "Choose the goal details and the match-clock time. The event time does not change the Match clock."}
+      description="Choose the goal details and the match-clock time. The event time does not change the Match clock."
       onClose={onClose}
     >
       <form className="grid gap-5" onSubmit={(event) => { event.preventDefault(); onSubmit(); }}>
@@ -132,11 +128,8 @@ export function GoalManagementDrawer({
           <ToneHeader tone="accent" icon={<ToneIcon d={ICONS.flag} />} title="Goal type" className="mb-3" />
           <div className="grid grid-cols-2 gap-3">
             {([
-              ...(!committeeOnly ? [
-                { value: "normal" as const, label: "Normal goal", hint: "Scored for the team", symbol: "⚽" },
-                { value: "own_goal" as const, label: "Own goal", hint: "Credited to opponent", symbol: "↗" },
-              ] : []),
-              ...(allowCommitteeDecision ? [{ value: "committee_decision" as const, label: "Committee Decision", hint: "Team-level award; no player or minute", symbol: "⚖" }] : []),
+              { value: "normal" as const, label: "Normal goal", hint: "Scored for the team", symbol: "⚽" },
+              { value: "own_goal" as const, label: "Own goal", hint: "Credited to opponent", symbol: "↗" },
             ]).map((option) => {
               const selected = goalType === option.value;
               return (
@@ -149,7 +142,7 @@ export function GoalManagementDrawer({
           </div>
         </section>
 
-        {goalType !== "committee_decision" ? <section className={`rounded-2xl border p-3 backdrop-blur-xl ${T_PLAYER.section}`}>
+        <section className={`rounded-2xl border p-3 backdrop-blur-xl ${T_PLAYER.section}`}>
           <div className="mb-3 flex items-center justify-between gap-2">
             <ToneHeader tone="info" icon={<ToneIcon d={ICONS.users} />} title={goalType === "own_goal" ? "Opposing player" : "Goal scorer"} />
             <span className={`rounded-full border px-2.5 py-0.5 text-xs font-semibold ${T_PLAYER.pill}`}>{playerTeam.name}</span>
@@ -172,9 +165,9 @@ export function GoalManagementDrawer({
             }) : <p className={`rounded-xl border border-dashed p-4 text-center text-sm text-muted ${T_PLAYER.divider}`}>No eligible players found for {playerTeam.name}.</p>}
           </div>
           <p className="mt-2 text-xs text-muted">{goalType === "own_goal" ? "Select a player from the opposing team. The goal will be credited to the selected team." : "Only players registered to the credited team are shown."}</p>
-        </section> : null}
+        </section>
 
-        {goalType !== "committee_decision" ? <section className={`rounded-2xl border p-3 backdrop-blur-xl ${T_TIME.section} ${T_TIME.labels}`}>
+        <section className={`rounded-2xl border p-3 backdrop-blur-xl ${T_TIME.section} ${T_TIME.labels}`}>
           <div className="flex items-center justify-between gap-2">
             <ToneHeader tone="gold" icon={<ToneIcon d={ICONS.clock} />} title="Event time" />
             <span className={`rounded-full border px-2.5 py-0.5 text-xs font-semibold ${T_TIME.pill}`}>Clock position · {clockPosition}</span>
@@ -197,11 +190,11 @@ export function GoalManagementDrawer({
           <p className={`mt-2 rounded-lg border px-3 py-1.5 text-sm font-semibold ${T_TIME.note}`}>Event notation · {period ? formatMatchEventTime(period, minute, addedMinutes) : "Minute not recorded"}</p>
           {period && timeIsAhead ? <p className="mt-2 text-xs text-danger" role="alert">This event time is later than the current or stored Match clock position, or belongs to an unavailable period.</p> : null}
           {error ? <p className="mt-2 text-xs text-danger">{error}</p> : null}
-        </section> : null}
+        </section>
 
         {requiresAuditReason ? <section className={`rounded-2xl border p-3 backdrop-blur-xl ${T_REASON.section} ${T_REASON.labels}`}>
-          <label className="grid gap-1 text-sm">{editing ? "Correction reason" : goalType === "committee_decision" ? "Committee decision reason" : "Reason for recording this goal after abandonment"}
-            <input className={fieldClass("primary")} maxLength={1000} minLength={3} required value={reason} onChange={(event) => onReasonChange(event.target.value)} placeholder={goalType === "committee_decision" ? "Why was this goal awarded by the committee?" : "Explain why this goal is being entered now"} />
+          <label className="grid gap-1 text-sm">{editing ? "Correction reason" : "Reason for recording this goal after abandonment"}
+            <input className={fieldClass("primary")} maxLength={1000} minLength={3} required value={reason} onChange={(event) => onReasonChange(event.target.value)} placeholder="Explain why this goal is being entered now" />
           </label>
           <p className="mt-1 text-xs text-muted">This reason is saved in the event audit history and shown with the goal / score adjustment.</p>
         </section> : null}

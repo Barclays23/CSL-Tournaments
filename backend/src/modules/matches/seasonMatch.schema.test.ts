@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   seasonGoalSchema,
+  resolveSeasonMatchSchema,
   seasonMatchCardSchema,
   seasonMatchCreateSchema,
   seasonMatchUpdateSchema,
@@ -268,4 +269,35 @@ test("season match update schema rejects empty and inconsistent updates", () => 
     }).success,
     false,
   );
+});
+
+
+test("new goal events reject Committee Decision while Official Result accepts only non-negative whole-number adjustments", () => {
+  const historicalGoal = {
+    scoringSeasonTeamRef: objectId,
+    scorerPlayerRef: null,
+    goalType: "committee_decision",
+  };
+  assert.equal(seasonGoalSchema.safeParse(historicalGoal).success, false);
+
+  const validDecision = resolveSeasonMatchSchema.safeParse({
+    decision: "official_result",
+    reason: "Committee verified the final official score",
+    homeAdjustment: 0,
+    awayAdjustment: 2,
+  });
+  assert.equal(validDecision.success, true);
+  if (validDecision.success && validDecision.data.decision === "official_result") {
+    assert.equal(validDecision.data.homeAdjustment, 0);
+    assert.equal(validDecision.data.awayAdjustment, 2);
+  }
+
+  for (const value of [-1, 1.5, Number.MAX_SAFE_INTEGER + 1]) {
+    assert.equal(resolveSeasonMatchSchema.safeParse({
+      decision: "official_result",
+      reason: "Invalid adjustment",
+      homeAdjustment: value,
+      awayAdjustment: 0,
+    }).success, false);
+  }
 });

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { Types } from "mongoose";
 import { AppError } from "../../shared/errors/appError.js";
-import { calculateCompletedMatchWinner } from "./seasonMatch.completionRules.js";
+import { calculateCompletedMatchWinner, calculateOfficialScoreAdjustment, deriveMatchScore, deriveOnFieldMatchScore } from "./seasonMatch.completionRules.js";
 import type {
   SeasonMatchFields,
   SeasonGoalFields,
@@ -341,4 +341,89 @@ test("Scheduled and Postponed fixtures cannot transition directly to Completed",
         error.errorCode === "INVALID_MATCH_STATUS_TRANSITION",
     );
   }
+});
+
+
+test("Official Score Adjustment calculates the requested examples from on-field goals", () => {
+  const cases = [
+    { onFieldHome: 0, onFieldAway: 0, homeAdjustment: 1, awayAdjustment: 0, finalHome: 1, finalAway: 0 },
+    { onFieldHome: 1, onFieldAway: 2, homeAdjustment: 1, awayAdjustment: 0, finalHome: 2, finalAway: 2 },
+    { onFieldHome: 1, onFieldAway: 3, homeAdjustment: 0, awayAdjustment: 1, finalHome: 1, finalAway: 4 },
+    { onFieldHome: 1, onFieldAway: 1, homeAdjustment: 0, awayAdjustment: 0, finalHome: 1, finalAway: 1 },
+  ];
+  for (const example of cases) {
+    const match = completedMatch({
+      goals: [
+        ...Array.from({ length: example.onFieldHome }, () => normalGoal(home)),
+        ...Array.from({ length: example.onFieldAway }, () => normalGoal(away)),
+      ],
+    });
+    const result = calculateOfficialScoreAdjustment(match, example.homeAdjustment, example.awayAdjustment);
+    assert.deepEqual(result, {
+      originalHomeScore: example.onFieldHome,
+      originalAwayScore: example.onFieldAway,
+      homeAdjustment: example.homeAdjustment,
+      awayAdjustment: example.awayAdjustment,
+      homeScore: example.finalHome,
+      awayScore: example.finalAway,
+    });
+    assert.equal(match.goals.length, example.onFieldHome + example.onFieldAway, "adjustments must not create goal events");
+  }
+});
+
+test("Official Score Adjustment rejects negative, fractional and unsafe integer values", () => {
+  const match = completedMatch();
+  for (const [homeAdjustment, awayAdjustment] of [[-1, 0], [0, -1], [0.5, 0], [0, 1.5], [Number.MAX_SAFE_INTEGER + 1, 0]]) {
+    assert.throws(
+      () => calculateOfficialScoreAdjustment(match, homeAdjustment, awayAdjustment),
+      (error: unknown) => error instanceof AppError && error.errorCode === "OFFICIAL_SCORE_ADJUSTMENT_INVALID",
+    );
+  }
+});
+
+test("historical committee-decision goals remain readable in legacy scores but are excluded from new on-field calculations", () => {
+  const historicalGoal: SeasonGoalFields = {
+    scoringSeasonTeamRef: home,
+    scorerPlayerRef: null,
+    playerSeasonTeamRef: null,
+    goalType: "committee_decision",
+  };
+  const match = completedMatch({ goals: [normalGoal(away), historicalGoal] });
+  assert.deepEqual(deriveOnFieldMatchScore(match), { homeScore: 0, awayScore: 1 });
+  assert.deepEqual(deriveMatchScore(match), { homeScore: 1, awayScore: 1 });
+  const official = calculateOfficialScoreAdjustment(match, 1, 0);
+  assert.deepEqual(official, {
+    originalHomeScore: 0,
+    originalAwayScore: 1,
+    homeAdjustment: 1,
+    awayAdjustment: 0,
+    homeScore: 1,
+    awayScore: 1,
+  });
+  assert.equal(match.goals.length, 2, "historical event and player goal statistics stay untouched");
+});
+
+test("saved adjustment breakdown is the authoritative completed result and is validated against unchanged events", () => {
+  const goals = [normalGoal(home), normalGoal(away), normalGoal(away)];
+  const adjustment = calculateOfficialScoreAdjustment(completedMatch({ goals }), 1, 0);
+  const officialMatch = completedMatch({
+    goals,
+    resolution: {
+      decision: "official_result",
+      reason: "Official award confirmed",
+      decidedAt: new Date("2026-12-01T12:00:00.000Z"),
+      decidedBy: player,
+      officialResult: adjustment,
+      scheduledAt: null,
+    },
+  });
+  assert.equal(calculateCompletedMatchWinner(officialMatch, matchRules, pointsRules), null);
+  assert.equal(officialMatch.goals.length, 3);
+  getErrorCode(
+    () => calculateCompletedMatchWinner({
+      ...officialMatch,
+      resolution: { ...officialMatch.resolution!, officialResult: { ...adjustment, homeAdjustment: 0 } },
+    }, matchRules, pointsRules),
+    "OFFICIAL_RESULT_SCORE_MISMATCH",
+  );
 });

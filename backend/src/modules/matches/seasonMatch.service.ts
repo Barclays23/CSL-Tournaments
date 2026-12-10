@@ -163,6 +163,7 @@ export class SeasonMatchService implements ISeasonMatchService {
         kicks: match.penaltyShootout.kicks.map(kick => ({ ...kick })),
       } : null,
       score: match.resolution?.decision === "official_result" && match.resolution.officialResult ? { homeScore: match.resolution.officialResult.homeScore, awayScore: match.resolution.officialResult.awayScore } : this.score(match),
+      officialResult: match.resolution?.decision === "official_result" ? match.resolution.officialResult : null,
     };
   }
 
@@ -626,14 +627,14 @@ export class SeasonMatchService implements ISeasonMatchService {
       throw new AppError("Remove committee-decision goals before choosing a non-Official Result resolution.", 409, "COMMITTEE_GOAL_REQUIRES_OFFICIAL_RESULT");
     }
     if (input.decision === "official_result") {
-      const { deriveMatchScore } = await import("./seasonMatch.completionRules.js");
-      const officialScore = deriveMatchScore(match);
+      const { calculateOfficialScoreAdjustment } = await import("./seasonMatch.completionRules.js");
+      const officialScore = calculateOfficialScoreAdjustment(match, input.homeAdjustment ?? 0, input.awayAdjustment ?? 0);
       const { homeScore, awayScore } = officialScore;
       if (match.stage !== "group" && homeScore === awayScore) throw new AppError("A knockout official result must have a winner; the event-derived scores cannot be tied.", 422, "KNOCKOUT_OFFICIAL_RESULT_REQUIRES_WINNER");
       const winner = match.stage === "group" ? (homeScore === awayScore ? null : homeScore > awayScore ? match.homeSeasonTeamRef : match.awaySeasonTeamRef) : (homeScore > awayScore ? match.homeSeasonTeamRef : match.awaySeasonTeamRef);
       const loser = match.stage === "group" || match.stage === "semi_final" ? null : getKnockoutLoserToEliminate(match.stage, match.homeSeasonTeamRef, match.awaySeasonTeamRef, winner);
       const changes = loser ? [{ seasonTeamId: loser, reason: knockoutEliminationReason(match.stage, match.matchNumber) }] : [];
-      return this.persistOperation(match, { status: "completed", phase: "full_time", clock: { ...match.clock, isRunning: false, clockStartedAt: null }, winnerSeasonTeamRef: winner, resolution: { ...baseResolution, officialResult: { homeScore, awayScore } } }, "status_change", actor, reason, false, false, undefined, changes);
+      return this.persistOperation(match, { status: "completed", phase: "full_time", clock: { ...match.clock, isRunning: false, clockStartedAt: null }, winnerSeasonTeamRef: winner, resolution: { ...baseResolution, officialResult: officialScore } }, "status_change", actor, reason, false, false, undefined, changes);
     }
     if (input.decision === "void") {
       if (match.stage !== "group") throw new AppError("Void resolution is only allowed for group-stage matches. Knockout fixtures must remain in the progression system.", 409, "MATCH_VOID_NOT_ALLOWED");
@@ -1466,6 +1467,7 @@ export class SeasonMatchService implements ISeasonMatchService {
     this.id(goalId, "goal");
     const existingGoal = match.goals.find((goal) => String(goal._id) === goalId);
     if (!existingGoal) throw new AppError("Goal not found", 404, "GOAL_NOT_FOUND");
+    if (existingGoal.goalType === "committee_decision") throw new AppError("Historical Committee Decision goal events are read-only and must remain preserved.", 409, "HISTORICAL_COMMITTEE_GOAL_READ_ONLY");
     this.assertGoalManagementAllowed(match, input.goalType, "update");
     const actorId = this.requireEventActor(actor);
     const goal = await this.buildGoal(match, input, false, existingGoal, this.isInterruptedEventCorrection(match));
@@ -1754,22 +1756,18 @@ export class SeasonMatchService implements ISeasonMatchService {
     goalType: SeasonGoalType,
     operation: "create" | "update" | "delete",
   ): void {
+    void operation;
     const pendingDecision = match.resolution?.decision === "pending";
     const canCorrectAbandoned = match.status === "abandoned"
       && (pendingDecision || match.resolution?.decision === "resume");
-    const canPrepareOfficialResult = (match.status === "cancelled" || match.status === "abandoned")
-      && pendingDecision;
-    if (goalType === "committee_decision" && !canPrepareOfficialResult) {
-      throw new AppError("Committee Decision goals are only allowed while a cancelled or abandoned match is awaiting an Official Result.", 409, "MATCH_COMMITTEE_GOAL_NOT_ALLOWED");
+    if (goalType === "committee_decision") {
+      throw new AppError("Historical Committee Decision goal events are read-only. Use the Official Score Adjustment when announcing a result.", 409, "HISTORICAL_COMMITTEE_GOAL_READ_ONLY");
     }
     if (match.status === "completed") {
       throw new AppError("Completed match events are read-only.", 409, "MATCH_TERMINAL");
     }
-    if (match.status === "cancelled" && canPrepareOfficialResult) {
-      if (operation === "create" && goalType !== "committee_decision") {
-        throw new AppError("Only a Committee Decision goal can be added to a cancelled match awaiting an Official Result.", 409, "MATCH_GOAL_MANAGEMENT_NOT_ALLOWED");
-      }
-      return;
+    if (match.status === "cancelled" && pendingDecision) {
+      throw new AppError("Cancelled matches awaiting an Official Result are read-only in the goal timeline. Enter any score adjustment in the Official Result form.", 409, "MATCH_GOAL_MANAGEMENT_NOT_ALLOWED");
     }
     if (match.status !== "live" && !canCorrectAbandoned) {
       throw new AppError(
@@ -2087,6 +2085,7 @@ export class SeasonMatchService implements ISeasonMatchService {
         } : null,
       } : {}),
       ...(snapshot.score ? { score: { ...snapshot.score } } : {}),
+      ...(snapshot.officialResult !== undefined ? { officialResult: snapshot.officialResult ? { ...snapshot.officialResult } : null } : {}),
     };
   }
 
@@ -2123,8 +2122,8 @@ export class SeasonMatchService implements ISeasonMatchService {
         extraTimeFirstHalf:m.clock?.periodElapsedSecondsByPeriod?.extraTimeFirstHalf??0,extraTimeSecondHalf:m.clock?.periodElapsedSecondsByPeriod?.extraTimeSecondHalf??0}},
       goals: m.goals.map((g) => this.mapGoal(g, m.createdAt)),
       cards: (m.cards ?? []).map((c) => this.mapCard(c, m.createdAt)),
-      resolution: m.resolution ? { decision: m.resolution.decision, reason: m.resolution.reason, decidedAt: m.resolution.decidedAt?.toISOString() ?? null, decidedBy: m.resolution.decidedBy ? String(m.resolution.decidedBy) : null, officialResult: m.resolution.officialResult ? { homeScore: m.resolution.officialResult.homeScore, awayScore: m.resolution.officialResult.awayScore } : null, scheduledAt: m.resolution.scheduledAt?.toISOString() ?? null } : ((m.status === "cancelled" || m.status === "abandoned") ? { decision: "pending", reason: m.resolutionHistory?.at(-1)?.reason ?? "Awaiting committee decision", decidedAt: null, decidedBy: null, officialResult: null, scheduledAt: null } : null),
-      officialResultReopenHistory: (m.officialResultReopenHistory ?? []).map((entry) => ({ previousDecision: { reason: entry.previousDecision.reason, decidedAt: entry.previousDecision.decidedAt.toISOString(), decidedBy: String(entry.previousDecision.decidedBy), officialResult: { homeScore: entry.previousDecision.officialResult.homeScore, awayScore: entry.previousDecision.officialResult.awayScore } }, reason: entry.reason, reopenedAt: entry.reopenedAt.toISOString(), reopenedBy: String(entry.reopenedBy) })),
+      resolution: m.resolution ? { decision: m.resolution.decision, reason: m.resolution.reason, decidedAt: m.resolution.decidedAt?.toISOString() ?? null, decidedBy: m.resolution.decidedBy ? String(m.resolution.decidedBy) : null, officialResult: m.resolution.officialResult ? { ...m.resolution.officialResult } : null, scheduledAt: m.resolution.scheduledAt?.toISOString() ?? null } : ((m.status === "cancelled" || m.status === "abandoned") ? { decision: "pending", reason: m.resolutionHistory?.at(-1)?.reason ?? "Awaiting committee decision", decidedAt: null, decidedBy: null, officialResult: null, scheduledAt: null } : null),
+      officialResultReopenHistory: (m.officialResultReopenHistory ?? []).map((entry) => ({ previousDecision: { reason: entry.previousDecision.reason, decidedAt: entry.previousDecision.decidedAt.toISOString(), decidedBy: String(entry.previousDecision.decidedBy), officialResult: { ...entry.previousDecision.officialResult } }, reason: entry.reason, reopenedAt: entry.reopenedAt.toISOString(), reopenedBy: String(entry.reopenedBy) })),
       tossDecision: m.tossDecision ? { decision: "toss", winnerSeasonTeamRef: String(m.tossDecision.winnerSeasonTeamRef), reason: m.tossDecision.reason, decidedAt: m.tossDecision.decidedAt.toISOString(), decidedBy: String(m.tossDecision.decidedBy) } : null,
       tossEligible: isTossDecisionEligible(m, this.score(m)),
       replayHistory: (m.replayHistory ?? []).map((attempt) => ({

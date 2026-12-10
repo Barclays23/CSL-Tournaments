@@ -18,6 +18,7 @@ import { resolveSeasonMatch, resumeResolvedSeasonMatch, reopenOfficialResult } f
 import type { Venue } from "@/types/venue.types";
 import type { ResolveSeasonMatchWrite, SeasonMatch } from "@/types/seasonMatch.types";
 import { refId } from "@/utils/refs";
+import { getOnFieldScore, parseNonNegativeInteger } from "@/utils/officialScoreAdjustment";
 import { readTeam, TeamBadge } from "@/components/matches/MatchTeamBadge";
 import { MatchTossDecisionSection } from "@/components/matches/MatchTossDecisionSection";
 import { isResolutionErrorVisible, shouldClearResolutionError, type ResolutionErrorScope } from "./MatchResolutionSection.rules.js";
@@ -36,7 +37,7 @@ const DECISION_META: Record<Decision, { tone: Tone; icon: string; title: string;
   reschedule: { tone: "info", icon: ICONS.calendar, title: "Reschedule Match", hint: "Give the cancelled fixture a new kickoff and process the match." },
   resume: { tone: "primary", icon: ICONS.clock, title: "Resume", hint: "Continue from the saved score and clock. Play the remaining part of the match" },
   replay: { tone: "accent", icon: ICONS.flag, title: "Replay", hint: "Archive this attempt and restart at 0–0 from 1st minute." },
-  official_result: { tone: "gold", icon: ICONS.trophy, title: "Announce Official Result", hint: "The committee confirms the latest saved match-event score as the official result." },
+  official_result: { tone: "gold", icon: ICONS.trophy, title: "Announce Official Result", hint: "Confirm the original on-field score and any additional goals awarded by committee decision." },
   void: { tone: "success", icon: ICONS.alert, title: "Void Match", hint: "No points, goals or stats awarded. Just settle the case." },
 };
 
@@ -60,6 +61,8 @@ export function MatchResolutionSection({ seasonId, match, isAdmin, onMatchUpdate
 }) {
   const [decision, setDecision] = useState<Decision>(match.status === "cancelled" ? "reschedule" : "resume");
   const [reason, setReason] = useState("");
+  const [homeAdjustment, setHomeAdjustment] = useState("0");
+  const [awayAdjustment, setAwayAdjustment] = useState("0");
   const [kickoffAt, setKickoffAt] = useState("");
   const [venueRef, setVenueRef] = useState(refId(match.venueRef) ?? "");
   const [venues, setVenues] = useState<Venue[]>([]);
@@ -70,6 +73,19 @@ export function MatchResolutionSection({ seasonId, match, isAdmin, onMatchUpdate
   const [reopening, setReopening] = useState(false);
   const [error, setError] = useState("");
   const [errorScope, setErrorScope] = useState<ResolutionErrorScope>("general");
+  const originalOnFieldScore = getOnFieldScore(match);
+  const legacyHomeAdjustment = match.goals.filter(goal => goal.goalType === "committee_decision" && refId(goal.scoringSeasonTeamRef) === refId(match.homeSeasonTeamRef)).length;
+  const legacyAwayAdjustment = match.goals.filter(goal => goal.goalType === "committee_decision" && refId(goal.scoringSeasonTeamRef) === refId(match.awaySeasonTeamRef)).length;
+  const lastOfficialBreakdown = match.officialResultReopenHistory?.at(-1)?.previousDecision.officialResult;
+  const initialHomeAdjustment = lastOfficialBreakdown?.homeAdjustment ?? legacyHomeAdjustment;
+  const initialAwayAdjustment = lastOfficialBreakdown?.awayAdjustment ?? legacyAwayAdjustment;
+  useEffect(() => {
+    setHomeAdjustment(String(initialHomeAdjustment));
+    setAwayAdjustment(String(initialAwayAdjustment));
+  }, [match._id, initialHomeAdjustment, initialAwayAdjustment]);
+  const parsedHomeAdjustment = parseNonNegativeInteger(homeAdjustment);
+  const parsedAwayAdjustment = parseNonNegativeInteger(awayAdjustment);
+  const adjustmentValuesValid = parsedHomeAdjustment !== null && parsedAwayAdjustment !== null;
 
   const reportError = (message: string, scope: ResolutionErrorScope = "general") => {
     setError(message);
@@ -136,7 +152,11 @@ export function MatchResolutionSection({ seasonId, match, isAdmin, onMatchUpdate
       }
       payload = { decision: decision as "reschedule" | "resume" | "replay", kickoffAt: date.toISOString(), venueRef, reason: normalizedReason };
     } else if (decision === "official_result") {
-      payload = { decision, reason: normalizedReason };
+      if (!adjustmentValuesValid) {
+        reportError("Enter non-negative whole numbers for both teams' additional goals.", "official_result");
+        return;
+      }
+      payload = { decision, reason: normalizedReason, homeAdjustment: parsedHomeAdjustment, awayAdjustment: parsedAwayAdjustment };
     } else {
       payload = { decision: "void", reason: normalizedReason };
     }
@@ -147,6 +167,8 @@ export function MatchResolutionSection({ seasonId, match, isAdmin, onMatchUpdate
       const response = await resolveSeasonMatch(seasonId, match._id, payload);
       onMatchUpdated(response.data);
       setReason("");
+      setHomeAdjustment("0");
+      setAwayAdjustment("0");
       toast.success("Committee decision saved");
     } catch (reason) {
       const message = reason instanceof Error ? reason.message : "Unable to save the committee decision.";
@@ -327,7 +349,18 @@ export function MatchResolutionSection({ seasonId, match, isAdmin, onMatchUpdate
                       <p className="font-semibold text-fg">
                         Previous official score: {entry.previousDecision.officialResult.homeScore} – {entry.previousDecision.officialResult.awayScore}
                       </p>
+                      {typeof entry.previousDecision.officialResult.originalHomeScore === "number"
+                        && typeof entry.previousDecision.officialResult.originalAwayScore === "number"
+                        && typeof entry.previousDecision.officialResult.homeAdjustment === "number"
+                        && typeof entry.previousDecision.officialResult.awayAdjustment === "number" ? (
+                          <p className="mt-1 text-muted">
+                            Original on-field: {entry.previousDecision.officialResult.originalHomeScore} – {entry.previousDecision.officialResult.originalAwayScore}
+                            <span className="mx-1">·</span>
+                            Additional goals: Home +{entry.previousDecision.officialResult.homeAdjustment}, Away +{entry.previousDecision.officialResult.awayAdjustment}
+                          </p>
+                        ) : null}
                       <p className="mt-1 text-muted">Previous decision: {entry.previousDecision.reason}</p>
+                      <p className="mt-1 text-muted">Decision recorded: {new Date(entry.previousDecision.decidedAt).toLocaleString()} · Admin: {entry.previousDecision.decidedBy}</p>
                       <p className="mt-1 text-muted">Reopened: {new Date(entry.reopenedAt).toLocaleString()} · Admin: {entry.reopenedBy}</p>
                       <p className="mt-1 text-fg">Reopening reason: {entry.reason}</p>
                     </div>
@@ -506,11 +539,11 @@ export function MatchResolutionSection({ seasonId, match, isAdmin, onMatchUpdate
                             <span className="wrap-break-word text-sm font-semibold text-fg">{home.name}</span>
                           </div>
                           <div className="text-center">
-                            <p className={"text-[10px] font-bold uppercase tracking-[0.18em] " + t.text}>Current event score</p>
+                            <p className={"text-[10px] font-bold uppercase tracking-[0.18em] " + t.text}>Original on-field score</p>
                             <p className="font-display text-4xl tabular-nums text-fg sm:text-5xl">
-                              {match.goals.filter(goal => refId(goal.scoringSeasonTeamRef) === refId(match.homeSeasonTeamRef)).length}
+                              {originalOnFieldScore.homeScore}
                               <span className="mx-2 text-faint">–</span>
-                              {match.goals.filter(goal => refId(goal.scoringSeasonTeamRef) === refId(match.awaySeasonTeamRef)).length}
+                              {originalOnFieldScore.awayScore}
                             </p>
                           </div>
                           <div className="flex min-w-0 flex-col items-center gap-2 text-center">
@@ -518,15 +551,33 @@ export function MatchResolutionSection({ seasonId, match, isAdmin, onMatchUpdate
                             <span className="wrap-break-word text-sm font-semibold text-fg">{away.name}</span>
                           </div>
                         </div>
+                        <div className="grid gap-3 border-t border-line pt-3 sm:grid-cols-2">
+                          <label className="grid gap-1.5 text-sm">
+                            Additional goals awarded to {home.name}
+                            <input aria-label={home.name + " additional goals"} className={fieldClass(meta.tone, "min-h-11 w-full")} type="number" min={0} step={1} inputMode="numeric" value={homeAdjustment} onChange={event => { setHomeAdjustment(event.target.value); clearError("official_result"); }} />
+                          </label>
+                          <label className="grid gap-1.5 text-sm">
+                            Additional goals awarded to {away.name}
+                            <input aria-label={away.name + " additional goals"} className={fieldClass(meta.tone, "min-h-11 w-full")} type="number" min={0} step={1} inputMode="numeric" value={awayAdjustment} onChange={event => { setAwayAdjustment(event.target.value); clearError("official_result"); }} />
+                          </label>
+                        </div>
+                        <div className={"rounded-xl border p-3 " + t.note}>
+                          <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-muted">Final official score preview</p>
+                          <p className="mt-1 font-display text-3xl font-bold tabular-nums text-fg">
+                            {adjustmentValuesValid ? originalOnFieldScore.homeScore + parsedHomeAdjustment : "—"}
+                            <span className="mx-2 text-faint">–</span>
+                            {adjustmentValuesValid ? originalOnFieldScore.awayScore + parsedAwayAdjustment : "—"}
+                          </p>
+                        </div>
                         <dl className="grid gap-2 border-t border-line pt-3 text-xs sm:grid-cols-3">
                           <div><dt className="text-muted">Minutes played</dt><dd className="font-semibold text-fg">{match.actualStartedAt ? Math.floor(Object.values(match.clock.periodElapsedSecondsByPeriod).reduce((total, value) => total + value, 0) / 60) + " min" : "Not started"}</dd></div>
                           <div><dt className="text-muted">Current phase</dt><dd className="font-semibold text-fg">{match.phase ? match.phase.replaceAll("_", " ").replace(/\\b\\w/g, value => value.toUpperCase()) : "Not started"}</dd></div>
-                          <div><dt className="text-muted">Match events</dt><dd className="font-semibold text-fg">{match.goals.length} goals · {(match.cards ?? []).length} cards</dd></div>
+                          <div><dt className="text-muted">Match events</dt><dd className="font-semibold text-fg">{match.goals.filter(goal => goal.goalType !== "committee_decision").length} goals · {(match.cards ?? []).length} cards</dd></div>
                         </dl>
                       </div>
                       {officialResultErrorBox}
                       <p className={"rounded-xl border p-3 text-xs " + t.note}>
-                        The Official Result will snapshot this saved event score when you submit. Use the Match Timeline below to add a Committee Decision goal or correct/remove existing events first. Existing cards and other events are preserved.
+                        Enter only additional goals awarded by the committee or officials. Zero is valid for either team. Existing on-field goals and cards remain unchanged; score adjustments do not create player goals or timed timeline events.
                       </p>
                     </>
                   ) : null}
@@ -560,7 +611,7 @@ export function MatchResolutionSection({ seasonId, match, isAdmin, onMatchUpdate
                   <div className={"flex flex-wrap items-center justify-between gap-3 border-t pt-4 " + t.divider}>
                     <span className="text-xs text-muted">{reason.trim().length}/1000 · recorded permanently</span>
                     <Button
-                      disabled={saving || (isScheduleDecision && (loadingVenues || !kickoffAt || !venueRef)) || reason.trim().length < 3}
+                      disabled={saving || (isScheduleDecision && (loadingVenues || !kickoffAt || !venueRef)) || (decision === "official_result" && !adjustmentValuesValid) || reason.trim().length < 3}
                       onClick={() => void submit()}
                     >
                       {saving ? "Saving…" : "Save committee decision"}

@@ -21,6 +21,7 @@ import {
 import { refId } from "@/utils/refs";
 import { STATUS_LABEL, STATUS_TONE, STAGE_LABEL } from "@/utils/matchDetails";
 import { MatchResultNotice } from "@/components/matches/MatchResultNotice";
+import { getOfficialScoreAdjustmentSummary } from "@/utils/officialScoreAdjustment";
 
 /*
  * RESPONSIVE STRATEGY
@@ -346,11 +347,7 @@ export function MatchScoreboard(props: MatchScoreboardProps) {
   const tShootout = TONES.accent;
   const canManageEvents = canManageGoals || canManageCards;
   const timedEvents = events.filter((event) => event.kind !== "committee_decision");
-  const committeeDecisionGoals = match.goals.filter((goal) => goal.goalType === "committee_decision");
-  const getCommitteeDecisionReason = (goalId: string) => [...(match.eventAuditHistory ?? [])]
-    .reverse()
-    .find((entry) => entry.eventType === "goal" && entry.eventId === goalId && entry.operation !== "deleted")
-    ?.reason ?? null;
+  const officialAdjustment = getOfficialScoreAdjustmentSummary(match);
 
   /* ----- Live clock / phase ----- */
   const phaseKey = String(match.phase ?? "").toLowerCase();
@@ -638,32 +635,34 @@ export function MatchScoreboard(props: MatchScoreboardProps) {
               </div>
             ) : null}
 
-            {committeeDecisionGoals.length > 0 ? (
+            {officialAdjustment ? (
               <section className={`mt-4 rounded-xl border p-3 backdrop-blur-md @sm:mt-6 ${TONES.gold.section}`}>
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
-                    <p className={`text-sm font-semibold ${TONES.gold.text}`}>Official score adjustments</p>
-                    <p className="mt-0.5 text-xs text-muted">Committee-awarded goals are included in the final score, but have no match-clock minute.</p>
+                    <p className={`text-sm font-semibold ${TONES.gold.text}`}>Official Score Adjustment</p>
+                    <p className="mt-0.5 text-xs text-muted">A single committee/official decision is kept outside the on-field timeline and player statistics.</p>
                   </div>
-                  <span className="rounded-full border border-gold/30 bg-gold/10 px-2.5 py-1 text-[10px] font-bold uppercase tracking-wide text-gold">Outside match timeline</span>
+                  <span className="rounded-full border border-gold/30 bg-gold/10 px-2.5 py-1 text-[10px] font-bold uppercase tracking-wide text-gold">Aggregate decision</span>
                 </div>
-                <ul className="mt-3 grid gap-2">
-                  {committeeDecisionGoals.map((goal) => {
-                    const teamId = refId(goal.scoringSeasonTeamRef);
-                    const teamName = teamId === home.id ? home.name : teamId === away.id ? away.name : "Participating team";
-                    const reason = getCommitteeDecisionReason(goal._id);
-                    return (
-                      <li key={goal._id} className="rounded-lg border border-gold/20 bg-surface/50 p-3">
-                        <div className="flex flex-wrap items-center justify-between gap-2">
-                          <span className="text-sm font-semibold text-fg">{teamName}</span>
-                          <span className={`text-sm font-bold ${TONES.gold.text}`}>+1 goal awarded</span>
-                        </div>
-                        <p className="mt-1 text-xs text-muted">{reason || "Recorded as a committee-awarded goal."}</p>
-                        <p className="mt-1 text-[10px] text-muted">No player or match minute is assigned to this team-level score adjustment.</p>
-                      </li>
-                    );
-                  })}
-                </ul>
+                <dl className="mt-3 grid gap-3 rounded-lg border border-gold/20 bg-surface/50 p-3 text-sm sm:grid-cols-2">
+                  <div>
+                    <dt className="text-xs text-muted">Original on-field score</dt>
+                    <dd className="mt-0.5 font-semibold tabular-nums text-fg">{officialAdjustment.originalHomeScore} – {officialAdjustment.originalAwayScore}</dd>
+                  </div>
+                  <div>
+                    <dt className="text-xs text-muted">Final official score</dt>
+                    <dd className={`mt-0.5 font-bold tabular-nums ${TONES.gold.text}`}>{officialAdjustment.finalHomeScore} – {officialAdjustment.finalAwayScore}</dd>
+                  </div>
+                  <div>
+                    <dt className="text-xs text-muted">Additional {home.name} goals</dt>
+                    <dd className="mt-0.5 font-semibold tabular-nums text-fg">+{officialAdjustment.homeAdjustment}</dd>
+                  </div>
+                  <div>
+                    <dt className="text-xs text-muted">Additional {away.name} goals</dt>
+                    <dd className="mt-0.5 font-semibold tabular-nums text-fg">+{officialAdjustment.awayAdjustment}</dd>
+                  </div>
+                </dl>
+                <p className="mt-2 text-xs text-muted"><span className="font-semibold text-fg">Decision reason:</span> {officialAdjustment.reason}</p>
               </section>
             ) : null}
           </div>
