@@ -304,6 +304,16 @@ export interface SeasonMatchOfficialResult {
   homeAdjustment?: number;
   awayAdjustment?: number;
 }
+export interface MatchResolutionActionEligibility {
+  decision: Exclude<MatchResolutionDecision, "pending">;
+  eligible: boolean;
+  reason: string | null;
+  errorCode: string | null;
+}
+export interface SeasonMatchResolutionEligibility {
+  actions: MatchResolutionActionEligibility[];
+  toss: { eligible: boolean; reason: string | null };
+}
 export interface SeasonMatchResolution {
   decision: MatchResolutionDecision;
   reason: string;
@@ -404,6 +414,7 @@ export interface SeasonMatch {
   officialResultReopenHistory?: SeasonMatchOfficialResultReopenHistoryEntry[];
   tossDecision?: SeasonMatchTossDecision | null;
   tossEligible?: boolean;
+  resolutionEligibility?: SeasonMatchResolutionEligibility;
   replayHistory: SeasonMatchReplayAttempt[];
   correctionHistory: SeasonMatchCorrectionHistory[];
   statusHistory: Array<{

@@ -463,6 +463,51 @@ test("Toss is disabled for group fixtures and duplicate Toss decisions are rejec
   await expectError(() => completed.service.decideByToss(id.match, { winnerSeasonTeamRef: id.home, reason: "Repeat Toss" }, id.admin), "MATCH_ALREADY_DECIDED_BY_TOSS");
 });
 
+test("Toss can be the final decision after a completed configured knockout shootout", async () => {
+  const initial = {
+    ...interruptedMatch("final"),
+    status: "live" as const,
+    phase: "penalty_shootout_completed" as const,
+    tieBreakingRules: {
+      extraTime: { isAllowed: true, durationMinutes: 10 },
+      penaltyShootout: { isAllowed: true },
+    },
+    penaltyShootout: {
+      status: "completed" as const,
+      homeTeamScore: 4,
+      awayTeamScore: 4,
+      kicks: [],
+    },
+    goals: goalsForScore(1, 1),
+    clock: { isRunning: false, clockStartedAt: null, periodElapsedSecondsByPeriod: { firstHalf: 900, secondHalf: 900, extraTimeFirstHalf: 300, extraTimeSecondHalf: 300 } },
+  };
+  const h = harness(initial, false);
+  const saved = await h.service.decideByToss(id.match, {
+    winnerSeasonTeamRef: id.home,
+    reason: "The completed shootout remained tied; the committee recorded the final Toss decision.",
+  }, id.admin);
+  assert.equal(saved.status, "completed");
+  assert.equal(saved.phase, "full_time");
+  assert.equal(saved.winnerSeasonTeamRef, id.home);
+  assert.equal(saved.penaltyShootout?.status, "completed");
+  assert.equal(saved.goals.length, 2);
+});
+
+test("Toss is blocked when a legacy committee-decision goal remains on the match", async () => {
+  const h = harness({
+    ...interruptedMatch("final"),
+    status: "live",
+    phase: "regular_full_time",
+    tieBreakingRules: { extraTime: { isAllowed: false, durationMinutes: 10 }, penaltyShootout: { isAllowed: false } },
+    goals: [{ scoringSeasonTeamRef: new Types.ObjectId(id.home), goalType: "committee_decision" } as never],
+  }, false);
+  await expectError(() => h.service.decideByToss(id.match, {
+    winnerSeasonTeamRef: id.home,
+    reason: "Legacy committee goal data must be settled through Official Result.",
+  }, id.admin), "COMMITTEE_GOAL_REQUIRES_OFFICIAL_RESULT");
+  assert.equal(h.writes.length, 0);
+});
+
 test("Toss in a semifinal keeps the loser eligible for the third-place match", async () => {
   const initial = {
     ...interruptedMatch("semi_final"),
@@ -548,3 +593,13 @@ test("Official Result reopening requires an authenticated admin and a meaningful
   );
 });
 
+
+
+test("resolution eligibility endpoint returns all actions and their current availability", async () => {
+  const h = harness(interruptedMatch("group"));
+  const eligibility = await h.service.getResolutionEligibility(id.match);
+  assert.deepEqual(eligibility.actions.map(item => item.decision), ["reschedule", "resume", "replay", "official_result", "void"]);
+  assert.equal(eligibility.actions.find(item => item.decision === "official_result")?.eligible, true);
+  assert.equal(eligibility.actions.find(item => item.decision === "void")?.eligible, true);
+  assert.equal(eligibility.toss.eligible, false);
+});

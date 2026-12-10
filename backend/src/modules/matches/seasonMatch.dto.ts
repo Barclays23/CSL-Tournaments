@@ -1,4 +1,5 @@
 import type { Asset } from "../../shared/types/common.types.js";
+import type { SeasonMatchResolutionEligibility } from "./seasonMatch.resolutionRules.js";
 import type {
   SeasonMatchStage,
   SeasonMatchStatus,
@@ -382,6 +383,7 @@ export interface SeasonMatchResponseDto {
   officialResultReopenHistory: SeasonMatchOfficialResultReopenHistoryDto[];
   tossDecision: SeasonMatchTossDecisionDto | null;
   tossEligible: boolean;
+  resolutionEligibility: SeasonMatchResolutionEligibility;
   replayHistory: SeasonMatchReplayAttemptDto[];
   statusHistory: SeasonMatchStatusHistoryDto[];
   correctionHistory: SeasonMatchCorrectionHistoryDto[];

@@ -9,6 +9,7 @@ import { MatchFixtureBanner } from "@/components/matches/MatchFixtureBanner";
 import { MatchResolutionHistory } from "@/components/matches/MatchResolutionHistory";
 import { MatchStatusManager } from "@/components/matches/MatchStatusManager";
 import { MatchResolutionSection } from "@/components/matches/MatchResolutionSection";
+import { MatchTossDecisionSection } from "@/components/matches/MatchTossDecisionSection";
 import type { Season } from "@/types/season.types";
 import type { SeasonMatch } from "@/types/seasonMatch.types";
 
@@ -75,6 +76,12 @@ export function MatchOperationsPanel({
   return (
     <>
       <MatchFixtureBanner match={match} className="mt-4" />
+      <MatchTossDecisionSection
+        seasonId={seasonId}
+        match={match}
+        isAdmin={isAdmin}
+        onMatchUpdated={onMatchUpdated}
+      />
       {isAdmin && match.status === "completed" && match.tossDecision ? (
         <aside className="mt-3 rounded-xl border border-gold/30 bg-gold/5 px-4 py-3 text-sm text-fg" role="status">
           <p className="font-semibold">Toss-decided result is protected</p>

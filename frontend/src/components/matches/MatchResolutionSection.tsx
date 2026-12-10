@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/Button";
 import { CollapsibleSection } from "@/components/ui/CollapsibleSection";
@@ -20,7 +20,6 @@ import type { ResolveSeasonMatchWrite, SeasonMatch } from "@/types/seasonMatch.t
 import { refId } from "@/utils/refs";
 import { getOnFieldScore, parseNonNegativeInteger } from "@/utils/officialScoreAdjustment";
 import { readTeam, TeamBadge } from "@/components/matches/MatchTeamBadge";
-import { MatchTossDecisionSection } from "@/components/matches/MatchTossDecisionSection";
 import { isResolutionErrorVisible, shouldClearResolutionError, type ResolutionErrorScope } from "./MatchResolutionSection.rules.js";
 
 type Decision = ResolveSeasonMatchWrite["decision"];
@@ -37,7 +36,7 @@ const DECISION_META: Record<Decision, { tone: Tone; icon: string; title: string;
   reschedule: { tone: "info", icon: ICONS.calendar, title: "Reschedule Match", hint: "Give the cancelled fixture a new kickoff and process the match." },
   resume: { tone: "primary", icon: ICONS.clock, title: "Resume", hint: "Continue from the saved score and clock. Play the remaining part of the match" },
   replay: { tone: "accent", icon: ICONS.flag, title: "Replay", hint: "Archive this attempt and restart at 0–0 from 1st minute." },
-  official_result: { tone: "gold", icon: ICONS.trophy, title: "Announce Official Result", hint: "Confirm the original on-field score and any additional goals awarded by committee decision." },
+  official_result: { tone: "gold", icon: ICONS.trophy, title: "Announce Official Result", hint: "Confirm the result using the on-field score and any audited Official Score Adjustment." },
   void: { tone: "success", icon: ICONS.alert, title: "Void Match", hint: "No points, goals or stats awarded. Just settle the case." },
 };
 
@@ -59,7 +58,7 @@ export function MatchResolutionSection({ seasonId, match, isAdmin, onMatchUpdate
   isAdmin: boolean;
   onMatchUpdated: (match: SeasonMatch) => void;
 }) {
-  const [decision, setDecision] = useState<Decision>(match.status === "cancelled" ? "reschedule" : "resume");
+  const [decisionState, setDecision] = useState<Decision>(match.resolutionEligibility?.actions.find(item => item.eligible)?.decision ?? (match.status === "cancelled" ? "reschedule" : "resume"));
   const [reason, setReason] = useState("");
   const [adjustmentInputState, setAdjustmentInputState] = useState<{ key: string; home: string; away: string } | null>(null);
   const [kickoffAt, setKickoffAt] = useState("");
@@ -112,7 +111,6 @@ export function MatchResolutionSection({ seasonId, match, isAdmin, onMatchUpdate
   const isInterrupted = match.status === "cancelled" || match.status === "abandoned";
   const canDecide = isAdmin && isInterrupted && (!resolution || resolution.decision === "pending");
   const canResume = isAdmin && match.status === "abandoned" && resolution?.decision === "resume" && Boolean(resolution.scheduledAt);
-  const isScheduleDecision = decision === "reschedule" || decision === "resume" || decision === "replay";
 
   useEffect(() => {
     if (!canDecide) return;
@@ -130,20 +128,23 @@ export function MatchResolutionSection({ seasonId, match, isAdmin, onMatchUpdate
     return () => window.clearInterval(timer);
   }, [resolution?.scheduledAt]);
 
-  const availableDecisions = useMemo<Decision[]>(() => {
-    const choices: Decision[] = match.status === "cancelled"
-      ? ["reschedule", "official_result"]
-      : ["resume", "replay", "official_result"];
-    if (match.stage === "group") choices.push("void");
-    return choices;
-  }, [match.status, match.stage]);
+  const availableDecisions = match.resolutionEligibility?.actions ?? [];
+  const selectedAction = availableDecisions.find(item => item.decision === decisionState);
+  const fallbackDecision = availableDecisions.find(item => item.eligible)?.decision;
+  const decision = canDecide && availableDecisions.length > 0 && !selectedAction?.eligible
+    ? fallbackDecision ?? decisionState
+    : decisionState;
+  const isScheduleDecision = decision === "reschedule" || decision === "resume" || decision === "replay";
 
   if (!isAdmin && !resolution && !isInterrupted) return null;
-  if (match.tossDecision) return null;
   if (!isAdmin && !resolution && isInterrupted) return null;
   if (!isInterrupted && !resolution) return null;
 
   const submit = async () => {
+    if (!availableDecisions.find(item => item.decision === decision)?.eligible) {
+      reportError("This action is not available for the current match state. Refresh the match and review the backend explanation.", "general");
+      return;
+    }
     const normalizedReason = reason.trim();
     if (normalizedReason.length < 3) {
       reportError("Enter the committee decision reason (at least 3 characters).", "reason");
@@ -252,7 +253,7 @@ export function MatchResolutionSection({ seasonId, match, isAdmin, onMatchUpdate
   const sharedErrorBox = errorScope === "reason" || errorScope === "general" ? errorBox : null;
 
   const changeDecision = (nextDecision: Decision) => {
-    if (nextDecision === decision) return;
+    if (nextDecision === decision || !availableDecisions.find(item => item.decision === nextDecision)?.eligible) return;
     if (shouldClearResolutionError(errorScope, decision, nextDecision)) {
       setError("");
       setErrorScope("general");
@@ -268,7 +269,7 @@ export function MatchResolutionSection({ seasonId, match, isAdmin, onMatchUpdate
   return (
     <CollapsibleSection
       title="Match Resolution"
-      description="Committee decisions for cancelled or abandoned fixtures. Decisions and the original attempt remain in the match history."
+      description="Available actions are evaluated by the backend. Decisions and the original attempt remain in the match history."
       icon={ICONS.shield}
       tone="info"
       className="mt-4"
@@ -279,7 +280,6 @@ export function MatchResolutionSection({ seasonId, match, isAdmin, onMatchUpdate
       }
     >
       <div className="grid gap-5">
-        <MatchTossDecisionSection seasonId={seasonId} match={match} isAdmin={isAdmin} onMatchUpdated={onMatchUpdated} />
         {/* ── Recorded decision: ruling card ────────────────────────── */}
         {resolution ? (
           <article
@@ -453,19 +453,23 @@ export function MatchResolutionSection({ seasonId, match, isAdmin, onMatchUpdate
               <p className="text-xs font-semibold uppercase tracking-[0.16em] text-muted">1 · Choose a decision</p>
               <div role="radiogroup" aria-label="Committee decision" className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
                 {availableDecisions.map(option => {
-                  const m = DECISION_META[option];
+                  const m = DECISION_META[option.decision];
                   const tone = TONES[m.tone];
-                  const selected = option === decision;
+                  const selected = option.decision === decision;
                   return (
                     <button
-                      key={option}
+                      key={option.decision}
                       type="button"
                       role="radio"
                       aria-checked={selected}
-                      onClick={() => changeDecision(option)}
+                      disabled={!option.eligible}
+                      aria-disabled={!option.eligible}
+                      title={option.reason ?? undefined}
+                      onClick={() => changeDecision(option.decision)}
                       className={
                         "group relative flex flex-col items-start gap-2 rounded-2xl border p-3.5 text-left backdrop-blur-md transition-all hover:-translate-y-0.5 " +
-                        (selected ? tone.cardOn + " shadow-glass" : tone.cardOff)
+                        (selected ? tone.cardOn + " shadow-glass" : tone.cardOff) +
+                        (!option.eligible ? " cursor-not-allowed opacity-60" : "")
                       }
                     >
                       <span className="flex w-full items-center justify-between">
@@ -483,6 +487,11 @@ export function MatchResolutionSection({ seasonId, match, isAdmin, onMatchUpdate
                       </span>
                       <span className="text-sm font-semibold text-fg">{m.title}</span>
                       <span className="text-xs leading-5 text-muted">{m.hint}</span>
+                      {!option.eligible && option.reason ? (
+                        <span className="mt-1 border-t border-current/10 pt-2 text-[11px] leading-4 text-muted">
+                          Not available: {option.reason}
+                        </span>
+                      ) : null}
                     </button>
                   );
                 })}
@@ -586,7 +595,7 @@ export function MatchResolutionSection({ seasonId, match, isAdmin, onMatchUpdate
                       </div>
                       {officialResultErrorBox}
                       <p className={"rounded-xl border p-3 text-xs " + t.note}>
-                        Enter only additional goals awarded by the committee or officials. Zero is valid for either team. Existing on-field goals and cards remain unchanged; score adjustments do not create player goals or timed timeline events.
+                        Enter only additional goals included in the Official Score Adjustment. Zero is valid for either team. Existing on-field goals and cards remain unchanged; score adjustments do not create player goals or timed timeline events.
                       </p>
                     </>
                   ) : null}

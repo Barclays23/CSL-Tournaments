@@ -8,7 +8,8 @@ import {
   qualifiedTeamsForStage,
 } from "./seasonMatch.qualification.js";
 import { getKnockoutLoserToEliminate, knockoutEliminationReason } from "./seasonMatch.eliminationRules.js";
-import { isTossDecisionEligible } from "./seasonMatch.tossRules.js";
+import { getTossDecisionEligibility } from "./seasonMatch.tossRules.js";
+import { getMatchResolutionEligibility } from "./seasonMatch.resolutionRules.js";
 import {
   isKickoffWithinSeasonDateWindow,
 } from "../seasons/season.rules.js";
@@ -134,6 +135,12 @@ export class SeasonMatchService implements ISeasonMatchService {
     const m = await this._seasonMatchRepo.findPopulatedById(id);
     if (!m) throw new AppError("Match not found", 404, "MATCH_NOT_FOUND");
     return this.map(m);
+  }
+
+  async getResolutionEligibility(id: string): Promise<import("./seasonMatch.resolutionRules.js").SeasonMatchResolutionEligibility> {
+    this.id(id, "match");
+    const match = await this.getExisting(id);
+    return getMatchResolutionEligibility(match, this.score(match));
   }
   private requireActor(actor?: string): Types.ObjectId {
     if (!actor || !Types.ObjectId.isValid(actor)) {
@@ -508,7 +515,11 @@ export class SeasonMatchService implements ISeasonMatchService {
     if (match.stage === "group") throw new AppError("Toss decisions are disabled for Group-stage matches until the tournament points rule is explicitly defined.", 409, "GROUP_TOSS_NOT_CONFIGURED");
     if (match.tossDecision) throw new AppError("This Match already has a Toss decision.", 409, "MATCH_ALREADY_DECIDED_BY_TOSS");
     if (match.winnerSeasonTeamRef) throw new AppError("This Match already has a valid winner.", 409, "MATCH_WINNER_ALREADY_EXISTS");
-    if (!isTossDecisionEligible(match, this.score(match))) throw new AppError("Toss is available only after a tied knockout match has completed every configured deciding method. Cancelled fixtures that never kicked off cannot use Toss.", 409, "MATCH_TOSS_NOT_ELIGIBLE");
+    if (match.goals.some(goal => goal.goalType === "committee_decision")) {
+      throw new AppError("This match contains a legacy committee-decision goal. Use Official Result to preserve the historical score record.", 409, "COMMITTEE_GOAL_REQUIRES_OFFICIAL_RESULT");
+    }
+    const tossEligibility = getTossDecisionEligibility(match, this.score(match));
+    if (!tossEligibility.eligible) throw new AppError(tossEligibility.reason ?? "Toss is not available for this Match.", 409, "MATCH_TOSS_NOT_ELIGIBLE");
     const homeId = String(match.homeSeasonTeamRef), awayId = String(match.awaySeasonTeamRef);
     if (input.winnerSeasonTeamRef !== homeId && input.winnerSeasonTeamRef !== awayId) throw new AppError("Select one of the two participating teams as the Toss winner.", 422, "INVALID_TOSS_WINNER");
     const actorRef = this.requireActor(actor);
@@ -624,7 +635,11 @@ export class SeasonMatchService implements ISeasonMatchService {
     const baseResolution = { decision: input.decision, reason, decidedAt: now, decidedBy: new Types.ObjectId(actor), officialResult: null, scheduledAt: null };
     const hasCommitteeDecisionGoal = match.goals.some(goal => goal.goalType === "committee_decision");
     if (input.decision !== "official_result" && hasCommitteeDecisionGoal) {
-      throw new AppError("Remove committee-decision goals before choosing a non-Official Result resolution.", 409, "COMMITTEE_GOAL_REQUIRES_OFFICIAL_RESULT");
+      throw new AppError("This match contains a legacy committee-decision goal. Use Official Result so the historical score record is retained.", 409, "COMMITTEE_GOAL_REQUIRES_OFFICIAL_RESULT");
+    }
+    const actionEligibility = getMatchResolutionEligibility(match, this.score(match)).actions.find(item => item.decision === input.decision);
+    if (!actionEligibility?.eligible) {
+      throw new AppError(actionEligibility?.reason ?? "This resolution action is not available for the current Match state.", 409, actionEligibility?.errorCode ?? "MATCH_RESOLUTION_ACTION_NOT_ALLOWED");
     }
     if (input.decision === "official_result") {
       const { calculateOfficialScoreAdjustment } = await import("./seasonMatch.completionRules.js");
@@ -2128,7 +2143,8 @@ export class SeasonMatchService implements ISeasonMatchService {
       resolution: m.resolution ? { decision: m.resolution.decision, reason: m.resolution.reason, decidedAt: m.resolution.decidedAt?.toISOString() ?? null, decidedBy: m.resolution.decidedBy ? String(m.resolution.decidedBy) : null, officialResult: m.resolution.officialResult ? { ...m.resolution.officialResult } : null, scheduledAt: m.resolution.scheduledAt?.toISOString() ?? null } : ((m.status === "cancelled" || m.status === "abandoned") ? { decision: "pending", reason: m.resolutionHistory?.at(-1)?.reason ?? "Awaiting committee decision", decidedAt: null, decidedBy: null, officialResult: null, scheduledAt: null } : null),
       officialResultReopenHistory: (m.officialResultReopenHistory ?? []).map((entry) => ({ previousDecision: { reason: entry.previousDecision.reason, decidedAt: entry.previousDecision.decidedAt.toISOString(), decidedBy: String(entry.previousDecision.decidedBy), officialResult: { ...entry.previousDecision.officialResult } }, reason: entry.reason, reopenedAt: entry.reopenedAt.toISOString(), reopenedBy: String(entry.reopenedBy) })),
       tossDecision: m.tossDecision ? { decision: "toss", winnerSeasonTeamRef: String(m.tossDecision.winnerSeasonTeamRef), reason: m.tossDecision.reason, decidedAt: m.tossDecision.decidedAt.toISOString(), decidedBy: String(m.tossDecision.decidedBy) } : null,
-      tossEligible: isTossDecisionEligible(m, this.score(m)),
+      tossEligible: getTossDecisionEligibility(m, this.score(m)).eligible,
+      resolutionEligibility: getMatchResolutionEligibility(m, this.score(m)),
       replayHistory: (m.replayHistory ?? []).map((attempt) => ({
         reason: attempt.reason,
         archivedAt: attempt.archivedAt.toISOString(),

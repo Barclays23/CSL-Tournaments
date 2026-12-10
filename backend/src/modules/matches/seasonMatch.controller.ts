@@ -26,6 +26,11 @@ export class SeasonMatchController {
     try { res.status(200).json(ApiResponse.success("Season match fetched", await this.service.get(this.matchId(req)))); }
     catch (error) { next(error); }
   };
+  getResolutionEligibility = async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      res.status(200).json(ApiResponse.success("Match resolution eligibility fetched", await this.service.getResolutionEligibility(this.matchId(req))));
+    } catch (error) { next(error); }
+  };
   create = async (req: Request, res: Response, next: NextFunction) => {
     try {
       const input = seasonMatchCreateSchema.parse(req.body);

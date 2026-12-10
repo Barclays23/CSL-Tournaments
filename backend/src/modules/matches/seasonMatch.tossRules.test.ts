@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { isTossDecisionEligible } from "./seasonMatch.tossRules.js";
+import { getTossDecisionEligibility, isTossDecisionEligible } from "./seasonMatch.tossRules.js";
 import type { SeasonMatchFields } from "./seasonMatch.types.js";
 
 function fixture(overrides: Partial<Pick<SeasonMatchFields,
-  "stage" | "status" | "phase" | "actualStartedAt" | "clock" | "winnerSeasonTeamRef" | "tieBreakingRules" | "penaltyShootout" | "resolution" | "tossDecision"
+  "stage" | "status" | "phase" | "actualStartedAt" | "clock" | "winnerSeasonTeamRef" | "tieBreakingRules" | "penaltyShootout" | "resolution" | "tossDecision" | "goals"
 >> = {}) {
   return {
     stage: "quarter_final",
@@ -18,10 +18,11 @@ function fixture(overrides: Partial<Pick<SeasonMatchFields,
       penaltyShootout: { isAllowed: false },
     },
     penaltyShootout: null,
+    goals: [],
     resolution: null,
     tossDecision: null,
     ...overrides,
-  } as Pick<SeasonMatchFields, "stage" | "status" | "phase" | "actualStartedAt" | "clock" | "winnerSeasonTeamRef" | "tieBreakingRules" | "penaltyShootout" | "resolution" | "tossDecision">;
+  } as Pick<SeasonMatchFields, "stage" | "status" | "phase" | "actualStartedAt" | "clock" | "winnerSeasonTeamRef" | "tieBreakingRules" | "penaltyShootout" | "resolution" | "tossDecision" | "goals">;
 }
 
 const tied = { homeScore: 1, awayScore: 1 };
@@ -91,6 +92,34 @@ test("Toss is rejected when a live match already has a final resolution", () => 
 test("Toss is rejected for a completed shootout and for group matches", () => {
   assert.equal(isTossDecisionEligible(fixture({
     penaltyShootout: { status: "completed" } as never,
-  }), tied), false);
+  }), tied), false, "a shootout record cannot be completed when shootout rules are disabled");
   assert.equal(isTossDecisionEligible(fixture({ stage: "group" }), tied), false);
+});
+
+test("Toss is eligible after a completed configured Penalty Shootout when no winner exists", () => {
+  const match = fixture({
+    phase: "penalty_shootout_completed",
+    tieBreakingRules: { extraTime: { isAllowed: true, durationMinutes: 10 }, penaltyShootout: { isAllowed: true } },
+    penaltyShootout: { status: "completed", homeTeamScore: 4, awayTeamScore: 4, kicks: [] } as never,
+  });
+  const eligibility = getTossDecisionEligibility(match, tied);
+  assert.deepEqual(eligibility, { eligible: true, reason: null });
+});
+
+test("Toss provides a useful reason when a configured shootout is not fully completed", () => {
+  const eligibility = getTossDecisionEligibility(fixture({
+    phase: "penalty_shootout",
+    tieBreakingRules: { extraTime: { isAllowed: false, durationMinutes: 10 }, penaltyShootout: { isAllowed: true } },
+    penaltyShootout: { status: "pending", homeTeamScore: 2, awayTeamScore: 2, kicks: [] } as never,
+  }), tied);
+  assert.equal(eligibility.eligible, false);
+  assert.match(eligibility.reason ?? "", /Complete the configured Penalty Shootout/);
+});
+
+test("legacy committee-decision goal data blocks Toss and directs the administrator to Official Result", () => {
+  const eligibility = getTossDecisionEligibility(fixture({
+    goals: [{ goalType: "committee_decision" } as never],
+  }), tied);
+  assert.equal(eligibility.eligible, false);
+  assert.match(eligibility.reason ?? "", /Official Result/);
 });
