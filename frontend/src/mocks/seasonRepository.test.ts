@@ -1639,6 +1639,72 @@ test("mock Toss requires a reason and rejects repeated decisions", async () => {
 });
 
 
+test("mock Voided Match reopening restores the same fixture and preserves the Void decision and interruption history", async () => {
+  const { seasonId, match } = seedMockSeasonMatch({
+    stage: "group",
+    status: "abandoned",
+    phase: "second_half",
+    actualStartedAt: "2026-11-20T12:00:00.000Z",
+    clock: { isRunning: false, clockStartedAt: null, periodElapsedSecondsByPeriod: { firstHalf: 900, secondHalf: 600, extraTimeFirstHalf: 0, extraTimeSecondHalf: 0 } },
+    resolution: { decision: "pending", reason: "Awaiting committee decision", decidedAt: null, decidedBy: null, officialResult: null, scheduledAt: null },
+    resolutionHistory: [{ status: "abandoned", reason: "Unsafe weather conditions", decidedAt: "2026-11-20T12:30:00.000Z" }],
+  });
+  const originalId = match._id;
+  const originalClock = structuredClone(match.clock);
+  const originalHistory = structuredClone(match.resolutionHistory);
+  const beforeTeams = readSeasonDb().seasonTeams.filter(team => team.seasonRef === seasonId && [match.homeSeasonTeamRef, match.awaySeasonTeamRef].includes(team._id)).map(team => ({ _id: team._id, status: team.status }));
+  const voided = await seasonPreviewRepository.resolveSeasonMatch(seasonId, match._id, {
+    decision: "void", reason: "Committee confirmed the group fixture should be voided",
+  });
+  const previousDecision = voided.data.resolution!;
+  const reopened = await seasonPreviewRepository.reopenVoidedMatch(seasonId, match._id, {
+    reason: "The same fixture is required after the revised schedule",
+  });
+  assert.equal(reopened.data._id, originalId);
+  assert.equal(reopened.data.status, "abandoned");
+  assert.equal(reopened.data.phase, "second_half");
+  assert.deepEqual(reopened.data.clock, originalClock);
+  assert.equal(reopened.data.actualStartedAt, "2026-11-20T12:00:00.000Z");
+  assert.equal(reopened.data.resolution?.decision, "pending");
+  assert.equal(reopened.data.resolution?.reason, "Unsafe weather conditions");
+  assert.deepEqual(reopened.data.resolutionHistory, originalHistory);
+  const history = reopened.data.voidReopenHistory?.at(-1);
+  assert.ok(history);
+  assert.equal(history.previousDecision.reason, previousDecision.reason);
+  assert.equal(history.previousDecision.decidedAt, previousDecision.decidedAt);
+  assert.equal(history.previousDecision.decidedBy, previousDecision.decidedBy);
+  assert.equal(history.reason, "The same fixture is required after the revised schedule");
+  assert.equal(reopened.data.auditHistory?.at(-1)?.action, "void_reopened");
+  assert.equal(readSeasonDb().matches.filter(item => item._id === originalId).length, 1);
+  const afterTeams = readSeasonDb().seasonTeams.filter(team => team.seasonRef === seasonId && [match.homeSeasonTeamRef, match.awaySeasonTeamRef].includes(team._id)).map(team => ({ _id: team._id, status: team.status }));
+  assert.deepEqual(afterTeams, beforeTeams);
+  assert.equal(reopened.data.resolutionEligibility?.actions.find(item => item.decision === "void")?.eligible, false);
+});
+
+test("mock Voided Match reopening blocks dependent knockout fixtures and finalized group stage", async () => {
+  const { seasonId, match } = seedMockSeasonMatch({
+    stage: "group", status: "cancelled", actualStartedAt: null, phase: null,
+    resolution: { decision: "pending", reason: "Awaiting committee decision", decidedAt: null, decidedBy: null, officialResult: null, scheduledAt: null },
+    resolutionHistory: [{ status: "cancelled", reason: "Venue unavailable", decidedAt: "2026-11-20T12:30:00.000Z" }],
+  });
+  await seasonPreviewRepository.resolveSeasonMatch(seasonId, match._id, { decision: "void", reason: "Void before the knockout schedule was finalized" });
+  const db = readSeasonDb();
+  const seasonMatch = db.matches.find(item => item._id === match._id)!;
+  db.matches.push({ ...structuredClone(seasonMatch), _id: "dependent-knockout-fixture", stage: "quarter_final", matchNumber: seasonMatch.matchNumber + 1, homeSeasonTeamRef: seasonMatch.homeSeasonTeamRef, awaySeasonTeamRef: seasonMatch.awaySeasonTeamRef });
+  commitSeasonDb(db);
+  await expectCode(() => seasonPreviewRepository.reopenVoidedMatch(seasonId, match._id, { reason: "Attempt unsafe rollback" }), "VOID_REOPEN_AFFECTS_DOWNSTREAM_FIXTURES");
+
+  const other = seedMockSeasonMatch({
+    stage: "group", status: "cancelled", actualStartedAt: null, phase: null,
+    resolution: { decision: "void", reason: "Existing Void", decidedAt: "2026-12-01T12:00:00.000Z", decidedBy: "admin", officialResult: null, scheduledAt: null },
+    resolutionHistory: [{ status: "cancelled", reason: "Venue unavailable", decidedAt: "2026-11-20T12:30:00.000Z" }],
+  });
+  const season = readSeasonDb().seasons.find(item => item._id === other.seasonId)!;
+  season.isGroupStageCompleted = true;
+  commitSeasonDb(readSeasonDb());
+  await expectCode(() => seasonPreviewRepository.reopenVoidedMatch(other.seasonId, other.match._id, { reason: "Attempt after qualification" }), "GROUP_STAGE_ALREADY_COMPLETED");
+});
+
 test("mock Official Result reopening preserves the full score-adjustment decision history", async () => {
   const { seasonId, match } = seedMockSeasonMatch({
     stage: "group",
