@@ -1649,6 +1649,15 @@ test("mock Voided Match reopening restores the same fixture and preserves the Vo
     resolution: { decision: "pending", reason: "Awaiting committee decision", decidedAt: null, decidedBy: null, officialResult: null, scheduledAt: null },
     resolutionHistory: [{ status: "abandoned", reason: "Unsafe weather conditions", decidedAt: "2026-11-20T12:30:00.000Z" }],
   });
+  const fixtureDb = readSeasonDb();
+  const participantIds = [match.homeSeasonTeamRef, match.awaySeasonTeamRef];
+  fixtureDb.matches = fixtureDb.matches.filter(item => item.seasonRef !== seasonId || item.stage === "group"
+    || ![item.homeSeasonTeamRef, item.awaySeasonTeamRef].some(id => participantIds.includes(id)));
+  for (const team of fixtureDb.seasonTeams.filter(item => item.seasonRef === seasonId && participantIds.includes(item._id))) {
+    team.status = "active";
+    team.participationHistory = [];
+  }
+  commitSeasonDb(fixtureDb);
   const originalId = match._id;
   const originalClock = structuredClone(match.clock);
   const originalHistory = structuredClone(match.resolutionHistory);
@@ -1699,9 +1708,10 @@ test("mock Voided Match reopening blocks dependent knockout fixtures and finaliz
     resolution: { decision: "void", reason: "Existing Void", decidedAt: "2026-12-01T12:00:00.000Z", decidedBy: "admin", officialResult: null, scheduledAt: null },
     resolutionHistory: [{ status: "cancelled", reason: "Venue unavailable", decidedAt: "2026-11-20T12:30:00.000Z" }],
   });
-  const season = readSeasonDb().seasons.find(item => item._id === other.seasonId)!;
+  const finalizedDb = readSeasonDb();
+  const season = finalizedDb.seasons.find(item => item._id === other.seasonId)!;
   season.isGroupStageCompleted = true;
-  commitSeasonDb(readSeasonDb());
+  commitSeasonDb(finalizedDb);
   await expectCode(() => seasonPreviewRepository.reopenVoidedMatch(other.seasonId, other.match._id, { reason: "Attempt after qualification" }), "GROUP_STAGE_ALREADY_COMPLETED");
 });
 
