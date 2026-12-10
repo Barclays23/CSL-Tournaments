@@ -125,6 +125,15 @@ test("group-stage finalization blocks pending and scheduled interrupted fixtures
   assert.throws(() => assertGroupFixturesResolved([pending]), /official result \/ void committee decision/);
 });
 
+test("a reopened Void is pending again and blocks group-stage finalization", () => {
+  const reopened = {
+    ...match("group", "a1", "a2", "a1", "abandoned"),
+    resolution: { decision: "pending", officialResult: null },
+  };
+  assert.equal(isGroupFixtureResolved(reopened), false);
+  assert.throws(() => assertGroupFixturesResolved([reopened]), /official result \/ void committee decision/);
+});
+
 test("official result affects group qualification without manufacturing goal events", () => {
   const official = {
     ...match("group", "a1", "a2", "a1", "cancelled"),
