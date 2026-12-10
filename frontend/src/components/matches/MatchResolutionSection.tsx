@@ -58,7 +58,7 @@ export function MatchResolutionSection({ seasonId, match, isAdmin, onMatchUpdate
   isAdmin: boolean;
   onMatchUpdated: (match: SeasonMatch) => void;
 }) {
-  const [decision, setDecision] = useState<Decision>(match.resolutionEligibility?.actions.find(item => item.eligible)?.decision ?? (match.status === "cancelled" ? "reschedule" : "resume"));
+  const [decisionState, setDecision] = useState<Decision>(match.resolutionEligibility?.actions.find(item => item.eligible)?.decision ?? (match.status === "cancelled" ? "reschedule" : "resume"));
   const [reason, setReason] = useState("");
   const [adjustmentInputState, setAdjustmentInputState] = useState<{ key: string; home: string; away: string } | null>(null);
   const [kickoffAt, setKickoffAt] = useState("");
@@ -130,13 +130,11 @@ export function MatchResolutionSection({ seasonId, match, isAdmin, onMatchUpdate
   }, [resolution?.scheduledAt]);
 
   const availableDecisions = match.resolutionEligibility?.actions ?? [];
-  useEffect(() => {
-    if (!canDecide) return;
-    const actions = match.resolutionEligibility?.actions ?? [];
-    const firstEligible = actions.find(item => item.eligible);
-    const selected = actions.find(item => item.decision === decision);
-    if (firstEligible && !selected?.eligible) setDecision(firstEligible.decision);
-  }, [canDecide, match.updatedAt, decision, match.resolutionEligibility]);
+  const selectedAction = availableDecisions.find(item => item.decision === decisionState);
+  const fallbackDecision = availableDecisions.find(item => item.eligible)?.decision;
+  const decision = canDecide && availableDecisions.length > 0 && !selectedAction?.eligible
+    ? fallbackDecision ?? decisionState
+    : decisionState;
 
   if (!isAdmin && !resolution && !isInterrupted) return null;
   if (!isAdmin && !resolution && isInterrupted) return null;

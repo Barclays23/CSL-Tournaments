@@ -60,10 +60,10 @@ export function getTossDecisionEligibility(
 
   const rules = match.tieBreakingRules;
   if (rules.extraTime.isAllowed) {
-    if (match.phase !== "extra_time_completed" && match.phase !== "penalty_shootout_completed") {
+    if (!["extra_time_completed", "penalty_shootout", "penalty_shootout_completed"].includes(match.phase ?? "")) {
       return unavailable("Complete both Extra Time periods before using Toss.");
     }
-  } else if (match.phase !== "regular_full_time" && match.phase !== "penalty_shootout_completed") {
+  } else if (!["regular_full_time", "penalty_shootout", "penalty_shootout_completed"].includes(match.phase ?? "")) {
     return unavailable("Complete Regular Full Time before using Toss.");
   }
 
@@ -71,8 +71,12 @@ export function getTossDecisionEligibility(
     if (match.phase !== "penalty_shootout_completed" || match.penaltyShootout?.status !== "completed") {
       return unavailable("Complete the configured Penalty Shootout and record its completed result before using Toss.");
     }
-  } else if (match.phase === "penalty_shootout_completed" || match.penaltyShootout?.status === "completed") {
-    return unavailable("A Penalty Shootout is recorded even though it is not enabled for this fixture. Correct the deciding rules or shootout record first.");
+  } else if (
+    match.phase === "penalty_shootout"
+    || match.phase === "penalty_shootout_completed"
+    || match.penaltyShootout?.status === "completed"
+  ) {
+    return unavailable("A Penalty Shootout is recorded or in progress even though it is not enabled for this fixture. Correct the deciding rules or shootout record first.");
   }
 
   return { eligible: true, reason: null };

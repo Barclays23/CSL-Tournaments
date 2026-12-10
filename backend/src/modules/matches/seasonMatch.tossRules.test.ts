@@ -22,7 +22,7 @@ function fixture(overrides: Partial<Pick<SeasonMatchFields,
     resolution: null,
     tossDecision: null,
     ...overrides,
-  } as Pick<SeasonMatchFields, "stage" | "status" | "phase" | "actualStartedAt" | "clock" | "winnerSeasonTeamRef" | "tieBreakingRules" | "penaltyShootout" | "resolution" | "tossDecision">;
+  } as Pick<SeasonMatchFields, "stage" | "status" | "phase" | "actualStartedAt" | "clock" | "winnerSeasonTeamRef" | "tieBreakingRules" | "penaltyShootout" | "resolution" | "tossDecision" | "goals">;
 }
 
 const tied = { homeScore: 1, awayScore: 1 };
