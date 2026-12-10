@@ -60,8 +60,6 @@ export function parseNonNegativeInteger(value: string): number | null {
 export function getOfficialScoreAdjustmentSummary(
   match: SeasonMatch,
 ): OfficialScoreAdjustmentSummary | null {
-  const homeId = idOf(match.homeSeasonTeamRef);
-  const awayId = idOf(match.awaySeasonTeamRef);
   const official = match.resolution?.decision === "official_result"
     ? match.resolution.officialResult
     : null;

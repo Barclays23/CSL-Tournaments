@@ -5,7 +5,6 @@ import {
   assertMockGoalManagementAllowed,
   assertMockStatusTransition,
   calculateMockCompletedWinner,
-  deriveMockMatchScore,
 } from "./matchLifecycleRules.ts";
 
 const failure = (status: number, message: string, errorCode?: string, details?: Record<string, string>): never => {
@@ -76,10 +75,6 @@ test("mock Official Result validates its adjustment breakdown against unchanged 
   };
   assert.equal(calculateMockCompletedWinner(match, season(), failure), home);
 });
-
-function awaitScore(match: Parameters<typeof calculateMockCompletedWinner>[0]) {
-  return deriveMockMatchScore(match, failure);
-}
 
 test("mock completed result uses the recorded Toss winner and rejects mismatched winner fields", () => {
   const match = {
