@@ -24,7 +24,7 @@ export interface SeasonMatchResolutionDto {
   reason: string;
   decidedAt: string | null;
   decidedBy: string | null;
-  officialResult: { homeScore: number; awayScore: number } | null;
+  officialResult: { homeScore: number; awayScore: number; originalHomeScore?: number; originalAwayScore?: number; homeAdjustment?: number; awayAdjustment?: number } | null;
   scheduledAt: string | null;
 }
 export interface SeasonMatchReplayAttemptDto {
@@ -70,6 +70,8 @@ export type ResolveSeasonMatchDto =
   | {
       decision: "official_result";
       reason: string;
+      homeAdjustment?: number;
+      awayAdjustment?: number;
     }
   | { decision: "void"; reason: string };
 export interface SeasonMatchStatusHistoryDto {
@@ -237,6 +239,7 @@ export interface MatchAuditSnapshotDto {
   winnerSeasonTeamRef?: string | null;
   penaltyShootout?: SeasonMatchCorrectionShootoutDto | null;
   score?: { homeScore: number; awayScore: number };
+  officialResult?: SeasonMatchResolutionDto["officialResult"];
 }
 export interface MatchAuditHistoryDto {
   action: MatchAuditHistoryEntry["action"];
@@ -337,7 +340,7 @@ export interface SeasonGoalResponseDto {
   addedMinutes?: number | null;
   createdAt: string;
 }
-export interface SeasonMatchOfficialResultReopenHistoryDto { previousDecision: { reason: string; decidedAt: string; decidedBy: string; officialResult: { homeScore: number; awayScore: number } }; reason: string; reopenedAt: string; reopenedBy: string; }
+export interface SeasonMatchOfficialResultReopenHistoryDto { previousDecision: { reason: string; decidedAt: string; decidedBy: string; officialResult: NonNullable<SeasonMatchResolutionDto["officialResult"]> }; reason: string; reopenedAt: string; reopenedBy: string; }
 export interface SeasonMatchResponseDto {
   _id: string;
   seasonRef: string;

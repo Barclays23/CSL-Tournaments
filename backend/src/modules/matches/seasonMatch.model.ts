@@ -174,14 +174,18 @@ const officialResultSchema = new Schema(
       type: Number,
       required: true,
       min: 0,
-      validate: Number.isInteger,
+      validate: Number.isSafeInteger,
     },
     awayScore: {
       type: Number,
       required: true,
       min: 0,
-      validate: Number.isInteger,
+      validate: Number.isSafeInteger,
     },
+    originalHomeScore: { type: Number, min: 0, validate: Number.isSafeInteger },
+    originalAwayScore: { type: Number, min: 0, validate: Number.isSafeInteger },
+    homeAdjustment: { type: Number, min: 0, validate: Number.isSafeInteger },
+    awayAdjustment: { type: Number, min: 0, validate: Number.isSafeInteger },
   },
   { _id: false },
 );
@@ -408,6 +412,7 @@ const auditSnapshotSchema = new Schema(
       ),
       default: undefined,
     },
+    officialResult: { type: officialResultSchema, default: undefined },
   },
   { _id: false, strict: true },
 );

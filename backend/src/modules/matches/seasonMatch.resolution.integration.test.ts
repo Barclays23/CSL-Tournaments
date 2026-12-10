@@ -198,7 +198,7 @@ test("official group results cover home win, draw and away win, preserving offic
     }, id.admin);
     assert.equal(response.status, "completed");
     assert.equal(response.resolution?.decision, "official_result");
-    assert.deepEqual(response.resolution?.officialResult, { homeScore: result.homeScore, awayScore: result.awayScore });
+    assert.deepEqual(response.resolution?.officialResult, { originalHomeScore: result.homeScore, originalAwayScore: result.awayScore, homeAdjustment: 0, awayAdjustment: 0, homeScore: result.homeScore, awayScore: result.awayScore });
     assert.deepEqual(response.goals.map(goal => goal._id), originalGoalIds);
     assert.equal(response.cards.length, 1);
     assert.equal(response.winnerSeasonTeamRef, result.winner);
@@ -208,24 +208,27 @@ test("official group results cover home win, draw and away win, preserving offic
 });
 
 
-test("a committee-decision goal changes 2–1 to 2–2 without a player and the official snapshot preserves every event", async () => {
+test("Official Score Adjustment changes 2–1 to 2–2 without creating a goal event or changing player statistics", async () => {
   const initial = { ...interruptedMatch(), goals: goalsForScore(2, 1), cards: [{ _id: new Types.ObjectId(), seasonTeamRef: new Types.ObjectId(id.away), playerRef: new Types.ObjectId("607f1f77bcf86cd799439009"), cardType: "red_card" as const }] };
   const h = harness(initial);
   const beforeIds = initial.goals.map(goal => String(goal._id));
-  const withDecisionGoal = await h.service.addGoal(id.match, { scoringSeasonTeamRef: id.away, goalType: "committee_decision", reason: "Committee awards the equalising goal" }, id.admin);
-  assert.equal(withDecisionGoal.goals.length, 4);
-  const decisionGoal = withDecisionGoal.goals.find(goal => goal.goalType === "committee_decision");
-  assert.ok(decisionGoal);
-  assert.equal(decisionGoal.scorerPlayerRef, null);
-  assert.equal(decisionGoal.playerSeasonTeamRef, null);
-  assert.equal(withDecisionGoal.goals.filter(goal => String(goal.scoringSeasonTeamRef) === id.home).length, 2);
-  assert.equal(withDecisionGoal.goals.filter(goal => String(goal.scoringSeasonTeamRef) === id.away).length, 2);
-  assert.deepEqual(withDecisionGoal.goals.slice(0, 3).map(goal => goal._id), beforeIds);
-  assert.equal(withDecisionGoal.cards.length, 1);
-  const saved = await h.service.resolveMatch(id.match, { decision: "official_result", reason: "Committee awards the equalising goal" }, id.admin);
-  assert.deepEqual(saved.resolution?.officialResult, { homeScore: 2, awayScore: 2 });
-  assert.equal(saved.goals.length, 4);
-  assert.equal(saved.goals.filter(goal => goal.goalType === "committee_decision").length, 1);
+  const saved = await h.service.resolveMatch(id.match, {
+    decision: "official_result",
+    homeAdjustment: 0,
+    awayAdjustment: 1,
+    reason: "Committee awards the equalising goal",
+  }, id.admin);
+  assert.deepEqual(saved.resolution?.officialResult, {
+    originalHomeScore: 2,
+    originalAwayScore: 1,
+    homeAdjustment: 0,
+    awayAdjustment: 1,
+    homeScore: 2,
+    awayScore: 2,
+  });
+  assert.deepEqual(saved.goals.map(goal => String(goal._id)), beforeIds);
+  assert.equal(saved.goals.length, 3);
+  assert.equal(saved.goals.every(goal => goal.goalType !== "committee_decision"), true);
   assert.equal(saved.cards.length, 1);
 });
 
@@ -236,12 +239,12 @@ test("removing existing goals produces a 0–0 Official Result and leaves cards 
   assert.equal(h.document().goals.length, 0);
   assert.equal(h.document().cards?.length, 1);
   const saved = await h.service.resolveMatch(id.match, { decision: "official_result", reason: "Committee confirms a goalless official result" }, id.admin);
-  assert.deepEqual(saved.resolution?.officialResult, { homeScore: 0, awayScore: 0 });
+  assert.deepEqual(saved.resolution?.officialResult, { originalHomeScore: 0, originalAwayScore: 0, homeAdjustment: 0, awayAdjustment: 0, homeScore: 0, awayScore: 0 });
   assert.equal(saved.goals.length, 0);
   assert.equal(saved.cards.length, 1);
 });
 
-test("a cancelled fixture that never kicked off can receive a playerless committee goal before the Official Result is saved", async () => {
+test("a cancelled fixture receives its Official Score Adjustment directly without creating a goal event", async () => {
   const initial = {
     ...interruptedMatch(),
     status: "cancelled" as const,
@@ -251,22 +254,29 @@ test("a cancelled fixture that never kicked off can receive a playerless committ
     cards: [],
   };
   const h = harness(initial);
-  const prepared = await h.service.addGoal(id.match, {
+  await expectError(() => h.service.addGoal(id.match, {
     scoringSeasonTeamRef: id.home,
     goalType: "committee_decision",
-    reason: "Committee awards a goal after review",
-  }, id.admin);
-  assert.equal(prepared.goals.length, 1);
-  assert.equal(prepared.goals[0].goalType, "committee_decision");
-  assert.equal(prepared.goals[0].scorerPlayerRef, null);
+    reason: "This is no longer a goal event",
+  }, id.admin), "HISTORICAL_COMMITTEE_GOAL_READ_ONLY");
   const saved = await h.service.resolveMatch(id.match, {
     decision: "official_result",
+    homeAdjustment: 1,
+    awayAdjustment: 0,
     reason: "Committee awards a home win for the cancelled fixture",
   }, id.admin);
-  assert.deepEqual(saved.resolution?.officialResult, { homeScore: 1, awayScore: 0 });
+  assert.deepEqual(saved.resolution?.officialResult, {
+    originalHomeScore: 0,
+    originalAwayScore: 0,
+    homeAdjustment: 1,
+    awayAdjustment: 0,
+    homeScore: 1,
+    awayScore: 0,
+  });
+  assert.equal(saved.goals.length, 0);
   assert.equal(saved.winnerSeasonTeamRef, id.home);
 });
-test("committee-decision goals are rejected for live, completed and resumed matches", async () => {
+test("new committee-decision goal events are rejected for live, completed and resumed matches", async () => {
   const goal = { scoringSeasonTeamRef: id.home, goalType: "committee_decision" as const };
   const invalidMatches = [
     { ...interruptedMatch(), status: "live" as const, resolution: undefined },
@@ -275,7 +285,7 @@ test("committee-decision goals are rejected for live, completed and resumed matc
   ] as unknown as SeasonMatchEntity[];
   for (const invalid of invalidMatches) {
     const h = harness(invalid);
-    await expectError(() => h.service.addGoal(id.match, goal, id.admin), "MATCH_COMMITTEE_GOAL_NOT_ALLOWED");
+    await expectError(() => h.service.addGoal(id.match, goal, id.admin), "HISTORICAL_COMMITTEE_GOAL_READ_ONLY");
   }
 });
 
@@ -478,7 +488,7 @@ test("saved Official Result can be reopened with a reason and its previous decis
     reason: "Committee confirmed the recorded score",
     decidedAt: decisionAt,
     decidedBy: new Types.ObjectId(id.admin),
-    officialResult: { homeScore: 2, awayScore: 1 },
+    officialResult: { originalHomeScore: 1, originalAwayScore: 1, homeAdjustment: 1, awayAdjustment: 0, homeScore: 2, awayScore: 1 },
     scheduledAt: null,
   };
   initial.auditHistory = [{
@@ -508,7 +518,10 @@ test("saved Official Result can be reopened with a reason and its previous decis
   assert.equal(reopened.resolution?.reason, "Unsafe weather conditions");
   assert.equal(reopened.winnerSeasonTeamRef, null);
   assert.equal(reopened.officialResultReopenHistory.length, 1);
-  assert.equal(reopened.officialResultReopenHistory[0]?.previousDecision.officialResult.homeScore, 2);
+  assert.deepEqual(reopened.officialResultReopenHistory[0]?.previousDecision.officialResult, { originalHomeScore: 1, originalAwayScore: 1, homeAdjustment: 1, awayAdjustment: 0, homeScore: 2, awayScore: 1 });
+  assert.equal(reopened.officialResultReopenHistory[0]?.previousDecision.reason, "Committee confirmed the recorded score");
+  assert.equal(reopened.officialResultReopenHistory[0]?.previousDecision.decidedAt, decisionAt.toISOString());
+  assert.equal(reopened.officialResultReopenHistory[0]?.previousDecision.decidedBy, id.admin);
   assert.equal(reopened.officialResultReopenHistory[0]?.reason, "The committee needs to review the scorer attribution.");
   assert.equal(reopened.auditHistory.at(-1)?.action, "official_result_reopened");
 });

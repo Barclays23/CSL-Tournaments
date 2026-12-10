@@ -271,7 +271,7 @@ test("MongoDB repository resolution and correction transactions", { skip: skipRe
         reason: "Committee confirmed the official group result",
       }, String(ids.actor));
       assert.equal(response.status, "completed");
-      assert.deepEqual(response.resolution?.officialResult, { homeScore: outcome.homeScore, awayScore: outcome.awayScore });
+      assert.deepEqual(response.resolution?.officialResult, { originalHomeScore: outcome.homeScore, originalAwayScore: outcome.awayScore, homeAdjustment: 0, awayAdjustment: 0, homeScore: outcome.homeScore, awayScore: outcome.awayScore });
       assert.equal(mappedTeamId(response.winnerSeasonTeamRef), outcome.winner ? String(outcome.winner) : null);
       assert.equal(response.goals.length, outcome.homeScore + outcome.awayScore);
       const saved = await SeasonMatchModel.findById(ids.match).lean<SeasonMatchEntity>().exec();
@@ -301,7 +301,7 @@ test("MongoDB repository resolution and correction transactions", { skip: skipRe
     }, String(ids.actor));
     assert.equal(response.status, "completed");
     assert.equal(mappedTeamId(response.winnerSeasonTeamRef), String(ids.home));
-    assert.deepEqual(response.resolution?.officialResult, { homeScore: 3, awayScore: 1 });
+    assert.deepEqual(response.resolution?.officialResult, { originalHomeScore: 3, originalAwayScore: 1, homeAdjustment: 0, awayAdjustment: 0, homeScore: 3, awayScore: 1 });
     assert.equal(response.goals.length, 4);
     assert.equal((await team(ids.home))?.status, "active");
     const eliminated = await team(ids.away);
@@ -341,7 +341,7 @@ test("MongoDB repository resolution and correction transactions", { skip: skipRe
       decision: "official_result",
       reason: "Committee confirmed the semifinal result",
     }, String(ids.actor));
-    assert.deepEqual(response.resolution?.officialResult, { homeScore: 0, awayScore: 2 });
+    assert.deepEqual(response.resolution?.officialResult, { originalHomeScore: 0, originalAwayScore: 2, homeAdjustment: 0, awayAdjustment: 0, homeScore: 0, awayScore: 2 });
     assert.equal(mappedTeamId(response.winnerSeasonTeamRef), String(ids.away));
     assert.equal((await team(ids.home))?.status, "active");
     assert.equal((await team(ids.away))?.status, "active");

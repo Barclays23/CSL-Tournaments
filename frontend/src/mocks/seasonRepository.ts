@@ -405,6 +405,7 @@ function mockMatchAuditSnapshot(match: MockSeasonMatch): MatchAuditSnapshot {
         }
       : null,
     score: { homeScore: mockNormalScore(match).home, awayScore: mockNormalScore(match).away },
+    officialResult: match.resolution?.decision === "official_result" ? { ...match.resolution.officialResult! } : null,
   };
 }
 
@@ -2385,17 +2386,26 @@ export const seasonPreviewRepository = {
     if (input.decision !== "official_result" && hasCommitteeDecisionGoal)
       fail(409, "Remove committee-decision goals before choosing a non-Official Result resolution.", "COMMITTEE_GOAL_REQUIRES_OFFICIAL_RESULT");
     if (input.decision === "official_result") {
-      const homeScore = match.goals.filter(goal => goal.scoringSeasonTeamRef === match.homeSeasonTeamRef).length;
-      const awayScore = match.goals.filter(goal => goal.scoringSeasonTeamRef === match.awaySeasonTeamRef).length;
+      const homeAdjustment = input.homeAdjustment ?? 0;
+      const awayAdjustment = input.awayAdjustment ?? 0;
+      if (!Number.isSafeInteger(homeAdjustment) || homeAdjustment < 0 || !Number.isSafeInteger(awayAdjustment) || awayAdjustment < 0)
+        fail(422, "Official score adjustments must be non-negative whole numbers.", "OFFICIAL_SCORE_ADJUSTMENT_INVALID");
+      const originalHomeScore = match.goals.filter(goal => goal.goalType !== "committee_decision" && goal.scoringSeasonTeamRef === match.homeSeasonTeamRef).length;
+      const originalAwayScore = match.goals.filter(goal => goal.goalType !== "committee_decision" && goal.scoringSeasonTeamRef === match.awaySeasonTeamRef).length;
+      const homeScore = originalHomeScore + homeAdjustment;
+      const awayScore = originalAwayScore + awayAdjustment;
+      if (!Number.isSafeInteger(homeScore) || !Number.isSafeInteger(awayScore))
+        fail(422, "The final official score exceeds the supported whole-number range.", "OFFICIAL_SCORE_ADJUSTMENT_INVALID");
       if (match.stage !== "group" && homeScore === awayScore)
-        fail(422, "A knockout official result must have a winner; the event-derived scores cannot be tied.", "KNOCKOUT_OFFICIAL_RESULT_REQUIRES_WINNER");
+        fail(422, "A knockout official result must have a winner; adjust the score or use the configured deciding workflow.", "KNOCKOUT_OFFICIAL_RESULT_REQUIRES_WINNER");
+      const officialResult = { originalHomeScore, originalAwayScore, homeAdjustment, awayAdjustment, homeScore, awayScore };
       const winner = homeScore === awayScore ? null : homeScore > awayScore ? match.homeSeasonTeamRef : match.awaySeasonTeamRef;
       const loserId = match.stage === "group" || match.stage === "semi_final" || !winner ? null : winner === match.homeSeasonTeamRef ? match.awaySeasonTeamRef : match.homeSeasonTeamRef;
       const fromStatus = match.status;
       match.status = "completed";
       match.phase = "full_time";
       match.clock = { ...match.clock, isRunning: false, clockStartedAt: null };
-      match.resolution = { ...base, officialResult: { homeScore, awayScore } };
+      match.resolution = { ...base, officialResult };
       match.winnerSeasonTeamRef = winner;
       appendMockStatusHistory(match, fromStatus, "completed", reason, timestamp);
       if (loserId) {
@@ -3722,17 +3732,10 @@ export const seasonPreviewRepository = {
     );
     if (!match) return fail(404, "Season fixture not found");
     assertMockGroupStageOpen(db, match);
-    const isCommitteeGoal = input.goalType === "committee_decision";
-    const pendingOfficialDecision = (match.status === "cancelled" || match.status === "abandoned") && match.resolution?.decision === "pending";
-    if (isCommitteeGoal) {
-      if (!pendingOfficialDecision) fail(409, "Committee Decision goals are only allowed while a cancelled or abandoned match is awaiting an Official Result.", "MATCH_COMMITTEE_GOAL_NOT_ALLOWED");
-      if (input.scorerPlayerRef) fail(422, "Committee Decision goals cannot reference an individual player.", "COMMITTEE_GOAL_PLAYER_NOT_ALLOWED");
-    } else {
-      if (match.status === "cancelled" && pendingOfficialDecision) fail(409, "Only a Committee Decision goal can be added to a cancelled match awaiting an Official Result.", "MATCH_GOAL_MANAGEMENT_NOT_ALLOWED");
-      assertLiveMatch(match);
-    }
+    if (input.goalType === "committee_decision") fail(409, "Historical Committee Decision goal events are read-only. Use the Official Score Adjustment when announcing a result.", "HISTORICAL_COMMITTEE_GOAL_READ_ONLY");
+    assertLiveMatch(match);
     const reason = mockAuditReason(input.reason);
-    const timing = isCommitteeGoal && input.period == null && input.minute == null ? {} : resolveMockEventTiming(match, input, fail);
+    const timing = resolveMockEventTiming(match, input, fail);
     const home = match.homeSeasonTeamRef,
       away = match.awaySeasonTeamRef,
       scoring = input.scoringSeasonTeamRef;
@@ -3742,7 +3745,7 @@ export const seasonPreviewRepository = {
     if (input.goalType === "normal" && !scorerId)
       fail(422, "Select the goal scorer");
     let playerSeasonTeamRef: string | null = null;
-    if (scorerId && !isCommitteeGoal) {
+    if (scorerId) {
       const player = db.players.find(
         (item) => item._id === scorerId && item.status === "active",
       );
@@ -3812,11 +3815,12 @@ export const seasonPreviewRepository = {
     );
     if (!match) return fail(404, "Season fixture not found");
     assertMockGroupStageOpen(db, match);
-    const pendingOfficialDecision = (match.status === "cancelled" || match.status === "abandoned") && match.resolution?.decision === "pending";
-    if (!pendingOfficialDecision) assertLiveMatch(match);
-    if (input.goalType === "committee_decision" && !pendingOfficialDecision) fail(409, "Committee Decision goals are only allowed while a cancelled or abandoned match is awaiting an Official Result.", "MATCH_COMMITTEE_GOAL_NOT_ALLOWED");
+    const canCorrectCancelledMatch = match.status === "cancelled" && match.resolution?.decision === "pending";
+    if (!canCorrectCancelledMatch) assertLiveMatch(match);
+    if (input.goalType === "committee_decision") fail(409, "Historical Committee Decision goal events are read-only. Use the Official Score Adjustment when announcing a result.", "HISTORICAL_COMMITTEE_GOAL_READ_ONLY");
     const index = match.goals.findIndex((goal) => goal._id === goalId);
     if (index < 0) return fail(404, "Goal not found");
+    if (match.goals[index].goalType === "committee_decision") fail(409, "Historical Committee Decision goal events are read-only and must remain preserved.", "HISTORICAL_COMMITTEE_GOAL_READ_ONLY");
     const reason = mockAuditReason(input.reason);
     const existing = match.goals[index];
     const timing = resolveMockEventTiming(
@@ -3832,11 +3836,10 @@ export const seasonPreviewRepository = {
     if (scoring !== home && scoring !== away)
       fail(422, "Credited team must be one of the match participants");
     const scorerId = input.scorerPlayerRef ?? null;
-    if (input.goalType === "committee_decision" && scorerId) fail(422, "Committee Decision goals cannot reference an individual player.", "COMMITTEE_GOAL_PLAYER_NOT_ALLOWED");
     if (input.goalType === "normal" && !scorerId)
       fail(422, "Select the goal scorer");
     let playerSeasonTeamRef: string | null = null;
-    if (scorerId && input.goalType !== "committee_decision") {
+    if (scorerId) {
       const player = db.players.find(
         (item) => item._id === scorerId && item.status === "active",
       );
@@ -3897,10 +3900,11 @@ export const seasonPreviewRepository = {
     );
     if (!match) return fail(404, "Season fixture not found");
     assertMockGroupStageOpen(db, match);
-    const pendingOfficialDecision = (match.status === "cancelled" || match.status === "abandoned") && match.resolution?.decision === "pending";
-    if (!pendingOfficialDecision) assertLiveMatch(match);
+    const canCorrectCancelledMatch = match.status === "cancelled" && match.resolution?.decision === "pending";
+    if (!canCorrectCancelledMatch) assertLiveMatch(match);
     const index = match.goals.findIndex((goal) => goal._id === goalId);
     if (index < 0) return fail(404, "Goal not found");
+    if (match.goals[index].goalType === "committee_decision") fail(409, "Historical Committee Decision goal events are read-only and must remain preserved.", "HISTORICAL_COMMITTEE_GOAL_READ_ONLY");
     const reason = mockAuditReason(reasonInput);
     const [removed] = match.goals.splice(index, 1);
     appendMockEventAudit(
