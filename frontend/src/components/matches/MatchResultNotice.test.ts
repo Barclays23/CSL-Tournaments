@@ -35,34 +35,25 @@ test("official result reason takes priority over the original interruption reaso
     status: "completed",
     resolution: { decision: "official_result", reason: "Committee verified the score", officialResult: { homeScore: 2, awayScore: 1 } },
     resolutionHistory: [{ status: "abandoned", reason: "Heavy rain" }],
-  })), { title: "Official Result Declared", reason: "Committee verified the score", kind: "official", onFieldScore: "0 – 0", declaredScore: "2 – 1", officialOutcome: "Home Team Won" });
+  })), { title: "Official Result Declared", reason: "Committee verified the score", kind: "official" });
 });
 
-test("Official Result notice displays on-field score, declared score and the winning team", () => {
-  const notice = getMatchResultNoticeData(match({
+test("active Official Result notice is labelled as declared and retains its decision reason", () => {
+  assert.deepEqual(getMatchResultNoticeData(match({
     status: "completed",
-    goals: [
-      { _id: "goal-1", scoringSeasonTeamRef: "team-a", scorerPlayerRef: null, playerSeasonTeamRef: null, goalType: "normal", createdAt: "2026-12-01T12:00:00.000Z" },
-      { _id: "goal-2", scoringSeasonTeamRef: "team-b", scorerPlayerRef: null, playerSeasonTeamRef: null, goalType: "normal", createdAt: "2026-12-01T12:01:00.000Z" },
-    ],
     resolution: {
       decision: "official_result",
       reason: "Committee confirmed the declared score",
       officialResult: { originalHomeScore: 1, originalAwayScore: 1, homeAdjustment: 1, awayAdjustment: 0, homeScore: 2, awayScore: 1 },
     },
-  }));
-  assert.deepEqual({
-    onFieldScore: notice?.onFieldScore,
-    declaredScore: notice?.declaredScore,
-    officialOutcome: notice?.officialOutcome,
-  }, {
-    onFieldScore: "1 – 1",
-    declaredScore: "2 – 1",
-    officialOutcome: "Home Team Won",
+  })), {
+    title: "Official Result Declared",
+    reason: "Committee confirmed the declared score",
+    kind: "official",
   });
 });
 
-test("Official Result notice displays a zero-zero draw correctly", () => {
+test("Official Result notice does not duplicate timeline score details", () => {
   const notice = getMatchResultNoticeData(match({
     status: "completed",
     resolution: {
@@ -71,23 +62,16 @@ test("Official Result notice displays a zero-zero draw correctly", () => {
       officialResult: { originalHomeScore: 0, originalAwayScore: 0, homeAdjustment: 0, awayAdjustment: 0, homeScore: 0, awayScore: 0 },
     },
   }));
-  assert.deepEqual({
-    onFieldScore: notice?.onFieldScore,
-    declaredScore: notice?.declaredScore,
-    officialOutcome: notice?.officialOutcome,
-  }, {
-    onFieldScore: "0 – 0",
-    declaredScore: "0 – 0",
-    officialOutcome: "Draw",
-  });
+  assert.equal(notice?.title, "Official Result Declared");
+  assert.equal(notice?.reason, "The committee declared a goalless draw");
 });
 
-test("Official Result away win is identified correctly", () => {
+test("Official Result notice keeps the declared-result reason for an away win", () => {
   const notice = getMatchResultNoticeData(match({
     status: "completed",
     resolution: { decision: "official_result", reason: "Away team declared winner", officialResult: { homeScore: 0, awayScore: 1 } },
   }));
-  assert.equal(notice?.officialOutcome, "Away Team Won");
+  assert.equal(notice?.reason, "Away team declared winner");
 });
 
 test("withdrawing an Official Result removes the active declaration from the result notice", () => {
@@ -96,7 +80,7 @@ test("withdrawing an Official Result removes the active declaration from the res
     resolution: { decision: "pending", reason: "Unsafe weather conditions" },
   }));
   assert.equal(notice?.kind, "interruption");
-  assert.equal(notice?.officialOutcome, undefined);
+  assert.equal(notice?.title, "Match Abandoned");
 });
 
 test("Toss reason takes priority over any earlier interruption or official result notice", () => {
