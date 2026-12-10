@@ -180,12 +180,17 @@ test("official results contribute to standings without adding scorer goals and v
     status: "cancelled",
     resolution: { decision: "void", officialResult: null },
   };
+  const reopenedVoidMatch = {
+    ...match("completed", "group", [goal(ids.awaySeasonTeam, ids.awayPlayer, away)]),
+    status: "abandoned",
+    resolution: { decision: "pending", reason: "Void decision was reopened" },
+  };
   const repository = {
     findSeason: async () => season,
     findSeasonTeams: async () => [home, away],
     findGroups: async () => [group],
-    findGroupStandingsMatches: async () => [officialMatch, voidMatch],
-    findMatchesForTopScorers: async () => [officialMatch, voidMatch],
+    findGroupStandingsMatches: async () => [officialMatch, voidMatch, reopenedVoidMatch],
+    findMatchesForTopScorers: async () => [officialMatch, voidMatch, reopenedVoidMatch],
     findSoldLots: async () => [],
     findPlayersByIds: async (playerIds: string[]) => players.filter(player => playerIds.includes(String(player._id))),
   };

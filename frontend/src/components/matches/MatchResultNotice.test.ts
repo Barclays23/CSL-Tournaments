@@ -37,6 +37,19 @@ test("official result reason takes priority over the original interruption reaso
   })), { title: "Official Result · Committee Decision", reason: "Committee verified the score", kind: "official", finalScore: "2 – 1" });
 });
 
+test("Official Result notice shows aggregate score adjustment separately from timed goals", () => {
+  const notice = getMatchResultNoticeData(match({
+    status: "completed",
+    resolution: {
+      decision: "official_result",
+      reason: "Committee confirmed the score adjustment",
+      officialResult: { originalHomeScore: 1, originalAwayScore: 1, homeAdjustment: 2, awayAdjustment: 0, homeScore: 3, awayScore: 1 },
+    },
+  }));
+  assert.equal(notice?.finalScore, "3 – 1");
+  assert.equal(notice?.scoreAdjustmentSummary, "On-field: 1 – 1 · Official Score Adjustment: Home +2, Away +0");
+});
+
 test("Toss reason takes priority over any earlier interruption or official result notice", () => {
   assert.deepEqual(getMatchResultNoticeData(match({
     status: "completed",
