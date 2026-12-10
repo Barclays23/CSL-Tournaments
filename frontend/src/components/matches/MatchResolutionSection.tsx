@@ -111,7 +111,6 @@ export function MatchResolutionSection({ seasonId, match, isAdmin, onMatchUpdate
   const isInterrupted = match.status === "cancelled" || match.status === "abandoned";
   const canDecide = isAdmin && isInterrupted && (!resolution || resolution.decision === "pending");
   const canResume = isAdmin && match.status === "abandoned" && resolution?.decision === "resume" && Boolean(resolution.scheduledAt);
-  const isScheduleDecision = decision === "reschedule" || decision === "resume" || decision === "replay";
 
   useEffect(() => {
     if (!canDecide) return;
@@ -135,6 +134,7 @@ export function MatchResolutionSection({ seasonId, match, isAdmin, onMatchUpdate
   const decision = canDecide && availableDecisions.length > 0 && !selectedAction?.eligible
     ? fallbackDecision ?? decisionState
     : decisionState;
+  const isScheduleDecision = decision === "reschedule" || decision === "resume" || decision === "replay";
 
   if (!isAdmin && !resolution && !isInterrupted) return null;
   if (!isAdmin && !resolution && isInterrupted) return null;
