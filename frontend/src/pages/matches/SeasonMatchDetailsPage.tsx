@@ -192,7 +192,12 @@ export function SeasonMatchDetailsPage(props: {
     && match.phase !== null
     && !match.clock.isRunning
     && !match.clock.clockStartedAt;
-  const canManageGoals = Boolean(canManageActiveSeason && (match.status === "live" || canCorrectInterruptedAttempt));
+  const canManageGoals = Boolean(canManageActiveSeason && (
+    match.status === "live"
+    || canCorrectInterruptedAttempt
+    || (match.status === "cancelled" && match.resolution?.decision === "pending")
+  ));
+  const canAddGoals = Boolean(canManageActiveSeason && (match.status === "live" || canCorrectInterruptedAttempt));
   const canManageCards = Boolean(canManageActiveSeason && (match.status === "live" || canCorrectInterruptedAttempt));
   const canManageShootout =
     canManageActiveSeason &&
@@ -248,8 +253,8 @@ export function SeasonMatchDetailsPage(props: {
   const showEdit = canChangeFixtures && canEditSeasonMatch(match);
 
   const saveGoal = async () => {
-    if (!canManageGoals) {
-      toast.error("Goals can be managed while Live or through an unresolved abandoned-match / Official Result workflow.");
+    if (!canManageGoals || (!editingGoalId && !canAddGoals)) {
+      toast.error("New goals can be added while Live or on an unresolved abandoned attempt. Existing actual goals can be corrected while the match remains eligible for editing.");
       return;
     }
     if (!scoringTeamId || (!goalPlayerId && goalType === "normal")) {
@@ -471,6 +476,7 @@ export function SeasonMatchDetailsPage(props: {
   };
 
   const openGoalDrawer = () => {
+    if (!canAddGoals) return;
     setEditingGoalId(null);
     setGoalTeamId(home.id);
     const initialGoalType = "normal" as const;
@@ -578,6 +584,7 @@ export function SeasonMatchDetailsPage(props: {
         hasPreMatchGoals={hasPreMatchGoals}
         events={events}
         canManageGoals={canManageGoals}
+        canAddGoals={canAddGoals}
         canManageCards={canManageCards}
         canManageShootout={canManageShootout}
         onEditGoal={beginGoalEdit}

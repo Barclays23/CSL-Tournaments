@@ -306,6 +306,7 @@ interface MatchScoreboardProps {
   hasPreMatchGoals: boolean;
   events: MatchEvent[];
   canManageGoals: boolean;
+  canAddGoals: boolean;
   canManageCards: boolean;
   canManageShootout: boolean;
   onEditGoal: (id: string) => void;
@@ -332,6 +333,7 @@ export function MatchScoreboard(props: MatchScoreboardProps) {
     hasPreMatchGoals,
     events,
     canManageGoals,
+    canAddGoals,
     canManageCards,
     canManageShootout,
     onEditGoal,
@@ -566,7 +568,7 @@ export function MatchScoreboard(props: MatchScoreboardProps) {
             {canManageEvents ? (
               // 2 equal full-width buttons on phones, right-aligned compact buttons on wider cards
               <div className="mb-3 grid grid-cols-2 gap-2 @sm:mb-4 @sm:flex @sm:justify-end *:w-full @sm:*:w-auto">
-                {canManageGoals ? <Button size="sm" onClick={onAddGoal}>Add goal</Button> : null}
+                {canAddGoals ? <Button size="sm" onClick={onAddGoal}>Add goal</Button> : null}
                 {canManageCards ? <Button size="sm" variant="surface" onClick={onAddCard}>Add card</Button> : null}
               </div>
             ) : null}

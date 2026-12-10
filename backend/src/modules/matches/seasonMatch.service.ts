@@ -1767,7 +1767,10 @@ export class SeasonMatchService implements ISeasonMatchService {
       throw new AppError("Completed match events are read-only.", 409, "MATCH_TERMINAL");
     }
     if (match.status === "cancelled" && pendingDecision) {
-      throw new AppError("Cancelled matches awaiting an Official Result are read-only in the goal timeline. Enter any score adjustment in the Official Result form.", 409, "MATCH_GOAL_MANAGEMENT_NOT_ALLOWED");
+      if (operation === "create") {
+        throw new AppError("Cancelled matches awaiting an Official Result cannot receive new goal events. Enter any score adjustment in the Official Result form.", 409, "MATCH_GOAL_MANAGEMENT_NOT_ALLOWED");
+      }
+      return;
     }
     if (match.status !== "live" && !canCorrectAbandoned) {
       throw new AppError(

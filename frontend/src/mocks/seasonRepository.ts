@@ -3815,7 +3815,8 @@ export const seasonPreviewRepository = {
     );
     if (!match) return fail(404, "Season fixture not found");
     assertMockGroupStageOpen(db, match);
-    assertLiveMatch(match);
+    const canCorrectCancelledMatch = match.status === "cancelled" && match.resolution?.decision === "pending";
+    if (!canCorrectCancelledMatch) assertLiveMatch(match);
     if (input.goalType === "committee_decision") fail(409, "Historical Committee Decision goal events are read-only. Use the Official Score Adjustment when announcing a result.", "HISTORICAL_COMMITTEE_GOAL_READ_ONLY");
     const index = match.goals.findIndex((goal) => goal._id === goalId);
     if (index < 0) return fail(404, "Goal not found");
@@ -3899,7 +3900,8 @@ export const seasonPreviewRepository = {
     );
     if (!match) return fail(404, "Season fixture not found");
     assertMockGroupStageOpen(db, match);
-    assertLiveMatch(match);
+    const canCorrectCancelledMatch = match.status === "cancelled" && match.resolution?.decision === "pending";
+    if (!canCorrectCancelledMatch) assertLiveMatch(match);
     const index = match.goals.findIndex((goal) => goal._id === goalId);
     if (index < 0) return fail(404, "Goal not found");
     if (match.goals[index].goalType === "committee_decision") fail(409, "Historical Committee Decision goal events are read-only and must remain preserved.", "HISTORICAL_COMMITTEE_GOAL_READ_ONLY");

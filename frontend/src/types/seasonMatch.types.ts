@@ -294,6 +294,16 @@ export interface MatchPhaseCorrectionWrite {
 
 export type MatchResolutionDecision =
   "pending" | "reschedule" | "resume" | "replay" | "official_result" | "void";
+export interface SeasonMatchOfficialResult {
+  /** Final official score; stable fields retained for existing consumers. */
+  homeScore: number;
+  awayScore: number;
+  /** Optional fields preserve compatibility with Official Results saved before score adjustments existed. */
+  originalHomeScore?: number;
+  originalAwayScore?: number;
+  homeAdjustment?: number;
+  awayAdjustment?: number;
+}
 export interface SeasonMatchResolution {
   decision: MatchResolutionDecision;
   reason: string;
