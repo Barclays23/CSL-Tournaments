@@ -51,7 +51,7 @@ const goalSchema = new Schema<SeasonGoalFields>(
       ref: "SeasonTeam",
       default: null,
     },
-    goalType: { type: String, enum: ["normal", "own_goal", "committee_decision"], required: true },
+    goalType: { type: String, enum: ["normal", "own_goal"], required: true },
     ...eventTimingFields,
   },
   { timestamps: { createdAt: true, updatedAt: false } },
@@ -531,7 +531,7 @@ const eventAuditValueSchema = new Schema(
     },
     goalType: {
       type: String,
-      enum: ["normal", "own_goal", "committee_decision"],
+      enum: ["normal", "own_goal"],
       default: undefined,
     },
     seasonTeamRef: {

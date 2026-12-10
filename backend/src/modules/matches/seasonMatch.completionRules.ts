@@ -21,11 +21,8 @@ function invalidScore(message: string): never {
   throw new AppError(message, 422, "MATCH_SCORE_INVALID", { goals: message });
 }
 
-/**
- * Derives the score from persisted goal events. Historical committee-decision
- * records remain part of the legacy score, but are excluded from on-field score.
- */
-function deriveMatchScoreForGoals(match: MatchCompletionInput, includeCommitteeDecisions: boolean): MatchScore {
+/** Derives the normal-time score from persisted on-field goal events. */
+function deriveMatchScoreForGoals(match: MatchCompletionInput): MatchScore {
   const homeId = referenceId(match.homeSeasonTeamRef);
   const awayId = referenceId(match.awaySeasonTeamRef);
 
@@ -81,13 +78,6 @@ function deriveMatchScoreForGoals(match: MatchCompletionInput, includeCommitteeD
           "Own-goal record " + (index + 1) + " must identify a player from the opposing team.",
         );
       }
-    } else if (goal.goalType === "committee_decision") {
-      if (scorerId || playerTeamId) {
-        invalidScore(
-          "Historical committee-decision goals must not reference an individual player.",
-        );
-      }
-      if (!includeCommitteeDecisions) continue;
     } else {
       invalidScore("Goal record " + (index + 1) + " has an unsupported goal type.");
     }
@@ -100,11 +90,11 @@ function deriveMatchScoreForGoals(match: MatchCompletionInput, includeCommitteeD
 }
 
 export function deriveMatchScore(match: MatchCompletionInput): MatchScore {
-  return deriveMatchScoreForGoals(match, true);
+  return deriveMatchScoreForGoals(match);
 }
 
 export function deriveOnFieldMatchScore(match: MatchCompletionInput): MatchScore {
-  return deriveMatchScoreForGoals(match, false);
+  return deriveMatchScoreForGoals(match);
 }
 
 export interface OfficialScoreAdjustmentResult extends MatchScore {
@@ -275,10 +265,10 @@ export function calculateCompletedMatchWinner(
         throw new AppError("The saved Official Result score does not match its preserved on-field score and adjustments.", 409, "OFFICIAL_RESULT_SCORE_MISMATCH");
       }
     } else {
-      // Legacy Official Results stored only the final score; their historical
-      // committee_decision goal records remain part of the compatibility score.
-      const legacyScore = deriveMatchScore(match);
-      if (official.homeScore !== legacyScore.homeScore || official.awayScore !== legacyScore.awayScore) {
+      // Previously saved Official Results without a breakdown are checked against
+      // the preserved on-field goal events; no synthetic events are counted.
+      const savedScore = deriveMatchScore(match);
+      if (official.homeScore !== savedScore.homeScore || official.awayScore !== savedScore.awayScore) {
         throw new AppError("The saved Official Result score does not match the preserved match goal events.", 409, "OFFICIAL_RESULT_SCORE_MISMATCH");
       }
     }

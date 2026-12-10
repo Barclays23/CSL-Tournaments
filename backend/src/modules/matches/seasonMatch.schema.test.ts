@@ -272,14 +272,7 @@ test("season match update schema rejects empty and inconsistent updates", () => 
 });
 
 
-test("new goal events reject Committee Decision while Official Result accepts only non-negative whole-number adjustments", () => {
-  const historicalGoal = {
-    scoringSeasonTeamRef: objectId,
-    scorerPlayerRef: null,
-    goalType: "committee_decision",
-  };
-  assert.equal(seasonGoalSchema.safeParse(historicalGoal).success, false);
-
+test("Official Result accepts only non-negative whole-number adjustments", () => {
   const validDecision = resolveSeasonMatchSchema.safeParse({
     decision: "official_result",
     reason: "Committee verified the final official score",
