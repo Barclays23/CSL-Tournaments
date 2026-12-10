@@ -91,6 +91,34 @@ test("frontend declared-score preview calculates the existing score-entry exampl
   }
 });
 
+test("Official Match Decision identifies home and away wins from the declared score", () => {
+  const cases = [
+    { homeScore: 2, awayScore: 1, outcome: "Home Team Won" as const },
+    { homeScore: 1, awayScore: 2, outcome: "Away Team Won" as const },
+  ];
+  for (const result of cases) {
+    const match = matchFixture({
+      goals: [event("home")] as unknown as SeasonMatch["goals"],
+      resolution: {
+        decision: "official_result",
+        reason: "The officials declared the final result",
+        decidedAt: "2026-12-01T12:00:00.000Z",
+        decidedBy: "admin-1",
+        officialResult: {
+          originalHomeScore: 1,
+          originalAwayScore: 0,
+          homeAdjustment: result.homeScore - 1,
+          awayAdjustment: result.awayScore,
+          homeScore: result.homeScore,
+          awayScore: result.awayScore,
+        },
+        scheduledAt: null,
+      },
+    });
+    assert.equal(getOfficialMatchDecisionSummary(match)?.outcome, result.outcome);
+  }
+});
+
 test("zero-zero declared score is shown as a draw", () => {
   const match = matchFixture({
     resolution: {
