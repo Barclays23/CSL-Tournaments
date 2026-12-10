@@ -7,7 +7,7 @@ import {
   tieBreakingRulesUpdateSchema, matchStatusActionSchema, actualKickoffCorrectionSchema,
   matchClockCorrectionSchema, matchShootoutUpdateSchema, matchPhaseTransitionSchema,
   matchPhaseCorrectionSchema,
-  matchEventDeleteSchema, pauseMatchClockSchema, undoAccidentalStartSchema, resolveSeasonMatchSchema, decideMatchByTossSchema, reopenOfficialResultSchema,
+  matchEventDeleteSchema, pauseMatchClockSchema, undoAccidentalStartSchema, resolveSeasonMatchSchema, decideMatchByTossSchema, reopenOfficialResultSchema, reopenVoidedMatchSchema,
 } from "./seasonMatch.schema.js";
 import type { ISeasonMatchService } from "./seasonMatch.interfaces.js";
 
@@ -94,6 +94,12 @@ export class SeasonMatchController {
     try {
       const input = reopenOfficialResultSchema.parse(req.body);
       res.status(200).json(ApiResponse.success("Official Result reopened", await this.service.reopenOfficialResult(this.matchId(req), input, this.actor(req))));
+    } catch (error) { next(error); }
+  };
+  reopenVoidedMatch = async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const input = reopenVoidedMatchSchema.parse(req.body);
+      res.status(200).json(ApiResponse.success("Voided Match reopened", await this.service.reopenVoidedMatch(this.matchId(req), input, this.actor(req))));
     } catch (error) { next(error); }
   };
   resolve = async (req: Request, res: Response, next: NextFunction) => {

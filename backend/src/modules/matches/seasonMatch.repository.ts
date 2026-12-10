@@ -665,6 +665,133 @@ export class SeasonMatchRepository {
     }, true, false);
   }
 
+  async reopenVoidedMatch(
+    id: string,
+    expectedUpdatedAt: Date,
+    reason: string,
+    actor: Types.ObjectId,
+    reopenedAt: Date,
+    auditEntry: MatchAuditHistoryEntry,
+  ): Promise<SeasonMatchEntity | null> {
+    const existing = await SeasonMatchModel.findById(id).select("seasonRef").lean<{ seasonRef: Types.ObjectId }>().exec();
+    if (!existing) return null;
+    return this.withSeasonWriteLock(String(existing.seasonRef), async (session) => {
+      await this.assertGroupStageOpen(session, existing.seasonRef, id);
+      const current = await SeasonMatchModel.findOne({
+        _id: new Types.ObjectId(id),
+        seasonRef: existing.seasonRef,
+        stage: "group",
+        status: { $in: ["cancelled", "abandoned"] },
+        updatedAt: expectedUpdatedAt,
+        "resolution.decision": "void",
+      }).session(session).lean<SeasonMatchEntity>().exec();
+      if (!current) {
+        const latest = await SeasonMatchModel.findById(id).session(session).select("status resolution.decision updatedAt").lean().exec();
+        if (!latest) return null;
+        throw new AppError("This Voided Match changed while reopening was being prepared. Refresh and try again.", 409, "VOID_REOPEN_CONFLICT");
+      }
+      const decision = current.resolution;
+      if (!decision?.decidedAt || !decision.decidedBy || decision.officialResult || current.winnerSeasonTeamRef || current.tossDecision) {
+        throw new AppError("The saved Void decision is incomplete or conflicts with a match winner. Reopening was blocked.", 409, "VOID_REOPEN_HISTORY_MISSING");
+      }
+      const interruption = current.resolutionHistory?.at(-1);
+      const lastAudit = current.auditHistory?.at(-1);
+      const previousSnapshot = lastAudit?.previousValue;
+      const nextSnapshot = lastAudit?.newValue;
+      const sameClock = (left: MatchAuditHistoryEntry["previousValue"]["clock"], right: MatchAuditHistoryEntry["newValue"]["clock"]) => Boolean(
+        left && right
+        && left.isRunning === right.isRunning
+        && (left.clockStartedAt?.getTime() ?? null) === (right.clockStartedAt?.getTime() ?? null)
+        && left.periodElapsedSecondsByPeriod.firstHalf === right.periodElapsedSecondsByPeriod.firstHalf
+        && left.periodElapsedSecondsByPeriod.secondHalf === right.periodElapsedSecondsByPeriod.secondHalf
+        && left.periodElapsedSecondsByPeriod.extraTimeFirstHalf === right.periodElapsedSecondsByPeriod.extraTimeFirstHalf
+        && left.periodElapsedSecondsByPeriod.extraTimeSecondHalf === right.periodElapsedSecondsByPeriod.extraTimeSecondHalf,
+      );
+      if (
+        !interruption
+        || interruption.status !== current.status
+        || lastAudit?.action !== "status_change"
+        || lastAudit.reason !== decision.reason
+        || previousSnapshot?.status !== current.status
+        || nextSnapshot?.status !== current.status
+        || previousSnapshot.phase !== nextSnapshot.phase
+        || (previousSnapshot.actualStartedAt?.getTime() ?? null) !== (nextSnapshot.actualStartedAt?.getTime() ?? null)
+        || !sameClock(previousSnapshot.clock, nextSnapshot.clock)
+        || !previousSnapshot.clock
+        || previousSnapshot.actualStartedAt === undefined
+        || current.phase !== nextSnapshot.phase
+        || (current.actualStartedAt?.getTime() ?? null) !== (nextSnapshot.actualStartedAt?.getTime() ?? null)
+        || !sameClock(current.clock, nextSnapshot.clock)
+      ) {
+        throw new AppError("The original interrupted match state cannot be verified from its Void audit history. Reopening was blocked to protect the fixture.", 409, "VOID_REOPEN_HISTORY_MISSING");
+      }
+      const laterEvent = current.eventAuditHistory?.some((entry) => entry.timestamp.getTime() > lastAudit.timestamp.getTime());
+      const laterCorrection = current.correctionHistory?.some((entry) => entry.correctedAt.getTime() > lastAudit.timestamp.getTime());
+      if (laterEvent || laterCorrection) {
+        throw new AppError("Match events or corrections changed after the Void decision. Review the event audit trail before reopening this fixture.", 409, "VOID_REOPEN_MATCH_CHANGED_AFTER_DECISION");
+      }
+
+      const participantIds = [current.homeSeasonTeamRef, current.awaySeasonTeamRef];
+      const [teams, dependentFixture, awards] = await Promise.all([
+        SeasonTeamModel.find({ _id: { $in: participantIds }, seasonRef: existing.seasonRef }).select("_id status").session(session).lean<Array<{ _id: Types.ObjectId; status: string }>>().exec(),
+        SeasonMatchModel.findOne({
+          seasonRef: existing.seasonRef,
+          _id: { $ne: current._id },
+          stage: { $ne: "group" },
+          $or: [
+            { homeSeasonTeamRef: { $in: participantIds } },
+            { awaySeasonTeamRef: { $in: participantIds } },
+          ],
+        }).select("_id matchNumber stage").session(session).lean<{ _id: Types.ObjectId; matchNumber: number; stage: string } | null>().exec(),
+        SeasonAwardModel.countDocuments({
+          seasonRef: existing.seasonRef,
+          awardType: { $in: ["champions", "runner_up"] },
+          "recipients.seasonTeamRef": { $in: participantIds },
+        }).session(session).exec(),
+      ]);
+      if (teams.length !== 2 || teams.some((team) => team.status !== "active" && team.status !== "registered")) {
+        throw new AppError("A participating SeasonTeam has been eliminated, withdrawn or otherwise changed. Reopening will not restore or overwrite team participation state.", 409, "VOID_REOPEN_PARTICIPATION_CONFLICT");
+      }
+      if (dependentFixture) {
+        throw new AppError("This group fixture cannot be reopened because a knockout fixture already uses one of its teams. Use the existing group-stage rollback workflow and remove dependent knockout fixtures before reopening it.", 409, "VOID_REOPEN_AFFECTS_DOWNSTREAM_FIXTURES");
+      }
+      if (awards > 0) {
+        throw new AppError("This fixture cannot be reopened while Champion or Runner-up awards are assigned to its participating teams. Reassign those awards first.", 409, "VOID_REOPEN_AWARD_CONFLICT");
+      }
+
+      const seasonLock = await SeasonModel.updateOne(
+        { _id: existing.seasonRef, status: "active", isGroupStageCompleted: { $ne: true } },
+        { $inc: { matchOperationRevision: 1 } },
+        { session },
+      ).exec();
+      if (seasonLock.matchedCount !== 1) {
+        throw new AppError("The group stage is finalized or the Season is no longer Active. Reopen the group stage through its safe rollback workflow before reopening this Voided Match.", 409, "GROUP_STAGE_ALREADY_COMPLETED");
+      }
+
+      const saved = await SeasonMatchModel.findOneAndUpdate(
+        { _id: current._id, seasonRef: existing.seasonRef, stage: "group", status: current.status, updatedAt: expectedUpdatedAt, "resolution.decision": "void" },
+        {
+          $set: {
+            status: interruption.status,
+            phase: previousSnapshot.phase ?? null,
+            actualStartedAt: previousSnapshot.actualStartedAt,
+            clock: previousSnapshot.clock,
+            penaltyShootout: previousSnapshot.penaltyShootout ?? null,
+            winnerSeasonTeamRef: null,
+            resolution: { decision: "pending", reason: interruption.reason, decidedAt: null, decidedBy: null, officialResult: null, scheduledAt: null },
+          },
+          $push: {
+            auditHistory: auditEntry,
+            voidReopenHistory: { previousDecision: { reason: decision.reason, decidedAt: decision.decidedAt, decidedBy: decision.decidedBy }, reason, reopenedAt, reopenedBy: actor },
+          },
+        },
+        { session, returnDocument: "after", runValidators: true },
+      ).lean<SeasonMatchEntity>().exec();
+      if (!saved) throw new AppError("This Voided Match changed while reopening was being saved. Refresh and try again.", 409, "VOID_REOPEN_CONFLICT");
+      return saved;
+    }, true, false);
+  }
+
   async correctCompletedMatch(id: string, expectedUpdatedAt: Date, goals: SeasonMatchFields["goals"], cards: NonNullable<SeasonMatchFields["cards"]>, penaltyShootout: SeasonMatchFields["penaltyShootout"], winnerSeasonTeamRef: Types.ObjectId | null, historyEntry: import("./seasonMatch.types.js").SeasonMatchCorrectionHistoryEntry, auditEntry?: MatchAuditHistoryEntry, eventAuditEntries: MatchEventAuditHistoryEntry[] = []): Promise<SeasonMatchEntity | null> {
     const existing = await SeasonMatchModel.findById(id).select("seasonRef").lean<{ seasonRef: Types.ObjectId }>().exec();
     if (!existing) return null;

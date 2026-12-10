@@ -180,12 +180,17 @@ test("official results contribute to standings without adding scorer goals and v
     status: "cancelled",
     resolution: { decision: "void", officialResult: null },
   };
+  const reopenedVoidMatch = {
+    ...match("completed", "group", [goal(ids.awaySeasonTeam, ids.awayPlayer, away)]),
+    status: "abandoned",
+    resolution: { decision: "pending", reason: "Void decision was reopened" },
+  };
   const repository = {
     findSeason: async () => season,
     findSeasonTeams: async () => [home, away],
     findGroups: async () => [group],
-    findGroupStandingsMatches: async () => [officialMatch, voidMatch],
-    findMatchesForTopScorers: async () => [officialMatch, voidMatch],
+    findGroupStandingsMatches: async () => [officialMatch, voidMatch, reopenedVoidMatch],
+    findMatchesForTopScorers: async () => [officialMatch, voidMatch, reopenedVoidMatch],
     findSoldLots: async () => [],
     findPlayersByIds: async (playerIds: string[]) => players.filter(player => playerIds.includes(String(player._id))),
   };
@@ -203,4 +208,55 @@ test("official results contribute to standings without adding scorer goals and v
   assert.equal(scorers.items.length, 1);
   assert.equal(scorers.items[0].player._id, ids.homePlayer);
   assert.equal(scorers.items[0].goals, 1);
+});
+
+
+test("Official Score Adjustments count toward standings and draw points without becoming player goals", async () => {
+  const officialDraw = {
+    ...match("completed", "group", []),
+    status: "abandoned",
+    resolution: {
+      decision: "official_result",
+      officialResult: {
+        originalHomeScore: 0,
+        originalAwayScore: 0,
+        homeAdjustment: 2,
+        awayAdjustment: 2,
+        homeScore: 2,
+        awayScore: 2,
+      },
+    },
+  };
+  const voidMatch = {
+    ...match("completed", "group", [goal(ids.homeSeasonTeam, ids.homePlayer, home)]),
+    status: "cancelled",
+    resolution: { decision: "void", officialResult: null },
+  };
+  const reopenedVoidMatch = {
+    ...match("completed", "group", [goal(ids.awaySeasonTeam, ids.awayPlayer, away)]),
+    status: "abandoned",
+    resolution: { decision: "pending", reason: "Void decision was reopened" },
+  };
+  const repository = {
+    findSeason: async () => season,
+    findSeasonTeams: async () => [home, away],
+    findGroups: async () => [group],
+    findGroupStandingsMatches: async () => [officialDraw, voidMatch, reopenedVoidMatch],
+    findMatchesForTopScorers: async () => [officialDraw, voidMatch, reopenedVoidMatch],
+    findSoldLots: async () => [],
+    findPlayersByIds: async (playerIds: string[]) => players.filter(player => playerIds.includes(String(player._id))),
+  };
+  const statistics = new SeasonStatisticsService(repository as unknown as SeasonStatisticsRepository);
+  const standings = await statistics.getStandings(ids.season);
+  const homeRow = standings.groups[0].rows.find(row => row.team.teamId === ids.homeTeam)!;
+  const awayRow = standings.groups[0].rows.find(row => row.team.teamId === ids.awayTeam)!;
+  for (const row of [homeRow, awayRow]) {
+    assert.equal(row.played, 1);
+    assert.equal(row.goalsScored, 2);
+    assert.equal(row.goalsConceded, 2);
+    assert.equal(row.goalDifference, 0);
+    assert.equal(row.points, 1);
+  }
+  const scorers = await statistics.getTopScorers(ids.season);
+  assert.equal(scorers.items.length, 0);
 });

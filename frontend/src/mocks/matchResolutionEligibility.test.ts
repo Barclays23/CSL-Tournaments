@@ -74,3 +74,21 @@ test("legacy committee goals make Official Result the only resolution option and
   assert.equal(result.actions.filter((item) => item.decision !== "official_result").every((item) => !item.eligible), true);
   assert.equal(result.toss.eligible, false);
 });
+
+
+test("mock does not allow a second Void decision after the same fixture has been reopened", () => {
+  const result = getMockMatchResolutionEligibility(fixture({
+    stage: "group",
+    status: "abandoned",
+    voidReopenHistory: [{
+      previousDecision: { reason: "Fixture not required", decidedAt: "2026-12-01T12:00:00.000Z", decidedBy: "admin-1" },
+      reason: "Schedule requires the fixture",
+      reopenedAt: "2026-12-02T12:00:00.000Z",
+      reopenedBy: "admin-2",
+    }],
+  }), score);
+  const voidAction = result.actions.find(item => item.decision === "void");
+  assert.equal(voidAction?.eligible, false);
+  assert.equal(voidAction?.errorCode, "MATCH_VOID_REOPENED_NOT_ALLOWED");
+  assert.match(voidAction?.reason ?? "", /Reschedule, Resume, Replay or Official Result/);
+});

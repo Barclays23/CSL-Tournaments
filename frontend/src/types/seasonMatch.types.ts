@@ -215,7 +215,8 @@ export type MatchAuditAction =
   | "shootout_update"
   | "completed_match_correction"
   | "toss_decision"
-  | "official_result_reopened";
+  | "official_result_reopened"
+  | "void_reopened";
 
 export interface MatchAuditSnapshot {
   status?: SeasonMatchStatus;
@@ -375,6 +376,7 @@ export interface SeasonMatchTossDecision {
   decidedBy: string;
 }
 export interface ReopenOfficialResultWrite { reason: string; }
+export type ReopenVoidedMatchWrite = ReopenOfficialResultWrite;
 export interface DecideMatchByTossWrite {
   winnerSeasonTeamRef: string;
   reason: string;
@@ -382,6 +384,12 @@ export interface DecideMatchByTossWrite {
 
 export interface SeasonMatchOfficialResultReopenHistoryEntry {
   previousDecision: { reason: string; decidedAt: string; decidedBy: string; officialResult: SeasonMatchOfficialResult };
+  reason: string;
+  reopenedAt: string;
+  reopenedBy: string;
+}
+export interface SeasonMatchVoidReopenHistoryEntry {
+  previousDecision: { reason: string; decidedAt: string; decidedBy: string };
   reason: string;
   reopenedAt: string;
   reopenedBy: string;
@@ -412,6 +420,7 @@ export interface SeasonMatch {
   }>;
   resolution: SeasonMatchResolution | null;
   officialResultReopenHistory?: SeasonMatchOfficialResultReopenHistoryEntry[];
+  voidReopenHistory?: SeasonMatchVoidReopenHistoryEntry[];
   tossDecision?: SeasonMatchTossDecision | null;
   tossEligible?: boolean;
   resolutionEligibility?: SeasonMatchResolutionEligibility;

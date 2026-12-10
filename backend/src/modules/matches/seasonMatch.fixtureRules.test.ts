@@ -15,6 +15,11 @@ test("allows only reversed home and away return fixture in another round", () =>
 test("blocks a third meeting in a home and away season", () => {
   assert.equal(getPairFixtureError([fixture(1,"A","B","1"),fixture(2,"B","A","2")],3,"A","B",true),"PAIR_FIXTURE_LIMIT");
 });
+test("a voided fixture continues to reserve its original team pair and round", () => {
+  const existingVoidedFixture = fixture(1, "A", "B", "voided-match-id");
+  assert.equal(getPairFixtureError([existingVoidedFixture], 1, "A", "B", false), "DUPLICATE_PAIR_IN_ROUND");
+  assert.equal(getPairFixtureError([existingVoidedFixture], 2, "B", "A", false), "DUPLICATE_TEAM_PAIR");
+});
 test("editing ignores the current fixture when validating its pair", () => {
   assert.equal(getPairFixtureError([fixture(1,"A","B","1")],1,"A","B",false,"1"),null);
 });

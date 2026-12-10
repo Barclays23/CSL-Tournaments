@@ -5,7 +5,7 @@ import type { SeasonMatchFields } from "./seasonMatch.types.js";
 
 function fixture(overrides: Partial<Pick<SeasonMatchFields,
   | "status" | "stage" | "actualStartedAt" | "phase" | "clock" | "tieBreakingRules"
-  | "penaltyShootout" | "goals" | "winnerSeasonTeamRef" | "resolution" | "tossDecision"
+  | "penaltyShootout" | "goals" | "winnerSeasonTeamRef" | "resolution" | "tossDecision" | "voidReopenHistory"
 >> = {}) {
   return {
     status: "abandoned" as const,
@@ -61,6 +61,9 @@ test("A running or not fully stopped clock blocks Resume and Replay", () => {
 test("Void is available only for group fixtures", () => {
   assert.equal(option(fixture({ stage: "group" }), "void").eligible, true);
   assert.equal(option(fixture({ stage: "final" }), "void").eligible, false);
+  const reopened = fixture({ voidReopenHistory: [{ reason: "Reopening reason" }] as never });
+  assert.equal(option(reopened, "void").eligible, false);
+  assert.match(option(reopened, "void").reason ?? "", /Reschedule, Resume, Replay or Official Result/);
 });
 
 test("legacy committee-decision goal records permit only Official Result", () => {

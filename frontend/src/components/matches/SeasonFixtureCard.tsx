@@ -143,34 +143,44 @@ export function SeasonFixtureCard({
 }) {
   const home = teamDetails(match.homeSeasonTeamRef);
   const away = teamDetails(match.awaySeasonTeamRef);
-  const homeScore = match.goals.filter(
-    (goal) => refId(goal.scoringSeasonTeamRef) === home.id,
-  ).length;
-  const awayScore = match.goals.filter(
-    (goal) => refId(goal.scoringSeasonTeamRef) === away.id,
-  ).length;
-  const showScore =
+  const officialResult = match.resolution?.decision === "official_result"
+    ? match.resolution.officialResult
+    : null;
+  const isVoided = match.resolution?.decision === "void";
+  const homeScore = isVoided
+    ? 0
+    : officialResult?.homeScore ?? match.goals.filter(
+        (goal) => refId(goal.scoringSeasonTeamRef) === home.id,
+      ).length;
+  const awayScore = isVoided
+    ? 0
+    : officialResult?.awayScore ?? match.goals.filter(
+        (goal) => refId(goal.scoringSeasonTeamRef) === away.id,
+      ).length;
+  const showScore = !isVoided && (
     match.status === "live" ||
     match.status === "completed" ||
-    (match.status !== "scheduled" && match.goals.length > 0);
+    Boolean(officialResult) ||
+    (match.status !== "scheduled" && match.goals.length > 0)
+  );
 
   // Display-only winner highlight.
   const pens = match.penaltyShootout;
-  const decided = match.status === "completed";
-  const homeWins =
-    decided &&
-    (homeScore > awayScore ||
-      (homeScore === awayScore &&
-        !!pens &&
-        pens.homeTeamScore > pens.awayTeamScore));
-  const awayWins =
-    decided &&
-    (awayScore > homeScore ||
-      (homeScore === awayScore &&
-        !!pens &&
-        pens.awayTeamScore > pens.homeTeamScore));
+  const resolvedWinnerId = refId(match.winnerSeasonTeamRef);
+  const decided = match.status === "completed" || Boolean(officialResult);
+  const homeWins = decided && (resolvedWinnerId
+    ? resolvedWinnerId === home.id
+    : homeScore > awayScore || (
+        homeScore === awayScore && !!pens && pens.homeTeamScore > pens.awayTeamScore
+      ));
+  const awayWins = decided && (resolvedWinnerId
+    ? resolvedWinnerId === away.id
+    : awayScore > homeScore || (
+        homeScore === awayScore && !!pens && pens.awayTeamScore > pens.homeTeamScore
+      ));
 
-  const tone = STATUS_TONE[match.status] ?? "primary";
+  const tone: Tone = officialResult ? "gold" : STATUS_TONE[match.status] ?? "primary";
+  const statusLabel = officialResult ? "Official Result" : isVoided ? "Voided" : STATUS_LABEL[match.status];
   const t = TONES[tone];
 
   return (
@@ -210,7 +220,7 @@ export function SeasonFixtureCard({
                 className={`relative inline-flex h-2 w-2 rounded-full ${t.dot}`}
               />
             </span>
-            {STATUS_LABEL[match.status]}
+            {statusLabel}
           </span>
         </div>
 

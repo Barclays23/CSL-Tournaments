@@ -37,6 +37,7 @@ export interface MatchResolutionRulesInput {
   winnerSeasonTeamRef: unknown;
   resolution?: SeasonMatchResolution | null;
   tossDecision?: unknown;
+  voidReopenHistory?: ReadonlyArray<unknown>;
 }
 
 const ACTIONS: MatchResolutionAction[] = ["reschedule", "resume", "replay", "official_result", "void"];
@@ -103,6 +104,9 @@ export function getMatchResolutionEligibility(
       case "official_result":
         return action(decision, true);
       case "void":
+        if (match.voidReopenHistory?.length) {
+          return action(decision, false, "This fixture was already voided and reopened. Choose Reschedule, Resume, Replay or Official Result instead.", "MATCH_VOID_REOPENED_NOT_ALLOWED");
+        }
         return match.stage === "group"
           ? action(decision, true)
           : action(decision, false, "Void is available only for group-stage fixtures. Knockout fixtures must remain in the progression system.", "MATCH_VOID_NOT_ALLOWED");

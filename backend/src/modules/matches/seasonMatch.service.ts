@@ -610,6 +610,91 @@ export class SeasonMatchService implements ISeasonMatchService {
     return this.map(populated);
   }
 
+  async reopenVoidedMatch(
+    id: string,
+    input: import("./seasonMatch.dto.js").ReopenVoidedMatchDto,
+    actor?: string,
+  ): Promise<SeasonMatchResponseDto> {
+    this.id(id, "match");
+    const match = await this.getExisting(id);
+    await this.requireWritableSeason(match);
+    if (match.stage !== "group" || (match.status !== "cancelled" && match.status !== "abandoned") || match.resolution?.decision !== "void") {
+      throw new AppError("Only a group-stage Cancelled or Abandoned fixture with a recorded Void decision can be reopened.", 409, "VOID_REOPEN_NOT_ALLOWED");
+    }
+    const reason = input.reason.trim();
+    if (reason.length < 3 || reason.length > 1000) {
+      throw new AppError("Enter a reopening reason between 3 and 1000 characters.", 422, "VOID_REOPEN_REASON_REQUIRED", { reason: "A reopening reason is required" });
+    }
+    const actorRef = this.requireActor(actor);
+    const season = await this._seasonMatchRepo.findSeason(String(match.seasonRef));
+    if (!season) throw new AppError("Season not found.", 404, "SEASON_NOT_FOUND");
+    if (season.isGroupStageCompleted === true) {
+      throw new AppError("The group stage is finalized. Reopen the group stage through its safe rollback workflow first. That workflow will block while knockout fixtures exist; remove dependent knockout fixtures before retrying.", 409, "GROUP_STAGE_ALREADY_COMPLETED");
+    }
+    const decision = match.resolution;
+    if (!decision.decidedAt || !decision.decidedBy || decision.officialResult || match.winnerSeasonTeamRef || match.tossDecision) {
+      throw new AppError("The saved Void decision is incomplete or conflicts with a match winner. Reopening was blocked.", 409, "VOID_REOPEN_HISTORY_MISSING");
+    }
+    const interruption = match.resolutionHistory?.at(-1);
+    const lastAudit = match.auditHistory?.at(-1);
+    const previousSnapshot = lastAudit?.previousValue;
+    const nextSnapshot = lastAudit?.newValue;
+    const sameClock = (left: MatchAuditSnapshot | undefined, right: MatchAuditSnapshot | undefined): boolean => Boolean(
+      left?.clock && right?.clock
+      && left.clock.isRunning === right.clock.isRunning
+      && (left.clock.clockStartedAt?.getTime() ?? null) === (right.clock.clockStartedAt?.getTime() ?? null)
+      && left.clock.periodElapsedSecondsByPeriod.firstHalf === right.clock.periodElapsedSecondsByPeriod.firstHalf
+      && left.clock.periodElapsedSecondsByPeriod.secondHalf === right.clock.periodElapsedSecondsByPeriod.secondHalf
+      && left.clock.periodElapsedSecondsByPeriod.extraTimeFirstHalf === right.clock.periodElapsedSecondsByPeriod.extraTimeFirstHalf
+      && left.clock.periodElapsedSecondsByPeriod.extraTimeSecondHalf === right.clock.periodElapsedSecondsByPeriod.extraTimeSecondHalf,
+    );
+    if (
+      !interruption
+      || interruption.status !== match.status
+      || lastAudit?.action !== "status_change"
+      || lastAudit.reason !== decision.reason
+      || previousSnapshot?.status !== match.status
+      || nextSnapshot?.status !== match.status
+      || previousSnapshot.phase !== nextSnapshot.phase
+      || (previousSnapshot.actualStartedAt?.getTime() ?? null) !== (nextSnapshot.actualStartedAt?.getTime() ?? null)
+      || !sameClock(previousSnapshot, nextSnapshot)
+      || !previousSnapshot.clock
+      || previousSnapshot.actualStartedAt === undefined
+      || match.phase !== nextSnapshot.phase
+      || (match.actualStartedAt?.getTime() ?? null) !== (nextSnapshot.actualStartedAt?.getTime() ?? null)
+      || !sameClock(this.auditSnapshot(match), nextSnapshot)
+      || match.eventAuditHistory?.some((entry) => entry.timestamp.getTime() > lastAudit.timestamp.getTime())
+      || match.correctionHistory?.some((entry) => entry.correctedAt.getTime() > lastAudit.timestamp.getTime())
+    ) {
+      throw new AppError("The original interrupted match state cannot be verified from the Void audit history. Reopening was blocked to protect the fixture.", 409, "VOID_REOPEN_HISTORY_MISSING");
+    }
+    const reopenedAt = new Date();
+    const pendingResolution = { decision: "pending" as const, reason: interruption.reason, decidedAt: null, decidedBy: null, officialResult: null, scheduledAt: null };
+    const reopenedSnapshot = this.auditSnapshot({
+      ...match,
+      status: interruption.status,
+      phase: previousSnapshot.phase ?? null,
+      actualStartedAt: previousSnapshot.actualStartedAt,
+      clock: previousSnapshot.clock!,
+      penaltyShootout: previousSnapshot.penaltyShootout ?? null,
+      winnerSeasonTeamRef: null,
+      resolution: pendingResolution,
+    });
+    const auditEntry: MatchAuditHistoryEntry = {
+      action: "void_reopened",
+      actor: actorRef,
+      timestamp: reopenedAt,
+      previousValue: this.auditSnapshot(match),
+      newValue: reopenedSnapshot,
+      reason,
+    };
+    const saved = await this._seasonMatchRepo.reopenVoidedMatch(id, match.updatedAt, reason, actorRef, reopenedAt, auditEntry);
+    if (!saved) throw new AppError("Match not found.", 404, "MATCH_NOT_FOUND");
+    const populated = await this._seasonMatchRepo.findPopulatedById(id);
+    if (!populated) throw new AppError("Reopened Match could not be retrieved.", 500, "MATCH_UPDATE_FAILED");
+    return this.map(populated);
+  }
+
   async resolveMatch(
     id: string,
     input: import("./seasonMatch.dto.js").ResolveSeasonMatchDto,
@@ -2142,6 +2227,7 @@ export class SeasonMatchService implements ISeasonMatchService {
       cards: (m.cards ?? []).map((c) => this.mapCard(c, m.createdAt)),
       resolution: m.resolution ? { decision: m.resolution.decision, reason: m.resolution.reason, decidedAt: m.resolution.decidedAt?.toISOString() ?? null, decidedBy: m.resolution.decidedBy ? String(m.resolution.decidedBy) : null, officialResult: m.resolution.officialResult ? { ...m.resolution.officialResult } : null, scheduledAt: m.resolution.scheduledAt?.toISOString() ?? null } : ((m.status === "cancelled" || m.status === "abandoned") ? { decision: "pending", reason: m.resolutionHistory?.at(-1)?.reason ?? "Awaiting committee decision", decidedAt: null, decidedBy: null, officialResult: null, scheduledAt: null } : null),
       officialResultReopenHistory: (m.officialResultReopenHistory ?? []).map((entry) => ({ previousDecision: { reason: entry.previousDecision.reason, decidedAt: entry.previousDecision.decidedAt.toISOString(), decidedBy: String(entry.previousDecision.decidedBy), officialResult: { ...entry.previousDecision.officialResult } }, reason: entry.reason, reopenedAt: entry.reopenedAt.toISOString(), reopenedBy: String(entry.reopenedBy) })),
+      voidReopenHistory: (m.voidReopenHistory ?? []).map((entry) => ({ previousDecision: { reason: entry.previousDecision.reason, decidedAt: entry.previousDecision.decidedAt.toISOString(), decidedBy: String(entry.previousDecision.decidedBy) }, reason: entry.reason, reopenedAt: entry.reopenedAt.toISOString(), reopenedBy: String(entry.reopenedBy) })),
       tossDecision: m.tossDecision ? { decision: "toss", winnerSeasonTeamRef: String(m.tossDecision.winnerSeasonTeamRef), reason: m.tossDecision.reason, decidedAt: m.tossDecision.decidedAt.toISOString(), decidedBy: String(m.tossDecision.decidedBy) } : null,
       tossEligible: getTossDecisionEligibility(m, this.score(m)).eligible,
       resolutionEligibility: getMatchResolutionEligibility(m, this.score(m)),
