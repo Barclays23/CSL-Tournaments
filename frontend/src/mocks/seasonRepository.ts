@@ -885,6 +885,7 @@ function populatedSeasonMatch(
     resolutionEligibility,
     replayHistory: match.replayHistory ?? [],
     resolutionHistory: match.resolutionHistory ?? [],
+    voidReopenHistory: match.voidReopenHistory ?? [],
     statusHistory: match.statusHistory ?? [],
     venueRef: (() => {
       const venue = db.venues.find((item) => item._id === match.venueRef);
@@ -2346,6 +2347,98 @@ export const seasonPreviewRepository = {
     match.updatedAt = timestamp;
     commitSeasonDb(db);
     return ok("Official Result reopened", populatedSeasonMatch(db, match));
+  },
+
+  async reopenVoidedMatch(
+    seasonId: string,
+    matchId: string,
+    input: import("@/types/seasonMatch.types").ReopenVoidedMatchWrite,
+  ) {
+    requireAdmin();
+    const db = readSeasonDb();
+    const season = seasonById(db, seasonId);
+    assertActiveSeasonForMatchOperations(season, "Voided Match reopening");
+    const match = db.matches.find(item => item._id === matchId && item.seasonRef === seasonId);
+    if (!match) return fail(404, "Season fixture not found", "MATCH_NOT_FOUND");
+    assertMockGroupStageOpen(db, match);
+    if (match.stage !== "group" || (match.status !== "cancelled" && match.status !== "abandoned") || match.resolution?.decision !== "void") {
+      fail(409, "Only a group-stage Cancelled or Abandoned fixture with a recorded Void decision can be reopened.", "VOID_REOPEN_NOT_ALLOWED");
+    }
+    const reason = input.reason.trim();
+    if (reason.length < 3 || reason.length > 1000) fail(422, "Enter a reopening reason between 3 and 1000 characters.", "VOID_REOPEN_REASON_REQUIRED");
+    const actor = readSession()?._id;
+    if (!actor) fail(401, "An authenticated administrator is required.", "UNAUTHENTICATED");
+
+    const decision = match.resolution;
+    const interruption = match.resolutionHistory?.at(-1);
+    const lastAudit = match.auditHistory?.at(-1);
+    const previousSnapshot = lastAudit?.previousValue;
+    const nextSnapshot = lastAudit?.newValue;
+    const sameClock = (left: typeof previousSnapshot, right: typeof nextSnapshot): boolean => Boolean(
+      left?.clock && right?.clock
+      && left.clock.isRunning === right.clock.isRunning
+      && left.clock.clockStartedAt === right.clock.clockStartedAt
+      && left.clock.periodElapsedSecondsByPeriod.firstHalf === right.clock.periodElapsedSecondsByPeriod.firstHalf
+      && left.clock.periodElapsedSecondsByPeriod.secondHalf === right.clock.periodElapsedSecondsByPeriod.secondHalf
+      && left.clock.periodElapsedSecondsByPeriod.extraTimeFirstHalf === right.clock.periodElapsedSecondsByPeriod.extraTimeFirstHalf
+      && left.clock.periodElapsedSecondsByPeriod.extraTimeSecondHalf === right.clock.periodElapsedSecondsByPeriod.extraTimeSecondHalf,
+    );
+    if (
+      !decision.decidedAt || !decision.decidedBy || decision.officialResult || match.winnerSeasonTeamRef || match.tossDecision
+      || !interruption || interruption.status !== match.status
+      || lastAudit?.action !== "status_change" || lastAudit.reason !== decision.reason
+      || previousSnapshot?.status !== match.status || nextSnapshot?.status !== match.status
+      || previousSnapshot.phase !== nextSnapshot.phase
+      || previousSnapshot.actualStartedAt !== nextSnapshot.actualStartedAt
+      || !sameClock(previousSnapshot, nextSnapshot)
+      || !previousSnapshot.clock || previousSnapshot.actualStartedAt === undefined
+      || match.phase !== nextSnapshot.phase || match.actualStartedAt !== nextSnapshot.actualStartedAt
+      || !sameClock(mockMatchAuditSnapshot(match), nextSnapshot)
+      || match.eventAuditHistory?.some(entry => new Date(entry.timestamp).getTime() > new Date(lastAudit.timestamp).getTime())
+      || match.correctionHistory?.some(entry => new Date(entry.correctedAt).getTime() > new Date(lastAudit.timestamp).getTime())
+    ) {
+      fail(409, "The original interrupted match state cannot be verified from the Void audit history. Reopening was blocked.", "VOID_REOPEN_HISTORY_MISSING");
+    }
+
+    const participantIds = [match.homeSeasonTeamRef, match.awaySeasonTeamRef];
+    const participantTeams = db.seasonTeams.filter(team => team.seasonRef === seasonId && participantIds.includes(team._id));
+    if (participantTeams.length !== 2 || participantTeams.some(team => team.status !== "active" && team.status !== "registered")) {
+      fail(409, "A participating SeasonTeam has been eliminated, withdrawn or otherwise changed. Reopening will not restore or overwrite team participation state.", "VOID_REOPEN_PARTICIPATION_CONFLICT");
+    }
+    const dependent = db.matches.find(item => item.seasonRef === seasonId && item._id !== match._id && item.stage !== "group"
+      && (participantIds.includes(item.homeSeasonTeamRef) || participantIds.includes(item.awaySeasonTeamRef)));
+    if (dependent) fail(409, "A knockout fixture already uses one of this group fixture's teams. Use the group-stage rollback workflow and remove dependent knockout fixtures before reopening.", "VOID_REOPEN_AFFECTS_DOWNSTREAM_FIXTURES");
+    const awards = db.awards.some(award => award.seasonRef === seasonId
+      && ["champions", "runner_up"].includes(award.awardType)
+      && (award.recipients ?? []).some(recipient => participantIds.includes(recipient.seasonTeamRef)));
+    if (awards) fail(409, "Champion or Runner-up awards are assigned to a participating team. Reassign those awards before reopening.", "VOID_REOPEN_AWARD_CONFLICT");
+
+    const previous = mockMatchAuditSnapshot(match);
+    const timestamp = now();
+    match.status = interruption.status;
+    match.phase = previousSnapshot.phase ?? null;
+    match.actualStartedAt = previousSnapshot.actualStartedAt ?? null;
+    match.clock = {
+      ...previousSnapshot.clock,
+      periodElapsedSecondsByPeriod: { ...previousSnapshot.clock.periodElapsedSecondsByPeriod },
+    };
+    match.penaltyShootout = previousSnapshot.penaltyShootout ? {
+      ...previousSnapshot.penaltyShootout,
+      kicks: previousSnapshot.penaltyShootout.kicks.map(kick => ({ ...kick })),
+    } : null;
+    match.winnerSeasonTeamRef = null;
+    match.resolution = { decision: "pending", reason: interruption.reason, decidedAt: null, decidedBy: null, officialResult: null, scheduledAt: null };
+    match.voidReopenHistory ??= [];
+    match.voidReopenHistory.push({
+      previousDecision: { reason: decision.reason, decidedAt: decision.decidedAt, decidedBy: decision.decidedBy },
+      reason,
+      reopenedAt: timestamp,
+      reopenedBy: actor,
+    });
+    appendMockMatchAudit(match, "void_reopened", previous, reason, timestamp);
+    match.updatedAt = timestamp;
+    commitSeasonDb(db);
+    return ok("Voided Match reopened", populatedSeasonMatch(db, match));
   },
 
   async resolveSeasonMatch(
