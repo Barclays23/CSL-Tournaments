@@ -68,24 +68,13 @@ test("completed group result calculates winner from goal events only", () => {
   assert.equal(calculateMockCompletedWinner(match, season(), failure), home);
 });
 
-test("committee-decision goals count for team score without requiring a player reference", () => {
+test("mock Official Result validates its adjustment breakdown against unchanged on-field goals", () => {
   const match = {
-    status: "completed" as const,
-    stage: "group",
-    homeSeasonTeamRef: home,
-    awaySeasonTeamRef: away,
-    goals: [{
-      scoringSeasonTeamRef: home,
-      scorerPlayerRef: null,
-      playerSeasonTeamRef: null,
-      goalType: "committee_decision" as const,
-    }],
-    penaltyShootout: null,
+    status: "completed" as const, stage: "group", homeSeasonTeamRef: home, awaySeasonTeamRef: away,
+    goals: [normalGoal(home), normalGoal(away)], penaltyShootout: null,
+    resolution: { decision: "official_result", officialResult: { originalHomeScore: 1, originalAwayScore: 1, homeAdjustment: 1, awayAdjustment: 0, homeScore: 2, awayScore: 1 } },
   };
-  assert.deepEqual(
-    (awaitScore(match)),
-    { homeScore: 1, awayScore: 0 },
-  );
+  assert.equal(calculateMockCompletedWinner(match, season(), failure), home);
 });
 
 function awaitScore(match: Parameters<typeof calculateMockCompletedWinner>[0]) {
