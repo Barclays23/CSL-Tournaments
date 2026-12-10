@@ -72,7 +72,7 @@ function goalsForScore(home: number, away: number): SeasonMatchEntity["goals"] {
   });
 }
 
-function harness(initial = interruptedMatch(), groupStageEnabled = true) {
+function harness(initial = interruptedMatch(), groupStageEnabled = true, groupStageCompleted = false) {
   let document = initial;
   const teams = new Map([
     [id.home, { status: "active" as string, history: [] as unknown[] }],
@@ -85,13 +85,47 @@ function harness(initial = interruptedMatch(), groupStageEnabled = true) {
       status: "active",
       auctionLifecycleStatus: "completed",
       groupStageEnabled,
-      isGroupStageCompleted: false,
+      isGroupStageCompleted: groupStageCompleted,
       matchRules: { defaultMatchDurationMinutes: 30 },
       pointsRules: { win: 3, draw: 1, loss: 0 },
       standingsTieBreakers: ["points", "goalDifference", "goalsScored", "teamNameAsc"],
       knockoutStages: ["round_of_16", "quarter_final", "semi_final", "final"],
       thirdPlaceMatchEnabled: true,
     }),
+    reopenVoidedMatch: async (
+      matchId: string,
+      expectedUpdatedAt: Date,
+      reason: string,
+      actor: Types.ObjectId,
+      reopenedAt: Date,
+      audit: unknown,
+    ) => {
+      if (matchId !== id.match || document.updatedAt.getTime() !== expectedUpdatedAt.getTime()) {
+        throw new AppError("Voided Match changed.", 409, "VOID_REOPEN_CONFLICT");
+      }
+      const interruption = document.resolutionHistory.at(-1)!;
+      const previousSnapshot = document.auditHistory!.at(-1)!.previousValue;
+      const previousDecision = document.resolution!;
+      document = {
+        ...document,
+        status: interruption.status,
+        phase: previousSnapshot.phase ?? null,
+        actualStartedAt: previousSnapshot.actualStartedAt ?? null,
+        clock: previousSnapshot.clock!,
+        penaltyShootout: previousSnapshot.penaltyShootout ?? null,
+        winnerSeasonTeamRef: null,
+        resolution: { decision: "pending", reason: interruption.reason, decidedAt: null, decidedBy: null, officialResult: null, scheduledAt: null },
+        voidReopenHistory: [...(document.voidReopenHistory ?? []), {
+          previousDecision: { reason: previousDecision.reason, decidedAt: previousDecision.decidedAt!, decidedBy: previousDecision.decidedBy! },
+          reason,
+          reopenedAt,
+          reopenedBy: actor,
+        }],
+        auditHistory: [...(document.auditHistory ?? []), audit as never],
+        updatedAt: new Date(document.updatedAt.getTime() + 1),
+      };
+      return document;
+    },
     reopenOfficialResult: async (
       matchId: string,
       expectedUpdatedAt: Date,
@@ -146,7 +180,7 @@ function harness(initial = interruptedMatch(), groupStageEnabled = true) {
         ...document,
         ...set,
         updatedAt: new Date(document.updatedAt.getTime() + 1),
-        auditHistory: [...(document.auditHistory ?? [])],
+        auditHistory: [...(document.auditHistory ?? []), audit as never],
       };
       for (const change of options.seasonTeamStatusChanges ?? []) {
         const team = teams.get(change.seasonTeamId);
@@ -594,6 +628,58 @@ test("Official Result reopening requires an authenticated admin and a meaningful
 });
 
 
+
+test("Void reopening restores the same interrupted fixture and preserves both decisions in audit history", async () => {
+  const h = harness(interruptedMatch("group"));
+  const original = h.document();
+  const voidReason = "The committee confirmed this group fixture should be voided.";
+  const voided = await h.service.resolveMatch(id.match, { decision: "void", reason: voidReason }, id.admin);
+  assert.equal(voided._id, String(original._id));
+  assert.equal(voided.status, "abandoned");
+  assert.equal(voided.resolution?.decision, "void");
+  const priorDecisionAt = voided.resolution?.decidedAt;
+  const priorDecisionBy = voided.resolution?.decidedBy;
+  const originalHistory = h.document().resolutionHistory.map(entry => ({ ...entry }));
+  const originalClock = { ...h.document().clock, periodElapsedSecondsByPeriod: { ...h.document().clock.periodElapsedSecondsByPeriod } };
+
+  const reopened = await h.service.reopenVoidedMatch(id.match, { reason: "The same fixture is required after schedule review." }, id.admin);
+  assert.equal(reopened._id, String(original._id));
+  assert.equal(reopened.status, "abandoned");
+  assert.equal(reopened.phase, original.phase);
+  assert.deepEqual(reopened.clock, originalClock);
+  assert.equal(reopened.actualStartedAt, original.actualStartedAt?.toISOString());
+  assert.equal(reopened.resolution?.decision, "pending");
+  assert.equal(reopened.resolution?.reason, "Unsafe weather conditions");
+  assert.equal(reopened.winnerSeasonTeamRef, null);
+  assert.deepEqual(h.document().resolutionHistory, originalHistory);
+  assert.equal(reopened.voidReopenHistory?.length, 1);
+  assert.equal(reopened.voidReopenHistory?.[0]?.previousDecision.reason, voidReason);
+  assert.equal(reopened.voidReopenHistory?.[0]?.previousDecision.decidedAt, priorDecisionAt);
+  assert.equal(reopened.voidReopenHistory?.[0]?.previousDecision.decidedBy, priorDecisionBy);
+  assert.equal(reopened.voidReopenHistory?.[0]?.reason, "The same fixture is required after schedule review.");
+  assert.equal(reopened.auditHistory?.at(-1)?.action, "void_reopened");
+  assert.equal(h.teams.get(id.home)?.status, "active");
+  assert.equal(h.teams.get(id.away)?.status, "active");
+  assert.equal(reopened.resolutionEligibility?.actions.find(item => item.decision === "void")?.eligible, false);
+  assert.equal(reopened.resolutionEligibility?.actions.find(item => item.decision === "official_result")?.eligible, true);
+});
+
+test("Void reopening rejects invalid state, missing reason, missing audit history and finalized group stage", async () => {
+  const pending = harness(interruptedMatch("group"));
+  await expectError(() => pending.service.reopenVoidedMatch(id.match, { reason: "A valid reason" }, id.admin), "VOID_REOPEN_NOT_ALLOWED");
+
+  const voidedWithoutHistory = interruptedMatch("group");
+  voidedWithoutHistory.resolution = { decision: "void", reason: "A valid Void decision", decidedAt: new Date(), decidedBy: new Types.ObjectId(id.admin), officialResult: null, scheduledAt: null };
+  const missingReason = harness(voidedWithoutHistory);
+  await expectError(() => missingReason.service.reopenVoidedMatch(id.match, { reason: "  " }, id.admin), "VOID_REOPEN_REASON_REQUIRED");
+  await expectError(() => missingReason.service.reopenVoidedMatch(id.match, { reason: "A proper reason" }), "UNAUTHENTICATED");
+  await expectError(() => missingReason.service.reopenVoidedMatch(id.match, { reason: "A proper reason" }, id.admin), "VOID_REOPEN_HISTORY_MISSING");
+
+  const validVoid = interruptedMatch("group");
+  validVoid.resolution = { decision: "void", reason: "Committee decision to void", decidedAt: new Date(), decidedBy: new Types.ObjectId(id.admin), officialResult: null, scheduledAt: null };
+  const finalized = harness(validVoid, true, true);
+  await expectError(() => finalized.service.reopenVoidedMatch(id.match, { reason: "Reopen after review" }, id.admin), "GROUP_STAGE_ALREADY_COMPLETED");
+});
 
 test("resolution eligibility endpoint returns all actions and their current availability", async () => {
   const h = harness(interruptedMatch("group"));

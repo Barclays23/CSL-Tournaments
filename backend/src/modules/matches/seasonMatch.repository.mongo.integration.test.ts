@@ -281,6 +281,73 @@ test("MongoDB repository resolution and correction transactions", { skip: skipRe
     }
   });
 
+  await t.test("real transaction voids and reopens the same group fixture once with its full audit history", async () => {
+    await clearAndSeed();
+    await SeasonModel.updateOne({ _id: ids.season }, { $set: { groupStageEnabled: true, isGroupStageCompleted: false } }).exec();
+    const interruption = { status: "abandoned" as const, reason: "Heavy rain stopped the group match", decidedAt: new Date("2026-11-20T12:30:00.000Z") };
+    await SeasonMatchModel.updateOne({ _id: ids.match }, { $set: {
+      stage: "group",
+      status: "abandoned",
+      phase: "second_half",
+      actualStartedAt: new Date("2026-11-20T12:00:00.000Z"),
+      winnerSeasonTeamRef: null,
+      resolutionHistory: [interruption],
+      resolution: { decision: "pending", reason: interruption.reason, decidedAt: null, decidedBy: null, officialResult: null, scheduledAt: null },
+    } }).exec();
+    const original = await SeasonMatchModel.findById(ids.match).lean<SeasonMatchEntity>().exec();
+    assert.ok(original);
+    const voided = await service.resolveMatch(String(ids.match), { decision: "void", reason: "Committee confirmed this fixture should be voided." }, String(ids.actor));
+    assert.equal(voided.status, "abandoned");
+    assert.equal(voided.resolution?.decision, "void");
+    const voidDecision = await SeasonMatchModel.findById(ids.match).lean<SeasonMatchEntity>().exec();
+    assert.ok(voidDecision?.resolution?.decidedAt);
+    assert.equal(voidDecision?.auditHistory?.at(-1)?.action, "status_change");
+
+    const reopened = await service.reopenVoidedMatch(String(ids.match), { reason: "The original fixture is required after schedule review." }, String(ids.actor));
+    assert.equal(reopened._id, String(ids.match));
+    assert.equal(reopened.status, "abandoned");
+    assert.equal(reopened.phase, "second_half");
+    assert.equal(reopened.resolution?.decision, "pending");
+    assert.equal(reopened.resolution?.reason, interruption.reason);
+    assert.equal(reopened.resolutionHistory.length, 1);
+    assert.equal(reopened.voidReopenHistory.length, 1);
+    assert.equal(reopened.voidReopenHistory[0]?.previousDecision.reason, voidDecision?.resolution?.reason);
+    assert.equal(reopened.voidReopenHistory[0]?.previousDecision.decidedAt, voidDecision?.resolution?.decidedAt?.toISOString());
+    assert.equal(reopened.voidReopenHistory[0]?.previousDecision.decidedBy, String(voidDecision?.resolution?.decidedBy));
+    assert.equal(reopened.auditHistory?.at(-1)?.action, "void_reopened");
+    assert.equal(await SeasonMatchModel.countDocuments({ seasonRef: ids.season, stage: "group", homeSeasonTeamRef: ids.home, awaySeasonTeamRef: ids.away }).exec(), 1);
+    assert.equal((await team(ids.home))?.status, "active");
+    assert.equal((await team(ids.away))?.status, "active");
+    assert.equal(reopened.resolutionEligibility?.actions.find(item => item.decision === "void")?.eligible, false);
+    assert.equal(reopened.resolutionEligibility?.actions.find(item => item.decision === "official_result")?.eligible, true);
+    assert.deepEqual(reopened.clock, {
+      isRunning: false,
+      clockStartedAt: null,
+      periodElapsedSecondsByPeriod: { firstHalf: 900, secondHalf: 900, extraTimeFirstHalf: 0, extraTimeSecondHalf: 0 },
+    });
+    assert.equal(original._id.toString(), reopened._id);
+  });
+
+  await t.test("concurrent reopen requests accept one writer only", async () => {
+    await clearAndSeed();
+    await SeasonModel.updateOne({ _id: ids.season }, { $set: { groupStageEnabled: true, isGroupStageCompleted: false } }).exec();
+    const interruption = { status: "abandoned" as const, reason: "Rain interruption", decidedAt: new Date("2026-11-20T12:30:00.000Z") };
+    await SeasonMatchModel.updateOne({ _id: ids.match }, { $set: {
+      stage: "group", status: "abandoned", phase: "second_half",
+      resolutionHistory: [interruption],
+      resolution: { decision: "pending", reason: interruption.reason, decidedAt: null, decidedBy: null, officialResult: null, scheduledAt: null },
+    } }).exec();
+    await service.resolveMatch(String(ids.match), { decision: "void", reason: "Committee void decision" }, String(ids.actor));
+    const results = await Promise.allSettled([
+      service.reopenVoidedMatch(String(ids.match), { reason: "First concurrent reopening" }, String(ids.actor)),
+      service.reopenVoidedMatch(String(ids.match), { reason: "Second concurrent reopening" }, String(ids.actor)),
+    ]);
+    assert.equal(results.filter(result => result.status === "fulfilled").length, 1);
+    const saved = await SeasonMatchModel.findById(ids.match).lean<SeasonMatchEntity>().exec();
+    assert.equal(saved?.voidReopenHistory?.length, 1);
+    assert.equal(saved?.resolution?.decision, "pending");
+  });
+
   await t.test("real service and repository resolve a knockout result from goal events and eliminate only the losing SeasonTeam", async () => {
     await clearAndSeed();
     await SeasonModel.updateOne({ _id: ids.season }, { $set: { groupStageEnabled: false, isGroupStageCompleted: false } }).exec();
