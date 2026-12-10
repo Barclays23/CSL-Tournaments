@@ -80,6 +80,9 @@ export function reopenOfficialResult(seasonId: string, matchId: string, data: im
     : api.post<ApiResponse<SeasonMatch>>(`/seasons/${seasonId}/matches/${matchId}/resolution/reopen`, data).then((response) => response.data));
 }
 
+NaN, data).then((response) => response.data));
+}
+
 export function resumeResolvedSeasonMatch(seasonId: string, matchId: string) {
   return run(() => USE_MOCK_API
     ? seasonPreviewRepository.resumeResolvedSeasonMatch(seasonId, matchId)
