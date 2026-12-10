@@ -1709,6 +1709,43 @@ test("mock Voided Match reopening blocks dependent knockout fixtures and finaliz
   await expectCode(() => seasonPreviewRepository.reopenVoidedMatch(other.seasonId, other.match._id, { reason: "Attempt after qualification" }), "GROUP_STAGE_ALREADY_COMPLETED");
 });
 
+test("mock withdrawal restores a cancelled fixture to its pre-kickoff state", async () => {
+  const { seasonId, match } = seedMockSeasonMatch({
+    stage: "group",
+    status: "cancelled",
+    phase: null,
+    actualStartedAt: null,
+    clock: { isRunning: false, clockStartedAt: null, periodElapsedSecondsByPeriod: { firstHalf: 0, secondHalf: 0, extraTimeFirstHalf: 0, extraTimeSecondHalf: 0 } },
+    resolution: { decision: "pending", reason: "Awaiting committee decision", decidedAt: null, decidedBy: null, officialResult: null, scheduledAt: null },
+    resolutionHistory: [{ status: "cancelled", reason: "Venue unavailable before kickoff", decidedAt: "2026-11-20T12:30:00.000Z" }],
+  });
+  const originalClock = structuredClone(match.clock);
+  const declared = await seasonPreviewRepository.resolveSeasonMatch(seasonId, match._id, {
+    decision: "official_result",
+    homeAdjustment: 1,
+    awayAdjustment: 0,
+    reason: "Officials declared a home win",
+  });
+  const previousDecision = declared.data.resolution!;
+  const withdrawn = await seasonPreviewRepository.reopenOfficialResult(seasonId, match._id, {
+    reason: "Withdraw the decision after the fixture schedule changed",
+  });
+
+  assert.equal(withdrawn.data.status, "cancelled");
+  assert.equal(withdrawn.data.phase, null);
+  assert.equal(withdrawn.data.actualStartedAt, null);
+  assert.deepEqual(withdrawn.data.clock, originalClock);
+  assert.equal(withdrawn.data.resolution?.decision, "pending");
+  assert.equal(withdrawn.data.resolution?.officialResult, null);
+  assert.equal(withdrawn.data.resolution?.reason, "Venue unavailable before kickoff");
+  const history = withdrawn.data.officialResultReopenHistory?.at(-1);
+  assert.ok(history);
+  assert.deepEqual(history.previousDecision.officialResult, previousDecision.officialResult);
+  assert.equal(history.previousDecision.reason, previousDecision.reason);
+  assert.equal(history.reason, "Withdraw the decision after the fixture schedule changed");
+  assert.equal(withdrawn.data.resolutionEligibility?.actions.find(item => item.decision === "official_result")?.eligible, true);
+});
+
 test("mock withdrawal restores the interrupted match and preserves the previous Official Result history", async () => {
   const { seasonId, match } = seedMockSeasonMatch({
     stage: "group",

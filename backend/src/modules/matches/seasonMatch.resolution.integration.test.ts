@@ -592,6 +592,76 @@ test("withdrawing Official Result restores the interrupted match, preserves even
   assert.equal(eligibility.actions.some(item => item.eligible), true);
 });
 
+test("withdrawing Official Result restores a cancelled fixture to its pre-kickoff state", async () => {
+  const initial = interruptedMatch();
+  initial.status = "completed";
+  initial.actualStartedAt = null;
+  initial.phase = null;
+  initial.clock = {
+    isRunning: false,
+    clockStartedAt: null,
+    periodElapsedSecondsByPeriod: { firstHalf: 0, secondHalf: 0, extraTimeFirstHalf: 0, extraTimeSecondHalf: 0 },
+  };
+  const originalClock = structuredClone(initial.clock);
+  const decidedAt = new Date("2026-11-20T13:00:00.000Z");
+  initial.resolutionHistory = [{
+    status: "cancelled",
+    reason: "Venue unavailable before kickoff",
+    decidedAt: new Date("2026-11-20T12:30:00.000Z"),
+  }];
+  initial.winnerSeasonTeamRef = new Types.ObjectId(id.home);
+  initial.resolution = {
+    decision: "official_result",
+    reason: "Officials declared a home win",
+    decidedAt,
+    decidedBy: new Types.ObjectId(id.admin),
+    officialResult: { originalHomeScore: 0, originalAwayScore: 0, homeAdjustment: 1, awayAdjustment: 0, homeScore: 1, awayScore: 0 },
+    scheduledAt: null,
+  };
+  initial.auditHistory = [{
+    action: "status_change",
+    actor: new Types.ObjectId(id.admin),
+    timestamp: decidedAt,
+    previousValue: {
+      status: "cancelled",
+      phase: null,
+      actualStartedAt: null,
+      clock: originalClock,
+      winnerSeasonTeamRef: null,
+      score: { homeScore: 0, awayScore: 0 },
+    },
+    newValue: { status: "completed", phase: "full_time", score: { homeScore: 1, awayScore: 0 } },
+    reason: "Officials declared a home win",
+  }];
+  const h = harness(initial);
+  const withdrawn = await h.service.reopenOfficialResult(
+    id.match,
+    { reason: "Withdraw the decision after the fixture schedule changed." },
+    id.admin,
+  );
+
+  assert.equal(withdrawn.status, "cancelled");
+  assert.equal(withdrawn.phase, null);
+  assert.equal(withdrawn.actualStartedAt, null);
+  assert.deepEqual(withdrawn.clock, originalClock);
+  assert.equal(withdrawn.resolution?.decision, "pending");
+  assert.equal(withdrawn.resolution?.officialResult, null);
+  assert.equal(withdrawn.resolution?.reason, "Venue unavailable before kickoff");
+  assert.equal(withdrawn.winnerSeasonTeamRef, null);
+  assert.deepEqual(withdrawn.officialResultReopenHistory.at(-1)?.previousDecision.officialResult, {
+    originalHomeScore: 0,
+    originalAwayScore: 0,
+    homeAdjustment: 1,
+    awayAdjustment: 0,
+    homeScore: 1,
+    awayScore: 0,
+  });
+  assert.equal(withdrawn.officialResultReopenHistory.at(-1)?.reason, "Withdraw the decision after the fixture schedule changed.");
+  assert.equal(withdrawn.auditHistory.at(-1)?.action, "official_result_reopened");
+  const eligibility = await h.service.getResolutionEligibility(id.match);
+  assert.equal(eligibility.actions.find(item => item.decision === "official_result")?.eligible, true);
+});
+
 test("Official Result withdrawal requires an authenticated admin and a meaningful reason", async () => {
   const initial = interruptedMatch();
   initial.status = "completed";
