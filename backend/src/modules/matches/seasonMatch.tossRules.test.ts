@@ -4,7 +4,7 @@ import { getTossDecisionEligibility, isTossDecisionEligible } from "./seasonMatc
 import type { SeasonMatchFields } from "./seasonMatch.types.js";
 
 function fixture(overrides: Partial<Pick<SeasonMatchFields,
-  "stage" | "status" | "phase" | "actualStartedAt" | "clock" | "winnerSeasonTeamRef" | "tieBreakingRules" | "penaltyShootout" | "resolution" | "tossDecision" | "goals"
+  "stage" | "status" | "phase" | "actualStartedAt" | "clock" | "winnerSeasonTeamRef" | "tieBreakingRules" | "penaltyShootout" | "resolution" | "tossDecision"
 >> = {}) {
   return {
     stage: "quarter_final",
@@ -18,11 +18,10 @@ function fixture(overrides: Partial<Pick<SeasonMatchFields,
       penaltyShootout: { isAllowed: false },
     },
     penaltyShootout: null,
-    goals: [],
     resolution: null,
     tossDecision: null,
     ...overrides,
-  } as Pick<SeasonMatchFields, "stage" | "status" | "phase" | "actualStartedAt" | "clock" | "winnerSeasonTeamRef" | "tieBreakingRules" | "penaltyShootout" | "resolution" | "tossDecision" | "goals">;
+  } as Pick<SeasonMatchFields, "stage" | "status" | "phase" | "actualStartedAt" | "clock" | "winnerSeasonTeamRef" | "tieBreakingRules" | "penaltyShootout" | "resolution" | "tossDecision">;
 }
 
 const tied = { homeScore: 1, awayScore: 1 };
@@ -114,12 +113,4 @@ test("Toss provides a useful reason when a configured shootout is not fully comp
   }), tied);
   assert.equal(eligibility.eligible, false);
   assert.match(eligibility.reason ?? "", /Complete the configured Penalty Shootout/);
-});
-
-test("legacy committee-decision goal data blocks Toss and directs the administrator to Official Result", () => {
-  const eligibility = getTossDecisionEligibility(fixture({
-    goals: [{ goalType: "committee_decision" } as never],
-  }), tied);
-  assert.equal(eligibility.eligible, false);
-  assert.match(eligibility.reason ?? "", /Official Result/);
 });

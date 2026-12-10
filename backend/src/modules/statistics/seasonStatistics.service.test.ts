@@ -75,12 +75,6 @@ const liveKnockoutMatch = match("live", "final", [
   goal(ids.awaySeasonTeam, ids.awayPlayer, away),
   goal(ids.homeSeasonTeam, ids.homePlayer, home, "own_goal"),
   goal(ids.homeSeasonTeam, null, home),
-  {
-    scoringSeasonTeamRef: new Types.ObjectId(ids.homeSeasonTeam),
-    scorerPlayerRef: null,
-    playerSeasonTeamRef: null,
-    goalType: "committee_decision",
-  },
 ]);
 
 const players = [
@@ -129,45 +123,6 @@ test("top scorers include normal goals from live matches across all stages", asy
   assert.equal(result.items[1].goals, 1);
 });
 
-
-test("committee-decision goals count for team results but never increase player scorer statistics", async () => {
-  const liveMatch = {
-    ...match("live", "group", [goal(ids.homeSeasonTeam, ids.homePlayer, home)]),
-  };
-  const officialMatch = {
-    ...match("completed", "group", [
-      goal(ids.homeSeasonTeam, ids.homePlayer, home),
-      {
-        scoringSeasonTeamRef: new Types.ObjectId(ids.homeSeasonTeam),
-        scorerPlayerRef: null,
-        playerSeasonTeamRef: null,
-        goalType: "committee_decision",
-      },
-    ]),
-    status: "abandoned",
-    resolution: { decision: "official_result", officialResult: { homeScore: 2, awayScore: 0 } },
-  };
-  const repository = {
-    findSeason: async () => season,
-    findSeasonTeams: async () => [home, away],
-    findGroups: async () => [group],
-    findGroupStandingsMatches: async () => [liveMatch, officialMatch],
-    findMatchesForTopScorers: async () => [liveMatch, officialMatch],
-    findSoldLots: async () => [],
-    findTeam: async () => ({ _id: new Types.ObjectId(ids.homeTeam), name: "Home FC", shortName: "Hom", logo: null, status: "active" }),
-    findSeasonTeam: async () => home,
-    findSquadLots: async () => [{ seasonTeamRef: home, playerRef: players[0], playerPosition: "forward", jerseyNo: 9, purchasePrice: 100, isIconPlayer: false, isGoalkeeper: false, auctionStatus: "sold" }],
-    findMatchesForSeasonTeam: async () => [liveMatch, officialMatch],
-    findPlayersByIds: async (playerIds: string[]) => players.filter(player => playerIds.includes(String(player._id))),
-  };
-  const statistics = new SeasonStatisticsService(repository as unknown as SeasonStatisticsRepository);
-  const dashboard = await statistics.getTeamDashboard(ids.homeTeam, ids.season);
-  assert.equal(dashboard.stats.played, 2);
-  assert.equal(dashboard.stats.goalsScored, 3);
-  assert.equal(dashboard.stats.won, 2);
-  assert.equal(dashboard.stats.topScorer?.player._id, ids.homePlayer);
-  assert.equal(dashboard.stats.topScorer?.goals, 2);
-});
 
 test("official results contribute to standings without adding scorer goals and void matches do not count", async () => {
   const officialMatch = {
