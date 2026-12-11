@@ -123,3 +123,21 @@ test("match replay and operational history reason fields all enforce 200 charact
   assertReasonLimit(embeddedSchema("voidReopenHistory"));
   assertReasonLimit(embeddedSchema("auditHistory"), "pauseDetails");
 });
+
+test("legacy committee-decision goals are accepted only inside replay archives", () => {
+  const embeddedSchema = (path: string): Schema => {
+    const schemaPath = SeasonMatchModel.schema.path(path) as unknown as { schema?: Schema };
+    assert.ok(schemaPath?.schema, path + " must use an embedded schema");
+    return schemaPath.schema;
+  };
+  const activeGoals = embeddedSchema("goals");
+  const replayHistory = embeddedSchema("replayHistory");
+  const archivedGoalsPath = replayHistory.path("goals") as unknown as { schema?: Schema };
+  assert.ok(archivedGoalsPath?.schema, "replay history goals must use an embedded schema");
+
+  assert.deepEqual(activeGoals.path("goalType").options.enum, ["normal", "own_goal"]);
+  assert.deepEqual(
+    archivedGoalsPath.schema.path("goalType").options.enum,
+    ["normal", "own_goal", "committee_decision"],
+  );
+});
