@@ -36,9 +36,10 @@ export function CollapsibleSection({
         aria-expanded={open}
         aria-controls={contentId}
         onClick={() => setOpen((current) => !current)}
-        className="flex w-full flex-wrap items-center justify-between gap-3 p-4 text-left transition-colors hover:bg-glass-strong/40 focus-visible:outline-2 focus-visible:outline-accent focus-visible:outline-offset-[-2px] sm:p-5"
+        className="flex w-full items-stretch justify-between gap-3 p-4 text-left transition-colors hover:bg-glass-strong/40 focus-visible:outline-2 focus-visible:outline-accent focus-visible:outline-offset-2 sm:p-5"
       >
-        <span className="flex min-w-0 items-center gap-3">
+        {/* left: icon + title + description */}
+        <span className="flex min-w-0 items-start gap-3">
           <span className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${styles.chip}`}>
             <ToneIcon d={icon} />
           </span>
@@ -50,8 +51,9 @@ export function CollapsibleSection({
           </span>
         </span>
 
-        <span className="ml-auto flex shrink-0 flex-wrap items-center justify-end gap-2">
-          {meta}
+        {/* right: meta pills on top, chevron at the bottom */}
+        <span className="flex shrink-0 flex-col items-end justify-between gap-3">
+          <span className="flex flex-wrap items-center justify-end gap-2">{meta}</span>
           <span
             className={`flex h-7 w-7 items-center justify-center rounded-full border transition-transform ${styles.iconBtn} ${open ? "rotate-180" : ""}`}
             aria-hidden="true"

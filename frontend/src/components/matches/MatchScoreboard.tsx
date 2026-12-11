@@ -1,7 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { Avatar } from "@/components/ui/Avatar";
-import { Button } from "@/components/ui/Button";
 import { GlassCard } from "@/components/ui/GlassCard";
 import { ICONS, TONES, ToneIcon, type Tone } from "@/components/ui/Tones";
 import {
@@ -44,10 +43,10 @@ const EVENT_TONE: Record<MatchEventKind, Tone> = {
 
 const EVENT_LABEL: Record<MatchEventKind, string> = {
   goal: "Goal",
-  own_goal: "Own goal",
-  yellow_card: "Yellow card",
-  second_yellow: "Second yellow",
-  red_card: "Red card",
+  own_goal: "Own Goal",
+  yellow_card: "Yellow Card",
+  second_yellow: "Second Yellow",
+  red_card: "Red Card",
 };
 
 /* ---------- Match phase / clock labels ---------- */
@@ -116,14 +115,14 @@ const iconBtnBase =
 function TeamSide({ team, side, adminMode }: { team: MatchTeamDetails; side: "home" | "away"; adminMode: boolean }) {
   const content = (
     <div
-      className={`flex w-full min-w-0 flex-col items-center gap-1.5 text-center @md:gap-2 @3xl:gap-4 ${
-        side === "home" ? "@3xl:flex-row-reverse @3xl:text-right" : "@3xl:flex-row @3xl:text-left"
-      }`}
+      className={`flex w-full min-w-0 flex-col items-center gap-1.5 text-center @md:gap-2 @3xl:gap-4 
+        ${side === "home" ? "@3xl:flex-row-reverse @3xl:text-right" : "@3xl:flex-row @3xl:text-left"}
+      `}
     >
       <div
-        className={`aspect-square shrink-0 rounded-xl p-1 transition-transform duration-300 group-hover:scale-105 @sm:rounded-2xl @sm:p-1.5 ${
-          side === "home" ? "bg-primary/10 ring-1 ring-primary/30" : "bg-info/10 ring-1 ring-info/30"
-        }`}
+        className={`aspect-square shrink-0 rounded-xl p-1 transition-transform duration-300 group-hover:scale-105 @sm:rounded-2xl @sm:p-1.5 
+          ${side === "home" ? "bg-primary/10 ring-1 ring-primary/30" : "bg-info/10 ring-1 ring-info/30"}
+          `}
         style={{ width: "clamp(3.5rem, 15cqw, 5.5rem)" }}
       >
         <Avatar
@@ -148,7 +147,7 @@ function TeamSide({ team, side, adminMode }: { team: MatchTeamDetails; side: "ho
       to={adminMode ? "/admin/teams/$teamId" : "/teams/$teamId"}
       params={{ teamId: team.teamId }}
       aria-label={"View " + team.name + " team details"}
-      className="group min-w-0 rounded-2xl p-1 transition-colors hover:bg-glass focus-visible:outline-2 focus-visible:outline-accent @sm:p-2"
+      className="group min-w-0 rounded-2xl p-1 transition-colors hover:bg-success-fg/40 focus-visible:outline-2 focus-visible:outline-accent @sm:p-2"
     >
       {content}
     </Link>
@@ -227,7 +226,13 @@ function TimelineEventRow({
       </span>
       <div className="flex min-h-5 min-w-0 flex-col justify-center @sm:min-h-6 @md:min-h-7">
         {/* No truncate: the player name wraps to max 2 lines so it is always readable */}
-        <p className="line-clamp-2 wrap-break-word text-[11px] font-semibold leading-tight text-fg @sm:text-xs @md:text-sm">
+        <p
+          className={`line-clamp-2 wrap-break-word text-[11px] font-semibold leading-tight @sm:text-xs @md:text-sm ${
+            event.playerName === "To Be Confirmed"
+              ? "text-muted"
+              : "text-fg"
+          }`}
+        >
           {event.playerName}
           {event.kind === "own_goal" ? <span className="ml-1 text-[9px] font-medium text-danger @md:text-xs">(OG)</span> : null}
         </p>
@@ -430,6 +435,17 @@ export function MatchScoreboard(props: MatchScoreboardProps) {
     });
   }
 
+
+  const tGoalBtn = TONES.success;
+  const tCardBtn = TONES.gold;
+
+  const PLUS = "M12 5v14M5 12h14";
+
+  const actionBtn =
+    `group inline-flex items-center justify-center gap-2 rounded-full border py-1.5 pl-1.5 pr-4 text-sm font-semibold 
+    backdrop-blur-md transition-all duration-200 hover:-translate-y-px active:translate-y-0 active:scale-[0.98] 
+    focus-visible:outline-2 focus-visible:outline-accent focus-visible:outline-offset- disabled:pointer-events-none disabled:opacity-50`;
+
   return (
     /*
      * `@container` makes every `@sm:` / `@md:` / `cqw` inside react to THIS wrapper's width.
@@ -512,8 +528,8 @@ export function MatchScoreboard(props: MatchScoreboardProps) {
           </div>
 
           {/* Match status is independent from clock status. */}
-          <div className="mt-2 flex flex-col items-center gap-1.5 text-center">
-            {phaseLabel ? <span className="text-[11px] font-extrabold text-muted @sm:text-[12px]">{phaseLabel}</span> : null}
+          <div className="mt-1 flex flex-col items-center gap-1.5 text-center">
+            {phaseLabel ? <span className="text-[12px] font-extrabold text-muted @sm:text-[15px]">{phaseLabel}</span> : null}
             {match.resolution?.decision === "official_result" ? (
               <span className="rounded-full border border-gold/30 bg-gold/10 px-3 py-1 text-[10px] font-bold uppercase tracking-wide text-gold @sm:text-[11px]">
                 Official Result
@@ -567,8 +583,32 @@ export function MatchScoreboard(props: MatchScoreboardProps) {
             {canManageEvents ? (
               // 2 equal full-width buttons on phones, right-aligned compact buttons on wider cards
               <div className="mb-3 grid grid-cols-2 gap-2 @sm:mb-4 @sm:flex @sm:justify-end *:w-full @sm:*:w-auto">
-                {canAddGoals ? <Button size="sm" onClick={onAddGoal}>Add goal</Button> : null}
-                {canManageCards ? <Button size="sm" variant="surface" onClick={onAddCard}>Add card</Button> : null}
+                {canAddGoals ? (
+                  <button
+                    type="button"
+                    onClick={onAddGoal}
+                    className={`${actionBtn} ${tGoalBtn.cardOff} ${tGoalBtn.text}`}
+                  >
+                    <span
+                      className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full ${tGoalBtn.checkOn}`}
+                    >
+                      <MatchEventIcon kind="goal" className="h-4 w-4" />
+                    </span>
+                    Add Goal
+                  </button>
+                ) : null}
+                {canManageCards ? (
+                  <button
+                    type="button"
+                    onClick={onAddCard}
+                    className={`${actionBtn} ${tCardBtn.cardOff} ${tCardBtn.text}`}
+                  >
+                    <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-gold/40 bg-surface">
+                      <MatchEventIcon kind="second_yellow" className="h-4 w-4" />
+                    </span>
+                    Add Card
+                  </button>
+                ) : null}
               </div>
             ) : null}
 
@@ -629,9 +669,18 @@ export function MatchScoreboard(props: MatchScoreboardProps) {
                   </div>
                 </div>
                 <div className="*:w-full @sm:*:w-auto">
-                  <Button size="sm" variant="surface" onClick={onOpenShootout}>
+                  <button
+                    type="button"
+                    onClick={onOpenShootout}
+                    className={`${actionBtn} pr-4 ${tShootout.cardOff} ${tShootout.text}`}
+                  >
+                    <span
+                      className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full ${tShootout.checkOn}`}
+                    >
+                      <ToneIcon d={match.penaltyShootout ? ICONS.edit : PLUS} />
+                    </span>
                     {match.penaltyShootout ? "Edit shootout" : "Record shootout"}
-                  </Button>
+                  </button>
                 </div>
               </div>
             ) : null}

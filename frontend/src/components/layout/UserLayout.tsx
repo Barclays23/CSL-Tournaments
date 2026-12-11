@@ -11,7 +11,7 @@ export function UserLayout({ children }: { children?: ReactNode }) {
       <main className="min-w-0 w-full flex-1 overflow-x-clip">
         {children ?? <Outlet />}
       </main>
-      <Footer />
+      {/* <Footer /> */}
       <Footer2 />
     </div>
   );

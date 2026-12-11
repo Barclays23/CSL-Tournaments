@@ -88,6 +88,23 @@ export function MatchTieBreakingRulesSection({
   const tPens = TONES.gold;
   const tReason = TONES.primary;
 
+  const extraOn = draft.extraTime.isAllowed && !groupStage;
+  const pensOn = draft.penaltyShootout.isAllowed && !groupStage;
+
+  const metaPill =
+    "inline-flex items-center gap-2 rounded-full border py-0.5 pl-3 pr-0.5 text-xs font-semibold backdrop-blur-md transition-colors";
+  const metaOff = "border-line bg-glass text-muted";
+
+  const stateBadge = (on: boolean) =>
+    `inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider ${
+      on
+        ? "bg-success text-success-fg"
+        : "border border-danger/40 bg-danger/15 text-danger"
+    }`;
+
+  const CHECK = "M5 12.5l4.5 4.5L19 7.5";
+  const CROSS = "M6 6l12 12M18 6L6 18";
+
   return (
     <CollapsibleSection
       title="Tie-Breaking Rules"
@@ -97,14 +114,60 @@ export function MatchTieBreakingRulesSection({
       className="mt-4"
       meta={
         <>
-          <span className={`rounded-full border px-2.5 py-0.5 text-xs font-semibold ${draft.extraTime.isAllowed && !groupStage ? TONES.accent.pill : "border-line bg-surface text-muted"}`}>
-            Extra Time {draft.extraTime.isAllowed && !groupStage ? "On" : "Off"}
+        {/* Extra Time */}
+        <span className={`${metaPill} ${extraOn ? TONES.accent.pill : metaOff}`}>
+          <span className="text-[10px] font-bold uppercase tracking-wider opacity-80">
+            Extra Time
           </span>
-          <span className={`rounded-full border px-2.5 py-0.5 text-xs font-semibold ${draft.penaltyShootout.isAllowed && !groupStage ? TONES.gold.pill : "border-line bg-surface text-muted"}`}>
-            Penalties {draft.penaltyShootout.isAllowed && !groupStage ? "On" : "Off"}
+          <span className={stateBadge(extraOn)}>
+            <svg
+              viewBox="0 0 24 24"
+              className="h-3 w-3"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="3"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+            >
+              <path d={extraOn ? CHECK : CROSS} />
+            </svg>
+            {extraOn ? "On" : "Off"}
           </span>
-          {completed ? <span className={`rounded-full border px-2.5 py-0.5 text-xs font-semibold ${TONES.info.pill}`}>Read only</span> : null}
-        </>
+        </span>
+
+        {/* Penalties */}
+        <span className={`${metaPill} ${pensOn ? TONES.gold.pill : metaOff}`}>
+          <span className="text-[10px] font-bold uppercase tracking-wider opacity-80">
+            Penalties
+          </span>
+          <span className={stateBadge(pensOn)}>
+            <svg
+              viewBox="0 0 24 24"
+              className="h-3 w-3"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="3"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+            >
+              <path d={pensOn ? CHECK : CROSS} />
+            </svg>
+            {pensOn ? "On" : "Off"}
+          </span>
+        </span>
+
+        {/* Read only */}
+        {completed ? (
+          <span className={`${metaPill} pr-3 ${TONES.info.pill}`}>
+            <ToneIcon d={ICONS.shield} />
+            <span className="text-[10px] font-bold uppercase tracking-wider">
+              Read only
+            </span>
+          </span>
+        ) : null}
+      </>
       }
     >
       {groupStage ? (

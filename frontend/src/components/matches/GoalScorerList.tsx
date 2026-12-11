@@ -15,10 +15,10 @@ export function GoalScorerList({ match }: { match: Match }) {
         return (
           <li key={goal._id} className="flex items-center justify-between gap-3 rounded-control border border-line bg-glass px-3 py-2">
             <div>
-              <p className="text-sm font-semibold text-fg">{goal.goalType === "own_goal" ? own || "Own goal" : scorer || "Scorer not recorded"}</p>
+              <p className="text-sm font-semibold text-fg">{goal.goalType === "own_goal" ? own || "Own Goal" : scorer || "Scorer not recorded"}</p>
               <p className="text-xs text-muted">{team}</p>
             </div>
-            <Badge tone={goal.goalType === "own_goal" ? "gold" : "primary"}>{goal.goalType === "own_goal" ? "Own goal" : "Goal"}</Badge>
+            <Badge tone={goal.goalType === "own_goal" ? "gold" : "primary"}>{goal.goalType === "own_goal" ? "Own Goal" : "Goal"}</Badge>
           </li>
         );
       })}

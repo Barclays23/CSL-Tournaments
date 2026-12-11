@@ -22,7 +22,7 @@ export function MatchResultCorrectionSection({
         title="Completed Result Correction"
         description="Use the audited correction workflow to amend the official result. Ordinary goal editing is disabled."
       />
-      <Button size="sm" variant="surface" onClick={onCorrect}>
+      <Button size="sm" variant="accent" onClick={onCorrect}>
         Correct Completed Result
       </Button>
     </GlassCard>

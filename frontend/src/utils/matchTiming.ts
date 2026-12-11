@@ -255,13 +255,13 @@ export function getMatchPhaseLabel(phase: SeasonMatch["phase"]): string {
     case "first_half": return "First Half";
     case "half_time": return "Half Time";
     case "second_half": return "Second Half";
-    case "regular_full_time": return "Regular Full Time · Decision";
+    case "regular_full_time": return "Regular Full Time";
     case "extra_time_first_half": return "Extra Time · First Half";
     case "extra_time_half_time": return "Extra Time · Half Time";
     case "extra_time_second_half": return "Extra Time · Second Half";
-    case "extra_time_completed": return "Extra Time · Decision";
+    case "extra_time_completed": return "Extra Time · Finished";
     case "penalty_shootout": return "Penalty Shootout";
-    case "penalty_shootout_completed": return "Penalty Shootout Complete";
+    case "penalty_shootout_completed": return "Penalty Shootout Finished";
     case "full_time": return "Full Time";
   }
 }

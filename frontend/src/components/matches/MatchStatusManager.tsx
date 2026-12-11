@@ -11,6 +11,7 @@ import {
   ToneHeader,
   ToneIcon,
   pillClass,
+  type Tone,
 } from "@/components/ui/Tones";
 import {
   changeSeasonMatchStatus,
@@ -415,14 +416,50 @@ export function MatchStatusManager({
         : `Regular Match · ${match.matchDurationMinutes} minutes total`;
 
   const running = match.status === "live" && match.clock.isRunning;
+
   const clockLabel =
     match.status === "live" || match.status === "completed"
       ? hasStartedClock
         ? formatMatchClock(match, now)
         : "Not Started"
       : match.actualStartedAt
-        ? "Clock stopped"
+        ? "Clock Stopped"
         : "Not Started";
+
+  const isBreakPhase = [
+    "half_time",
+    "regular_full_time",
+    "full_time",
+    "extra_time_half_time",
+    "extra_time_completed",
+    "penalty_shootout",
+    "penalty_shootout_completed",
+  ].includes(match.phase ?? "");
+
+  const metaDisplayLabel =
+    match.status !== "abandoned" && isBreakPhase
+      ? getMatchPhaseLabel(match.phase)
+      : clockLabel;
+      
+  const isClock = metaDisplayLabel === clockLabel;
+
+  const metaTone: Tone = isClock
+    ? running
+      ? "success"
+      : pausedDetails
+        ? "gold"
+        : "primary"
+    : "info";
+
+  const tMeta = TONES[metaTone];
+
+  const statusTone: Tone =
+    match.status === "live"
+      ? "success"
+      : match.status === "postponed"
+        ? "gold"
+        : "primary";
+
   const clockState =
     match.status === "live" && isTimedPlayingMatchPhase(match.phase)
       ? running
@@ -431,6 +468,7 @@ export function MatchStatusManager({
           ? "Paused"
           : "Stopped"
       : null;
+      
   const heroTone = running
     ? TONES.success
     : match.status === "postponed"
@@ -438,6 +476,7 @@ export function MatchStatusManager({
       : TONES.primary;
 
   const stepIndex = phaseStepIndex(match.phase);
+
   const steps = [
     { label: "1st Half", index: 0 },
     { label: "Half Time", index: 1 },
@@ -501,25 +540,34 @@ export function MatchStatusManager({
         className="mt-4"
         meta={
           <>
-            <span
-              className={pillClass(
-                match.status === "live"
-                  ? "success"
-                  : match.status === "postponed"
-                    ? "gold"
-                    : "primary",
-              )}
-            >
-              {statusLabel(match.status)}
-            </span>
-            <span
-              title="Current match clock"
-              className={`rounded-full border px-3 py-1 font-display text-lg font-bold tabular-nums ${
-                running ? TONES.gold.pill : "border-line bg-surface text-muted"
-              }`}
-            >
-              {clockLabel}
-            </span>
+{/* Status pill */}
+<span className={`${pillClass(statusTone)} uppercase tracking-wide`}>
+  <span
+    aria-hidden="true"
+    className={`h-1.5 w-1.5 rounded-full ${TONES[statusTone].dot} ${
+      match.status === "live" ? "animate-pulse" : ""
+    }`}
+  />
+  {statusLabel(match.status)}
+</span>
+
+{/* Clock / phase pill */}
+<span
+  title={isClock ? "Current Match Clock" : "Current Match Phase"}
+  role={isClock && running ? "timer" : undefined}
+  className={`inline-flex items-center gap-2 rounded-full border px-3 py-1 backdrop-blur-md ${tMeta.pill}`}
+>
+  <span className="text-[10px] font-bold uppercase tracking-wider opacity-70">
+    {isClock ? "Clock" : "Phase"}
+  </span>
+  <span
+    className={`font-display text-sm font-bold text-fg ${
+      isClock ? "tabular-nums" : ""
+    }`}
+  >
+    {metaDisplayLabel}
+  </span>
+</span>
           </>
         }
       >
@@ -593,13 +641,13 @@ export function MatchStatusManager({
 
               <div
                 role={running ? "timer" : undefined}
-                title="Current match clock"
+                title="Current Match Clock"
                 className={`flex min-w-48 flex-col items-center justify-center rounded-2xl border px-5 py-3 backdrop-blur-md ${
                   running ? TONES.success.cardOn : "border-line bg-surface/60"
                 }`}
               >
                 <span className="text-[11px] font-semibold uppercase tracking-[0.18em] text-muted">
-                  Match clock
+                  Match Clock
                 </span>
                 <span
                   className={`mt-0.5 font-display text-4xl font-bold tabular-nums ${

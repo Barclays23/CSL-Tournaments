@@ -29,7 +29,7 @@ export function buildEvents(
   }
   const goalEvents: MatchEvent[] = goals.map((goal) => {
     const scorer = goal.scorerPlayerRef && typeof goal.scorerPlayerRef !== "string" ? goal.scorerPlayerRef.name : null;
-    return { id: `goal-${goal._id}`, kind: goal.goalType === "own_goal" ? "own_goal" : "goal", teamId: refId(goal.scoringSeasonTeamRef) ?? "", playerName: scorer ?? (goal.goalType === "own_goal" ? "Player" : "Scorer not recorded"), period: goal.period ?? null, minute: goal.minute ?? null, addedMinutes: goal.addedMinutes ?? 0, auditReason: auditReasons.get(goal._id) ?? null, goalId: goal._id };
+    return { id: `goal-${goal._id}`, kind: goal.goalType === "own_goal" ? "own_goal" : "goal", teamId: refId(goal.scoringSeasonTeamRef) ?? "", playerName: scorer ?? (goal.goalType === "own_goal" ? "Player" : "To Be Confirmed"), period: goal.period ?? null, minute: goal.minute ?? null, addedMinutes: goal.addedMinutes ?? 0, auditReason: auditReasons.get(goal._id) ?? null, goalId: goal._id };
   });
   const cardEvents: MatchEvent[] = cards.map((card) => ({ id: `card-${card._id}`, kind: card.cardType, teamId: refId(card.seasonTeamRef) ?? "", playerName: typeof card.playerRef === "string" ? "Player" : card.playerRef.name, period: card.period ?? null, minute: card.minute ?? null, addedMinutes: card.addedMinutes ?? 0, auditReason: auditReasons.get(card._id) ?? null, cardId: card._id }));
   const periodOrder = (period: MatchTimedPeriod | null) => period ? MATCH_TIMED_PERIODS.indexOf(period) : 99;
@@ -39,6 +39,6 @@ export function buildEvents(
 export function getEventAuditSummary(value: MatchEventAuditValue | null): string {
   if (!value) return "No event";
   const time = formatMatchEventTime(value.period, value.minute, value.addedMinutes);
-  if (value.eventType === "goal") return `Goal · ${value.goalType === "own_goal" ? "Own goal" : "Normal"} · ${time} · Team ${value.scoringSeasonTeamRef}`;
+  if (value.eventType === "goal") return `Goal · ${value.goalType === "own_goal" ? "Own Goal" : "Normal"} · ${time} · Team ${value.scoringSeasonTeamRef}`;
   return `Card · ${value.cardType.replaceAll("_", " ")} · ${time} · Team ${value.seasonTeamRef}`;
 }
