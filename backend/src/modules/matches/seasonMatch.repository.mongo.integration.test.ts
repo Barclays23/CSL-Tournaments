@@ -245,6 +245,101 @@ test("MongoDB repository resolution and correction transactions", { skip: skipRe
   const repository = new SeasonMatchRepository();
   const service = new SeasonMatchService(repository);
 
+  await t.test("replay archives legacy committee-decision goals while keeping live goal validation strict", async () => {
+    await clearAndSeed();
+    await SeasonModel.updateOne(
+      { _id: ids.season },
+      { $set: { groupStageEnabled: false, isGroupStageCompleted: false } },
+    ).exec();
+
+    const createdAt = new Date("2026-11-20T12:10:00.000Z");
+    const goal = (teamId: Types.ObjectId, goalType: string, minute: number) => ({
+      _id: new Types.ObjectId(),
+      scoringSeasonTeamRef: teamId,
+      scorerPlayerRef: new Types.ObjectId(),
+      playerSeasonTeamRef: teamId,
+      goalType,
+      period: "second_half",
+      minute,
+      addedMinutes: 0,
+      createdAt,
+    });
+    // Match history created before committee_decision was removed from new goal events.
+    // The two legacy entries deliberately occupy archived indexes 2 and 3.
+    const legacyGoals = [
+      goal(ids.home, "normal", 4),
+      goal(ids.away, "normal", 8),
+      goal(ids.home, "committee_decision", 12),
+      goal(ids.away, "committee_decision", 14),
+      goal(ids.home, "normal", 16),
+    ];
+    await SeasonMatchModel.collection.updateOne(
+      { _id: ids.match },
+      { $set: {
+        status: "abandoned",
+        phase: "second_half",
+        actualStartedAt: new Date("2026-11-20T12:00:00.000Z"),
+        resolution: {
+          decision: "pending",
+          reason: "Awaiting committee decision",
+          decidedAt: null,
+          decidedBy: null,
+          officialResult: null,
+          scheduledAt: null,
+        },
+        goals: legacyGoals,
+      } },
+    );
+
+    const response = await service.resolveMatch(String(ids.match), {
+      decision: "replay",
+      kickoffAt: new Date("2026-11-21T12:00:00.000Z"),
+      reason: "Replay after review of the interrupted fixture",
+    }, String(ids.actor));
+
+    const archived = response.replayHistory?.[0];
+    assert.equal(response.status, "scheduled");
+    assert.equal(archived?.homeScore, 3);
+    assert.equal(archived?.awayScore, 2);
+    assert.deepEqual(
+      archived?.goals.map(item => item.goalType),
+      ["normal", "normal", "committee_decision", "committee_decision", "normal"],
+    );
+
+    const saved = await SeasonMatchModel.findById(ids.match).lean<SeasonMatchEntity>().exec();
+    assert.equal(saved?.status, "scheduled");
+    assert.equal(saved?.goals.length, 0);
+    assert.equal(saved?.replayHistory?.[0]?.goals.length, 5);
+    assert.equal(saved?.replayHistory?.[0]?.goals[2]?.goalType, "committee_decision");
+
+    const invalidNewGoal = new SeasonMatchModel({
+      seasonRef: ids.season,
+      matchNumber: 98,
+      roundNumber: 1,
+      stage: "group",
+      groupRef: null,
+      kickoffAt: new Date("2026-11-21T12:00:00.000Z"),
+      venueRef: ids.venue,
+      homeSeasonTeamRef: ids.home,
+      awaySeasonTeamRef: ids.away,
+      status: "scheduled",
+      matchDurationMinutes: 30,
+      tieBreakingRules: {
+        extraTime: { isAllowed: false, durationMinutes: 10 },
+        penaltyShootout: { isAllowed: false },
+      },
+      actualStartedAt: null,
+      phase: null,
+      clock: {
+        isRunning: false,
+        clockStartedAt: null,
+        periodElapsedSecondsByPeriod: { firstHalf: 0, secondHalf: 0, extraTimeFirstHalf: 0, extraTimeSecondHalf: 0 },
+      },
+      goals: [goal(ids.home, "committee_decision", 1)],
+    });
+    assert.match(invalidNewGoal.validateSync()?.errors["goals.0.goalType"]?.message ?? "", /not a valid enum value/);
+  });
+
   await t.test("real service and repository persist group official-result outcomes from saved events", async () => {
     for (const outcome of [
       { homeScore: 2, awayScore: 0, winner: ids.home },
