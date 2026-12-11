@@ -530,10 +530,10 @@ function mockEventActor(): string {
 
 function mockAuditReason(value?: string): string | null {
   const reason = value?.trim() ?? "";
-  if (reason && (reason.length < 3 || reason.length > 1000)) {
+  if (reason && (reason.length < 3 || reason.length > 200)) {
     fail(
       422,
-      "Event correction reason must be between 3 and 1000 characters.",
+      "Event correction reason must be between 3 and 200 characters.",
       "MATCH_EVENT_AUDIT_REASON_INVALID",
     );
   }
@@ -1577,7 +1577,7 @@ export const seasonPreviewRepository = {
     };
     if (!input || !Object.prototype.hasOwnProperty.call(pauseReasonLabels, input.reason)) fail(422, "Choose a valid pause reason.", "MATCH_PAUSE_REASON_REQUIRED");
     const details = input.details?.trim();
-    if (details && (details.length < 3 || details.length > 500)) fail(422, "Pause details must contain 3 to 500 characters.", "MATCH_PAUSE_DETAILS_INVALID");
+    if (details && (details.length < 3 || details.length > 200)) fail(422, "Pause details must contain 3 to 200 characters.", "MATCH_PAUSE_DETAILS_INVALID");
     match.clock = stopMockMatchClock(match, fail, new Date(timestamp));
     appendMockMatchAudit(match, "pause_clock", previous, pauseReasonLabels[input.reason] + (details ? " — " + details : ""), timestamp);
     match.updatedAt = timestamp;
@@ -1594,7 +1594,7 @@ export const seasonPreviewRepository = {
     if (!match) return fail(404, "Season fixture not found", "MATCH_NOT_FOUND");
     assertMockGroupStageOpen(db, match);
     const reason = input.reason.trim();
-    if (reason.length < 3 || reason.length > 1000) fail(422, "A correction reason is required.", "MATCH_AUDIT_REASON_REQUIRED");
+    if (reason.length < 3 || reason.length > 200) fail(422, "A correction reason is required.", "MATCH_AUDIT_REASON_REQUIRED");
     const hasEvents = match.goals.length > 0 || (match.cards?.length ?? 0) > 0 || (match.eventAuditHistory ?? []).some((entry) => entry.eventType === "goal" || entry.eventType === "card");
     const hasShootout = Boolean(match.penaltyShootout) || (match.auditHistory ?? []).some((entry) => entry.action === "shootout_update" || entry.newValue.phase === "penalty_shootout" || entry.newValue.phase === "penalty_shootout_completed");
     const advancedPhase = (match.auditHistory ?? []).some((entry) => entry.action === "phase_transition" || entry.action === "phase_correction");
@@ -1821,7 +1821,7 @@ export const seasonPreviewRepository = {
     }
     if (
       reason.length < 3 ||
-      reason.length > 1000 ||
+      reason.length > 200 ||
       parsed.getTime() > Date.now()
     ) {
       fail(
@@ -1874,7 +1874,7 @@ export const seasonPreviewRepository = {
       fail,
     );
     const reason = input.reason.trim();
-    if (reason.length < 3 || reason.length > 1000)
+    if (reason.length < 3 || reason.length > 200)
       fail(
         422,
         "A clock correction reason is required.",
@@ -1930,7 +1930,7 @@ export const seasonPreviewRepository = {
       fail,
     );
     const reason = input.reason.trim();
-    if (reason.length < 3 || reason.length > 1000)
+    if (reason.length < 3 || reason.length > 200)
       fail(
         422,
         "A phase correction reason is required.",
@@ -2083,11 +2083,11 @@ export const seasonPreviewRepository = {
     const reason = action.action === "resume" ? null : action.reason.trim();
     if (
       action.action !== "resume" &&
-      (!reason || reason.length < 3 || reason.length > 500)
+      (!reason || reason.length < 3 || reason.length > 200)
     )
       fail(
         422,
-        "Enter a reason between 3 and 500 characters.",
+        "Enter a reason between 3 and 200 characters.",
         "MATCH_STATUS_REASON_REQUIRED",
       );
     const previous = mockMatchAuditSnapshot(match);
@@ -2205,7 +2205,7 @@ export const seasonPreviewRepository = {
     const awayScore = matchScore(match, match.awaySeasonTeamRef);
     const tossEligibility = getMockMatchResolutionEligibility(match, { homeScore, awayScore }).toss;
     if (!tossEligibility.eligible) fail(409, tossEligibility.reason ?? "Toss is not available for this Match.", "MATCH_TOSS_NOT_ELIGIBLE");
-    if (input.reason.trim().length < 3 || input.reason.trim().length > 1000) fail(422, "A Toss decision reason is required.", "MATCH_AUDIT_REASON_REQUIRED");
+    if (input.reason.trim().length < 3 || input.reason.trim().length > 200) fail(422, "Enter a Toss decision reason between 3 and 200 characters.", "MATCH_AUDIT_REASON_REQUIRED");
     if (input.winnerSeasonTeamRef !== match.homeSeasonTeamRef && input.winnerSeasonTeamRef !== match.awaySeasonTeamRef) fail(422, "Select one of the two participating teams as the Toss winner.", "INVALID_TOSS_WINNER");
     const actor = readSession()?._id;
     if (!actor) fail(401, "An authenticated administrator is required.", "UNAUTHENTICATED");
@@ -2251,8 +2251,8 @@ export const seasonPreviewRepository = {
     if (match.status !== "completed" || match.resolution?.decision !== "official_result")
       fail(409, "Only an active, declared Official Result can be withdrawn.", "OFFICIAL_RESULT_REOPEN_NOT_ALLOWED");
     const reason = input.reason.trim();
-    if (reason.length < 3 || reason.length > 1000)
-      fail(422, "Enter a withdrawal reason between 3 and 1000 characters.", "OFFICIAL_RESULT_REOPEN_REASON_REQUIRED");
+    if (reason.length < 3 || reason.length > 200)
+      fail(422, "Enter a withdrawal reason between 3 and 200 characters.", "OFFICIAL_RESULT_REOPEN_REASON_REQUIRED");
     const actor = readSession()?._id;
     if (!actor) fail(401, "An authenticated administrator is required.", "UNAUTHENTICATED");
     const interruption = match.resolutionHistory?.at(-1);
@@ -2364,7 +2364,7 @@ export const seasonPreviewRepository = {
       fail(409, "Only a group-stage Cancelled or Abandoned fixture with a recorded Void decision can be reopened.", "VOID_REOPEN_NOT_ALLOWED");
     }
     const reason = input.reason.trim();
-    if (reason.length < 3 || reason.length > 1000) fail(422, "Enter a reopening reason between 3 and 1000 characters.", "VOID_REOPEN_REASON_REQUIRED");
+    if (reason.length < 3 || reason.length > 200) fail(422, "Enter a reopening reason between 3 and 200 characters.", "VOID_REOPEN_REASON_REQUIRED");
     const actor = readSession()?._id;
     if (!actor) fail(401, "An authenticated administrator is required.", "UNAUTHENTICATED");
 
@@ -2457,8 +2457,8 @@ export const seasonPreviewRepository = {
     if (match.resolution && match.resolution.decision !== "pending")
       fail(409, "This interrupted match already has a committee decision.", "MATCH_ALREADY_RESOLVED");
     const reason = input.reason.trim();
-    if (reason.length < 3 || reason.length > 1000)
-      fail(422, "Enter a committee decision reason between 3 and 1000 characters.", "MATCH_AUDIT_REASON_REQUIRED");
+    if (reason.length < 3 || reason.length > 200)
+      fail(422, "Enter a committee decision reason between 3 and 200 characters.", "MATCH_AUDIT_REASON_REQUIRED");
     const actor = readSession()?._id;
     if (!actor) fail(401, "An authenticated administrator is required.", "UNAUTHENTICATED");
     const timestamp = now();
@@ -2714,10 +2714,10 @@ export const seasonPreviewRepository = {
         "A reason is required when tie-breaking rules are changed after kick-off.",
         "MATCH_AUDIT_REASON_REQUIRED",
       );
-    if (reason.length > 1000)
+    if (reason.length > 200)
       fail(
         422,
-        "The tie-breaking-rules reason must be 1000 characters or fewer.",
+        "The tie-breaking-rules reason must be 200 characters or fewer.",
         "MATCH_AUDIT_REASON_REQUIRED",
       );
     match.tieBreakingRules = {
@@ -2870,12 +2870,12 @@ export const seasonPreviewRepository = {
     assertMockKickoffWithinSeason(season, kickoff);
 
     const reason = input.reason?.trim() || null;
-    if (reason !== null && (reason.length < 3 || reason.length > 500)) {
+    if (reason !== null && (reason.length < 3 || reason.length > 200)) {
       fail(
         422,
-        "Enter a rescheduling reason between 3 and 500 characters",
+        "Enter a rescheduling reason between 3 and 200 characters",
         "INVALID_RESCHEDULE_REASON",
-        { reason: "Reason must contain 3 to 500 characters" },
+        { reason: "Reason must contain 3 to 200 characters" },
       );
     }
     const sessionId = readSession()?._id;
@@ -2953,10 +2953,10 @@ export const seasonPreviewRepository = {
       );
     }
     const reason = input.reason.trim();
-    if (reason.length < 3 || reason.length > 1000)
+    if (reason.length < 3 || reason.length > 200)
       fail(
         422,
-        "Enter a correction reason between 3 and 1000 characters",
+        "Enter a correction reason between 3 and 200 characters",
         "MATCH_CORRECTION_REASON_REQUIRED",
         { reason: "A correction reason is required" },
       );
@@ -3321,12 +3321,12 @@ export const seasonPreviewRepository = {
     input: { status: "cancelled" | "abandoned"; resolutionReason: string },
   ) {
     const reason = input.resolutionReason.trim();
-    if (reason.length < 3 || reason.length > 500)
+    if (reason.length < 3 || reason.length > 200)
       fail(
         422,
-        "Enter a status-change reason between 3 and 500 characters",
+        "Enter a status-change reason between 3 and 200 characters",
         "INVALID_MATCH_STATUS_REASON",
-        { statusReason: "Reason must contain 3 to 500 characters" },
+        { statusReason: "Reason must contain 3 to 200 characters" },
       );
     return this.changeSeasonMatchStatus(seasonId, matchId, {
       action: input.status === "cancelled" ? "cancel" : "abandon",

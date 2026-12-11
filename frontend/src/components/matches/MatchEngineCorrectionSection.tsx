@@ -236,7 +236,7 @@ export function MatchEngineCorrectionSection({
       <Input
         className={t.input}
         value={value}
-        maxLength={1000}
+        maxLength={200}
         disabled={disabled}
         onChange={(event) => onChange(event.target.value)}
         placeholder={placeholder}

@@ -1139,7 +1139,7 @@ export function MatchStatusManager({
                     className={tModal.input}
                     required
                     minLength={3}
-                    maxLength={500}
+                    maxLength={200}
                     value={reason}
                     onChange={(event) => setReason(event.target.value)}
                     placeholder={`Why is this Match being ${activeModal}?`}

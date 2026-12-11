@@ -94,3 +94,32 @@ test("Goal and Card event audit history persists typed operations and before/aft
   assert.ok(auditPath.schema.path("newValue"));
   assert.ok(auditPath.schema.path("reason"));
 });
+
+
+test("match replay and operational history reason fields all enforce 200 characters", () => {
+  const embeddedSchema = (path: string): Schema => {
+    const schemaPath = SeasonMatchModel.schema.path(path) as unknown as { schema?: Schema };
+    assert.ok(schemaPath?.schema, path + " must use an embedded schema");
+    return schemaPath.schema;
+  };
+  const assertReasonLimit = (schema: Schema, path = "reason") => {
+    const schemaPath = schema.path(path) as unknown as { options?: { maxlength?: number } };
+    assert.equal(schemaPath?.options?.maxlength, 200, path + " must allow at most 200 characters");
+  };
+
+  for (const path of [
+    "statusHistory",
+    "resolutionHistory",
+    "replayHistory",
+    "correctionHistory",
+    "auditHistory",
+    "eventAuditHistory",
+  ]) {
+    assertReasonLimit(embeddedSchema(path));
+  }
+  assertReasonLimit(embeddedSchema("resolution"));
+  assertReasonLimit(embeddedSchema("tossDecision"));
+  assertReasonLimit(embeddedSchema("officialResultReopenHistory"));
+  assertReasonLimit(embeddedSchema("voidReopenHistory"));
+  assertReasonLimit(embeddedSchema("auditHistory"), "pauseDetails");
+});

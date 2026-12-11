@@ -194,7 +194,7 @@ export function GoalManagementDrawer({
 
         {requiresAuditReason ? <section className={`rounded-2xl border p-3 backdrop-blur-xl ${T_REASON.section} ${T_REASON.labels}`}>
           <label className="grid gap-1 text-sm">{editing ? "Correction reason" : "Reason for recording this goal after abandonment"}
-            <input className={fieldClass("primary")} maxLength={1000} minLength={3} required value={reason} onChange={(event) => onReasonChange(event.target.value)} placeholder="Explain why this goal is being entered now" />
+            <input className={fieldClass("primary")} maxLength={200} minLength={3} required value={reason} onChange={(event) => onReasonChange(event.target.value)} placeholder="Explain why this goal is being entered now" />
           </label>
           <p className="mt-1 text-xs text-muted">This reason is saved in the event audit history and shown with the goal / score adjustment.</p>
         </section> : null}

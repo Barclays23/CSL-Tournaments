@@ -92,6 +92,10 @@ function harness(initial = interruptedMatch(), groupStageEnabled = true, groupSt
       knockoutStages: ["round_of_16", "quarter_final", "semi_final", "final"],
       thirdPlaceMatchEnabled: true,
     }),
+    findVenue: async (venueId: string) => ({
+      _id: new Types.ObjectId(venueId),
+      status: "active",
+    }),
     reopenVoidedMatch: async (
       matchId: string,
       expectedUpdatedAt: Date,
@@ -176,11 +180,27 @@ function harness(initial = interruptedMatch(), groupStageEnabled = true, groupSt
         throw new AppError("This Match changed during the operation. Refresh and try again.", 409, "MATCH_OPERATION_CONFLICT");
       }
       const prior = document;
+      const auditEntry = audit as import("./seasonMatch.types.js").MatchAuditHistoryEntry;
+      const statusHistory = set.status !== undefined && set.status !== prior.status
+        ? [
+            ...(prior.statusHistory ?? []),
+            {
+              fromStatus: prior.status,
+              toStatus: set.status,
+              reason: auditEntry.reason,
+              changedBy: auditEntry.actor,
+              changedAt: auditEntry.timestamp,
+              fromKickoffAt: prior.kickoffAt,
+              toKickoffAt: set.kickoffAt ?? prior.kickoffAt,
+            },
+          ]
+        : prior.statusHistory;
       document = {
         ...document,
         ...set,
+        statusHistory,
         updatedAt: new Date(document.updatedAt.getTime() + 1),
-        auditHistory: [...(document.auditHistory ?? []), audit as never],
+        auditHistory: [...(document.auditHistory ?? []), auditEntry],
       };
       for (const change of options.seasonTeamStatusChanges ?? []) {
         const team = teams.get(change.seasonTeamId);
@@ -745,4 +765,68 @@ test("resolution eligibility endpoint returns all actions and their current avai
   assert.equal(eligibility.actions.find(item => item.decision === "official_result")?.eligible, true);
   assert.equal(eligibility.actions.find(item => item.decision === "void")?.eligible, true);
   assert.equal(eligibility.toss.eligible, false);
+});
+
+
+test("Replay archives a 3-2 attempt abandoned at match time 16:42 (1:42 into the second half) with a 200-character reason", async () => {
+  const initial = interruptedMatch("final");
+  const startedAt = new Date("2026-12-10T14:00:00.000Z");
+  initial.actualStartedAt = startedAt;
+  initial.phase = "second_half";
+  initial.clock = {
+    isRunning: false,
+    clockStartedAt: null,
+    periodElapsedSecondsByPeriod: {
+      firstHalf: 900,
+      secondHalf: 102,
+      extraTimeFirstHalf: 0,
+      extraTimeSecondHalf: 0,
+    },
+  };
+  initial.goals = goalsForScore(3, 2);
+  const h = harness(initial, false, true);
+  const reason = "R".repeat(200);
+  const kickoffAt = new Date(Date.now() + 60_000);
+
+  const response = await h.service.resolveMatch(id.match, {
+    decision: "replay",
+    kickoffAt,
+    reason,
+  }, id.admin);
+
+  const current = h.document();
+  const archived = current.replayHistory?.[0];
+  assert.equal(current.status, "scheduled");
+  assert.equal(current.kickoffAt.getTime(), kickoffAt.getTime());
+  assert.equal(current.actualStartedAt, null);
+  assert.equal(current.phase, null);
+  assert.deepEqual(current.clock.periodElapsedSecondsByPeriod, {
+    firstHalf: 0,
+    secondHalf: 0,
+    extraTimeFirstHalf: 0,
+    extraTimeSecondHalf: 0,
+  });
+  assert.equal(current.goals.length, 0);
+  assert.equal(archived?.homeScore, 3);
+  assert.equal(archived?.awayScore, 2);
+  assert.equal(archived?.phase, "second_half");
+  assert.equal(archived?.clock.periodElapsedSecondsByPeriod.secondHalf, 102);
+  assert.equal(archived?.goals.length, 5);
+  assert.equal(archived?.reason, reason);
+  assert.equal(current.resolution?.reason, reason);
+  assert.equal(response.statusHistory.at(-1)?.reason, reason);
+  assert.equal(response.statusHistory.at(-1)?.fromStatus, "abandoned");
+  assert.equal(response.statusHistory.at(-1)?.toStatus, "scheduled");
+});
+
+test("Match resolution rejects a reason longer than 200 characters before attempting persistence", async () => {
+  const h = harness(interruptedMatch("final"), false, true);
+  await expectError(() => h.service.resolveMatch(id.match, {
+    decision: "replay",
+    kickoffAt: new Date(Date.now() + 60_000),
+    reason: "R".repeat(201),
+  }, id.admin), "MATCH_AUDIT_REASON_REQUIRED");
+  assert.equal(h.writes.length, 0);
+  assert.equal(h.document().status, "abandoned");
+  assert.equal(h.document().replayHistory?.length, 0);
 });

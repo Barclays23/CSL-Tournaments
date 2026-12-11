@@ -265,7 +265,7 @@ export class SeasonMatchService implements ISeasonMatchService {
     const selected = definitions[input.reason];
     if (!selected) throw new AppError("Choose a valid pause reason.", 422, "MATCH_PAUSE_REASON_REQUIRED");
     const details = input.details?.trim();
-    if (details && (details.length < 3 || details.length > 500)) throw new AppError("Pause details must contain 3 to 500 characters.", 422, "MATCH_PAUSE_DETAILS_INVALID");
+    if (details && (details.length < 3 || details.length > 200)) throw new AppError("Pause details must contain 3 to 200 characters.", 422, "MATCH_PAUSE_DETAILS_INVALID");
     if (input.reason === "other" && !details) throw new AppError("Please describe the reason when Other Reason is selected.", 422, "MATCH_PAUSE_DETAILS_REQUIRED");
     const clock = stopTimedPeriodClock(match, new Date());
     return this.persistOperation(
@@ -283,7 +283,7 @@ export class SeasonMatchService implements ISeasonMatchService {
   async undoAccidentalStart(id: string, input: import("./seasonMatch.dto.js").UndoAccidentalStartDto, actor?: string): Promise<SeasonMatchResponseDto> {
     const match = await this.requireMatchAndActiveSeason(id);
     const reason = input.reason.trim();
-    if (reason.length < 3 || reason.length > 1000) throw new AppError("A correction reason is required.", 422, "MATCH_AUDIT_REASON_REQUIRED");
+    if (reason.length < 3 || reason.length > 200) throw new AppError("A correction reason is required.", 422, "MATCH_AUDIT_REASON_REQUIRED");
     const hasRecordedEvent = (match.goals?.length ?? 0) > 0 || (match.cards?.length ?? 0) > 0 || (match.eventAuditHistory ?? []).some((entry) => entry.eventType === "goal" || entry.eventType === "card");
     const hasShootoutHistory = match.penaltyShootout !== null || (match.auditHistory ?? []).some((entry) => entry.action === "shootout_update" || entry.newValue.phase === "penalty_shootout" || entry.newValue.phase === "penalty_shootout_completed");
     const hasAdvancedPhase = (match.auditHistory ?? []).some((entry) => entry.action === "phase_transition" || entry.action === "phase_correction");
@@ -459,15 +459,19 @@ export class SeasonMatchService implements ISeasonMatchService {
     if (!Number.isSafeInteger(requested.extraTime.durationMinutes) || requested.extraTime.durationMinutes <= 0 || requested.extraTime.durationMinutes % 2 !== 0) {
       throw new AppError("Extra Time duration must be a positive even number of minutes.", 422, "INVALID_EXTRA_TIME_DURATION");
     }
-    if (match.actualStartedAt && !input.reason?.trim()) throw new AppError("A reason is required when tie-breaking rules are changed after kick-off.", 422, "MATCH_AUDIT_REASON_REQUIRED");
-    return this.persistOperation(match, { tieBreakingRules: requested }, "tie_breaking_rules_change", actor, input.reason?.trim() ?? null);
+    const reason = input.reason?.trim() ?? null;
+    if (reason && (reason.length < 3 || reason.length > 200)) {
+      throw new AppError("Enter a tie-breaking-rules reason between 3 and 200 characters.", 422, "MATCH_AUDIT_REASON_REQUIRED");
+    }
+    if (match.actualStartedAt && !reason) throw new AppError("A reason is required when tie-breaking rules are changed after kick-off.", 422, "MATCH_AUDIT_REASON_REQUIRED");
+    return this.persistOperation(match, { tieBreakingRules: requested }, "tie_breaking_rules_change", actor, reason);
   }
 
   async changeStatus(id: string, input: import("./seasonMatch.dto.js").MatchStatusActionDto, actor?: string): Promise<SeasonMatchResponseDto> {
     const match = await this.requireMatchAndActiveSeason(id);
     const reason = input.action === "resume" ? null : input.reason.trim();
-    if (input.action !== "resume" && (reason!.length < 3 || reason!.length > 500)) {
-      throw new AppError("Enter a reason between 3 and 500 characters.", 422, "MATCH_STATUS_REASON_REQUIRED");
+    if (input.action !== "resume" && (reason!.length < 3 || reason!.length > 200)) {
+      throw new AppError("Enter a reason between 3 and 200 characters.", 422, "MATCH_STATUS_REASON_REQUIRED");
     }
     if (input.action === "resume") {
       assertMatchStatusTransition(match.status, "live");
@@ -510,7 +514,7 @@ export class SeasonMatchService implements ISeasonMatchService {
     const match = await this.getExisting(id);
     await this.requireWritableSeason(match);
     const reason = input.reason.trim();
-    if (reason.length < 3) throw new AppError("A Toss decision reason is required.", 422, "MATCH_AUDIT_REASON_REQUIRED");
+    if (reason.length < 3 || reason.length > 200) throw new AppError("Enter a Toss decision reason between 3 and 200 characters.", 422, "MATCH_AUDIT_REASON_REQUIRED");
     if (match.stage === "group") throw new AppError("Toss decisions are disabled for Group-stage matches until the tournament points rule is explicitly defined.", 409, "GROUP_TOSS_NOT_CONFIGURED");
     if (match.tossDecision) throw new AppError("This Match already has a Toss decision.", 409, "MATCH_ALREADY_DECIDED_BY_TOSS");
     if (match.winnerSeasonTeamRef) throw new AppError("This Match already has a valid winner.", 409, "MATCH_WINNER_ALREADY_EXISTS");
@@ -543,8 +547,8 @@ export class SeasonMatchService implements ISeasonMatchService {
       throw new AppError("Only an active, declared Official Result can be withdrawn.", 409, "OFFICIAL_RESULT_REOPEN_NOT_ALLOWED");
     }
     const reason = input.reason.trim();
-    if (reason.length < 3 || reason.length > 1000) {
-      throw new AppError("Enter a withdrawal reason between 3 and 1000 characters.", 422, "OFFICIAL_RESULT_REOPEN_REASON_REQUIRED", {
+    if (reason.length < 3 || reason.length > 200) {
+      throw new AppError("Enter a withdrawal reason between 3 and 200 characters.", 422, "OFFICIAL_RESULT_REOPEN_REASON_REQUIRED", {
         reason: "A withdrawal reason is required",
       });
     }
@@ -618,8 +622,8 @@ export class SeasonMatchService implements ISeasonMatchService {
       throw new AppError("Only a group-stage Cancelled or Abandoned fixture with a recorded Void decision can be reopened.", 409, "VOID_REOPEN_NOT_ALLOWED");
     }
     const reason = input.reason.trim();
-    if (reason.length < 3 || reason.length > 1000) {
-      throw new AppError("Enter a reopening reason between 3 and 1000 characters.", 422, "VOID_REOPEN_REASON_REQUIRED", { reason: "A reopening reason is required" });
+    if (reason.length < 3 || reason.length > 200) {
+      throw new AppError("Enter a reopening reason between 3 and 200 characters.", 422, "VOID_REOPEN_REASON_REQUIRED", { reason: "A reopening reason is required" });
     }
     const actorRef = this.requireActor(actor);
     const season = await this._seasonMatchRepo.findSeason(String(match.seasonRef));
@@ -712,6 +716,11 @@ export class SeasonMatchService implements ISeasonMatchService {
       throw new AppError("An authenticated administrator is required.", 401, "UNAUTHENTICATED");
     }
     const reason = input.reason.trim();
+    if (reason.length < 3 || reason.length > 200) {
+      throw new AppError("Enter a match decision reason between 3 and 200 characters.", 422, "MATCH_AUDIT_REASON_REQUIRED", {
+        reason: "Reason must contain 3 to 200 characters",
+      });
+    }
     const now = new Date();
     const baseResolution = { decision: input.decision, reason, decidedAt: now, decidedBy: new Types.ObjectId(actor), officialResult: null, scheduledAt: null };
     const actionEligibility = getMatchResolutionEligibility(match, this.score(match)).actions.find(item => item.decision === input.decision);
@@ -818,7 +827,7 @@ export class SeasonMatchService implements ISeasonMatchService {
       throw new AppError("Actual kickoff can be corrected only while Live or while an abandoned attempt is awaiting / approved for continuation.", 409, "ACTUAL_KICKOFF_CORRECTION_NOT_ALLOWED");
     }
     const reason = input.reason.trim();
-    if (reason.length < 3 || reason.length > 1000 || input.actualStartedAt.getTime() > Date.now()) throw new AppError("Enter a valid past actual kickoff and a correction reason.", 422, "MATCH_AUDIT_REASON_REQUIRED");
+    if (reason.length < 3 || reason.length > 200 || input.actualStartedAt.getTime() > Date.now()) throw new AppError("Enter a valid past actual kickoff and a correction reason.", 422, "MATCH_AUDIT_REASON_REQUIRED");
     return this.persistOperation(match, { actualStartedAt: input.actualStartedAt }, "actual_kickoff_correction", actor, reason);
   }
 
@@ -864,7 +873,7 @@ export class SeasonMatchService implements ISeasonMatchService {
       }
     }
     const reason = input.reason.trim();
-    if (reason.length < 3 || reason.length > 1000) throw new AppError("A clock correction reason is required.", 422, "MATCH_AUDIT_REASON_REQUIRED");
+    if (reason.length < 3 || reason.length > 200) throw new AppError("A clock correction reason is required.", 422, "MATCH_AUDIT_REASON_REQUIRED");
     const clock: MatchClock = { ...match.clock, isRunning: false, clockStartedAt: null, periodElapsedSecondsByPeriod: nextElapsed };
     return this.persistOperation(match, { clock }, "clock_correction", actor, reason);
   }
@@ -913,7 +922,7 @@ export class SeasonMatchService implements ISeasonMatchService {
       }
     }
     const reason = input.reason.trim();
-    if (reason.length < 3 || reason.length > 1000) throw new AppError("A phase correction reason is required.", 422, "MATCH_AUDIT_REASON_REQUIRED");
+    if (reason.length < 3 || reason.length > 200) throw new AppError("A phase correction reason is required.", 422, "MATCH_AUDIT_REASON_REQUIRED");
     return this.persistOperation(match, { phase, clock: { ...match.clock, isRunning: false, clockStartedAt: null } }, "phase_correction", actor, reason);
   }
 
@@ -1225,9 +1234,9 @@ export class SeasonMatchService implements ISeasonMatchService {
     }
     this.assertKickoffWithinSeason(season, input.kickoffAt);
     const reason = input.reason?.trim() ?? null;
-    if (reason !== null && (reason.length < 3 || reason.length > 500)) {
-      throw new AppError("Enter a rescheduling reason between 3 and 500 characters", 422, "INVALID_RESCHEDULE_REASON", {
-        reason: "Reason must contain 3 to 500 characters",
+    if (reason !== null && (reason.length < 3 || reason.length > 200)) {
+      throw new AppError("Enter a rescheduling reason between 3 and 200 characters", 422, "INVALID_RESCHEDULE_REASON", {
+        reason: "Reason must contain 3 to 200 characters",
       });
     }
     if (!changedBy || !Types.ObjectId.isValid(changedBy)) {
@@ -1257,9 +1266,9 @@ export class SeasonMatchService implements ISeasonMatchService {
         "FORBIDDEN",
       );
     const reason = input.reason.trim();
-    if (reason.length < 3 || reason.length > 1000)
+    if (reason.length < 3 || reason.length > 200)
       throw new AppError(
-        "Enter a correction reason between 3 and 1000 characters",
+        "Enter a correction reason between 3 and 200 characters",
         422,
         "MATCH_CORRECTION_REASON_REQUIRED",
         { reason: "A correction reason is required" },
@@ -2384,8 +2393,8 @@ export class SeasonMatchService implements ISeasonMatchService {
 
   private auditReason(reason?: string, required = false): string | null {
     const normalized = reason?.trim() ?? "";
-    if ((required && normalized.length < 3) || (normalized && (normalized.length < 3 || normalized.length > 1000))) {
-      throw new AppError("Event audit reason must be between 3 and 1000 characters.", 422, "MATCH_EVENT_AUDIT_REASON_INVALID");
+    if ((required && normalized.length < 3) || (normalized && (normalized.length < 3 || normalized.length > 200))) {
+      throw new AppError("Event audit reason must be between 3 and 200 characters.", 422, "MATCH_EVENT_AUDIT_REASON_INVALID");
     }
     return normalized || null;
   }

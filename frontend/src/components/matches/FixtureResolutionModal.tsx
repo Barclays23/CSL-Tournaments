@@ -45,8 +45,8 @@ export function FixtureResolutionModal({
         </div>
         <label className="block text-sm font-semibold text-fg">
           Reason for decision <span className="text-danger">*</span>
-          <Textarea className="mt-2" required minLength={3} maxLength={500} value={reason} onChange={(event) => onReasonChange(event.target.value)} placeholder="Record who decided and why this fixture was cancelled or abandoned." />
-          <span className="mt-1 block text-xs font-normal text-muted">{reason.trim().length}/500 characters · Minimum 3 characters</span>
+          <Textarea className="mt-2" required minLength={3} maxLength={200} value={reason} onChange={(event) => onReasonChange(event.target.value)} placeholder="Record who decided and why this fixture was cancelled or abandoned." />
+          <span className="mt-1 block text-xs font-normal text-muted">{reason.trim().length}/200 characters · Minimum 3 characters</span>
         </label>
         <div className="flex justify-end gap-2 border-t border-line pt-4">
           <Button type="button" variant="surface" onClick={onClose}>Go back</Button>

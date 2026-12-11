@@ -294,3 +294,21 @@ test("Official Result accepts only non-negative whole-number adjustments", () =>
     }).success, false);
   }
 });
+
+
+test("all match resolution decisions enforce a 200-character reason maximum", () => {
+  const reason200 = "R".repeat(200);
+  const reason201 = "R".repeat(201);
+  const kickoffAt = "2026-12-15T12:00:00.000Z";
+  const decisions = [
+    { decision: "reschedule", kickoffAt, reason: reason200 },
+    { decision: "resume", kickoffAt, reason: reason200 },
+    { decision: "replay", kickoffAt, reason: reason200 },
+    { decision: "official_result", reason: reason200 },
+    { decision: "void", reason: reason200 },
+  ] as const;
+  for (const decision of decisions) {
+    assert.equal(resolveSeasonMatchSchema.safeParse(decision).success, true);
+    assert.equal(resolveSeasonMatchSchema.safeParse({ ...decision, reason: reason201 }).success, false);
+  }
+});

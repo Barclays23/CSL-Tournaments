@@ -217,7 +217,7 @@ export function MatchTieBreakingRulesSection({
         <div className={`mt-3 rounded-xl border p-3 ${tReason.section} ${tReason.labels}`}>
           <label className="block text-sm">
             Change reason <span className="text-danger">*</span>
-            <Textarea className={`mt-1 ${tReason.input}`} rows={2} maxLength={1000} value={reason} disabled={saving} onChange={(event) => setReason(event.target.value)} placeholder="Explain why the tie-breaking rules are being changed." />
+            <Textarea className={`mt-1 ${tReason.input}`} rows={2} maxLength={200} value={reason} disabled={saving} onChange={(event) => setReason(event.target.value)} placeholder="Explain why the tie-breaking rules are being changed." />
             <span className="mt-1 block text-xs font-normal text-muted">Required after actual kickoff (minimum 3 characters).</span>
           </label>
         </div>

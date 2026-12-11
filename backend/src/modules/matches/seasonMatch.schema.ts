@@ -114,7 +114,7 @@ export const seasonMatchUpdateSchema = z
 
 export const seasonMatchCorrectionSchema = z
   .object({
-    reason: z.string().trim().min(3).max(1000),
+    reason: z.string().trim().min(3).max(200),
     goals: z
       .array(
         z
@@ -122,7 +122,7 @@ export const seasonMatchCorrectionSchema = z
             scoringSeasonTeamRef: objectId,
             scorerPlayerRef: objectId.nullable().optional(),
             goalType:z.enum(["normal","own_goal"]),...eventTiming.shape,
-    reason: z.string().trim().min(3).max(1000).optional(),
+    reason: z.string().trim().min(3).max(200).optional(),
           })
           .strict(),
       )
@@ -134,34 +134,34 @@ export const seasonMatchCorrectionSchema = z
 export const seasonMatchRescheduleSchema = z
   .object({
     kickoffAt: z.coerce.date(),
-    reason: z.string().trim().min(3).max(500).optional(),
+    reason: z.string().trim().min(3).max(200).optional(),
   })
   .strict();
 
 export const tieBreakingRulesUpdateSchema = z.object({
   tieBreakingRules,
-  reason: z.string().trim().min(3).max(1000).optional(),
+  reason: z.string().trim().min(3).max(200).optional(),
 }).strict();
 
 export const pauseMatchClockSchema = z.object({
   reason: z.enum(["player_injury", "serious_injury", "medical_emergency", "heavy_rain", "lightning_thunderstorm", "strong_wind", "poor_ground_conditions", "floodlight_failure", "player_fight", "fight_between_teams", "argument_between_players", "fight_involving_substitutes_or_officials", "goal_controversy", "offside_controversy", "penalty_decision_dispute", "referee_decision_dispute", "crowd_disturbance", "spectator_entered_ground", "security_issue", "referee_consultation", "player_equipment_issue", "goal_net_issue", "technical_issue", "other"]),
-  details: z.string().trim().min(3).max(500).optional(),
+  details: z.string().trim().min(3).max(200).optional(),
 }).strict().refine((value) => value.reason !== "other" || Boolean(value.details?.trim()), {
   message: "Please describe the reason when Other Reason is selected.",
   path: ["details"],
 });
-export const undoAccidentalStartSchema = z.object({ reason: z.string().trim().min(3).max(1000) }).strict();
+export const undoAccidentalStartSchema = z.object({ reason: z.string().trim().min(3).max(200) }).strict();
 
 export const matchStatusActionSchema = z.discriminatedUnion("action", [
-  z.object({ action: z.literal("postpone"), reason: z.string().trim().min(3).max(500) }).strict(),
-  z.object({ action: z.literal("cancel"), reason: z.string().trim().min(3).max(500) }).strict(),
-  z.object({ action: z.literal("abandon"), reason: z.string().trim().min(3).max(500) }).strict(),
+  z.object({ action: z.literal("postpone"), reason: z.string().trim().min(3).max(200) }).strict(),
+  z.object({ action: z.literal("cancel"), reason: z.string().trim().min(3).max(200) }).strict(),
+  z.object({ action: z.literal("abandon"), reason: z.string().trim().min(3).max(200) }).strict(),
   z.object({ action: z.literal("resume") }).strict(),
 ]);
 
 export const actualKickoffCorrectionSchema = z.object({
   actualStartedAt: z.coerce.date(),
-  reason: z.string().trim().min(3).max(1000),
+  reason: z.string().trim().min(3).max(200),
 }).strict();
 
 export const matchClockCorrectionSchema = z.object({
@@ -171,7 +171,7 @@ export const matchClockCorrectionSchema = z.object({
     extraTimeFirstHalf: z.number().int().nonnegative().optional(),
     extraTimeSecondHalf: z.number().int().nonnegative().optional(),
   }).strict().refine(v => Object.keys(v).length > 0, "Provide at least one period correction"),
-  reason: z.string().trim().min(3).max(1000),
+  reason: z.string().trim().min(3).max(200),
 }).strict();
 
 export const matchShootoutUpdateSchema = z.object({
@@ -186,7 +186,7 @@ export const matchPhaseTransitionSchema = z.object({
 
 export const matchPhaseCorrectionSchema = z.object({
   phase: z.enum(["first_half", "half_time", "second_half", "regular_full_time", "extra_time_first_half", "extra_time_half_time", "extra_time_second_half", "extra_time_completed", "penalty_shootout", "penalty_shootout_completed"]),
-  reason: z.string().trim().min(3).max(1000),
+  reason: z.string().trim().min(3).max(200),
 }).strict();
 
 export const seasonMatchQuerySchema = paginationSchema
@@ -205,7 +205,7 @@ export const seasonGoalSchema = z
     scoringSeasonTeamRef: objectId,
     scorerPlayerRef: objectId.nullable().optional(),
     goalType:z.enum(["normal","own_goal"]),...eventTiming.shape,
-    reason: z.string().trim().min(3).max(1000).optional(),
+    reason: z.string().trim().min(3).max(200).optional(),
   })
   .strict();
 export const seasonMatchCardSchema = z
@@ -213,24 +213,24 @@ export const seasonMatchCardSchema = z
     seasonTeamRef: objectId,
     playerRef: objectId,
     cardType:z.enum(["yellow_card","red_card","second_yellow"]),...eventTiming.shape,
-    reason: z.string().trim().min(3).max(1000).optional(),
+    reason: z.string().trim().min(3).max(200).optional(),
   })
   .strict();
 
 
 export const matchEventDeleteSchema = z.object({
-  reason: z.string().trim().min(3).max(1000).optional(),
+  reason: z.string().trim().min(3).max(200).optional(),
 }).strict();
 
-export const decideMatchByTossSchema = z.object({ winnerSeasonTeamRef: objectId, reason: z.string().trim().min(3).max(1000) }).strict();
+export const decideMatchByTossSchema = z.object({ winnerSeasonTeamRef: objectId, reason: z.string().trim().min(3).max(200) }).strict();
 
-export const reopenOfficialResultSchema = z.object({ reason: z.string().trim().min(3).max(1000) }).strict();
+export const reopenOfficialResultSchema = z.object({ reason: z.string().trim().min(3).max(200) }).strict();
 export const reopenVoidedMatchSchema = reopenOfficialResultSchema;
 
 export const resolveSeasonMatchSchema = z.discriminatedUnion("decision", [
-  z.object({ decision: z.literal("reschedule"), kickoffAt: z.coerce.date(), venueRef: objectId.optional(), reason: z.string().trim().min(3).max(1000) }).strict(),
-  z.object({ decision: z.literal("resume"), kickoffAt: z.coerce.date(), venueRef: objectId.optional(), reason: z.string().trim().min(3).max(1000) }).strict(),
-  z.object({ decision: z.literal("replay"), kickoffAt: z.coerce.date(), venueRef: objectId.optional(), reason: z.string().trim().min(3).max(1000) }).strict(),
-  z.object({ decision: z.literal("official_result"), reason: z.string().trim().min(3).max(1000), homeAdjustment: z.number().int().min(0).max(Number.MAX_SAFE_INTEGER).default(0), awayAdjustment: z.number().int().min(0).max(Number.MAX_SAFE_INTEGER).default(0) }).strict(),
-  z.object({ decision: z.literal("void"), reason: z.string().trim().min(3).max(1000) }).strict(),
+  z.object({ decision: z.literal("reschedule"), kickoffAt: z.coerce.date(), venueRef: objectId.optional(), reason: z.string().trim().min(3).max(200) }).strict(),
+  z.object({ decision: z.literal("resume"), kickoffAt: z.coerce.date(), venueRef: objectId.optional(), reason: z.string().trim().min(3).max(200) }).strict(),
+  z.object({ decision: z.literal("replay"), kickoffAt: z.coerce.date(), venueRef: objectId.optional(), reason: z.string().trim().min(3).max(200) }).strict(),
+  z.object({ decision: z.literal("official_result"), reason: z.string().trim().min(3).max(200), homeAdjustment: z.number().int().min(0).max(Number.MAX_SAFE_INTEGER).default(0), awayAdjustment: z.number().int().min(0).max(Number.MAX_SAFE_INTEGER).default(0) }).strict(),
+  z.object({ decision: z.literal("void"), reason: z.string().trim().min(3).max(200) }).strict(),
 ]);

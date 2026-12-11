@@ -128,7 +128,7 @@ const statusHistorySchema = new Schema(
       ],
       required: true,
     },
-    reason: { type: String, default: null, trim: true, maxlength: 500 },
+    reason: { type: String, default: null, trim: true, maxlength: 200 },
     changedBy: { type: Schema.Types.ObjectId, ref: "User", required: true },
     changedAt: { type: Date, required: true },
     fromKickoffAt: { type: Date, default: null },
@@ -159,7 +159,7 @@ const correctionHistorySchema = new Schema(
       required: true,
       trim: true,
       minlength: 3,
-      maxlength: 1000,
+      maxlength: 200,
     },
     correctedBy: { type: Schema.Types.ObjectId, ref: "User", required: true },
     correctedAt: { type: Date, required: true },
@@ -208,7 +208,7 @@ const matchResolutionSchema = new Schema(
       required: true,
       trim: true,
       minlength: 3,
-      maxlength: 1000,
+      maxlength: 200,
     },
     decidedAt: { type: Date, default: null },
     decidedBy: { type: Schema.Types.ObjectId, ref: "User", default: null },
@@ -224,7 +224,7 @@ const replayAttemptSchema = new Schema(
       required: true,
       trim: true,
       minlength: 3,
-      maxlength: 1000,
+      maxlength: 200,
     },
     archivedAt: { type: Date, required: true },
     actualStartedAt: { type: Date, default: null },
@@ -262,19 +262,19 @@ const replayAttemptSchema = new Schema(
 const tossDecisionSchema = new Schema({
   decision: { type: String, enum: ["toss"], required: true, default: "toss" },
   winnerSeasonTeamRef: { type: Schema.Types.ObjectId, ref: "SeasonTeam", required: true },
-  reason: { type: String, required: true, trim: true, minlength: 3, maxlength: 1000 },
+  reason: { type: String, required: true, trim: true, minlength: 3, maxlength: 200 },
   decidedAt: { type: Date, required: true },
   decidedBy: { type: Schema.Types.ObjectId, ref: "User", required: true },
 }, { _id: false, timestamps: false });
 const officialResultReopenHistorySchema = new Schema(
   {
     previousDecision: {
-      reason: { type: String, required: true, trim: true, minlength: 3, maxlength: 1000 },
+      reason: { type: String, required: true, trim: true, minlength: 3, maxlength: 200 },
       decidedAt: { type: Date, required: true },
       decidedBy: { type: Schema.Types.ObjectId, ref: "User", required: true },
       officialResult: { type: officialResultSchema, required: true },
     },
-    reason: { type: String, required: true, trim: true, minlength: 3, maxlength: 1000 },
+    reason: { type: String, required: true, trim: true, minlength: 3, maxlength: 200 },
     reopenedAt: { type: Date, required: true },
     reopenedBy: { type: Schema.Types.ObjectId, ref: "User", required: true },
   },
@@ -283,11 +283,11 @@ const officialResultReopenHistorySchema = new Schema(
 const voidReopenHistorySchema = new Schema(
   {
     previousDecision: {
-      reason: { type: String, required: true, trim: true, minlength: 3, maxlength: 1000 },
+      reason: { type: String, required: true, trim: true, minlength: 3, maxlength: 200 },
       decidedAt: { type: Date, required: true },
       decidedBy: { type: Schema.Types.ObjectId, ref: "User", required: true },
     },
-    reason: { type: String, required: true, trim: true, minlength: 3, maxlength: 1000 },
+    reason: { type: String, required: true, trim: true, minlength: 3, maxlength: 200 },
     reopenedAt: { type: Date, required: true },
     reopenedBy: { type: Schema.Types.ObjectId, ref: "User", required: true },
   },
@@ -301,7 +301,7 @@ const resolutionSchema = new Schema(
       required: true,
       trim: true,
       minlength: 3,
-      maxlength: 500,
+      maxlength: 200,
     },
     decidedAt: { type: Date, required: true },
   },
@@ -457,7 +457,7 @@ const auditHistorySchema = new Schema(
     timestamp: { type: Date, required: true },
     previousValue: { type: auditSnapshotSchema, required: true },
     newValue: { type: auditSnapshotSchema, required: true },
-    reason: { type: String, default: null, trim: true, maxlength: 1000 },
+    reason: { type: String, default: null, trim: true, maxlength: 200 },
     pauseReasonCode: {
       type: String,
       enum: [
@@ -505,7 +505,7 @@ const auditHistorySchema = new Schema(
       type: String,
       default: undefined,
       trim: true,
-      maxlength: 500,
+      maxlength: 200,
     },
   },
   { _id: false, timestamps: false },
@@ -578,7 +578,7 @@ const eventAuditHistorySchema = new Schema(
     timestamp: { type: Date, required: true },
     previousValue: { type: eventAuditValueSchema, default: null },
     newValue: { type: eventAuditValueSchema, default: null },
-    reason: { type: String, default: null, trim: true, maxlength: 1000 },
+    reason: { type: String, default: null, trim: true, maxlength: 200 },
   },
   { _id: false, timestamps: false },
 );
