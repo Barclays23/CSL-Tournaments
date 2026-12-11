@@ -764,7 +764,7 @@ test("resolution eligibility endpoint returns all actions and their current avai
 });
 
 
-test("Replay archives a 3-2 second-half attempt stopped at 16:42 with a 200-character reason", async () => {
+test("Replay archives a 3-2 attempt abandoned at match time 16:42 (1:42 into the second half) with a 200-character reason", async () => {
   const initial = interruptedMatch("final");
   const startedAt = new Date("2026-12-10T14:00:00.000Z");
   initial.actualStartedAt = startedAt;
@@ -774,7 +774,7 @@ test("Replay archives a 3-2 second-half attempt stopped at 16:42 with a 200-char
     clockStartedAt: null,
     periodElapsedSecondsByPeriod: {
       firstHalf: 900,
-      secondHalf: 1002,
+      secondHalf: 102,
       extraTimeFirstHalf: 0,
       extraTimeSecondHalf: 0,
     },
@@ -806,7 +806,7 @@ test("Replay archives a 3-2 second-half attempt stopped at 16:42 with a 200-char
   assert.equal(archived?.homeScore, 3);
   assert.equal(archived?.awayScore, 2);
   assert.equal(archived?.phase, "second_half");
-  assert.equal(archived?.clock.periodElapsedSecondsByPeriod.secondHalf, 1002);
+  assert.equal(archived?.clock.periodElapsedSecondsByPeriod.secondHalf, 102);
   assert.equal(archived?.goals.length, 5);
   assert.equal(archived?.reason, reason);
   assert.equal(current.resolution?.reason, reason);

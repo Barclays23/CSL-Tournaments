@@ -1792,7 +1792,7 @@ test("mock withdrawal restores the interrupted match and preserves the previous 
 });
 
 
-test("mock replay archives a 3-2 second-half attempt at 16:42 and enforces the 200-character reason limit", async () => {
+test("mock replay archives a 3-2 attempt abandoned at match time 16:42 (1:42 into the second half) and enforces the 200-character reason limit", async () => {
   const { seasonId, match } = seedMockSeasonMatch({
     stage: "final",
     status: "abandoned",
@@ -1803,7 +1803,7 @@ test("mock replay archives a 3-2 second-half attempt at 16:42 and enforces the 2
       clockStartedAt: null,
       periodElapsedSecondsByPeriod: {
         firstHalf: 900,
-        secondHalf: 1002,
+        secondHalf: 102,
         extraTimeFirstHalf: 0,
         extraTimeSecondHalf: 0,
       },
@@ -1831,7 +1831,7 @@ test("mock replay archives a 3-2 second-half attempt at 16:42 and enforces the 2
   assert.equal(replayed.data.replayHistory?.[0]?.homeScore, 3);
   assert.equal(replayed.data.replayHistory?.[0]?.awayScore, 2);
   assert.equal(replayed.data.replayHistory?.[0]?.phase, "second_half");
-  assert.equal(replayed.data.replayHistory?.[0]?.clock.periodElapsedSecondsByPeriod.secondHalf, 1002);
+  assert.equal(replayed.data.replayHistory?.[0]?.clock.periodElapsedSecondsByPeriod.secondHalf, 102);
   assert.equal(replayed.data.replayHistory?.[0]?.reason, reason);
   assert.equal(replayed.data.statusHistory.at(-1)?.reason, reason);
   assert.equal(replayed.data.resolution?.reason, reason);
