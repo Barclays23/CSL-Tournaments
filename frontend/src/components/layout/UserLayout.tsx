@@ -1,6 +1,5 @@
 import type { ReactNode } from "react";
 import { Outlet } from "@tanstack/react-router";
-import { Footer } from "@/components/layout/Footer";
 import { UserNavbar } from "@/components/layout/UserNavbar";
 import { Footer2 } from "@/components/layout/Footer2";
 

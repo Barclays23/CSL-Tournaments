@@ -1819,7 +1819,7 @@ test("mock replay archives a 3-2 attempt abandoned at match time 16:42 (1:42 int
   });
   match.goals = recordedGoals(match, 3, 2);
   const reason = "R".repeat(200);
-  const kickoffAt = new Date(Date.now() + 60_000).toISOString();
+  const kickoffAt = match.kickoffAt;
 
   const replayed = await seasonPreviewRepository.resolveSeasonMatch(seasonId, match._id, {
     decision: "replay",

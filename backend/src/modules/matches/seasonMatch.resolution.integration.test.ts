@@ -92,6 +92,10 @@ function harness(initial = interruptedMatch(), groupStageEnabled = true, groupSt
       knockoutStages: ["round_of_16", "quarter_final", "semi_final", "final"],
       thirdPlaceMatchEnabled: true,
     }),
+    findVenue: async (venueId: string) => ({
+      _id: new Types.ObjectId(venueId),
+      status: "active",
+    }),
     reopenVoidedMatch: async (
       matchId: string,
       expectedUpdatedAt: Date,
