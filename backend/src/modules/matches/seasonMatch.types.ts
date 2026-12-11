@@ -30,13 +30,18 @@ export interface SeasonMatchResolution {
   officialResult: MatchOfficialResult | null;
   scheduledAt: Date | null;
 }
+// Read-only compatibility type for legacy goal records retained in replay archives.
+// New/live goals continue to use SeasonGoalType ("normal" | "own_goal") only.
+export interface SeasonMatchReplayGoalFields extends Omit<SeasonGoalFields, "goalType"> {
+  goalType: SeasonGoalType | "committee_decision";
+}
 export interface SeasonMatchReplayAttempt {
   reason: string;
   archivedAt: Date;
   actualStartedAt: Date | null;
   phase: MatchPhase;
   clock: MatchClock;
-  goals: SeasonGoalFields[];
+  goals: SeasonMatchReplayGoalFields[];
   cards: SeasonMatchCardFields[];
   penaltyShootout: SeasonPenaltyShootout | null;
   homeScore: number;
