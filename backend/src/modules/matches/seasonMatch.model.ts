@@ -3,6 +3,7 @@ import type {
   SeasonMatchFields,
   SeasonGoalFields,
   SeasonMatchCardFields,
+  SeasonMatchReplayGoalFields,
   MatchClock,
 } from "./seasonMatch.types.js";
 
@@ -34,25 +35,41 @@ const eventTimingFields = {
     },
   },
 };
+const goalSchemaDefinition = {
+  scoringSeasonTeamRef: {
+    type: Schema.Types.ObjectId,
+    ref: "SeasonTeam",
+    required: true,
+  },
+  scorerPlayerRef: {
+    type: Schema.Types.ObjectId,
+    ref: "Player",
+    default: null,
+  },
+  playerSeasonTeamRef: {
+    type: Schema.Types.ObjectId,
+    ref: "SeasonTeam",
+    default: null,
+  },
+  goalType: { type: String, enum: ["normal", "own_goal"], required: true },
+  ...eventTimingFields,
+};
+
 const goalSchema = new Schema<SeasonGoalFields>(
+  goalSchemaDefinition,
+  { timestamps: { createdAt: true, updatedAt: false } },
+);
+
+// Legacy committee-decision goals can exist in older matches. Keep accepting them
+// only when archiving an old attempt; current match events remain strictly normal/own-goal.
+const replayArchiveGoalSchema = new Schema<SeasonMatchReplayGoalFields>(
   {
-    scoringSeasonTeamRef: {
-      type: Schema.Types.ObjectId,
-      ref: "SeasonTeam",
+    ...goalSchemaDefinition,
+    goalType: {
+      type: String,
+      enum: ["normal", "own_goal", "committee_decision"],
       required: true,
     },
-    scorerPlayerRef: {
-      type: Schema.Types.ObjectId,
-      ref: "Player",
-      default: null,
-    },
-    playerSeasonTeamRef: {
-      type: Schema.Types.ObjectId,
-      ref: "SeasonTeam",
-      default: null,
-    },
-    goalType: { type: String, enum: ["normal", "own_goal"], required: true },
-    ...eventTimingFields,
   },
   { timestamps: { createdAt: true, updatedAt: false } },
 );
@@ -251,7 +268,7 @@ const replayAttemptSchema = new Schema(
       ),
       required: true,
     },
-    goals: { type: [goalSchema], default: [] },
+    goals: { type: [replayArchiveGoalSchema], default: [] },
     cards: { type: [cardSchema], default: [] },
     penaltyShootout: { type: shootoutSchema, default: null },
     homeScore: { type: Number, required: true, min: 0 },
