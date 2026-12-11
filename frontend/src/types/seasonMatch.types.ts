@@ -334,7 +334,7 @@ export interface SeasonMatchReplayAttempt {
     scoringSeasonTeamRef: string;
     scorerPlayerRef: string | null;
     playerSeasonTeamRef: string | null;
-    goalType: "normal" | "own_goal";
+    goalType: "normal" | "own_goal" | "committee_decision";
     period?: MatchTimedPeriod | null;
     minute?: number | null;
     addedMinutes?: number | null;
