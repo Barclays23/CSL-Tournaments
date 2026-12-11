@@ -514,7 +514,7 @@ export class SeasonMatchService implements ISeasonMatchService {
     const match = await this.getExisting(id);
     await this.requireWritableSeason(match);
     const reason = input.reason.trim();
-    if (reason.length < 3) throw new AppError("A Toss decision reason is required.", 422, "MATCH_AUDIT_REASON_REQUIRED");
+    if (reason.length < 3 || reason.length > 200) throw new AppError("Enter a Toss decision reason between 3 and 200 characters.", 422, "MATCH_AUDIT_REASON_REQUIRED");
     if (match.stage === "group") throw new AppError("Toss decisions are disabled for Group-stage matches until the tournament points rule is explicitly defined.", 409, "GROUP_TOSS_NOT_CONFIGURED");
     if (match.tossDecision) throw new AppError("This Match already has a Toss decision.", 409, "MATCH_ALREADY_DECIDED_BY_TOSS");
     if (match.winnerSeasonTeamRef) throw new AppError("This Match already has a valid winner.", 409, "MATCH_WINNER_ALREADY_EXISTS");

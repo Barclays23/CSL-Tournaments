@@ -2205,7 +2205,7 @@ export const seasonPreviewRepository = {
     const awayScore = matchScore(match, match.awaySeasonTeamRef);
     const tossEligibility = getMockMatchResolutionEligibility(match, { homeScore, awayScore }).toss;
     if (!tossEligibility.eligible) fail(409, tossEligibility.reason ?? "Toss is not available for this Match.", "MATCH_TOSS_NOT_ELIGIBLE");
-    if (input.reason.trim().length < 3 || input.reason.trim().length > 1000) fail(422, "A Toss decision reason is required.", "MATCH_AUDIT_REASON_REQUIRED");
+    if (input.reason.trim().length < 3 || input.reason.trim().length > 200) fail(422, "Enter a Toss decision reason between 3 and 200 characters.", "MATCH_AUDIT_REASON_REQUIRED");
     if (input.winnerSeasonTeamRef !== match.homeSeasonTeamRef && input.winnerSeasonTeamRef !== match.awaySeasonTeamRef) fail(422, "Select one of the two participating teams as the Toss winner.", "INVALID_TOSS_WINNER");
     const actor = readSession()?._id;
     if (!actor) fail(401, "An authenticated administrator is required.", "UNAUTHENTICATED");
@@ -5195,7 +5195,7 @@ export const seasonPreviewRepository = {
       fail(409, "Only a withdrawn SeasonTeam can be recalled");
     const normalizedReason = reason.trim();
     if (normalizedReason.length < 3 || normalizedReason.length > 500)
-      fail(422, "Provide a recall reason between 3 and 200 characters");
+      fail(422, "Provide a recall reason between 3 and 500 characters");
     const related = db.matches.filter(
       (match) =>
         match.seasonRef === seasonId &&
