@@ -87,7 +87,7 @@ const PAUSE_REASON_GROUPS: {
   },
 ];
 
-const DETAILS_MAX = 500;
+const DETAILS_MAX = 200;
 
 export function PauseClockModal({
   open,

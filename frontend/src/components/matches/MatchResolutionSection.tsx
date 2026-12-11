@@ -419,7 +419,7 @@ export function MatchResolutionSection({ seasonId, match, isAdmin, onMatchUpdate
                       value={reopenReason}
                       onChange={event => setReopenReason(event.target.value)}
                       minLength={3}
-                      maxLength={1000}
+                      maxLength={200}
                       placeholder="Explain why this Official Result should be withdrawn"
                     />
                   </label>
@@ -445,7 +445,7 @@ export function MatchResolutionSection({ seasonId, match, isAdmin, onMatchUpdate
                       value={reopenReason}
                       onChange={event => setReopenReason(event.target.value)}
                       minLength={3}
-                      maxLength={1000}
+                      maxLength={200}
                       placeholder="Explain why this Voided Match must be reopened"
                     />
                   </label>
@@ -673,7 +673,7 @@ export function MatchResolutionSection({ seasonId, match, isAdmin, onMatchUpdate
                         clearError("reason");
                       }}
                       minLength={3}
-                      maxLength={1000}
+                      maxLength={200}
                       placeholder={decision === "official_result" ? "Record the reason for the declared result" : "Record the decision and reason"}
                     />
                   </label>
@@ -681,7 +681,7 @@ export function MatchResolutionSection({ seasonId, match, isAdmin, onMatchUpdate
                   {sharedErrorBox}
 
                   <div className={"flex flex-wrap items-center justify-between gap-3 border-t pt-4 " + t.divider}>
-                    <span className="text-xs text-muted">{reason.trim().length}/1000 · recorded in match history</span>
+                    <span className="text-xs text-muted">{reason.trim().length}/200 · recorded in match history</span>
                     <Button
                       disabled={saving || (isScheduleDecision && (loadingVenues || !kickoffAt || !venueRef)) || (decision === "official_result" && !adjustmentValuesValid) || reason.trim().length < 3}
                       onClick={() => void submit()}

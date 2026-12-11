@@ -245,8 +245,8 @@ export function CompletedMatchCorrectionDrawer({
 
         <section className={`rounded-2xl border p-3 backdrop-blur-xl ${tReason.section} ${tReason.labels}`}>
           <label className="grid gap-1 text-sm">Mandatory correction reason
-            <textarea className={fieldClass("gold", "min-h-24 rounded-xl font-normal")} value={reason} onChange={(event) => setReason(event.target.value)} maxLength={1000} placeholder="Explain why this completed match result needs correction." />
-            <span className="text-xs font-normal text-muted">{reason.trim().length}/1000 characters · Minimum 3</span>
+            <textarea className={fieldClass("gold", "min-h-24 rounded-xl font-normal")} value={reason} onChange={(event) => setReason(event.target.value)} maxLength={200} placeholder="Explain why this completed match result needs correction." />
+            <span className="text-xs font-normal text-muted">{reason.trim().length}/200 characters · Minimum 3</span>
           </label>
         </section>
 

@@ -1790,3 +1790,71 @@ test("mock withdrawal restores the interrupted match and preserves the previous 
   assert.equal(reopened.data.resolutionEligibility?.actions.find(item => item.decision === "official_result")?.eligible, true);
   assert.equal(reopened.data.resolutionEligibility?.actions.some(item => item.eligible), true);
 });
+
+
+test("mock replay archives a 3-2 second-half attempt at 16:42 and enforces the 200-character reason limit", async () => {
+  const { seasonId, match } = seedMockSeasonMatch({
+    stage: "final",
+    status: "abandoned",
+    phase: "second_half",
+    actualStartedAt: "2026-12-10T14:00:00.000Z",
+    clock: {
+      isRunning: false,
+      clockStartedAt: null,
+      periodElapsedSecondsByPeriod: {
+        firstHalf: 900,
+        secondHalf: 1002,
+        extraTimeFirstHalf: 0,
+        extraTimeSecondHalf: 0,
+      },
+    },
+    resolution: {
+      decision: "pending",
+      reason: "Awaiting committee decision",
+      decidedAt: null,
+      decidedBy: null,
+      officialResult: null,
+      scheduledAt: null,
+    },
+  });
+  match.goals = recordedGoals(match, 3, 2);
+  const reason = "R".repeat(200);
+  const kickoffAt = new Date(Date.now() + 60_000).toISOString();
+
+  const replayed = await seasonPreviewRepository.resolveSeasonMatch(seasonId, match._id, {
+    decision: "replay",
+    kickoffAt,
+    reason,
+  });
+
+  assert.equal(replayed.data.status, "scheduled");
+  assert.equal(replayed.data.replayHistory?.[0]?.homeScore, 3);
+  assert.equal(replayed.data.replayHistory?.[0]?.awayScore, 2);
+  assert.equal(replayed.data.replayHistory?.[0]?.phase, "second_half");
+  assert.equal(replayed.data.replayHistory?.[0]?.clock.periodElapsedSecondsByPeriod.secondHalf, 1002);
+  assert.equal(replayed.data.replayHistory?.[0]?.reason, reason);
+  assert.equal(replayed.data.statusHistory.at(-1)?.reason, reason);
+  assert.equal(replayed.data.resolution?.reason, reason);
+  assert.equal(replayed.data.goals.length, 0);
+
+  const tooLong = seedMockSeasonMatch({
+    stage: "final",
+    status: "abandoned",
+    phase: "second_half",
+    actualStartedAt: "2026-12-10T14:00:00.000Z",
+    resolution: {
+      decision: "pending",
+      reason: "Awaiting committee decision",
+      decidedAt: null,
+      decidedBy: null,
+      officialResult: null,
+      scheduledAt: null,
+    },
+  });
+  await expectCode(() => seasonPreviewRepository.resolveSeasonMatch(tooLong.seasonId, tooLong.match._id, {
+    decision: "replay",
+    kickoffAt,
+    reason: "R".repeat(201),
+  }), "MATCH_AUDIT_REASON_REQUIRED");
+  assert.equal(readSeasonDb().matches.find(item => item._id === tooLong.match._id)?.status, "abandoned");
+});
