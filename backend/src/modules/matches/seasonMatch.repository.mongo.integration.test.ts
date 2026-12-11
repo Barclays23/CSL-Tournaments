@@ -335,7 +335,7 @@ test("MongoDB repository resolution and correction transactions", { skip: skipRe
         clockStartedAt: null,
         periodElapsedSecondsByPeriod: { firstHalf: 0, secondHalf: 0, extraTimeFirstHalf: 0, extraTimeSecondHalf: 0 },
       },
-      goals: [goal(ids.home, "committee_decision", 1)],
+      goals: [goal(ids.home, "committee_decision", 1) as unknown as SeasonMatchFields["goals"][number]],
     });
     assert.match(invalidNewGoal.validateSync()?.errors["goals.0.goalType"]?.message ?? "", /not a valid enum value/);
   });
