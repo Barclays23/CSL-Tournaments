@@ -20,5 +20,6 @@ const venueSchema = new Schema<VenueFields>({
 
 venueSchema.index({ normalizedName: 1 }, { unique: true });
 venueSchema.index({ status: 1, name: 1 });
+venueSchema.index({ "image.publicId": 1 }, { sparse: true });
 
 export const VenueModel = model<VenueFields>("Venue", venueSchema);
