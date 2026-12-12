@@ -1978,23 +1978,49 @@ test("mock Postpone and Abandon reject running clocks and non-playing match phas
     "MATCH_CLOCK_MUST_BE_STOPPED",
   );
 
-  for (const phase of ["half_time", "regular_full_time", "extra_time_half_time", "extra_time_completed", "penalty_shootout", "penalty_shootout_completed"] as const) {
-    const stopped = seedMockSeasonMatch({
-      status: "live",
-      stage: "final",
-      phase,
-      actualStartedAt: "2026-11-20T12:00:00.000Z",
-      clock: { isRunning: false, clockStartedAt: null, periodElapsedSecondsByPeriod: { firstHalf: 900, secondHalf: 900, extraTimeFirstHalf: 300, extraTimeSecondHalf: 300 } },
-      auditHistory: [{
-        action: "pause_clock", actor: "admin", timestamp: "2026-11-20T12:30:00.000Z",
-        previousValue: {} as never, newValue: {} as never, reason: "Match break",
-      }],
-    });
-    await expectCode(
-      () => seasonPreviewRepository.changeSeasonMatchStatus(stopped.seasonId, stopped.match._id, { action: "abandon", reason: "Interruption" }),
-      "MATCH_PHASE_NOT_PLAYING",
-    );
-  }
+  const halfTime = seedMockSeasonMatch({
+    status: "live",
+    stage: "final",
+    phase: "half_time",
+    actualStartedAt: "2026-11-20T12:00:00.000Z",
+    clock: { isRunning: false, clockStartedAt: null, periodElapsedSecondsByPeriod: { firstHalf: 900, secondHalf: 0, extraTimeFirstHalf: 0, extraTimeSecondHalf: 0 } },
+    auditHistory: [],
+  });
+  const abandonedAtHalfTime = await seasonPreviewRepository.changeSeasonMatchStatus(
+    halfTime.seasonId, halfTime.match._id, { action: "abandon", reason: "Ground became unsafe" },
+  );
+  assert.equal(abandonedAtHalfTime.data.status, "abandoned");
+  assert.equal(abandonedAtHalfTime.data.phase, "half_time");
+
+  const regularFullTime = seedMockSeasonMatch({
+    status: "live",
+    stage: "final",
+    phase: "regular_full_time",
+    actualStartedAt: "2026-11-20T12:00:00.000Z",
+    tieBreakingRules: { extraTime: { isAllowed: true, durationMinutes: 10 }, penaltyShootout: { isAllowed: true } },
+    clock: { isRunning: false, clockStartedAt: null, periodElapsedSecondsByPeriod: { firstHalf: 900, secondHalf: 900, extraTimeFirstHalf: 0, extraTimeSecondHalf: 0 } },
+    auditHistory: [],
+  });
+  const abandonedAtRegularFullTime = await seasonPreviewRepository.changeSeasonMatchStatus(
+    regularFullTime.seasonId, regularFullTime.match._id, { action: "abandon", reason: "Floodlights failed" },
+  );
+  assert.equal(abandonedAtRegularFullTime.data.status, "abandoned");
+  assert.equal(abandonedAtRegularFullTime.data.phase, "regular_full_time");
+
+  const extraTimeHalfTime = seedMockSeasonMatch({
+    status: "live",
+    stage: "final",
+    phase: "extra_time_half_time",
+    actualStartedAt: "2026-11-20T12:00:00.000Z",
+    tieBreakingRules: { extraTime: { isAllowed: true, durationMinutes: 10 }, penaltyShootout: { isAllowed: true } },
+    clock: { isRunning: false, clockStartedAt: null, periodElapsedSecondsByPeriod: { firstHalf: 900, secondHalf: 900, extraTimeFirstHalf: 300, extraTimeSecondHalf: 0 } },
+    auditHistory: [],
+  });
+  const abandonedAtExtraTimeBreak = await seasonPreviewRepository.changeSeasonMatchStatus(
+    extraTimeHalfTime.seasonId, extraTimeHalfTime.match._id, { action: "abandon", reason: "Heavy rain" },
+  );
+  assert.equal(abandonedAtExtraTimeBreak.data.status, "abandoned");
+  assert.equal(abandonedAtExtraTimeBreak.data.phase, "extra_time_half_time");
 });
 
 test("mock scheduled fixtures and genuinely paused in-play matches retain their allowed interruption workflows", async () => {

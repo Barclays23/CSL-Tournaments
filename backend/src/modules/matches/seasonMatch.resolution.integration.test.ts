@@ -878,7 +878,7 @@ test("Match resolution rejects a reason longer than 200 characters before attemp
 });
 
 
-test("match interruption endpoints reject running clocks, breaks and full-time deciding periods", async () => {
+test("match interruption endpoints reject running clocks and allow Abandon only while further match stages remain", async () => {
   const running = interruptedMatch("final");
   running.status = "live";
   running.phase = "second_half";
@@ -907,20 +907,57 @@ test("match interruption endpoints reject running clocks, breaks and full-time d
     assert.equal(h.writes.length, 0);
   }
 
+  const halfTime = interruptedMatch("final");
+  halfTime.status = "live";
+  halfTime.phase = "half_time";
+  halfTime.clock.periodElapsedSecondsByPeriod.secondHalf = 0;
+  const halfTimeHarness = harness(halfTime, false);
+  const abandonedAtHalfTime = await halfTimeHarness.service.changeStatus(
+    id.match, { action: "abandon", reason: "Ground became unsafe" }, id.admin,
+  );
+  assert.equal(abandonedAtHalfTime.status, "abandoned");
+  assert.equal(abandonedAtHalfTime.phase, "half_time");
+  assert.equal(abandonedAtHalfTime.resolution?.decision, "pending");
+  assert.equal(halfTimeHarness.writes.length, 1);
+
   const deciding = interruptedMatch("final");
   deciding.status = "live";
   deciding.phase = "regular_full_time";
   deciding.tieBreakingRules = { extraTime: { isAllowed: true, durationMinutes: 10 }, penaltyShootout: { isAllowed: true } };
-  deciding.auditHistory = [{
-    action: "pause_clock", actor: new Types.ObjectId(id.admin), timestamp: new Date(),
-    previousValue: {} as never, newValue: {} as never, reason: "Full-time whistle",
-  }];
   const decidingHarness = harness(deciding, false);
-  await expectError(
-    () => decidingHarness.service.changeStatus(id.match, { action: "abandon", reason: "Interrupt match" }, id.admin),
-    "MATCH_DECIDING_PROCESS_PENDING",
+  const abandonedAtRegularFullTime = await decidingHarness.service.changeStatus(
+    id.match, { action: "abandon", reason: "Floodlights failed" }, id.admin,
   );
-  assert.equal(decidingHarness.writes.length, 0);
+  assert.equal(abandonedAtRegularFullTime.status, "abandoned");
+  assert.equal(abandonedAtRegularFullTime.phase, "regular_full_time");
+  assert.equal(abandonedAtRegularFullTime.resolution?.decision, "pending");
+  assert.equal(decidingHarness.writes.length, 1);
+
+  const extraTimeHalfTime = interruptedMatch("final");
+  extraTimeHalfTime.status = "live";
+  extraTimeHalfTime.phase = "extra_time_half_time";
+  extraTimeHalfTime.tieBreakingRules = { extraTime: { isAllowed: true, durationMinutes: 10 }, penaltyShootout: { isAllowed: true } };
+  extraTimeHalfTime.clock.periodElapsedSecondsByPeriod.extraTimeFirstHalf = 300;
+  extraTimeHalfTime.clock.periodElapsedSecondsByPeriod.extraTimeSecondHalf = 0;
+  const extraTimeHalfTimeHarness = harness(extraTimeHalfTime, false);
+  const abandonedAtExtraTimeHalfTime = await extraTimeHalfTimeHarness.service.changeStatus(
+    id.match, { action: "abandon", reason: "Heavy rain" }, id.admin,
+  );
+  assert.equal(abandonedAtExtraTimeHalfTime.status, "abandoned");
+  assert.equal(abandonedAtExtraTimeHalfTime.phase, "extra_time_half_time");
+  assert.equal(extraTimeHalfTimeHarness.writes.length, 1);
+
+  const decidedAtRegularFullTime = interruptedMatch("final");
+  decidedAtRegularFullTime.status = "live";
+  decidedAtRegularFullTime.phase = "regular_full_time";
+  decidedAtRegularFullTime.tieBreakingRules = { extraTime: { isAllowed: true, durationMinutes: 10 }, penaltyShootout: { isAllowed: true } };
+  decidedAtRegularFullTime.goals = goalsForScore(1, 0);
+  const decidedHarness = harness(decidedAtRegularFullTime, false);
+  await expectError(
+    () => decidedHarness.service.changeStatus(id.match, { action: "abandon", reason: "No further play remains" }, id.admin),
+    "MATCH_PHASE_NOT_PLAYING",
+  );
+  assert.equal(decidedHarness.writes.length, 0);
 });
 
 test("backend accepts interruption actions during a genuine audited in-play pause", async () => {

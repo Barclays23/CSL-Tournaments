@@ -1,5 +1,6 @@
 import { AppError } from "../../shared/errors/appError.js";
-import { getRegularFullTimeOutcome } from "./seasonMatch.phaseRules.js";
+import { getExtraTimeOutcome, getRegularFullTimeOutcome } from "./seasonMatch.phaseRules.js";
+import { getTossDecisionEligibility } from "./seasonMatch.tossRules.js";
 import type {
   MatchAuditHistoryEntry,
   MatchClock,
@@ -7,6 +8,8 @@ import type {
   MatchTieBreakingRules,
   SeasonMatchStage,
   SeasonMatchStatus,
+  SeasonMatchResolution,
+  SeasonPenaltyShootout,
 } from "./seasonMatch.types.js";
 
 export type MatchInterruptionAction = "postpone" | "abandon";
@@ -18,6 +21,10 @@ export interface MatchInterruptionRulesInput {
   phase: MatchPhase;
   clock: MatchClock;
   tieBreakingRules: MatchTieBreakingRules;
+  penaltyShootout?: SeasonPenaltyShootout | null;
+  winnerSeasonTeamRef?: unknown;
+  tossDecision?: unknown;
+  resolution?: SeasonMatchResolution | null;
   auditHistory?: ReadonlyArray<Pick<MatchAuditHistoryEntry, "action">>;
 }
 
@@ -45,6 +52,71 @@ function hasUnresolvedInPlayPause(match: MatchInterruptionRulesInput): boolean {
   return lastClockAction?.action === "pause_clock";
 }
 
+function canUseTossAsNextDecision(
+  match: MatchInterruptionRulesInput,
+  score: { homeScore: number; awayScore: number },
+): boolean {
+  return getTossDecisionEligibility({
+    stage: match.stage,
+    status: match.status,
+    actualStartedAt: match.actualStartedAt,
+    phase: match.phase,
+    clock: match.clock,
+    tieBreakingRules: match.tieBreakingRules,
+    penaltyShootout: match.penaltyShootout ?? null,
+    winnerSeasonTeamRef: match.winnerSeasonTeamRef ?? null,
+    tossDecision: match.tossDecision,
+    resolution: match.resolution ?? null,
+  }, score).eligible;
+}
+
+/**
+ * Break phases have no active clock segment or pause_clock audit entry.
+ * Abandon is available there only while a later match phase or final Toss
+ * decision is still required.
+ */
+function canAbandonDuringBreakOrDecidingPhase(
+  match: MatchInterruptionRulesInput,
+  score: { homeScore: number; awayScore: number },
+): boolean {
+  const tied = score.homeScore === score.awayScore;
+
+  switch (match.phase) {
+    case "half_time":
+      return true;
+    case "extra_time_half_time":
+      return match.stage !== "group" && match.tieBreakingRules.extraTime.isAllowed;
+    case "regular_full_time": {
+      const outcome = getRegularFullTimeOutcome(
+        match.stage,
+        match.tieBreakingRules,
+        score.homeScore,
+        score.awayScore,
+      );
+      if (outcome === "extra_time" || outcome === "penalty_shootout") return true;
+      return outcome === "unresolved" && canUseTossAsNextDecision(match, score);
+    }
+    case "extra_time_completed": {
+      const outcome = getExtraTimeOutcome(
+        match.tieBreakingRules,
+        score.homeScore,
+        score.awayScore,
+      );
+      if (outcome === "penalty_shootout") return true;
+      return outcome === "unresolved" && canUseTossAsNextDecision(match, score);
+    }
+    case "penalty_shootout":
+      return match.stage !== "group"
+        && match.tieBreakingRules.penaltyShootout.isAllowed
+        && tied
+        && match.penaltyShootout?.status !== "completed";
+    case "penalty_shootout_completed":
+      return canUseTossAsNextDecision(match, score);
+    default:
+      return false;
+  }
+}
+
 export function getMatchInterruptionEligibility(
   match: MatchInterruptionRulesInput,
   action: MatchInterruptionAction,
@@ -64,16 +136,23 @@ export function getMatchInterruptionEligibility(
     return unavailable("The match must have started before it can be abandoned or interrupted in play.", action === "postpone" ? "MATCH_POSTPONE_NOT_ALLOWED" : "MATCH_ABANDON_NOT_ALLOWED");
   }
 
+  if (action === "abandon" && canAbandonDuringBreakOrDecidingPhase(match, score)) {
+    if (match.clock.isRunning || match.clock.clockStartedAt) {
+      return unavailable("The match clock must be completely stopped before abandoning the match.", "MATCH_CLOCK_MUST_BE_STOPPED");
+    }
+    return { eligible: true, reason: null, errorCode: null };
+  }
+
   if (match.phase === "regular_full_time") {
     const outcome = getRegularFullTimeOutcome(match.stage, match.tieBreakingRules, score.homeScore, score.awayScore);
     if (outcome === "extra_time" || outcome === "penalty_shootout") {
       return unavailable("Complete the configured deciding process before taking an interruption action.", "MATCH_DECIDING_PROCESS_PENDING");
     }
-    return unavailable("Regular Full Time can be completed normally. Use the available match-completion action instead.", "MATCH_PHASE_NOT_PLAYING");
+    return unavailable("Regular Full Time is ready to be completed. No further playing or deciding phase is pending.", "MATCH_PHASE_NOT_PLAYING");
   }
 
   if (!TIMED_PLAYING_PHASES.has(match.phase)) {
-    return unavailable("Postpone and Abandon are available only during a timed playing period, not during a break, full-time decision or shootout.", "MATCH_PHASE_NOT_PLAYING");
+    return unavailable("Postpone and Abandon are available during timed play, or at a break while another configured match phase or deciding step remains.", "MATCH_PHASE_NOT_PLAYING");
   }
   if (match.clock.isRunning || match.clock.clockStartedAt) {
     return unavailable("Pause the running match clock before taking an interruption action.", "MATCH_CLOCK_MUST_BE_STOPPED");
