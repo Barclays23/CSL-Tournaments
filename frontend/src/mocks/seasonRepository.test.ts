@@ -2021,7 +2021,6 @@ test("mock Postpone and Abandon reject running clocks and non-playing match phas
   );
   assert.equal(abandonedAtExtraTimeBreak.data.status, "abandoned");
   assert.equal(abandonedAtExtraTimeBreak.data.phase, "extra_time_half_time");
-}
 });
 
 test("mock scheduled fixtures and genuinely paused in-play matches retain their allowed interruption workflows", async () => {
