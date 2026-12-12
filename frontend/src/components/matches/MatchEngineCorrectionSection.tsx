@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
@@ -105,6 +105,16 @@ export function MatchEngineCorrectionSection({
     ...match.clock.periodElapsedSecondsByPeriod,
   });
   const [clockReason, setClockReason] = useState("");
+  useEffect(() => {
+    setClockValues({ ...match.clock.periodElapsedSecondsByPeriod });
+  }, [
+    match._id,
+    match.clock.periodElapsedSecondsByPeriod.firstHalf,
+    match.clock.periodElapsedSecondsByPeriod.secondHalf,
+    match.clock.periodElapsedSecondsByPeriod.extraTimeFirstHalf,
+    match.clock.periodElapsedSecondsByPeriod.extraTimeSecondHalf,
+  ]);
+
   const [phase, setPhase] = useState<CorrectablePhase | null>(null);
   const [phaseReason, setPhaseReason] = useState("");
   const [saving, setSaving] = useState(false);
