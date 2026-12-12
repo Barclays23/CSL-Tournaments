@@ -64,6 +64,7 @@ test("list maps legacy goals and cards without embedded timestamps", async () =>
 
   const repo = {
     find: async () => ({ items: [match], total: 1 }),
+    findMatchNumbersForSeason: async () => [match.matchNumber],
   } as unknown as SeasonMatchRepository;
   const service = new SeasonMatchService(repo);
 
