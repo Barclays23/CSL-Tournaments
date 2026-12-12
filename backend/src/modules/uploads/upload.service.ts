@@ -17,6 +17,7 @@ const uploadFolderByPurpose: Record<UploadPurpose, string> = {
   "organizer-profile": `${appConfig.CLOUDINARY_FOLDER}/organizers`,
   "sponsor-logo": `${appConfig.CLOUDINARY_FOLDER}/sponsors`,
   "news-cover": `${appConfig.CLOUDINARY_FOLDER}/news`,
+  "venue-photo": `${appConfig.CLOUDINARY_FOLDER}/venues`,
 };
 
 const supportedImageMimeTypes = ["image/jpeg", "image/png", "image/webp", "image/avif"];
