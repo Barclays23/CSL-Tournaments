@@ -34,37 +34,62 @@ export function getTossDecisionEligibility(
   match: MatchTossRulesInput,
   score: { homeScore: number; awayScore: number },
 ): TossDecisionEligibility {
-  if (match.stage === "group") return unavailable("Toss is available only for knockout matches.");
+  if (match.stage === "group") {
+    return unavailable("Toss is available only for knockout matches.");
+  }
   if (match.winnerSeasonTeamRef || match.tossDecision) {
     return unavailable("This match already has a recorded winner or Toss decision.");
-  }
-  if (match.status !== "live" && match.status !== "abandoned") {
-    return unavailable("Toss is available only for a started Live or unresolved Abandoned knockout match.");
-  }
-  if (!match.actualStartedAt) return unavailable("The match must have an actual kickoff before Toss can be considered.");
-  if (match.status === "abandoned" && match.resolution?.decision !== "pending") {
-    return unavailable("This abandoned match has already received a different resolution decision.");
-  }
-  if (match.status === "live" && match.resolution && !["pending", "resume"].includes(match.resolution.decision)) {
-    return unavailable("This match already has a resolution decision that conflicts with Toss.");
   }
   if (match.clock.isRunning || match.clock.clockStartedAt !== null) {
     return unavailable("Stop the match clock completely before recording a Toss decision.");
   }
-  if (score.homeScore !== score.awayScore) return unavailable("Toss is only available when the on-field score is tied.");
+
+  // A committee may choose Toss as the formal resolution of an interrupted
+  // knockout fixture. This is an explicit override of the normal phase/score
+  // checks, but it still requires a pending resolution and a stopped clock.
+  const isPendingCommitteeResolution =
+    (match.status === "cancelled" || match.status === "abandoned")
+    && (!match.resolution || match.resolution.decision === "pending");
+  if (isPendingCommitteeResolution) {
+    return { eligible: true, reason: null };
+  }
+
+  if (match.status !== "live") {
+    return unavailable("Toss is available for a Live knockout match after its configured deciding phases, or as a pending committee resolution.");
+  }
+  if (!match.actualStartedAt) {
+    return unavailable("The match must have an actual kickoff before Toss can be considered.");
+  }
+  if (match.resolution && !["pending", "resume"].includes(match.resolution.decision)) {
+    return unavailable("This match already has a resolution decision that conflicts with Toss.");
+  }
+  if (score.homeScore !== score.awayScore) {
+    return unavailable("Toss is only available when the knockout match score is tied.");
+  }
 
   const rules = match.tieBreakingRules;
   if (rules.extraTime.isAllowed) {
-    if (!["extra_time_completed", "penalty_shootout", "penalty_shootout_completed"].includes(match.phase ?? "")) {
+    if (
+      match.phase !== "extra_time_completed"
+      && match.phase !== "penalty_shootout"
+      && match.phase !== "penalty_shootout_completed"
+    ) {
       return unavailable("Complete both Extra Time periods before using Toss.");
     }
-  } else if (!["regular_full_time", "penalty_shootout", "penalty_shootout_completed"].includes(match.phase ?? "")) {
+  } else if (
+    match.phase !== "regular_full_time"
+    && match.phase !== "penalty_shootout"
+    && match.phase !== "penalty_shootout_completed"
+  ) {
     return unavailable("Complete Regular Full Time before using Toss.");
   }
 
   if (rules.penaltyShootout.isAllowed) {
     if (match.phase !== "penalty_shootout_completed" || match.penaltyShootout?.status !== "completed") {
       return unavailable("Complete the configured Penalty Shootout and record its completed result before using Toss.");
+    }
+    if (match.penaltyShootout.homeTeamScore !== match.penaltyShootout.awayTeamScore) {
+      return unavailable("Toss is available only when the completed Penalty Shootout score is also tied.");
     }
   } else if (
     match.phase === "penalty_shootout"
