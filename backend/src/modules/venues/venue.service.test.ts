@@ -174,3 +174,30 @@ test("Venue API schemas accept optional images and validate image metadata", () 
   assert.equal(venueUpdateSchema.safeParse({ image: null }).success, true);
   assert.equal(venueUpdateSchema.safeParse({ image: { url: "bad", publicId: "venues/ground" } }).success, false);
 });
+
+
+test("deleting an unused Venue also cleans up its unreferenced Cloudinary image", async () => {
+  const { service, deletedPublicIds } = createService();
+  const image: Asset = { url: "https://res.cloudinary.com/demo/image/upload/remove-me.jpg", publicId: "venues/remove-me" };
+  const venue = await service.create({ name: "Removable Photo Ground", image });
+
+  await service.delete(venue._id);
+
+  assert.deepEqual(deletedPublicIds, [image.publicId]);
+  await assert.rejects(service.get(venue._id, true));
+});
+
+test("Cloudinary cleanup failure does not roll back a saved Venue image replacement", async () => {
+  const repository = new MemoryVenueRepository();
+  const first: Asset = { url: "https://res.cloudinary.com/demo/image/upload/old.jpg", publicId: "venues/old" };
+  const second: Asset = { url: "https://res.cloudinary.com/demo/image/upload/new.jpg", publicId: "venues/new" };
+  const service = new VenueService(repository as never, {
+    deleteUploadedImage: async () => { throw new Error("Cloudinary unavailable"); },
+  });
+  const venue = await service.create({ name: "Cleanup Resilience Ground", image: first });
+
+  const updated = await service.update(venue._id, { image: second });
+
+  assert.deepEqual(updated.image, second);
+  assert.deepEqual((await repository.findById(venue._id))?.image, second);
+});
