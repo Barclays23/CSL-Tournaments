@@ -1,5 +1,5 @@
 import type { SeasonMatch } from "@/types/seasonMatch.types";
-import { formatMatchClock, getMatchPauseDetails } from "../../utils/matchTiming.js";
+import { getMatchPauseDetails, getMatchStoppedMinuteLabel } from "@/utils/matchTiming.js";
 
 function referenceId(value: unknown): string | null {
   if (typeof value === "string") return value;
@@ -22,25 +22,19 @@ function formattedDate(value: string | null | undefined): string | null {
   return Number.isFinite(date.getTime()) ? date.toLocaleString() : null;
 }
 
-function getOnFieldScore(match: SeasonMatch): { home: number; away: number } {
-  const homeId = referenceId(match.homeSeasonTeamRef);
-  const awayId = referenceId(match.awaySeasonTeamRef);
-  return {
-    home: match.goals.filter((goal) => referenceId(goal.scoringSeasonTeamRef) === homeId).length,
-    away: match.goals.filter((goal) => referenceId(goal.scoringSeasonTeamRef) === awayId).length,
-  };
-}
-
-export interface MatchResultNoticeData {
+export interface MatchStatusNoticeData {
   title: string;
   message: string;
   reason: string | null;
-  kind: "toss" | "official" | "interruption" | "void" | "schedule" | "paused";
+  kind: "toss" | "official" | "interruption" | "void" | "schedule" | "paused" | "shootout";
   winner?: string;
 }
 
 // eslint-disable-next-line react-refresh/only-export-components -- exported pure mapper is also consumed by unit tests.
-export function getMatchResultNoticeData(match: SeasonMatch): MatchResultNoticeData | null {
+export function getMatchStatusNoticeData(
+  match: SeasonMatch,
+  shootoutWinnerName: string | null = null,
+): MatchStatusNoticeData | null {
   const home = teamName(match.homeSeasonTeamRef);
   const away = teamName(match.awaySeasonTeamRef);
 
@@ -87,9 +81,12 @@ export function getMatchResultNoticeData(match: SeasonMatch): MatchResultNoticeD
     ? getMatchPauseDetails(match)
     : null;
   if (pause) {
+    const stoppedMinute = getMatchStoppedMinuteLabel(match);
     return {
-      title: "Match Paused",
-      message: `Play is paused during the match at ${formatMatchClock(match)}.`,
+      title: "Match Stopped Temporarily",
+      message: stoppedMinute
+        ? `Play was stopped at the ${stoppedMinute} minute.`
+        : "Play has been stopped temporarily during the match.",
       reason: pause.reason,
       kind: "paused",
     };
@@ -105,49 +102,28 @@ export function getMatchResultNoticeData(match: SeasonMatch): MatchResultNoticeD
     };
   }
 
-  if (match.resolution?.decision === "resume") {
-    if (match.status === "abandoned") {
-      const when = formattedDate(match.resolution.scheduledAt);
-      return {
-        title: "Continuation Approved",
-        message: when
-          ? `The abandoned match is approved to resume from its saved score, events and match time on ${when}.`
-          : "The abandoned match is approved to resume immediately from its saved score, events and match time.",
-        reason: match.resolution.reason?.trim() || null,
-        kind: "schedule",
-      };
-    }
-    if (match.status === "live") {
-      const score = getOnFieldScore(match);
-      return {
-        title: "Match Resumed",
-        message: `Play has resumed from the saved match state. Current score: ${home} ${score.home}–${score.away} ${away}.`,
-        reason: match.resolution.reason?.trim() || null,
-        kind: "schedule",
-      };
-    }
+  if (match.resolution?.decision === "resume" && match.status === "abandoned") {
+    const when = formattedDate(match.resolution.scheduledAt);
+    return {
+      title: "Continuation Approved",
+      message: when
+        ? `The abandoned match is approved to resume from its saved score, events and match time on ${when}.`
+        : "The abandoned match is approved to resume immediately from its saved score, events and match time.",
+      reason: match.resolution.reason?.trim() || null,
+      kind: "schedule",
+    };
   }
 
-  if (match.resolution?.decision === "replay") {
+  if (match.resolution?.decision === "replay" && match.status === "scheduled") {
     const when = formattedDate(match.resolution.scheduledAt);
-    if (match.status === "scheduled") {
-      return {
-        title: "Replay Ready",
-        message: when
-          ? `The previous attempt has been archived. The replay is scheduled for ${when} and starts at 0–0.`
-          : "The previous attempt has been archived. The replay is ready to start at 0–0.",
-        reason: match.resolution.reason?.trim() || null,
-        kind: "schedule",
-      };
-    }
-    if (match.status === "live") {
-      return {
-        title: "Replay Started",
-        message: "The previous attempt has been archived and the replay has started from a fresh 0–0 score.",
-        reason: match.resolution.reason?.trim() || null,
-        kind: "schedule",
-      };
-    }
+    return {
+      title: "Replay Ready",
+      message: when
+        ? `The previous attempt has been archived. The replay is scheduled for ${when} and starts at 0–0.`
+        : "The previous attempt has been archived. The replay is ready to start at 0–0.",
+      reason: match.resolution.reason?.trim() || null,
+      kind: "schedule",
+    };
   }
 
   if (match.status === "cancelled" || match.status === "abandoned") {
@@ -163,11 +139,30 @@ export function getMatchResultNoticeData(match: SeasonMatch): MatchResultNoticeD
     };
   }
 
+  // A live resumed match or a live replay is simply in progress; the running
+  // clock and current phase already communicate that. Do not show a stale
+  // resolution notice for those states.
+  if (match.status === "completed" && match.penaltyShootout && shootoutWinnerName) {
+    return {
+      title: "Penalty Shootout Result",
+      message: `${shootoutWinnerName} won on penalty shootout.`,
+      reason: null,
+      kind: "shootout",
+      winner: shootoutWinnerName,
+    };
+  }
+
   return null;
 }
 
-export function MatchResultNotice({ match }: { match: SeasonMatch }) {
-  const notice = getMatchResultNoticeData(match);
+export function MatchStatusNotice({
+  match,
+  shootoutWinnerName = null,
+}: {
+  match: SeasonMatch;
+  shootoutWinnerName?: string | null;
+}) {
+  const notice = getMatchStatusNoticeData(match, shootoutWinnerName);
   if (!notice) return null;
   const tone = notice.kind === "interruption" || notice.kind === "void"
     ? "border-warning/30 bg-warning/10 text-warning"
