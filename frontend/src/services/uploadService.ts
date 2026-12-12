@@ -12,7 +12,8 @@ export type UploadPurpose =
   | "user-profile"
   | "organizer-profile"
   | "sponsor-logo"
-  | "news-cover";
+  | "news-cover"
+  | "venue-photo";
 
 
 
