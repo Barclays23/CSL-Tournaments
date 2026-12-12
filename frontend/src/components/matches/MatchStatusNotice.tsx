@@ -1,5 +1,5 @@
 import type { SeasonMatch } from "@/types/seasonMatch.types";
-import { getMatchPhaseLabel, getMatchPauseDetails, getMatchStoppedMinuteLabel } from "@/utils/matchTiming.js";
+import { getMatchPhaseLabel, getMatchPauseDetails, getMatchStoppedMinuteLabel } from "../../utils/matchTiming.js";
 
 function referenceId(value: unknown): string | null {
   if (typeof value === "string") return value;
