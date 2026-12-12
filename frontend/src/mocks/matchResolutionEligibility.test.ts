@@ -86,7 +86,7 @@ test("mock Toss requires the completed shootout score to remain tied", () => {
     penaltyShootout: { status: "completed", homeTeamScore: 5, awayTeamScore: 4, kicks: [] },
   }), score);
   assert.equal(result.toss.eligible, false);
-  assert.match(result.toss.reason ?? "", /shootout score is also tied/);
+  assert.match(result.toss.reason ?? "", /completed Penalty Shootout score is also tied/);
 });
 
 test("mock Toss remains blocked until enabled shootout is complete", () => {
