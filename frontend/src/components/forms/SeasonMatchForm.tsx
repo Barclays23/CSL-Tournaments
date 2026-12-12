@@ -32,6 +32,8 @@ const STAGES: Array<{ value: SeasonMatchStage; label: string }> = [
 type SeasonMatchFormField =
   | "matchNumber"
   | "roundNumber"
+  | "legNumber"
+  | "tieRef"
   | "stage"
   | "groupRef"
   | "kickoffAt"
@@ -44,6 +46,8 @@ type SeasonMatchFormField =
 const FORM_FIELD_NAMES: readonly SeasonMatchFormField[] = [
   "matchNumber",
   "roundNumber",
+  "legNumber",
+  "tieRef",
   "stage",
   "groupRef",
   "kickoffAt",
@@ -63,6 +67,8 @@ function getDefaultValues(match?: SeasonMatch | null, season?: Season | null): S
   return {
     matchNumber: match?.matchNumber ?? "",
     roundNumber: match?.roundNumber ?? 1,
+    legNumber: match?.legNumber ?? 1,
+    tieRef: match?.tieRef ?? "",
     stage: (match?.stage ?? "") as SeasonMatchFormInput["stage"],
     groupRef: match?.groupRef ?? "",
     kickoffAt: match ? toDateTimeInput(match.kickoffAt) : "",
@@ -124,6 +130,13 @@ export function SeasonMatchForm({
   const groupRef = useWatch({ control, name: "groupRef" }) ?? "";
   const homeTeamRef = useWatch({ control, name: "homeSeasonTeamRef" }) ?? "";
   const awayTeamRef = useWatch({ control, name: "awaySeasonTeamRef" }) ?? "";
+  const legNumber = useWatch({ control, name: "legNumber" }) ?? 1;
+  const selectedTieRef = useWatch({ control, name: "tieRef" }) ?? "";
+  const fixtureFormat = stage === "group"
+    ? season?.fixtureFormats?.groupStage ?? (season?.homeAndAwayFixtures ? "two_leg" : "single_leg")
+    : stage === "third_place" ? season?.fixtureFormats?.thirdPlace ?? "single_leg"
+    : season?.fixtureFormats?.knockoutStages?.[stage as keyof NonNullable<Season["fixtureFormats"]>["knockoutStages"]] ?? "single_leg";
+  const usesTwoLegs = fixtureFormat === "two_leg";
 
   const stageFixturesQuery = useServiceQuery(
     () => getSeasonMatches(season!._id, { page: 1, limit: 60, stage: stage as SeasonMatchStage }),
@@ -146,13 +159,13 @@ export function SeasonMatchForm({
   const alreadyAssignedTeamIds = useMemo(() => {
     if (!stage || stage === "group") return new Set<string>();
     return new Set(stageFixtures
-      .filter((fixture) => fixture.stage === stage && fixture._id !== match?._id)
+      .filter((fixture) => fixture.stage === stage && fixture._id !== match?._id && !(legNumber === 2 && selectedTieRef && fixture.tieRef === selectedTieRef))
       .flatMap((fixture) => [
         refId(fixture.homeSeasonTeamRef),
         refId(fixture.awaySeasonTeamRef),
       ])
       .filter((teamId): teamId is string => Boolean(teamId)));
-  }, [match?._id, stage, stageFixtures]);
+  }, [legNumber, match?._id, selectedTieRef, stage, stageFixtures]);
 
   const selectableTeams = useMemo(
     () => stage === "group"
@@ -183,6 +196,8 @@ export function SeasonMatchForm({
       await onSubmit({
         matchNumber: values.matchNumber,
         roundNumber: values.roundNumber,
+        legNumber: values.legNumber as 1 | 2,
+        ...(values.tieRef ? { tieRef: values.tieRef } : {}),
         stage: values.stage,
         groupRef: values.stage === "group" ? values.groupRef : null,
         ...(match?.status === "postponed" ? {} : { kickoffAt: fromDateTimeInput(values.kickoffAt) }),
@@ -257,19 +272,34 @@ export function SeasonMatchForm({
             />
             <FieldError message={errors.matchNumber?.message} />
           </FormField>
-          <FormField label="Round number" required>
+          <FormField label="Round Number (matchday / round)" required>
             <Input
               {...register("roundNumber")}
               className={TONES.info.input}
               type="number"
               min={1}
-              max={50}
               required
               disabled={fixtureLocked}
               aria-invalid={Boolean(errors.roundNumber)}
             />
             <FieldError message={errors.roundNumber?.message} />
+            <p className="mt-1 text-xs text-muted">Groups fixtures by matchday/round. It is not the total number of rounds and does not need to be continuous.</p>
           </FormField>
+          {usesTwoLegs ? (
+            <FormField label="Leg" required>
+              <Controller name="legNumber" control={control} render={({ field }) => (
+                <Select {...field} className={TONES.info.input} value={String(field.value)} disabled={fixtureLocked}
+                  onChange={(event) => {
+                    const next = Number(event.target.value) as 1 | 2;
+                    field.onChange(next);
+                    if (next === 1) setValue("tieRef", "", { shouldDirty: true });
+                  }}>
+                  <option value="1">1st Leg</option>
+                  <option value="2">2nd Leg</option>
+                </Select>
+              )} />
+            </FormField>
+          ) : null}
           <FormField label="Stage" required>
             <Controller
               name="stage"
@@ -421,6 +451,29 @@ export function SeasonMatchForm({
               </FormField>
             </div>
           )}
+        </ToneSection>
+      ) : null}
+
+      {usesTwoLegs && stage !== "group" && legNumber === 2 ? (
+        <ToneSection tone="accent" icon={<Info className="h-4 w-4" />} title="Knockout tie" description="Select the existing first leg. The second leg must reverse its home and away teams.">
+          <FormField label="First-leg tie" required>
+            <Controller name="tieRef" control={control} render={({ field }) => (
+              <Select {...field} className={TONES.accent.input} value={field.value ?? ""} disabled={fixtureLocked}
+                onChange={(event) => {
+                  const tie = stageFixtures.find(item => item.tieRef === event.target.value && item.legNumber === 1);
+                  field.onChange(event.target.value);
+                  if (tie) {
+                    setValue("homeSeasonTeamRef", refId(tie.awaySeasonTeamRef) ?? "", { shouldDirty: true, shouldValidate: true });
+                    setValue("awaySeasonTeamRef", refId(tie.homeSeasonTeamRef) ?? "", { shouldDirty: true, shouldValidate: true });
+                  }
+                }}>
+                <option value="">Choose first leg</option>
+                {stageFixtures.filter(item => item.legNumber === 1 && item.tieRef && !stageFixtures.some(second => second.tieRef === item.tieRef && second.legNumber === 2 && second._id !== match?._id)).map(item => (
+                  <option key={item.tieRef!} value={item.tieRef!}>Match {item.matchNumber}: {typeof item.homeSeasonTeamRef === "object" ? item.homeSeasonTeamRef.displayName : "Home"} vs {typeof item.awaySeasonTeamRef === "object" ? item.awaySeasonTeamRef.displayName : "Away"}</option>
+                ))}
+              </Select>
+            )} />
+          </FormField>
         </ToneSection>
       ) : null}
 

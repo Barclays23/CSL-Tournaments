@@ -43,6 +43,9 @@ export class SeasonMatchRepository {
     return rows.map((row) => row._id);
   }
   async findById(id: string): Promise<SeasonMatchEntity | null> { return SeasonMatchModel.findById(id).lean<SeasonMatchEntity>().exec(); }
+  async findByTieRef(seasonId: string, tieRef: string): Promise<SeasonMatchEntity[]> {
+    return SeasonMatchModel.find({ seasonRef: new Types.ObjectId(seasonId), tieRef: new Types.ObjectId(tieRef) }).sort({ legNumber: 1 }).lean<SeasonMatchEntity[]>().exec();
+  }
   async findByStage(seasonId: string, stage: SeasonMatchEntity["stage"]): Promise<SeasonMatchEntity[]> {
     return SeasonMatchModel.find({ seasonRef: new Types.ObjectId(seasonId), stage }).sort({ kickoffAt: 1, matchNumber: 1 }).lean<SeasonMatchEntity[]>().exec();
   }
@@ -168,7 +171,7 @@ export class SeasonMatchRepository {
   }
 
   private async assertKnockoutStageTeamAssignments(
-    data: Pick<SeasonMatchFields, "seasonRef" | "stage" | "homeSeasonTeamRef" | "awaySeasonTeamRef">,
+    data: Pick<SeasonMatchFields, "seasonRef" | "stage" | "homeSeasonTeamRef" | "awaySeasonTeamRef" | "tieRef">,
     excludeId: string | undefined,
     session: ClientSession,
   ): Promise<void> {
@@ -177,12 +180,12 @@ export class SeasonMatchRepository {
       seasonRef: data.seasonRef,
       stage: data.stage,
       ...(excludeId ? { _id: { $ne: new Types.ObjectId(excludeId) } } : {}),
-    }).select("_id stage homeSeasonTeamRef awaySeasonTeamRef")
+    }).select("_id stage tieRef homeSeasonTeamRef awaySeasonTeamRef")
       .session(session)
       .lean<SeasonMatchEntity[]>()
       .exec();
     const conflictingTeamId = getKnockoutStageTeamAssignmentConflict(
-      fixtures, data.stage, String(data.homeSeasonTeamRef), String(data.awaySeasonTeamRef), excludeId,
+      fixtures, data.stage, String(data.homeSeasonTeamRef), String(data.awaySeasonTeamRef), excludeId, data.tieRef ? String(data.tieRef) : null,
     );
     if (conflictingTeamId) {
       const field = conflictingTeamId === String(data.homeSeasonTeamRef) ? "homeSeasonTeamRef" : "awaySeasonTeamRef";
@@ -195,7 +198,7 @@ export class SeasonMatchRepository {
     }
   }
 
-  private async assertPairRules(data: Pick<SeasonMatchFields, "seasonRef" | "stage" | "groupRef" | "roundNumber" | "homeSeasonTeamRef" | "awaySeasonTeamRef">, homeAndAway: boolean, excludeId: string | undefined, session: ClientSession): Promise<void> {
+  private async assertPairRules(data: Pick<SeasonMatchFields, "seasonRef" | "stage" | "groupRef" | "roundNumber" | "legNumber" | "homeSeasonTeamRef" | "awaySeasonTeamRef">, twoLegs: boolean, excludeId: string | undefined, session: ClientSession): Promise<void> {
     const homeId = String(data.homeSeasonTeamRef), awayId = String(data.awaySeasonTeamRef);
     const matches = await SeasonMatchModel.find({
       seasonRef: data.seasonRef, stage: data.stage, groupRef: data.stage === "group" ? data.groupRef : null,
@@ -205,12 +208,13 @@ export class SeasonMatchRepository {
       ],
       ...(excludeId ? { _id: { $ne: new Types.ObjectId(excludeId) } } : {}),
     }).session(session).lean<SeasonMatchEntity[]>().exec();
-    // Home/Away applies only to group-stage fixtures; knockout matches are single-leg.
-    const issue = getPairFixtureError(matches, data.roundNumber, homeId, awayId, data.stage === "group" && homeAndAway, excludeId);
+    const issue = getPairFixtureError(matches, data.roundNumber, homeId, awayId, twoLegs, excludeId, data.legNumber ?? 1);
     if (issue === "DUPLICATE_PAIR_IN_ROUND") throw new AppError("These two teams already have a fixture in this round. Reversing home and away does not create a separate fixture.", 409, issue, { roundNumber: "This team pairing already exists in the selected round" });
     if (issue === "DUPLICATE_TEAM_PAIR") throw new AppError("This team pairing already has a fixture. Enable Home and Away Fixtures in season settings to schedule a return fixture.", 409, issue, { homeSeasonTeamRef: "This team pair already has a fixture" });
     if (issue === "PAIR_FIXTURE_LIMIT") throw new AppError("A team pair can have at most two fixtures in a home-and-away season", 409, issue);
-    if (issue === "DUPLICATE_HOME_AWAY_ORIENTATION") throw new AppError("The return fixture must reverse the home and away teams.", 409, issue, { homeSeasonTeamRef: "Reverse the home and away teams for the return fixture" });
+    if (issue === "DUPLICATE_HOME_AWAY_ORIENTATION" || issue === "LEG_ORIENTATION_INVALID") throw new AppError("The return fixture must reverse the home and away teams.", 409, issue, { homeSeasonTeamRef: "Reverse the home and away teams for the return fixture" });
+    if (issue === "DUPLICATE_LEG" || issue === "LEG_ORDER_INVALID") throw new AppError("Create the first leg before its second leg, and do not duplicate a leg.", 409, issue);
+    if (issue === "PAIR_FIXTURE_LIMIT") throw new AppError("A two-legged tie can contain only one first leg and one second leg.", 409, issue);
   }
 
   private async assertNoOtherLiveMatch(
@@ -270,7 +274,7 @@ export class SeasonMatchRepository {
     }
   }
 
-  async create(data: SeasonMatchFields, homeAndAway: boolean): Promise<SeasonMatchEntity> {
+  async create(data: SeasonMatchFields, twoLegs: boolean): Promise<SeasonMatchEntity> {
     return this.withSeasonWriteLock(String(data.seasonRef), async (session) => {
       const season = await SeasonModel.findById(data.seasonRef).select("isGroupStageCompleted groupStageEnabled").session(session).lean<{ isGroupStageCompleted?: boolean; groupStageEnabled?: boolean } | null>().exec();
       if (!season) throw new AppError("Season not found", 404, "SEASON_NOT_FOUND");
@@ -278,7 +282,7 @@ export class SeasonMatchRepository {
       if (data.stage !== "group" && season.groupStageEnabled !== false && season.isGroupStageCompleted !== true) throw new AppError("The group stage has not been finalized. Finalize it before creating or editing knockout fixtures.", 409, "GROUP_STAGE_NOT_COMPLETED");
       await this.assertSeasonTeamMembership(data, session);
       await this.assertKnockoutStageTeamAssignments(data, undefined, session);
-      await this.assertPairRules(data, homeAndAway, undefined, session);
+      await this.assertPairRules(data, twoLegs, undefined, session);
       if (data.status === "live") await this.assertNoOtherLiveMatch(data, undefined, session);
       const [doc] = await SeasonMatchModel.create([data], { session });
       return doc.toObject() as unknown as SeasonMatchEntity;
@@ -288,7 +292,7 @@ export class SeasonMatchRepository {
   async update(
     id: string,
     data: Partial<SeasonMatchFields>,
-    homeAndAway: boolean,
+    twoLegs: boolean,
     statusAudit?: { expectedStatus: SeasonMatchFields["status"]; entry: import("./seasonMatch.types.js").SeasonMatchStatusHistoryEntry; requireNoGoals?: boolean },
     options?: { requireEditableWithoutEvents?: boolean; requireAuctionCompleted?: boolean },
   ): Promise<SeasonMatchEntity | null> {
@@ -359,7 +363,7 @@ export class SeasonMatchRepository {
         || next.stage !== current.stage
         || String(next.groupRef ?? "") !== String(current.groupRef ?? "")
         || next.roundNumber !== current.roundNumber;
-      if (pairChanged) await this.assertPairRules(next, homeAndAway, id, session);
+      if (pairChanged) await this.assertPairRules(next, twoLegs, id, session);
 
       const filter: any = {
         _id: new Types.ObjectId(id),
@@ -535,13 +539,23 @@ export class SeasonMatchRepository {
         throw new AppError("The original match clock state is missing from the audit history. Reopening was blocked.", 409, "OFFICIAL_RESULT_REOPEN_HISTORY_MISSING");
       }
 
+      const decidingLeg = current.tieRef && current.legNumber === 1
+        ? await SeasonMatchModel.findOne({ seasonRef: existing.seasonRef, tieRef: current.tieRef, legNumber: 2, status: "completed" }).session(session).lean<SeasonMatchEntity | null>().exec()
+        : null;
+      if (current.tieRef && current.legNumber === 1 && decidingLeg) {
+        throw new AppError("This first-leg Official Result cannot be withdrawn after the second leg is completed because that would leave the two-legged tie unresolved.", 409, "OFFICIAL_RESULT_REOPEN_TIE_DEPENDENCY");
+      }
+      const effectiveWinner = decidingLeg?.winnerSeasonTeamRef ?? current.winnerSeasonTeamRef ?? null;
       let restoreLoser: { _id: Types.ObjectId; status: "registered" | "active"; reason: string } | null = null;
-      if (current.stage !== "group" && current.winnerSeasonTeamRef) {
-        const stageOrder: Record<SeasonMatchEntity["stage"], number> = {
-          group: 0, round_of_16: 1, quarter_final: 2, semi_final: 3, third_place: 4, final: 5,
-        };
-        const downstreamStages = (["round_of_16", "quarter_final", "semi_final", "third_place", "final"] as const)
-          .filter((stage) => stageOrder[stage] > stageOrder[current.stage]);
+      if (current.stage !== "group" && effectiveWinner) {
+        const seasonFormat = await SeasonModel.findById(existing.seasonRef).select("knockoutStages thirdPlaceMatchEnabled").session(session)
+          .lean<{ knockoutStages?: SeasonMatchEntity["stage"][]; thirdPlaceMatchEnabled?: boolean } | null>().exec();
+        const stageSequence: SeasonMatchEntity["stage"][] = [...(seasonFormat?.knockoutStages ?? ["round_of_16", "quarter_final", "semi_final", "final"])];
+        if (seasonFormat?.thirdPlaceMatchEnabled && stageSequence.includes("semi_final") && !stageSequence.includes("third_place")) {
+          stageSequence.splice(stageSequence.indexOf("semi_final") + 1, 0, "third_place");
+        }
+        const currentStageIndex = stageSequence.indexOf(current.stage);
+        const downstreamStages = currentStageIndex >= 0 ? stageSequence.slice(currentStageIndex + 1) : [];
         if (downstreamStages.length) {
           const participantIds = [current.homeSeasonTeamRef, current.awaySeasonTeamRef];
           const dependent = await SeasonMatchModel.findOne({
@@ -571,9 +585,9 @@ export class SeasonMatchRepository {
             throw new AppError("The Final Official Result cannot be reopened while Champion or Runner-up awards are assigned. Reassign those awards first.", 409, "OFFICIAL_RESULT_REOPEN_AWARD_CONFLICT");
           }
         }
-        const loserId = getKnockoutLoserToEliminate(current.stage, current.homeSeasonTeamRef, current.awaySeasonTeamRef, current.winnerSeasonTeamRef);
+        const loserId = getKnockoutLoserToEliminate(current.stage, current.homeSeasonTeamRef, current.awaySeasonTeamRef, effectiveWinner);
         if (loserId) {
-          const eliminationReason = knockoutEliminationReason(current.stage, current.matchNumber);
+          const eliminationReason = knockoutEliminationReason(current.stage, decidingLeg?.matchNumber ?? current.matchNumber);
           const loser = await SeasonTeamModel.findOne({
             _id: new Types.ObjectId(loserId),
             seasonRef: existing.seasonRef,
@@ -644,6 +658,20 @@ export class SeasonMatchRepository {
         { session, returnDocument: "after", runValidators: true },
       ).lean<SeasonMatchEntity>().exec();
       if (!saved) throw new AppError("This Official Result changed while reopening was being saved. Refresh and try again.", 409, "OFFICIAL_RESULT_REOPEN_CONFLICT");
+
+      if (decidingLeg && effectiveWinner) {
+        const tieAudit: MatchAuditHistoryEntry = {
+          ...auditEntry,
+          previousValue: { ...auditEntry.previousValue, status: "completed", winnerSeasonTeamRef: effectiveWinner },
+          newValue: { ...auditEntry.newValue, status: "completed", winnerSeasonTeamRef: null },
+        };
+        const tieSaved = await SeasonMatchModel.findOneAndUpdate(
+          { _id: decidingLeg._id, seasonRef: existing.seasonRef, tieRef: current.tieRef, legNumber: 2, status: "completed", winnerSeasonTeamRef: effectiveWinner },
+          { $set: { winnerSeasonTeamRef: null }, $push: { auditHistory: tieAudit } },
+          { session, runValidators: true },
+        ).exec();
+        if (!tieSaved) throw new AppError("The deciding leg changed while the earlier Official Result was being withdrawn.", 409, "OFFICIAL_RESULT_REOPEN_CONFLICT");
+      }
 
       if (restoreLoser) {
         const restored = await SeasonTeamModel.updateOne(
@@ -792,7 +820,7 @@ export class SeasonMatchRepository {
     }, true, false);
   }
 
-  async correctCompletedMatch(id: string, expectedUpdatedAt: Date, goals: SeasonMatchFields["goals"], cards: NonNullable<SeasonMatchFields["cards"]>, penaltyShootout: SeasonMatchFields["penaltyShootout"], winnerSeasonTeamRef: Types.ObjectId | null, historyEntry: import("./seasonMatch.types.js").SeasonMatchCorrectionHistoryEntry, auditEntry?: MatchAuditHistoryEntry, eventAuditEntries: MatchEventAuditHistoryEntry[] = []): Promise<SeasonMatchEntity | null> {
+  async correctCompletedMatch(id: string, expectedUpdatedAt: Date, goals: SeasonMatchFields["goals"], cards: NonNullable<SeasonMatchFields["cards"]>, penaltyShootout: SeasonMatchFields["penaltyShootout"], winnerSeasonTeamRef: Types.ObjectId | null, historyEntry: import("./seasonMatch.types.js").SeasonMatchCorrectionHistoryEntry, auditEntry?: MatchAuditHistoryEntry, eventAuditEntries: MatchEventAuditHistoryEntry[] = [], tieWinnerUpdate?: { tieRef: Types.ObjectId; decidingLegId: Types.ObjectId; previousWinnerSeasonTeamRef: Types.ObjectId | null; winnerSeasonTeamRef: Types.ObjectId | null; eliminationReason: string }): Promise<SeasonMatchEntity | null> {
     const existing = await SeasonMatchModel.findById(id).select("seasonRef").lean<{ seasonRef: Types.ObjectId }>().exec();
     if (!existing) return null;
     return this.withSeasonWriteLock(String(existing.seasonRef), async (session) => {
@@ -806,21 +834,21 @@ export class SeasonMatchRepository {
       }
       if (current.tossDecision) throw new AppError("This match was decided by Toss. Ordinary score and goal-event correction is disabled; a separate audited Toss-correction workflow is required.", 409, "MATCH_TOSS_CORRECTION_NOT_ALLOWED");
 
+      const previousEffectiveWinner = tieWinnerUpdate?.previousWinnerSeasonTeamRef ?? current.winnerSeasonTeamRef ?? null;
+      const nextEffectiveWinner = tieWinnerUpdate ? tieWinnerUpdate.winnerSeasonTeamRef : winnerSeasonTeamRef;
       const correctionChangesWinner = current.stage !== "group"
-        && String(current.winnerSeasonTeamRef ?? "") !== String(winnerSeasonTeamRef ?? "");
+        && String(previousEffectiveWinner ?? "") !== String(nextEffectiveWinner ?? "");
       let restoreTeam: { _id: Types.ObjectId; status: "registered" | "active"; reason: string } | null = null;
       let eliminateTeam: { _id: Types.ObjectId; fromStatus: "registered" | "active"; reason: string } | null = null;
       if (correctionChangesWinner) {
-        const stageOrder: Record<SeasonMatchEntity["stage"], number> = {
-          group: 0,
-          round_of_16: 1,
-          quarter_final: 2,
-          semi_final: 3,
-          third_place: 4,
-          final: 5,
-        };
-        const downstreamStages = (["round_of_16", "quarter_final", "semi_final", "third_place", "final"] as const)
-          .filter((stage) => stageOrder[stage] > stageOrder[current.stage]);
+        const seasonFormat = await SeasonModel.findById(existing.seasonRef).select("knockoutStages thirdPlaceMatchEnabled").session(session)
+          .lean<{ knockoutStages?: SeasonMatchEntity["stage"][]; thirdPlaceMatchEnabled?: boolean } | null>().exec();
+        const stageSequence: SeasonMatchEntity["stage"][] = [...(seasonFormat?.knockoutStages ?? ["round_of_16", "quarter_final", "semi_final", "final"])];
+        if (seasonFormat?.thirdPlaceMatchEnabled && stageSequence.includes("semi_final") && !stageSequence.includes("third_place")) {
+          stageSequence.splice(stageSequence.indexOf("semi_final") + 1, 0, "third_place");
+        }
+        const currentStageIndex = stageSequence.indexOf(current.stage);
+        const downstreamStages = currentStageIndex >= 0 ? stageSequence.slice(currentStageIndex + 1) : [];
         if (downstreamStages.length) {
           const participantIds = [current.homeSeasonTeamRef, current.awaySeasonTeamRef];
           const dependent = await SeasonMatchModel.findOne({
@@ -856,12 +884,12 @@ export class SeasonMatchRepository {
           }
         }
 
-        const reason = knockoutEliminationReason(current.stage, current.matchNumber);
-        const oldLoserId = current.winnerSeasonTeamRef
-          ? getKnockoutLoserToEliminate(current.stage, current.homeSeasonTeamRef, current.awaySeasonTeamRef, current.winnerSeasonTeamRef)
+        const reason = tieWinnerUpdate?.eliminationReason ?? knockoutEliminationReason(current.stage, current.matchNumber);
+        const oldLoserId = previousEffectiveWinner
+          ? getKnockoutLoserToEliminate(current.stage, current.homeSeasonTeamRef, current.awaySeasonTeamRef, previousEffectiveWinner)
           : null;
-        const newLoserId = winnerSeasonTeamRef
-          ? getKnockoutLoserToEliminate(current.stage, current.homeSeasonTeamRef, current.awaySeasonTeamRef, winnerSeasonTeamRef)
+        const newLoserId = nextEffectiveWinner
+          ? getKnockoutLoserToEliminate(current.stage, current.homeSeasonTeamRef, current.awaySeasonTeamRef, nextEffectiveWinner)
           : null;
 
         if (oldLoserId && oldLoserId !== newLoserId) {
@@ -906,6 +934,21 @@ export class SeasonMatchRepository {
         ...(eventAuditEntries.length ? { eventAuditHistory: { $each: eventAuditEntries } } : {}),
       } }, { session, returnDocument: "after", runValidators: true }).lean<SeasonMatchEntity>().exec();
       if (!saved) throw new AppError("This completed match changed while the correction was being saved. Refresh and try again.", 409, "MATCH_CORRECTION_CONFLICT");
+
+      if (tieWinnerUpdate && String(tieWinnerUpdate.previousWinnerSeasonTeamRef ?? "") !== String(tieWinnerUpdate.winnerSeasonTeamRef ?? "")) {
+        if (!auditEntry) throw new AppError("An audited correction is required to update the knockout tie winner.", 409, "MATCH_CORRECTION_AUDIT_REQUIRED");
+        const tieAudit: MatchAuditHistoryEntry = {
+          ...auditEntry,
+          previousValue: { ...auditEntry.previousValue, winnerSeasonTeamRef: tieWinnerUpdate.previousWinnerSeasonTeamRef },
+          newValue: { ...auditEntry.newValue, winnerSeasonTeamRef: tieWinnerUpdate.winnerSeasonTeamRef },
+        };
+        const tieSaved = await SeasonMatchModel.findOneAndUpdate(
+          { _id: tieWinnerUpdate.decidingLegId, seasonRef: existing.seasonRef, tieRef: tieWinnerUpdate.tieRef, legNumber: 2, status: "completed", winnerSeasonTeamRef: tieWinnerUpdate.previousWinnerSeasonTeamRef },
+          { $set: { winnerSeasonTeamRef: tieWinnerUpdate.winnerSeasonTeamRef }, $push: { auditHistory: tieAudit } },
+          { session, returnDocument: "after", runValidators: true },
+        ).lean<SeasonMatchEntity | null>().exec();
+        if (!tieSaved) throw new AppError("The deciding leg changed while the earlier-leg correction was being saved. Refresh and try again.", 409, "MATCH_CORRECTION_CONFLICT");
+      }
 
       if (restoreTeam) {
         const result = await SeasonTeamModel.updateOne(

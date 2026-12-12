@@ -7,7 +7,7 @@ const asset = (url: string, publicId: string): Asset => ({ url, publicId });
 
 export interface MockSeason {
   _id: string; seasonNumber: number; name: string; year: number;
-  startDate: string | null; endDate: string | null; timeZone: "Asia/Kolkata"; groupStageEnabled?: boolean; isGroupStageCompleted?: boolean; knockoutQualifiersPerGroup?: number; knockoutStages?: Array<"round_of_16" | "quarter_final" | "semi_final" | "final">; thirdPlaceMatchEnabled?: boolean; homeAndAwayFixtures?: boolean;
+  startDate: string | null; endDate: string | null; timeZone: "Asia/Kolkata"; groupStageEnabled?: boolean; isGroupStageCompleted?: boolean; knockoutQualifiersPerGroup?: number; knockoutStages?: Array<"round_of_16" | "quarter_final" | "semi_final" | "final">; thirdPlaceMatchEnabled?: boolean; homeAndAwayFixtures?: boolean; fixtureFormats?: import("@/types/season.types").SeasonFixtureFormats;
   status: "draft" | "upcoming" | "active" | "completed" | "archived";
   auctionLifecycleStatus: "not_started" | "in_progress" | "completed";
   auctionSettings: { currency: "INR"; budgetPerTeam: number; playersCount: number; seasonTeamCount: number; teamSquadSize: number; iconPlayerLimit: number; goalkeeperLimit: number };
@@ -62,7 +62,7 @@ export interface MockAuctionLot {
   nominatedAt: string | null; soldAt: string | null; createdAt: string; updatedAt: string;
 }
 export interface MockSeasonMatch {
-  _id: string; seasonRef: string; matchNumber: number; roundNumber: number;
+  _id: string; seasonRef: string; matchNumber: number; roundNumber: number; legNumber?: 1 | 2; tieRef?: string | null;
   stage: "group" | "round_of_16" | "quarter_final" | "semi_final" | "third_place" | "final";
   groupRef: string | null; kickoffAt: string; venueRef: string; venue: string | null;
   homeSeasonTeamRef: string; awaySeasonTeamRef: string;

@@ -36,7 +36,7 @@ import {
 /* ───────────────────────── helpers ───────────────────────── */
 
 const defaultForm = (seasonNumber = 1): SeasonFormState => ({
-  seasonNumber, name: "", year: new Date().getFullYear(), startDate: "", endDate: "", groupStageEnabled: true, knockoutQualifiersPerGroup: 1, knockoutStages: ["round_of_16", "quarter_final", "semi_final", "final"], thirdPlaceMatchEnabled: true, homeAndAwayFixtures: false,
+  seasonNumber, name: "", year: new Date().getFullYear(), startDate: "", endDate: "", groupStageEnabled: true, knockoutQualifiersPerGroup: 1, knockoutStages: ["round_of_16", "quarter_final", "semi_final", "final"], thirdPlaceMatchEnabled: true, homeAndAwayFixtures: false, fixtureFormats: { groupStage: "single_leg", knockoutStages: { round_of_16: "single_leg", quarter_final: "single_leg", semi_final: "single_leg", final: "single_leg" }, thirdPlace: "single_leg" },
   budgetPerTeam: 10000, playersCount: 54, seasonTeamCount: 6, teamSquadSize: 9, iconPlayerLimit: 1, goalkeeperLimit: 1,
   win: 3, draw: 1, loss: 0, defaultMatchDurationMinutes:30,extraTimeAllowedByDefault:false,extraTimeDurationMinutes:10,penaltyShootoutAllowedByDefault:true,
   standingsTieBreakers: ["points", "goalDifference", "goalsScored", "teamNameAsc"],
@@ -50,6 +50,7 @@ const fromSeason = (season: Season): SeasonFormState => ({
   knockoutStages: season.knockoutStages ?? ["round_of_16", "quarter_final", "semi_final", "final"],
   thirdPlaceMatchEnabled: season.thirdPlaceMatchEnabled ?? true,
   homeAndAwayFixtures: season.homeAndAwayFixtures ?? false,
+  fixtureFormats: season.fixtureFormats ?? { groupStage: season.homeAndAwayFixtures ? "two_leg" : "single_leg", knockoutStages: {}, thirdPlace: "single_leg" },
   budgetPerTeam: season.auctionSettings?.budgetPerTeam ?? 10000,
   playersCount: season.auctionSettings?.playersCount ?? 54,
   seasonTeamCount: season.auctionSettings?.seasonTeamCount ?? 6,
@@ -377,7 +378,7 @@ function SeasonDetailsBody({ seasonId }: { seasonId: string }) {
     knockoutQualifiersPerGroup: form.knockoutQualifiersPerGroup,
     knockoutStages: form.knockoutStages,
     thirdPlaceMatchEnabled: form.thirdPlaceMatchEnabled,
-    homeAndAwayFixtures: form.homeAndAwayFixtures,
+    homeAndAwayFixtures: form.fixtureFormats.groupStage === "two_leg", fixtureFormats: form.fixtureFormats,
     auctionSettings: {
       currency: "INR", budgetPerTeam: form.budgetPerTeam, playersCount: form.playersCount,
       seasonTeamCount: form.seasonTeamCount, teamSquadSize: form.teamSquadSize,

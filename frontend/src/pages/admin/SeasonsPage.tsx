@@ -21,7 +21,7 @@ import { errorMessage } from "@/utils/errorHandler";
 import { getDefaultSeason } from "@/utils/defaultSeason";
 
 const defaultForm = (seasonNumber = 1): SeasonFormState => ({
-  seasonNumber, name: "", year: new Date().getFullYear(), startDate: "", endDate: "", groupStageEnabled: true, knockoutQualifiersPerGroup: 1, knockoutStages: ["round_of_16", "quarter_final", "semi_final", "final"], thirdPlaceMatchEnabled: true, homeAndAwayFixtures: false,
+  seasonNumber, name: "", year: new Date().getFullYear(), startDate: "", endDate: "", groupStageEnabled: true, knockoutQualifiersPerGroup: 1, knockoutStages: ["round_of_16", "quarter_final", "semi_final", "final"], thirdPlaceMatchEnabled: true, homeAndAwayFixtures: false, fixtureFormats: { groupStage: "single_leg", knockoutStages: { round_of_16: "single_leg", quarter_final: "single_leg", semi_final: "single_leg", final: "single_leg" }, thirdPlace: "single_leg" },
   budgetPerTeam: 10000, playersCount: 54, seasonTeamCount: 6, teamSquadSize: 9, iconPlayerLimit: 1, goalkeeperLimit: 1,
   win: 3, draw: 1, loss: 0, defaultMatchDurationMinutes:30,extraTimeAllowedByDefault:false,extraTimeDurationMinutes:10,penaltyShootoutAllowedByDefault:true,
   standingsTieBreakers: ["points", "goalDifference", "goalsScored", "teamNameAsc"],
@@ -30,7 +30,7 @@ const defaultForm = (seasonNumber = 1): SeasonFormState => ({
 const toPayload = (form: SeasonFormState): SeasonWrite => ({
   seasonNumber: form.seasonNumber, name: form.name.trim(), year: form.year,
   startDate: form.startDate || null, endDate: form.endDate || null, timeZone: "Asia/Kolkata",
-  groupStageEnabled: form.groupStageEnabled, knockoutQualifiersPerGroup: form.knockoutQualifiersPerGroup, knockoutStages: form.knockoutStages, thirdPlaceMatchEnabled: form.thirdPlaceMatchEnabled, homeAndAwayFixtures: form.homeAndAwayFixtures,
+  groupStageEnabled: form.groupStageEnabled, knockoutQualifiersPerGroup: form.knockoutQualifiersPerGroup, knockoutStages: form.knockoutStages, thirdPlaceMatchEnabled: form.thirdPlaceMatchEnabled, homeAndAwayFixtures: form.fixtureFormats.groupStage === "two_leg", fixtureFormats: form.fixtureFormats,
   auctionSettings: {
     currency: "INR", budgetPerTeam: form.budgetPerTeam, playersCount: form.playersCount,
     seasonTeamCount: form.seasonTeamCount, teamSquadSize: form.teamSquadSize,

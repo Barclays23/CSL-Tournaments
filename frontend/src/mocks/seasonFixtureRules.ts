@@ -44,6 +44,17 @@ export function hasMockMatchIncidents(match: MockMatchIncidentSnapshot): boolean
 }
 
 
+export type MockFixtureStage = "group" | "round_of_16" | "quarter_final" | "semi_final" | "third_place" | "final";
+export type MockFixtureLegFormat = "single_leg" | "two_leg";
+export function getMockFixtureLegFormat(
+  season: { homeAndAwayFixtures?: boolean; fixtureFormats?: import("@/types/season.types").SeasonFixtureFormats },
+  stage: MockFixtureStage,
+): MockFixtureLegFormat {
+  if (stage === "group") return season.fixtureFormats?.groupStage ?? (season.homeAndAwayFixtures ? "two_leg" : "single_leg");
+  if (stage === "third_place") return season.fixtureFormats?.thirdPlace ?? "single_leg";
+  return season.fixtureFormats?.knockoutStages?.[stage] ?? "single_leg";
+}
+
 export interface MockFixtureStageDefaults {
   extraTime: { isAllowedByDefault: boolean; defaultDurationMinutes: number };
   penaltyShootout: { isAllowedByDefault: boolean };
@@ -104,6 +115,7 @@ export function getMockKickoffSeasonDateError(
 
 export interface MockKnockoutStageFixture {
   _id?: string;
+  tieRef?: string | null;
   stage: "group" | "round_of_16" | "quarter_final" | "semi_final" | "third_place" | "final";
   homeSeasonTeamRef: string;
   awaySeasonTeamRef: string;
@@ -115,10 +127,11 @@ export function getMockKnockoutStageTeamAssignmentConflict(
   homeId: string,
   awayId: string,
   excludeId?: string,
+  tieRef?: string | null,
 ): string | null {
   if (stage === "group") return null;
   for (const fixture of fixtures) {
-    if (fixture.stage !== stage || (excludeId !== undefined && fixture._id === excludeId)) continue;
+    if (fixture.stage !== stage || (excludeId !== undefined && fixture._id === excludeId) || (tieRef && fixture.tieRef === tieRef)) continue;
     for (const participantId of [fixture.homeSeasonTeamRef, fixture.awaySeasonTeamRef]) {
       if (participantId === homeId || participantId === awayId) return participantId;
     }

@@ -41,6 +41,7 @@ import { ApiError } from "../utils/errorHandler.js";
 import { getMockAuctionSetupBlockers } from "./auctionCompletionRules.js";
 import { getMockMatchResolutionEligibility } from "./matchResolutionEligibility.js";
 import { getMatchInterruptionActions } from "../utils/matchInterruptionRules.js";
+import { calculateMockKnockoutTieAggregate, getMockKnockoutTieWinner } from "./knockoutTieRules.js";
 import { createMockObjectId } from "./objectId.js";
 import {
   assertMockPhaseCorrectionAllowed,
@@ -66,6 +67,7 @@ import type {
 } from "@/types/seasonMatch.types";
 import {
   getMockFixtureGroupReadinessBlockers,
+  getMockFixtureLegFormat,
   getMockKickoffSeasonDateError,
   getMockKnockoutStageTeamAssignmentConflict,
   hasMockMatchIncidents,
@@ -494,15 +496,6 @@ function mockNormalScore(match: MockSeasonMatch) {
   };
 }
 
-const MOCK_KNOCKOUT_STAGE_ORDER: Record<MockSeasonMatch["stage"], number> = {
-  group: 0,
-  round_of_16: 1,
-  quarter_final: 2,
-  semi_final: 3,
-  third_place: 4,
-  final: 5,
-};
-
 function mockKnockoutLoser(match: MockSeasonMatch, winnerId: string | null): string | null {
   if (match.stage === "group" || match.stage === "semi_final") return null;
   if (!winnerId || (winnerId !== match.homeSeasonTeamRef && winnerId !== match.awaySeasonTeamRef)) {
@@ -679,58 +672,35 @@ function validateMockPair(
   roundNumber: number,
   homeId: string,
   awayId: string,
+  twoLegs: boolean,
+  legNumber: 1 | 2,
+  tieRef: string | null,
   excludeId?: string,
 ) {
+  if (!Number.isSafeInteger(roundNumber) || roundNumber < 1) fail(422, "Round Number must be a positive whole number.", "INVALID_ROUND_NUMBER");
   const stageConflict = getMockKnockoutStageTeamAssignmentConflict(
     db.matches.filter((item) => item.seasonRef === season._id),
-    stage,
-    homeId,
-    awayId,
-    excludeId,
+    stage, homeId, awayId, excludeId, tieRef,
   );
-  if (stageConflict) {
-    fail(
-      409,
-      "A team can participate in only one fixture in the same knockout stage. A semifinal loser may still play the separate third-place fixture.",
-      "KNOCKOUT_TEAM_ALREADY_ASSIGNED",
-      { [stageConflict === homeId ? "homeSeasonTeamRef" : "awaySeasonTeamRef"]: "This team already has a fixture in this knockout stage" },
-    );
-  }
-  const fixtures = db.matches.filter(
-    (item) =>
-      item.seasonRef === season._id &&
-      item.stage === stage &&
-      (stage === "group" ? item.groupRef === groupRef : true) &&
-      ((item.homeSeasonTeamRef === homeId &&
-        item.awaySeasonTeamRef === awayId) ||
-        (item.homeSeasonTeamRef === awayId &&
-          item.awaySeasonTeamRef === homeId)) &&
-      item._id !== excludeId,
+  if (stageConflict) fail(409, "A team can participate in only one fixture in the same knockout tie/stage.", "KNOCKOUT_TEAM_ALREADY_ASSIGNED");
+  const fixtures = db.matches.filter(item =>
+    item.seasonRef === season._id && item.stage === stage
+    && (stage === "group" ? item.groupRef === groupRef : true)
+    && ((item.homeSeasonTeamRef === homeId && item.awaySeasonTeamRef === awayId)
+      || (item.homeSeasonTeamRef === awayId && item.awaySeasonTeamRef === homeId))
+    && item._id !== excludeId,
   );
-  if (fixtures.some((item) => item.roundNumber === roundNumber))
-    fail(
-      409,
-      "These two teams already have a fixture in this round. Reversing home and away does not create a separate fixture.",
-    );
-  if (!(stage === "group" && season.homeAndAwayFixtures) && fixtures.length)
-    fail(
-      409,
-      "This team pair already has a fixture. Enable Home and Away Fixtures in season settings to schedule the return fixture.",
-    );
-  if (stage === "group" && season.homeAndAwayFixtures) {
-    if (fixtures.length >= 2)
-      fail(
-        409,
-        "A team pair can have at most two fixtures in a home-and-away season",
-      );
-    if (
-      fixtures.some(
-        (item) =>
-          item.homeSeasonTeamRef === homeId &&
-          item.awaySeasonTeamRef === awayId,
-      )
-    )
-      fail(409, "The return fixture must reverse the home and away teams.");
+  if (fixtures.some(item => item.roundNumber === roundNumber)) fail(409, "These two teams already have a fixture in this round.", "DUPLICATE_PAIR_IN_ROUND");
+  if (!twoLegs && fixtures.length) fail(409, "This team pair already has a fixture in this stage.", "DUPLICATE_TEAM_PAIR");
+  if (twoLegs) {
+    if (fixtures.length >= 2) fail(409, "A two-legged tie can contain only a first leg and a second leg.", "PAIR_FIXTURE_LIMIT");
+    if (fixtures.some(item => (item.legNumber ?? 1) === legNumber)) fail(409, "This leg already exists for the selected team pair.", "DUPLICATE_LEG");
+    if (legNumber === 1 && fixtures.length) fail(409, "Create the first leg before the second leg.", "LEG_ORDER_INVALID");
+    if (legNumber === 2) {
+      const first = fixtures.find(item => (item.legNumber ?? 1) === 1);
+      if (!first) fail(409, "The first leg must exist before the second leg.", "LEG_ORDER_INVALID");
+      if (first.homeSeasonTeamRef !== awayId || first.awaySeasonTeamRef !== homeId) fail(409, "The second leg must reverse the first-leg home and away teams.", "LEG_ORIENTATION_INVALID");
+    }
   }
 }
 function assertMockGroupStageOpen(db: SeasonMockDatabase, match: MockSeasonMatch) {
@@ -833,16 +803,24 @@ function mockKnockoutEligibleTeams(
   }
 
   const matchesByStage = new Map<MockSeasonMatch["stage"], MockSeasonMatch[]>();
-  for (const name of ["round_of_16", "quarter_final", "semi_final"] as const) {
+  for (const name of knockoutStages) {
     matchesByStage.set(name, db.matches.filter((match) => match.seasonRef === season._id && match.stage === name));
   }
   const winners = (matches: MockSeasonMatch[], losers = false) => {
     const result = new Set<string>();
+    const ties = new Map<string, MockSeasonMatch[]>();
     for (const match of matches) {
-      if (match.status !== "completed" || !match.winnerSeasonTeamRef) continue;
-      const winner = match.winnerSeasonTeamRef;
-      if (winner !== match.homeSeasonTeamRef && winner !== match.awaySeasonTeamRef) continue;
-      result.add(losers ? (winner === match.homeSeasonTeamRef ? match.awaySeasonTeamRef : match.homeSeasonTeamRef) : winner);
+      if (match.tieRef) ties.set(match.tieRef, [...(ties.get(match.tieRef) ?? []), match]);
+      else if (match.status === "completed" && match.winnerSeasonTeamRef) {
+        const winner = match.winnerSeasonTeamRef;
+        if (winner === match.homeSeasonTeamRef || winner === match.awaySeasonTeamRef) result.add(losers ? (winner === match.homeSeasonTeamRef ? match.awaySeasonTeamRef : match.homeSeasonTeamRef) : winner);
+      }
+    }
+    for (const legs of ties.values()) {
+      const aggregate = calculateMockKnockoutTieAggregate(legs);
+      const decidingLeg = legs.find(leg => leg.legNumber === 2);
+      const winner = aggregate && decidingLeg ? getMockKnockoutTieWinner(aggregate, decidingLeg) : null;
+      if (winner && aggregate) result.add(losers ? (winner === aggregate.homeTeamRef ? aggregate.awayTeamRef : aggregate.homeTeamRef) : winner);
     }
     return result;
   };
@@ -904,6 +882,8 @@ function populatedSeasonMatch(
   const resolutionEligibility = getMockMatchResolutionEligibility(match, { homeScore, awayScore });
   return {
     ...match,
+    legNumber: match.legNumber ?? 1,
+    tieRef: match.tieRef ?? null,
     resolution: match.resolution ?? null,
     tossDecision: match.tossDecision ?? null,
     tossEligible: resolutionEligibility.toss.eligible,
@@ -1690,14 +1670,13 @@ export const seasonPreviewRepository = {
       && (match.resolution?.decision === "pending" || match.resolution?.decision === "resume");
     if ((match.status !== "live" && !canCorrectInterruptedPhase) || !match.actualStartedAt || match.clock.isRunning || match.clock.clockStartedAt)
       fail(409, "Phase corrections require a stopped clock on a Live Match or an unresolved / approved abandoned attempt.", "MATCH_PHASE_CORRECTION_NOT_ALLOWED");
+    if (match.tieRef && match.legNumber === 1 && ["start_extra_time", "extra_time_half_time", "start_extra_time_second_half", "end_extra_time", "start_penalty_shootout", "complete_penalty_shootout"].includes(action)) fail(409, "Tie-breaking stages are available only after the second leg.", "FIRST_LEG_DECIDING_STAGE_NOT_ALLOWED");
     const score = mockNormalScore(match);
-    assertMockPhaseTransitionAllowed(
-      match,
-      action,
-      score.home,
-      score.away,
-      fail,
-    );
+    const phaseTieLegs = match.tieRef ? db.matches.filter(leg => leg.tieRef === match.tieRef).map(leg => leg._id === match._id ? { ...leg, status: "completed" as const } : leg) : [];
+    const phaseAggregate = match.tieRef ? calculateMockKnockoutTieAggregate(phaseTieLegs) : null;
+    if (match.tieRef && match.legNumber === 2 && !phaseAggregate?.isComplete && ["start_extra_time", "start_penalty_shootout"].includes(action)) fail(409, "The first leg must be completed before the second leg can enter a deciding stage.", "KNOCKOUT_TIE_LEG_INCOMPLETE");
+    const phaseScore = phaseAggregate && match.legNumber === 2 ? { home: phaseAggregate.homeScore, away: phaseAggregate.awayScore } : score;
+    assertMockPhaseTransitionAllowed(match, action, phaseScore.home, phaseScore.away, fail);
     const timestamp = now();
     const endingPeriodByAction: Partial<Record<MatchPhaseAction, import("@/types/seasonMatch.types").MatchTimedPeriod>> = {
       half_time: "first_half",
@@ -1946,14 +1925,12 @@ export const seasonPreviewRepository = {
       && (match.resolution?.decision === "pending" || match.resolution?.decision === "resume");
     if ((match.status !== "live" && !canCorrectInterruptedPhase) || !match.actualStartedAt || match.clock.isRunning || match.clock.clockStartedAt)
       fail(409, "Phase corrections require a stopped clock on a Live Match or an unresolved / approved abandoned attempt.", "MATCH_PHASE_CORRECTION_NOT_ALLOWED");
+    if (match.tieRef && match.legNumber === 1 && (input.phase.startsWith("extra_time_") || input.phase.startsWith("penalty_shootout"))) fail(409, "Tie-breaking stages are available only after the second leg.", "FIRST_LEG_DECIDING_STAGE_NOT_ALLOWED");
     const score = mockNormalScore(match);
-    assertMockPhaseCorrectionAllowed(
-      match,
-      input.phase,
-      score.home,
-      score.away,
-      fail,
-    );
+    const phaseTieLegs = match.tieRef ? db.matches.filter(leg => leg.tieRef === match.tieRef).map(leg => leg._id === match._id ? { ...leg, status: "completed" as const } : leg) : [];
+    const phaseAggregate = match.tieRef ? calculateMockKnockoutTieAggregate(phaseTieLegs) : null;
+    const phaseScore = phaseAggregate && match.legNumber === 2 ? { home: phaseAggregate.homeScore, away: phaseAggregate.awayScore } : score;
+    assertMockPhaseCorrectionAllowed(match, input.phase, phaseScore.home, phaseScore.away, fail);
     const reason = input.reason.trim();
     if (reason.length < 3 || reason.length > 200)
       fail(
@@ -2005,6 +1982,10 @@ export const seasonPreviewRepository = {
       );
     const score = mockNormalScore(match);
     const stage = match.stage;
+    const tieLegs = match.tieRef ? db.matches.filter(leg => leg.tieRef === match.tieRef).map(leg => leg._id === match._id ? { ...leg, status: "completed" as const } : leg) : [];
+    const tieAggregate = match.tieRef ? calculateMockKnockoutTieAggregate(tieLegs) : null;
+    if (match.tieRef && match.legNumber === 2 && !tieAggregate?.isComplete) fail(409, "The first leg must be completed before the second leg can enter its deciding stages.", "KNOCKOUT_TIE_LEG_INCOMPLETE");
+    const decidingScore = tieAggregate && match.legNumber === 2 ? { home: tieAggregate.homeScore, away: tieAggregate.awayScore } : score;
     if (stage === "group") {
       if (
         match.phase !== "regular_full_time" ||
@@ -2017,16 +1998,14 @@ export const seasonPreviewRepository = {
           "GROUP_TIE_BREAKING_RULES",
         );
       }
+    } else if (match.tieRef && match.legNumber === 1) {
+      if (match.phase !== "regular_full_time") fail(409, "The first leg must finish at Regular Full Time; tie-breaking stages apply only after the second leg.", "FIRST_LEG_DECIDING_STAGE_NOT_ALLOWED");
     } else if (match.phase === "regular_full_time") {
-      const outcome = getMockRegularFullTimeOutcome(
-        match,
-        score.home,
-        score.away,
-      );
+      const outcome = getMockRegularFullTimeOutcome(match, decidingScore.home, decidingScore.away);
       if (outcome === "unresolved") fail(409, "This knockout match is tied and has no remaining configured deciding method. It must remain unresolved until the Toss decision is available.", "KNOCKOUT_DECISION_REQUIRED");
       if (outcome !== "complete") fail(409, "This Match still requires its configured tie-breaking stage.", outcome === "extra_time" ? "EXTRA_TIME_REQUIRED" : "SHOOTOUT_REQUIRED");
     } else if (match.phase === "extra_time_completed") {
-      const outcome = getMockExtraTimeOutcome(match, score.home, score.away);
+      const outcome = getMockExtraTimeOutcome(match, decidingScore.home, decidingScore.away);
       if (outcome === "unresolved") fail(409, "This knockout match remains tied after Extra Time and has no configured shootout. It must remain unresolved until the Toss decision is available.", "KNOCKOUT_DECISION_REQUIRED");
       if (outcome !== "complete") fail(409, "A tied Match after Extra Time requires the configured Penalty Shootout.", "SHOOTOUT_REQUIRED");
     } else if (match.phase === "penalty_shootout_completed") {
@@ -2053,9 +2032,12 @@ export const seasonPreviewRepository = {
       status: "completed" as const,
       phase: "full_time" as const,
     };
-    const winner = calculateMockCompletedWinner(resultMatch, season, fail);
-    if (stage !== "group" && !winner) fail(409, "A knockout match cannot be completed without a valid winner.", "KNOCKOUT_WINNER_REQUIRED");
-    const loserId = stage === "group" || stage === "semi_final" || !winner ? null : (winner === match.homeSeasonTeamRef ? match.awaySeasonTeamRef : winner === match.awaySeasonTeamRef ? match.homeSeasonTeamRef : null);
+    const winner = stage === "group" ? calculateMockCompletedWinner(resultMatch, season, fail)
+      : match.tieRef && match.legNumber === 1 ? null
+      : tieAggregate ? getMockKnockoutTieWinner(tieAggregate, resultMatch)
+      : calculateMockCompletedWinner(resultMatch, season, fail);
+    if (stage !== "group" && !(match.tieRef && match.legNumber === 1) && !winner) fail(409, "A completed knockout tie requires an aggregate winner or a completed deciding procedure.", "KNOCKOUT_WINNER_REQUIRED");
+    const loserId = stage === "group" || stage === "semi_final" || !winner || (match.tieRef && match.legNumber === 1) ? null : (winner === match.homeSeasonTeamRef ? match.awaySeasonTeamRef : winner === match.awaySeasonTeamRef ? match.homeSeasonTeamRef : null);
     if (stage !== "group" && stage !== "semi_final" && !loserId) fail(422, "A valid participating winner is required before elimination.", "KNOCKOUT_WINNER_REQUIRED");
     const fromStatus = match.status;
     match.status = "completed";
@@ -2201,8 +2183,13 @@ export const seasonPreviewRepository = {
     if (match.stage === "group") fail(409, "Toss decisions are disabled for Group-stage matches until the tournament points rule is explicitly defined.", "GROUP_TOSS_NOT_CONFIGURED");
     if (match.tossDecision) fail(409, "This Match already has a Toss decision.", "MATCH_ALREADY_DECIDED_BY_TOSS");
     if (match.winnerSeasonTeamRef) fail(409, "This Match already has a valid winner.", "MATCH_WINNER_ALREADY_EXISTS");
-    const homeScore = matchScore(match, match.homeSeasonTeamRef);
-    const awayScore = matchScore(match, match.awaySeasonTeamRef);
+    const tieLegs = match.tieRef ? db.matches.filter(leg => leg.tieRef === match.tieRef).map(leg => leg._id === match._id ? { ...leg, status: "completed" as const } : leg) : [];
+    const tieAggregate = match.tieRef ? calculateMockKnockoutTieAggregate(tieLegs) : null;
+    if (match.tieRef && (match.legNumber !== 2 || !tieAggregate?.isComplete || tieAggregate.homeScore !== tieAggregate.awayScore)) {
+      fail(409, "Toss can decide a two-legged knockout tie only after both legs are completed and the aggregate remains level.", "MATCH_TOSS_NOT_ELIGIBLE");
+    }
+    const homeScore = tieAggregate && match.legNumber === 2 ? tieAggregate.homeScore : matchScore(match, match.homeSeasonTeamRef);
+    const awayScore = tieAggregate && match.legNumber === 2 ? tieAggregate.awayScore : matchScore(match, match.awaySeasonTeamRef);
     const tossEligibility = getMockMatchResolutionEligibility(match, { homeScore, awayScore }).toss;
     if (!tossEligibility.eligible) fail(409, tossEligibility.reason ?? "Toss is not available for this Match.", "MATCH_TOSS_NOT_ELIGIBLE");
     if (input.reason.trim().length < 3 || input.reason.trim().length > 200) fail(422, "Enter a Toss decision reason between 3 and 200 characters.", "MATCH_AUDIT_REASON_REQUIRED");
@@ -2268,13 +2255,19 @@ export const seasonPreviewRepository = {
       || previousSnapshot.actualStartedAt === undefined
     ) fail(409, "The original interrupted match state cannot be verified. Withdrawal was blocked.", "OFFICIAL_RESULT_REOPEN_HISTORY_MISSING");
 
+    const decidingLeg = match.tieRef && match.legNumber === 1
+      ? db.matches.find(item => item.seasonRef === seasonId && item.tieRef === match.tieRef && item.legNumber === 2 && item.status === "completed")
+      : undefined;
+    if (match.tieRef && match.legNumber === 1 && decidingLeg) fail(409, "This first-leg Official Result cannot be withdrawn after the second leg is completed because that would leave the two-legged tie unresolved.", "OFFICIAL_RESULT_REOPEN_TIE_DEPENDENCY");
+    const effectiveWinner = decidingLeg?.winnerSeasonTeamRef ?? match.winnerSeasonTeamRef ?? null;
     let restoreLoser: { team: (typeof db.seasonTeams)[number]; status: "registered" | "active"; eliminationReason: string } | null = null;
-    if (match.stage !== "group" && match.winnerSeasonTeamRef) {
-      const stageOrder: Record<import("@/types/seasonMatch.types").SeasonMatchStage, number> = {
-        group: 0, round_of_16: 1, quarter_final: 2, semi_final: 3, third_place: 4, final: 5,
-      };
-      const downstreamStages = (["round_of_16", "quarter_final", "semi_final", "third_place", "final"] as const)
-        .filter(stage => stageOrder[stage] > stageOrder[match.stage]);
+    if (match.stage !== "group" && effectiveWinner) {
+      const stageSequence: MockSeasonMatch["stage"][] = [...(season.knockoutStages ?? ["round_of_16", "quarter_final", "semi_final", "final"])];
+      if ((season.thirdPlaceMatchEnabled ?? true) && stageSequence.includes("semi_final") && !stageSequence.includes("third_place")) {
+        stageSequence.splice(stageSequence.indexOf("semi_final") + 1, 0, "third_place");
+      }
+      const currentStageIndex = stageSequence.indexOf(match.stage);
+      const downstreamStages = currentStageIndex >= 0 ? stageSequence.slice(currentStageIndex + 1) : [];
       const dependent = db.matches.find(item =>
         item.seasonRef === seasonId
         && item._id !== match._id
@@ -2287,9 +2280,9 @@ export const seasonPreviewRepository = {
         && ["champions", "runner_up"].includes(award.awardType)
         && (award.recipients ?? []).some(recipient => recipient.seasonTeamRef === match.homeSeasonTeamRef || recipient.seasonTeamRef === match.awaySeasonTeamRef),
       )) fail(409, "Reassign Champion or Runner-up awards before reopening the Final result.", "OFFICIAL_RESULT_REOPEN_AWARD_CONFLICT");
-      const loserId = mockKnockoutLoser(match, match.winnerSeasonTeamRef);
+      const loserId = mockKnockoutLoser(match, effectiveWinner);
       if (loserId) {
-        const eliminationReason = mockKnockoutEliminationReason(match);
+        const eliminationReason = mockKnockoutEliminationReason(decidingLeg ?? match);
         const loser = db.seasonTeams.find(team => team._id === loserId && team.seasonRef === seasonId);
         const lastHistory = loser?.participationHistory?.at(-1);
         if (!loser || loser.status !== "eliminated" || lastHistory?.toStatus !== "eliminated" || lastHistory.reason !== eliminationReason || (lastHistory.fromStatus !== "registered" && lastHistory.fromStatus !== "active"))
@@ -2310,6 +2303,12 @@ export const seasonPreviewRepository = {
       periodElapsedSecondsByPeriod: { ...previousSnapshot.clock.periodElapsedSecondsByPeriod },
     };
     match.winnerSeasonTeamRef = null;
+    if (decidingLeg && effectiveWinner) {
+      const tiePrevious = mockMatchAuditSnapshot(decidingLeg);
+      decidingLeg.winnerSeasonTeamRef = null;
+      appendMockMatchAudit(decidingLeg, "official_result_reopened", tiePrevious, reason, timestamp);
+      decidingLeg.updatedAt = timestamp;
+    }
     match.resolution = {
       decision: "pending",
       reason: interruption.reason,
@@ -2490,11 +2489,26 @@ export const seasonPreviewRepository = {
       const awayScore = originalAwayScore + awayAdjustment;
       if (!Number.isSafeInteger(homeScore) || !Number.isSafeInteger(awayScore))
         fail(422, "The final official score exceeds the supported whole-number range.", "OFFICIAL_SCORE_ADJUSTMENT_INVALID");
-      if (match.stage !== "group" && homeScore === awayScore)
-        fail(422, "A knockout official result must have a winner; adjust the score or use the configured deciding workflow.", "KNOCKOUT_OFFICIAL_RESULT_REQUIRES_WINNER");
       const officialResult = { originalHomeScore, originalAwayScore, homeAdjustment, awayAdjustment, homeScore, awayScore };
-      const winner = homeScore === awayScore ? null : homeScore > awayScore ? match.homeSeasonTeamRef : match.awaySeasonTeamRef;
-      const loserId = match.stage === "group" || match.stage === "semi_final" || !winner ? null : winner === match.homeSeasonTeamRef ? match.awaySeasonTeamRef : match.homeSeasonTeamRef;
+      let winner: string | null;
+      if (match.stage === "group") winner = homeScore === awayScore ? null : homeScore > awayScore ? match.homeSeasonTeamRef : match.awaySeasonTeamRef;
+      else if (match.tieRef && match.legNumber === 1) winner = null;
+      else if (match.tieRef) {
+        const legs = db.matches.filter(leg => leg.tieRef === match.tieRef).map(leg => leg._id === match._id
+          ? { ...leg, status: "completed" as const, resolution: {
+              ...(leg.resolution ?? { decision: "pending" as const, reason: "", decidedAt: null, decidedBy: null, officialResult: null, scheduledAt: null }),
+              decision: "official_result" as const,
+              officialResult,
+            } }
+          : leg);
+        const aggregate = calculateMockKnockoutTieAggregate(legs);
+        winner = aggregate?.winnerSeasonTeamRef ?? null;
+        if (!winner) fail(422, "The Official Result leaves the two-legged aggregate level. A valid deciding procedure is required before the tie can be completed.", "KNOCKOUT_OFFICIAL_RESULT_REQUIRES_WINNER");
+      } else {
+        if (homeScore === awayScore) fail(422, "A knockout official result must have a winner; adjust the score or use the configured deciding workflow.", "KNOCKOUT_OFFICIAL_RESULT_REQUIRES_WINNER");
+        winner = homeScore > awayScore ? match.homeSeasonTeamRef : match.awaySeasonTeamRef;
+      }
+      const loserId = match.stage === "group" || match.stage === "semi_final" || !winner || (match.tieRef && match.legNumber === 1) ? null : winner === match.homeSeasonTeamRef ? match.awaySeasonTeamRef : match.homeSeasonTeamRef;
       const fromStatus = match.status;
       match.status = "completed";
       match.phase = "full_time";
@@ -3139,29 +3153,38 @@ export const seasonPreviewRepository = {
       cards: correctedCards,
       penaltyShootout: shootout,
     };
-    const correctedWinner = calculateMockCompletedWinner(
-      correctedMatch,
-      season,
-      fail,
-    );
+    const tieLegs = match.tieRef ? db.matches.filter(leg => leg.tieRef === match.tieRef).map(leg => leg._id === match._id
+      ? { ...leg, status: "completed" as const, goals: correctedGoals, penaltyShootout: shootout }
+      : leg) : [];
+    const tieAggregate = match.tieRef ? calculateMockKnockoutTieAggregate(tieLegs) : null;
+    const decidingLeg = tieLegs.find(leg => leg.legNumber === 2);
+    const correctedWinner = match.stage === "group" ? calculateMockCompletedWinner(correctedMatch, season, fail)
+      : match.tieRef && match.legNumber === 1 ? null
+      : tieAggregate && decidingLeg ? getMockKnockoutTieWinner(tieAggregate, decidingLeg)
+      : calculateMockCompletedWinner(correctedMatch, season, fail);
+    if (match.tieRef && match.legNumber === 2 && !correctedWinner) fail(409, "The corrected second leg leaves the aggregate tie unresolved.", "KNOCKOUT_DECISION_REQUIRED");
+    const previousTieWinner = match.tieRef && match.legNumber === 1 ? decidingLeg?.winnerSeasonTeamRef ?? null : null;
+    const correctedTieWinner = match.tieRef && match.legNumber === 1 && tieAggregate && decidingLeg
+      ? getMockKnockoutTieWinner(tieAggregate, decidingLeg)
+      : null;
+    const tieWinnerChanged = previousTieWinner !== correctedTieWinner;
 
     // Keep the preview API consistent with the real repository: a winner
     // correction must not invalidate any later fixture or an already-assigned
     // Champion / Runner-up award.
-    const correctionChangesWinner = match.stage !== "group" && correctedWinner !== originalWinner;
+    const correctionChangesWinner = match.stage !== "group" && (match.tieRef && match.legNumber === 1 ? tieWinnerChanged : correctedWinner !== originalWinner);
     let restoreEliminatedTeam: { team: MockSeasonTeam; status: "registered" | "active"; reason: string } | null = null;
     let eliminateCorrectedLoser: { team: MockSeasonTeam; fromStatus: "registered" | "active"; reason: string } | null = null;
     if (correctionChangesWinner) {
+      const stageSequence: MockSeasonMatch["stage"][] = [...(season.knockoutStages ?? ["round_of_16", "quarter_final", "semi_final", "final"])];
+      if ((season.thirdPlaceMatchEnabled ?? true) && stageSequence.includes("semi_final") && !stageSequence.includes("third_place")) {
+        stageSequence.splice(stageSequence.indexOf("semi_final") + 1, 0, "third_place");
+      }
+      const currentStageIndex = stageSequence.indexOf(match.stage);
+      const downstreamStages = new Set(currentStageIndex >= 0 ? stageSequence.slice(currentStageIndex + 1) : []);
       const dependent = db.matches.find((fixture) =>
-        fixture.seasonRef === seasonId
-        && fixture._id !== match._id
-        && MOCK_KNOCKOUT_STAGE_ORDER[fixture.stage] > MOCK_KNOCKOUT_STAGE_ORDER[match.stage]
-        && (
-          fixture.homeSeasonTeamRef === match.homeSeasonTeamRef
-          || fixture.homeSeasonTeamRef === match.awaySeasonTeamRef
-          || fixture.awaySeasonTeamRef === match.homeSeasonTeamRef
-          || fixture.awaySeasonTeamRef === match.awaySeasonTeamRef
-        ),
+        fixture.seasonRef === seasonId && fixture._id !== match._id && downstreamStages.has(fixture.stage)
+        && [fixture.homeSeasonTeamRef, fixture.awaySeasonTeamRef].some(id => id === match.homeSeasonTeamRef || id === match.awaySeasonTeamRef),
       );
       if (dependent) {
         fail(
@@ -3186,9 +3209,10 @@ export const seasonPreviewRepository = {
         );
       }
 
-      const reasonForElimination = mockKnockoutEliminationReason(match);
-      const oldLoserId = mockKnockoutLoser(match, originalWinner);
-      const newLoserId = mockKnockoutLoser(match, correctedWinner);
+      const eliminationFixture = match.tieRef && match.legNumber === 1 ? decidingLeg ?? match : match;
+      const reasonForElimination = mockKnockoutEliminationReason(eliminationFixture);
+      const oldLoserId = mockKnockoutLoser(match, match.tieRef && match.legNumber === 1 ? previousTieWinner : originalWinner);
+      const newLoserId = mockKnockoutLoser(match, match.tieRef && match.legNumber === 1 ? correctedTieWinner : correctedWinner);
 
       if (oldLoserId && oldLoserId !== newLoserId) {
         const oldLoser = db.seasonTeams.find((team) => team._id === oldLoserId && team.seasonRef === seasonId);
@@ -3287,6 +3311,12 @@ export const seasonPreviewRepository = {
     match.goals = correctedGoals;
     match.penaltyShootout = shootout;
     match.winnerSeasonTeamRef = correctedWinner;
+    if (match.tieRef && match.legNumber === 1 && decidingLeg && tieWinnerChanged) {
+      const tiePrevious = mockMatchAuditSnapshot(decidingLeg);
+      decidingLeg.winnerSeasonTeamRef = correctedTieWinner;
+      appendMockMatchAudit(decidingLeg, "completed_match_correction", tiePrevious, reason, correctedAt);
+      decidingLeg.updatedAt = correctedAt;
+    }
 
     if (restoreEliminatedTeam) {
       const { team, status } = restoreEliminatedTeam;
@@ -3403,14 +3433,24 @@ export const seasonPreviewRepository = {
       fail(409, "The group stage is finalized. Reopen the group stage before creating or editing group-stage fixtures.", "GROUP_STAGE_ALREADY_COMPLETED");
     if (input.stage !== "group" && season.groupStageEnabled !== false && season.isGroupStageCompleted !== true)
       fail(409, "The group stage has not been finalized. Finalize it before creating or editing knockout fixtures.", "GROUP_STAGE_NOT_COMPLETED");
+    const fixtureFormat = getMockFixtureLegFormat(season, input.stage);
+    const legNumber = input.legNumber ?? 1;
+    if (fixtureFormat === "single_leg" && (legNumber !== 1 || input.tieRef)) fail(422, "Single-leg fixtures cannot have a second leg or tie reference.", "FIXTURE_LEG_FORMAT_INVALID");
+    if (fixtureFormat === "two_leg" && legNumber === 2 && input.stage !== "group" && !input.tieRef) fail(422, "Select the first-leg tie for the second leg.", "FIXTURE_TIE_REQUIRED");
+    let tieRef: string | null = null;
+    if (fixtureFormat === "two_leg" && input.stage !== "group") {
+      if (legNumber === 1) tieRef = newId();
+      else {
+        const firstLeg = db.matches.find(item => item.seasonRef === seasonId && item.tieRef === input.tieRef && item.legNumber === 1);
+        if (!firstLeg || firstLeg.stage !== input.stage || firstLeg.homeSeasonTeamRef !== input.awaySeasonTeamRef || firstLeg.awaySeasonTeamRef !== input.homeSeasonTeamRef
+          || db.matches.some(item => item.tieRef === input.tieRef && item.legNumber === 2)) fail(409, "The second leg must reverse an existing first-leg tie and cannot be duplicated.", "FIXTURE_TIE_INVALID");
+        tieRef = input.tieRef!;
+      }
+    }
     validateMockPair(
-      db,
-      season,
-      input.stage,
-      input.stage === "group" ? (input.groupRef ?? null) : null,
-      input.roundNumber,
-      input.homeSeasonTeamRef,
-      input.awaySeasonTeamRef,
+      db, season, input.stage, input.stage === "group" ? (input.groupRef ?? null) : null,
+      input.roundNumber, input.homeSeasonTeamRef, input.awaySeasonTeamRef,
+      fixtureFormat === "two_leg", legNumber, tieRef,
     );
     const venue = db.venues.find(
       (item) =>
@@ -3502,6 +3542,8 @@ export const seasonPreviewRepository = {
       seasonRef: seasonId,
       matchNumber: input.matchNumber,
       roundNumber: input.roundNumber,
+      legNumber,
+      tieRef,
       stage: input.stage,
       groupRef: input.stage === "group" ? (input.groupRef ?? null) : null,
       kickoffAt: kickoff.toISOString(),
@@ -3576,6 +3618,8 @@ export const seasonPreviewRepository = {
     const fixtureDetailFields: Array<keyof SeasonMatchWrite> = [
       "matchNumber",
       "roundNumber",
+      "legNumber",
+      "tieRef",
       "stage",
       "groupRef",
       "kickoffAt",
@@ -3588,6 +3632,8 @@ export const seasonPreviewRepository = {
     const coreFields: Array<keyof SeasonMatchWrite> = [
       "matchNumber",
       "roundNumber",
+      "legNumber",
+      "tieRef",
       "stage",
       "groupRef",
       "kickoffAt",
@@ -3647,19 +3693,31 @@ export const seasonPreviewRepository = {
           : input.groupRef
         : null;
     const roundNumber = input.roundNumber ?? match.roundNumber;
+    const legNumber = input.legNumber ?? match.legNumber ?? 1;
+    const tieRefValue = input.tieRef === undefined ? (match.tieRef ?? null) : input.tieRef;
+    const fixtureFormat = getMockFixtureLegFormat(season, stage);
+    if (fixtureFormat === "single_leg" && (legNumber !== 1 || tieRefValue)) fail(422, "Single-leg fixtures cannot have a second leg or tie reference.", "FIXTURE_LEG_FORMAT_INVALID");
+    if (fixtureFormat === "two_leg" && stage !== "group" && legNumber === 2 && !tieRefValue) fail(422, "A second knockout leg must reference its first leg.", "FIXTURE_TIE_REQUIRED");
+    if (fixtureFormat === "two_leg" && stage !== "group" && legNumber === 2) {
+      const firstLeg = db.matches.find(item => item._id !== matchId && item.seasonRef === seasonId && item.tieRef === tieRefValue && item.legNumber === 1);
+      if (!firstLeg || firstLeg.stage !== stage || firstLeg.homeSeasonTeamRef !== awayId || firstLeg.awaySeasonTeamRef !== homeId
+        || db.matches.some(item => item._id !== matchId && item.tieRef === tieRefValue && item.legNumber === 2)) {
+        fail(409, "The second leg must reverse the selected first-leg tie and cannot be duplicated.", "FIXTURE_TIE_INVALID");
+      }
+    }
     const venueRef = input.venueRef ?? match.venueRef;
     const pairingChanged =
       homeId !== match.homeSeasonTeamRef ||
       awayId !== match.awaySeasonTeamRef ||
       stage !== match.stage ||
       groupRef !== match.groupRef ||
-      roundNumber !== match.roundNumber;
+      roundNumber !== match.roundNumber || legNumber !== (match.legNumber ?? 1) || tieRefValue !== (match.tieRef ?? null);
     if (pairingChanged) {
-      validateMockPair(db, season, stage, groupRef, roundNumber, homeId, awayId, matchId);
+      validateMockPair(db, season, stage, groupRef, roundNumber, homeId, awayId, fixtureFormat === "two_leg", legNumber, tieRefValue, matchId);
     } else if (stage !== "group") {
       const stageConflict = getMockKnockoutStageTeamAssignmentConflict(
         db.matches.filter((item) => item.seasonRef === seasonId),
-        stage, homeId, awayId, matchId,
+        stage, homeId, awayId, matchId, tieRefValue,
       );
       if (stageConflict)
         fail(409, "A team can participate in only one fixture in the same knockout stage.", "KNOCKOUT_TEAM_ALREADY_ASSIGNED");
@@ -3745,6 +3803,8 @@ export const seasonPreviewRepository = {
     }
     match.stage = stage;
     match.roundNumber = roundNumber;
+    match.legNumber = legNumber;
+    match.tieRef = tieRefValue;
     match.groupRef = groupRef;
     match.venueRef = venue._id;
     match.venue = venue.name;
@@ -4398,9 +4458,8 @@ export const seasonPreviewRepository = {
     if (input.startDate && input.endDate && input.endDate < input.startDate)
       fail(422, "End date must be on or after start date");
     const knockoutStages = input.knockoutStages ?? ["round_of_16", "quarter_final", "semi_final", "final"];
-    const stagePositions = knockoutStages.map((stage) => ["round_of_16", "quarter_final", "semi_final", "final"].indexOf(stage));
     const thirdPlaceEnabled = input.thirdPlaceMatchEnabled ?? true;
-    if (!knockoutStages.length || new Set(knockoutStages).size !== knockoutStages.length || stagePositions.some((position, index) => position < 0 || (index > 0 && position <= stagePositions[index - 1])) || knockoutStages.at(-1) !== "final" || (thirdPlaceEnabled && !knockoutStages.includes("semi_final"))) {
+    if (!knockoutStages.length || new Set(knockoutStages).size !== knockoutStages.length || knockoutStages.some(stage => !["round_of_16", "quarter_final", "semi_final", "final"].includes(stage)) || (thirdPlaceEnabled && !knockoutStages.includes("semi_final"))) {
       fail(422, "Invalid knockout format. Select unique stages in the correct order, include Final, and enable third-place only with Semi-Final.", "INVALID_KNOCKOUT_FORMAT");
     }
     const date = now();
@@ -4417,7 +4476,8 @@ export const seasonPreviewRepository = {
       knockoutQualifiersPerGroup: input.knockoutQualifiersPerGroup ?? 1,
       knockoutStages: input.knockoutStages ?? ["round_of_16", "quarter_final", "semi_final", "final"],
       thirdPlaceMatchEnabled: input.thirdPlaceMatchEnabled ?? true,
-      homeAndAwayFixtures: input.homeAndAwayFixtures ?? false,
+      homeAndAwayFixtures: input.fixtureFormats ? input.fixtureFormats.groupStage === "two_leg" : input.homeAndAwayFixtures ?? false,
+      fixtureFormats: input.fixtureFormats ?? { groupStage: input.homeAndAwayFixtures ? "two_leg" : "single_leg", knockoutStages: {}, thirdPlace: "single_leg" },
       status: "draft",
       auctionLifecycleStatus: "not_started",
       auctionSettings: input.auctionSettings,
@@ -4502,7 +4562,8 @@ export const seasonPreviewRepository = {
         input.matchRules ||
         input.groupStageEnabled !== undefined ||
         input.knockoutQualifiersPerGroup !== undefined ||
-        input.homeAndAwayFixtures !== undefined) &&
+        input.homeAndAwayFixtures !== undefined ||
+        input.fixtureFormats !== undefined) &&
       matches.length
     ) {
       fail(
@@ -4512,8 +4573,7 @@ export const seasonPreviewRepository = {
     }
     const effectiveStages = input.knockoutStages ?? season.knockoutStages ?? ["round_of_16", "quarter_final", "semi_final", "final"];
     const effectiveThirdPlace = input.thirdPlaceMatchEnabled ?? season.thirdPlaceMatchEnabled ?? true;
-    const positions = effectiveStages.map((stage) => ["round_of_16", "quarter_final", "semi_final", "final"].indexOf(stage));
-    if (!effectiveStages.length || new Set(effectiveStages).size !== effectiveStages.length || positions.some((position, index) => position < 0 || (index > 0 && position <= positions[index - 1])) || effectiveStages.at(-1) !== "final" || (effectiveThirdPlace && !effectiveStages.includes("semi_final"))) {
+    if (!effectiveStages.length || new Set(effectiveStages).size !== effectiveStages.length || effectiveStages.some(stage => !["round_of_16", "quarter_final", "semi_final", "final"].includes(stage)) || (effectiveThirdPlace && !effectiveStages.includes("semi_final"))) {
       fail(422, "Invalid knockout format. Select unique stages in the correct order, include Final, and enable third-place only with Semi-Final.", "INVALID_KNOCKOUT_FORMAT");
     }
     const knockoutFormatChanged =
@@ -4566,6 +4626,10 @@ export const seasonPreviewRepository = {
     if (input.name !== undefined) patch.name = input.name.trim();
     if (input.knockoutStages !== undefined) patch.knockoutStages = input.knockoutStages;
     if (input.thirdPlaceMatchEnabled !== undefined) patch.thirdPlaceMatchEnabled = input.thirdPlaceMatchEnabled;
+    if (input.fixtureFormats !== undefined) { patch.fixtureFormats = input.fixtureFormats; patch.homeAndAwayFixtures = input.fixtureFormats.groupStage === "two_leg"; }
+    else if (input.homeAndAwayFixtures !== undefined && !season.fixtureFormats) {
+      patch.fixtureFormats = { groupStage: input.homeAndAwayFixtures ? "two_leg" : "single_leg", knockoutStages: {}, thirdPlace: "single_leg" };
+    }
     if (input.auctionSettings)
       patch.auctionSettings = {
         ...season.auctionSettings,

@@ -31,7 +31,9 @@ const shootout = z
   .strict();
 const fields = {
   matchNumber: z.coerce.number().int().min(1).max(100),
-  roundNumber: z.coerce.number().int().min(1).max(50),
+  roundNumber: z.coerce.number().int().positive(),
+  legNumber: z.coerce.number().int().min(1).max(2).optional(),
+  tieRef: objectId.nullable().optional(),
   stage,
   groupRef: objectId.nullable().optional(),
   kickoffAt: z.coerce.date(),
@@ -75,6 +77,8 @@ export const seasonMatchUpdateSchema = z
   .object({
     matchNumber: fields.matchNumber.optional(),
     roundNumber: fields.roundNumber.optional(),
+    legNumber: fields.legNumber.optional(),
+    tieRef: fields.tieRef.optional(),
     stage: fields.stage.optional(),
     groupRef: fields.groupRef.optional(),
     kickoffAt: fields.kickoffAt.optional(),
