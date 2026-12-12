@@ -77,7 +77,9 @@ export function getMatchStatusNoticeData(
     };
   }
 
-  const pause = getMatchPauseDetails(match);
+  const pause = !match.clock.isRunning && !match.clock.clockStartedAt
+    ? getMatchPauseDetails(match)
+    : null;
   if (pause) {
     const stoppedMinute = getMatchStoppedMinuteLabel(match);
     return {
