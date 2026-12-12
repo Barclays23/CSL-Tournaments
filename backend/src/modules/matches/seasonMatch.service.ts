@@ -23,7 +23,7 @@ import {
   calculateCompletedMatchWinner,
 } from "./seasonMatch.completionRules.js";
 import { assertMatchStatusTransition } from "./seasonMatch.statusRules.js";
-import { getTimedPeriodForPhase, getLastAvailablePeriodIndex, assertClockCorrectionDoesNotRegressCompletedPeriods, MATCH_TIMED_PERIODS, MATCH_PERIOD_CLOCK_KEYS, resolveMatchEventTiming, stopTimedPeriodClock, startTimedPeriodClock, eventElapsedSeconds, assertTimedPeriodMayEnd, assertPhaseCorrectionPeriodsComplete, assertPhaseCorrectionIsRollback, resetElapsedPeriodsAfterPhaseCorrection, getClockElapsedSeconds, type MatchPhaseAction, type MatchEventTimingInput } from "./seasonMatch.engine.js";
+import { getTimedPeriodForPhase, getLastAvailablePeriodIndex, assertClockCorrectionDoesNotRegressCompletedPeriods, MATCH_TIMED_PERIODS, MATCH_PERIOD_CLOCK_KEYS, resolveMatchEventTiming, stopTimedPeriodClock, startTimedPeriodClock, eventElapsedSeconds, assertClockCorrectionDoesNotPrecedeRecordedEvents, assertTimedPeriodMayEnd, assertPhaseCorrectionPeriodsComplete, assertPhaseCorrectionIsRollback, resetElapsedPeriodsAfterPhaseCorrection, getClockElapsedSeconds, type MatchPhaseAction, type MatchEventTimingInput } from "./seasonMatch.engine.js";
 import { assertPhaseTransitionAllowed, getRegularFullTimeOutcome, getExtraTimeOutcome } from "./seasonMatch.phaseRules.js";
 import { AppError } from "../../shared/errors/appError.js";
 import type { PaginatedResult } from "../../shared/types/common.types.js";
@@ -1003,18 +1003,7 @@ export class SeasonMatchService implements ISeasonMatchService {
       );
     }
     assertClockCorrectionDoesNotRegressCompletedPeriods(match, nextElapsed);
-    for (const goal of match.goals) {
-      const elapsed = eventElapsedSeconds(match, goal);
-      if (elapsed !== null && elapsed > nextElapsed[MATCH_PERIOD_CLOCK_KEYS[goal.period!]]) {
-        throw new AppError("Clock correction would place an existing goal after the corrected clock. Correct the event explicitly first.", 409, "MATCH_CLOCK_BEFORE_EXISTING_EVENT");
-      }
-    }
-    for (const card of match.cards ?? []) {
-      const elapsed = eventElapsedSeconds(match, card);
-      if (elapsed !== null && elapsed > nextElapsed[MATCH_PERIOD_CLOCK_KEYS[card.period!]]) {
-        throw new AppError("Clock correction would place an existing card after the corrected clock. Correct the event explicitly first.", 409, "MATCH_CLOCK_BEFORE_EXISTING_EVENT");
-      }
-    }
+    assertClockCorrectionDoesNotPrecedeRecordedEvents(match, nextElapsed);
     const reason = input.reason.trim();
     if (reason.length < 3 || reason.length > 200) throw new AppError("A clock correction reason is required.", 422, "MATCH_AUDIT_REASON_REQUIRED");
     const clock: MatchClock = { ...match.clock, isRunning: false, clockStartedAt: null, periodElapsedSecondsByPeriod: nextElapsed };
