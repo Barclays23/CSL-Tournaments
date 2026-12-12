@@ -1,5 +1,5 @@
 import type { SeasonMatch } from "@/types/seasonMatch.types";
-import { getMatchPauseDetails, getMatchStoppedMinuteLabel } from "@/utils/matchTiming.js";
+import { getMatchPhaseLabel, getMatchPauseDetails, getMatchStoppedMinuteLabel } from "@/utils/matchTiming.js";
 
 function referenceId(value: unknown): string | null {
   if (typeof value === "string") return value;
@@ -20,6 +20,37 @@ function formattedDate(value: string | null | undefined): string | null {
   if (!value) return null;
   const date = new Date(value);
   return Number.isFinite(date.getTime()) ? date.toLocaleString() : null;
+}
+
+function matchPeriodDescription(match: SeasonMatch): string | null {
+  if (!match.phase) return null;
+  const phase = getMatchPhaseLabel(match.phase);
+  return phase.startsWith("Extra Time") ? phase : `the ${phase}`;
+}
+
+function matchIncidentPosition(match: SeasonMatch): string | null {
+  const minute = getMatchStoppedMinuteLabel(match);
+  const period = matchPeriodDescription(match);
+  if (minute && period) return `at the ${minute} minute of ${period}`;
+  if (minute) return `at the ${minute} minute`;
+  if (period) return `during ${period}`;
+  return null;
+}
+
+function matchContinuationPosition(match: SeasonMatch): string {
+  const minute = getMatchStoppedMinuteLabel(match);
+  const period = matchPeriodDescription(match);
+  if (minute) return `the ${minute} minute${period ? ` of ${period}` : ""}`;
+  if (period) return `the saved point in ${period}`;
+  return "the saved match position";
+}
+
+function matchScoreLabel(match: SeasonMatch): string {
+  const homeId = referenceId(match.homeSeasonTeamRef);
+  const awayId = referenceId(match.awaySeasonTeamRef);
+  const homeScore = match.goals.filter((goal) => referenceId(goal.scoringSeasonTeamRef) === homeId).length;
+  const awayScore = match.goals.filter((goal) => referenceId(goal.scoringSeasonTeamRef) === awayId).length;
+  return `${homeScore}–${awayScore}`;
 }
 
 export interface MatchStatusNoticeData {
@@ -81,11 +112,11 @@ export function getMatchStatusNoticeData(
     ? getMatchPauseDetails(match)
     : null;
   if (pause) {
-    const stoppedMinute = getMatchStoppedMinuteLabel(match);
+    const position = matchIncidentPosition(match);
     return {
       title: "Match Stopped Temporarily",
-      message: stoppedMinute
-        ? `Play was stopped at the ${stoppedMinute} minute.`
+      message: position
+        ? `Play was stopped ${position}.`
         : "Play has been stopped temporarily during the match.",
       reason: pause.reason,
       kind: "paused",
@@ -104,11 +135,13 @@ export function getMatchStatusNoticeData(
 
   if (match.resolution?.decision === "resume" && match.status === "abandoned") {
     const when = formattedDate(match.resolution.scheduledAt);
+    const score = matchScoreLabel(match);
+    const position = matchContinuationPosition(match);
     return {
       title: "Continuation Approved",
       message: when
-        ? `The abandoned match is approved to resume from its saved score, events and match time on ${when}.`
-        : "The abandoned match is approved to resume immediately from its saved score, events and match time.",
+        ? `The abandoned match is approved to resume with the score at ${score}, continuing from ${position}, on ${when}. Recorded events will be preserved.`
+        : `The abandoned match is approved to resume immediately with the score at ${score}, continuing from ${position}. Recorded events will be preserved.`,
       reason: match.resolution.reason?.trim() || null,
       kind: "schedule",
     };
@@ -129,11 +162,14 @@ export function getMatchStatusNoticeData(
   if (match.status === "cancelled" || match.status === "abandoned") {
     if (match.resolution && match.resolution.decision !== "pending") return null;
     const latest = match.resolutionHistory?.at(-1);
+    const position = match.status === "abandoned" ? matchIncidentPosition(match) : null;
     return {
       title: match.status === "cancelled" ? "Match Cancelled" : "Match Abandoned",
       message: match.status === "cancelled"
         ? "This fixture has been cancelled and is awaiting a committee resolution."
-        : "This match was abandoned and is awaiting a committee resolution.",
+        : position
+          ? `This match was abandoned ${position} and is awaiting a committee resolution.`
+          : "This match was abandoned and is awaiting a committee resolution.",
       reason: (match.resolution?.reason ?? latest?.reason ?? "").trim() || null,
       kind: "interruption",
     };
