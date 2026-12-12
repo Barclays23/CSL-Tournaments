@@ -139,7 +139,7 @@ test("Toss is eligible after a completed configured Penalty Shootout only when b
     penaltyShootout: { status: "completed", homeTeamScore: 5, awayTeamScore: 4, kicks: [] },
   }, tied);
   assert.equal(unequalShootout.eligible, false);
-  assert.match(unequalShootout.reason ?? "", /shootout score is also tied/);
+  assert.match(unequalShootout.reason ?? "", /completed Penalty Shootout score is also tied/);
 
   const unequalMatch = getTossDecisionEligibility(match, notTied);
   assert.equal(unequalMatch.eligible, false);
