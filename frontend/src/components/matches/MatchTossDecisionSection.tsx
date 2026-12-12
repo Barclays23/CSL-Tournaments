@@ -47,8 +47,7 @@ export function MatchTossDecisionSection({
       </section>
     );
   }
-  const isTossCandidate = match.stage !== "group"
-    && Boolean(match.actualStartedAt)
+  const isTossCandidate = Boolean(match.actualStartedAt)
     && (match.status === "live" || match.status === "abandoned")
     && homeScore === awayScore
     && !match.winnerSeasonTeamRef
