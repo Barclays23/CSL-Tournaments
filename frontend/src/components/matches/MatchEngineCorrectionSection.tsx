@@ -421,7 +421,7 @@ export function MatchEngineCorrectionSection({
                           {unavailable
                             ? (extraTimeClockUnavailable ? "Extra Time is not available for this fixture." : "This Extra Time period has not been reached yet.")
                             : belowMinimum
-                              ? `This period has ended. Minimum: ${mmss(minimumSeconds)} (${minimumSeconds}s).`
+                              ? `Minimum allowed: ${mmss(minimumSeconds)} (${minimumSeconds}s).`
                               : changed
                                 ? `Was ${mmss(original)} (${original}s)`
                                 : "seconds · unchanged"}
