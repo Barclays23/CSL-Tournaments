@@ -631,6 +631,7 @@ export function MatchScoreboard(props: MatchScoreboardProps) {
           {/* Match phase and clock stay directly below the score. */}
           <div className="mt-1 flex flex-col items-center gap-1.5 text-center">
             {phaseLabel ? <span className="text-[12px] font-extrabold text-muted @sm:text-[15px]">{phaseLabel}</span> : null}
+
             {clockText ? (
               <span
                 role="timer"
@@ -640,6 +641,7 @@ export function MatchScoreboard(props: MatchScoreboardProps) {
                 {clockText}
               </span>
             ) : null}
+
             {adminClockAlerts && clockVisible ? (
               <div className="flex flex-wrap items-center justify-center gap-2">
                 <button
@@ -652,6 +654,7 @@ export function MatchScoreboard(props: MatchScoreboardProps) {
                 {soundUnavailable ? <span className="text-[10px] text-warning" role="status">Sound is unavailable or blocked. Click Enable clock alert sound again.</span> : null}
               </div>
             ) : null}
+
             {visibleClockAlert ? (
               <aside role="alert" aria-live="assertive" className="mt-1 w-full max-w-lg rounded-xl border border-warning/50 bg-warning/10 px-4 py-3 text-center text-warning">
                 <p className="text-xs font-extrabold uppercase tracking-wide">{visibleClockAlert.title} threshold reached</p>
@@ -668,6 +671,7 @@ export function MatchScoreboard(props: MatchScoreboardProps) {
           />
 
           {match.notes ? <p className="mt-4 text-center text-xs text-muted @sm:mt-6 @sm:text-sm">{match.notes}</p> : null}
+
           {hasPreMatchGoals ? (
             <p className={`mt-4 rounded-xl border px-3 py-2 text-center text-[11px] @sm:text-xs ${TONES.gold.note}`} role="status">
               This Upcoming fixture contains {match.goals.length} previously saved goal event(s). They are preserved for review, but cannot be edited or removed until the match is Live.
