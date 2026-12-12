@@ -19,9 +19,13 @@ function match(overrides: Partial<Pick<SeasonMatchFields,
     phase: "second_half" as const,
     clock,
     tieBreakingRules: { extraTime: { isAllowed: false, durationMinutes: 10 }, penaltyShootout: { isAllowed: false } },
+    penaltyShootout: null,
+    winnerSeasonTeamRef: null,
+    tossDecision: null,
+    resolution: null,
     auditHistory: [{ action: "pause_clock" as const }],
     ...overrides,
-  } as Pick<SeasonMatchFields, "status" | "stage" | "actualStartedAt" | "phase" | "clock" | "tieBreakingRules" | "auditHistory">;
+  } as Pick<SeasonMatchFields, "status" | "stage" | "actualStartedAt" | "phase" | "clock" | "tieBreakingRules" | "auditHistory"> & Partial<Pick<SeasonMatchFields, "penaltyShootout" | "winnerSeasonTeamRef" | "tossDecision" | "resolution">>;
 }
 const score = { homeScore: 1, awayScore: 1 };
 
@@ -61,26 +65,84 @@ test("an arbitrary stopped clock without an active pause audit is not an in-play
   assert.equal(getMatchInterruptionEligibility(resumed, "abandon", score).eligible, false);
 });
 
-test("Half Time, Regular Full Time, Extra Time breaks and shootout phases never expose interruption actions", () => {
-  const phases = ["half_time", "regular_full_time", "extra_time_half_time", "extra_time_completed", "penalty_shootout", "penalty_shootout_completed", "full_time"] as const;
-  for (const phase of phases) {
-    const result = getMatchInterruptionEligibility(match({ phase }), "abandon", score);
-    assert.equal(result.eligible, false, phase);
-    assert.ok(result.reason, phase);
-  }
+test("Half Time can be abandoned during its normal stopped break without a pause-clock audit", () => {
+  const halfTime = match({ phase: "half_time", auditHistory: [] });
+  assert.equal(getMatchInterruptionEligibility(halfTime, "abandon", score).eligible, true);
+  assert.equal(getMatchInterruptionEligibility(halfTime, "postpone", score).errorCode, "MATCH_PHASE_NOT_PLAYING");
 });
 
-test("Regular Full Time reports a pending configured deciding process instead of treating its stopped clock as a pause", () => {
+test("Regular Full Time can be abandoned only while another configured or Toss decision remains", () => {
   const extraTime = match({
     phase: "regular_full_time",
     tieBreakingRules: { extraTime: { isAllowed: true, durationMinutes: 10 }, penaltyShootout: { isAllowed: true } },
   });
+  assert.equal(getMatchInterruptionEligibility(extraTime, "abandon", score).eligible, true);
   assert.equal(getMatchInterruptionEligibility(extraTime, "postpone", score).errorCode, "MATCH_DECIDING_PROCESS_PENDING");
+
   const shootoutOnly = match({
     phase: "regular_full_time",
     tieBreakingRules: { extraTime: { isAllowed: false, durationMinutes: 10 }, penaltyShootout: { isAllowed: true } },
   });
-  assert.equal(getMatchInterruptionEligibility(shootoutOnly, "abandon", score).errorCode, "MATCH_DECIDING_PROCESS_PENDING");
+  assert.equal(getMatchInterruptionEligibility(shootoutOnly, "abandon", score).eligible, true);
+
+  const tossOnly = match({ phase: "regular_full_time" });
+  assert.equal(getMatchInterruptionEligibility(tossOnly, "abandon", score).eligible, true);
+
+  const decidedInRegularTime = match({ phase: "regular_full_time" });
+  assert.equal(getMatchInterruptionEligibility(decidedInRegularTime, "abandon", { homeScore: 2, awayScore: 1 }).eligible, false);
+
+  const tiedGroup = match({ stage: "group", phase: "regular_full_time" });
+  assert.equal(getMatchInterruptionEligibility(tiedGroup, "abandon", score).eligible, false);
+});
+
+test("Extra Time Half Time and Extra Time Full Time allow abandonment only while the next stage is pending", () => {
+  const rules = { extraTime: { isAllowed: true, durationMinutes: 10 }, penaltyShootout: { isAllowed: true } };
+  const extraTimeBreak = match({ stage: "final", phase: "extra_time_half_time", tieBreakingRules: rules, auditHistory: [] });
+  assert.equal(getMatchInterruptionEligibility(extraTimeBreak, "abandon", score).eligible, true);
+
+  const extraTimeCompleted = match({ stage: "final", phase: "extra_time_completed", tieBreakingRules: rules, auditHistory: [] });
+  assert.equal(getMatchInterruptionEligibility(extraTimeCompleted, "abandon", score).eligible, true);
+
+  const tossAfterExtraTime = match({
+    stage: "final",
+    phase: "extra_time_completed",
+    tieBreakingRules: { extraTime: { isAllowed: true, durationMinutes: 10 }, penaltyShootout: { isAllowed: false } },
+    auditHistory: [],
+  });
+  assert.equal(getMatchInterruptionEligibility(tossAfterExtraTime, "abandon", score).eligible, true);
+
+  const extraTimeWinner = match({ stage: "final", phase: "extra_time_completed", tieBreakingRules: rules });
+  assert.equal(getMatchInterruptionEligibility(extraTimeWinner, "abandon", { homeScore: 2, awayScore: 1 }).eligible, false);
+});
+
+test("An active Penalty Shootout can be abandoned, while a completed decisive shootout cannot", () => {
+  const rules = { extraTime: { isAllowed: false, durationMinutes: 10 }, penaltyShootout: { isAllowed: true } };
+  const active = match({
+    stage: "final",
+    phase: "penalty_shootout",
+    tieBreakingRules: rules,
+    penaltyShootout: { status: "pending", homeTeamScore: 2, awayTeamScore: 2, kicks: [] },
+    auditHistory: [],
+  });
+  assert.equal(getMatchInterruptionEligibility(active, "abandon", score).eligible, true);
+
+  const tiedCompleted = match({
+    stage: "final",
+    phase: "penalty_shootout_completed",
+    tieBreakingRules: rules,
+    penaltyShootout: { status: "completed", homeTeamScore: 3, awayTeamScore: 3, kicks: [] },
+    auditHistory: [],
+  });
+  assert.equal(getMatchInterruptionEligibility(tiedCompleted, "abandon", score).eligible, true);
+
+  const decisiveCompleted = match({
+    stage: "final",
+    phase: "penalty_shootout_completed",
+    tieBreakingRules: rules,
+    penaltyShootout: { status: "completed", homeTeamScore: 4, awayTeamScore: 3, kicks: [] },
+    auditHistory: [],
+  });
+  assert.equal(getMatchInterruptionEligibility(decisiveCompleted, "abandon", score).eligible, false);
 });
 
 test("completed matches and completed shootouts reject ordinary interruption actions", () => {
