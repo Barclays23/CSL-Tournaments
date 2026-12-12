@@ -1437,8 +1437,7 @@ export const seasonPreviewRepository = {
     const page = Math.max(1, query.page ?? 1);
     const limit = Math.max(1, query.limit ?? 8);
     const total = items.length;
-    const isDefaultNumberListing = sortBy === "matchNumber"
-      && !query.stage && !query.groupRef && !query.status && !query.search
+    const isDefaultNumberListing = !query.stage && !query.groupRef && !query.status && !query.search
       && !query.dateFrom && !query.dateTo && !query.seasonTeamRef;
     const seasonNumbers = isDefaultNumberListing
       ? db.matches.filter(match => match.seasonRef === seasonId).map(match => match.matchNumber)
