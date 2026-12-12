@@ -204,7 +204,7 @@ export function MatchTossDecisionSection({
           title={unavailableReason ?? "Open the Toss decision form"}
           onClick={openForm}
           className={
-            "group relative flex min-h-full flex-col items-start gap-2 rounded-2xl border p-3.5 text-left backdrop-blur-md transition-all " +
+            "group relative flex min-h-full w-full flex-col items-start gap-2 rounded-2xl border p-3.5 text-left backdrop-blur-md transition-all " +
             (tossEligible
               ? "border-gold/40 bg-gold/10 hover:-translate-y-0.5 hover:bg-gold/15"
               : "cursor-not-allowed border-line bg-glass opacity-65")
