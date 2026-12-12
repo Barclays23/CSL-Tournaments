@@ -4,6 +4,7 @@ import { AppError } from "../../shared/errors/appError.js";
 import {
   assertPhaseCorrectionIsRollback,
   assertPhaseCorrectionPeriodsComplete,
+  resetElapsedPeriodsAfterPhaseCorrection,
   assertClockCorrectionDoesNotRegressCompletedPeriods,
   assertTimedPeriodMayEnd,
   eventElapsedSeconds,
@@ -782,6 +783,28 @@ test("phase correction allows only a rollback to an earlier phase", () => {
       error instanceof AppError &&
       error.errorCode === "MATCH_PHASE_CORRECTION_FORWARD_NOT_ALLOWED",
   );
+});
+
+test("phase rollback resets every later period and preserves earlier elapsed time", () => {
+  const elapsed = {
+    firstHalf: 900,
+    secondHalf: 225,
+    extraTimeFirstHalf: 150,
+    extraTimeSecondHalf: 60,
+  };
+
+  assert.deepEqual(resetElapsedPeriodsAfterPhaseCorrection(elapsed, 0), {
+    firstHalf: 900,
+    secondHalf: 0,
+    extraTimeFirstHalf: 0,
+    extraTimeSecondHalf: 0,
+  });
+  assert.deepEqual(resetElapsedPeriodsAfterPhaseCorrection(elapsed, 2), {
+    firstHalf: 900,
+    secondHalf: 225,
+    extraTimeFirstHalf: 150,
+    extraTimeSecondHalf: 0,
+  });
 });
 
 test("phase correction cannot roll back before recorded penalty shootout kicks", () => {
