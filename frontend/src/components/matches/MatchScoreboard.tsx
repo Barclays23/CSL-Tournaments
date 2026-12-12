@@ -373,7 +373,7 @@ export function MatchScoreboard(props: MatchScoreboardProps) {
     : getMatchPauseDetails(match);
   const [now, setNow] = useState(() => Date.now());
   const thresholdTrackerRef = useRef<MatchClockThresholdTracker | null>(null);
-  if (!thresholdTrackerRef.current) thresholdTrackerRef.current = new MatchClockThresholdTracker();
+  if (thresholdTrackerRef.current == null) thresholdTrackerRef.current = new MatchClockThresholdTracker();
   const audioContextRef = useRef<AudioContext | null>(null);
   const [soundEnabled, setSoundEnabled] = useState(false);
   const [soundUnavailable, setSoundUnavailable] = useState(false);
@@ -444,7 +444,6 @@ export function MatchScoreboard(props: MatchScoreboardProps) {
 
   useEffect(() => {
     if (!clockRunning) return;
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- refresh the displayed clock immediately when a timed phase starts
     setNow(Date.now());
     const id = window.setInterval(() => setNow(Date.now()), 1000);
     return () => window.clearInterval(id);

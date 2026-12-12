@@ -1,5 +1,5 @@
-import type { MatchTimedPeriod, SeasonMatch } from "@/types/seasonMatch.types";
-import { getPeriodElapsedSeconds, getPeriodLengthMinutes, isTimedPlayingMatchPhase } from "@/utils/matchTiming";
+import type { MatchTimedPeriod, SeasonMatch } from "../types/seasonMatch.types.js";
+import { getPeriodElapsedSeconds, getPeriodLengthMinutes, isTimedPlayingMatchPhase } from "./matchTiming.js";
 
 export interface MatchClockThresholdAlert {
   key: string;
@@ -10,9 +10,7 @@ export interface MatchClockThresholdAlert {
   nextAction: string;
 }
 
-type ThresholdMatch = Pick<SeasonMatch,
-  "_id" | "status" | "phase" | "clock" | "matchDurationMinutes" | "tieBreakingRules"
->;
+type ThresholdMatch = SeasonMatch;
 
 const CLOCK_KEYS: Record<MatchTimedPeriod, keyof SeasonMatch["clock"]["periodElapsedSecondsByPeriod"]> = {
   first_half: "firstHalf",

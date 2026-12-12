@@ -6,9 +6,17 @@ import { getScoreboardScore } from "./seasonMatch.scoreboardRules.js";
 const home = new Types.ObjectId("507f1f77bcf86cd799439011");
 const away = new Types.ObjectId("507f1f77bcf86cd799439012");
 function fixture() {
+  const goal = (scoringSeasonTeamRef: Types.ObjectId) => ({
+    _id: new Types.ObjectId(),
+    scoringSeasonTeamRef,
+    scorerPlayerRef: null,
+    playerSeasonTeamRef: null,
+    goalType: "normal" as const,
+    createdAt: new Date(),
+  });
   return {
     homeSeasonTeamRef: home, awaySeasonTeamRef: away,
-    goals: [{ scoringSeasonTeamRef: home }, { scoringSeasonTeamRef: home }, { scoringSeasonTeamRef: away }],
+    goals: [goal(home), goal(home), goal(away)],
     resolution: null,
   };
 }
