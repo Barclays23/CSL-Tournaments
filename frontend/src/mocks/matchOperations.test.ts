@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import type { MockSeasonMatch } from "./seasonSeed.ts";
 import type { MockFail } from "./matchLifecycleRules.ts";
-import { formatMatchClock, getMatchPauseDetails, getMatchStoppedMinuteLabel } from "../utils/matchTiming.ts";
+import { formatMatchClock, getMatchPauseDetails, getMatchStoppedMinuteLabel, getMinimumClockCorrectionSeconds } from "../utils/matchTiming.ts";
 import {
   assertMockPhaseTransitionAllowed,
   assertMockTimedPeriodMayEnd,
@@ -529,4 +529,33 @@ test("mock clock correction cannot shorten periods after their phases have ended
     () => resolveMockClockCorrection(extraTimeCompleted, { extraTimeSecondHalf: 299 }, fail),
     "MATCH_CLOCK_BELOW_COMPLETED_PERIOD",
   );
+});
+
+
+test("clock correction UI minimums follow each completed match phase", () => {
+  const halfTime = match({ phase: "half_time" }) as unknown as Parameters<typeof getMinimumClockCorrectionSeconds>[0];
+  assert.equal(getMinimumClockCorrectionSeconds(halfTime, "first_half"), 900);
+  assert.equal(getMinimumClockCorrectionSeconds(halfTime, "second_half"), 0);
+
+  const regularFullTime = match({ phase: "regular_full_time" }) as unknown as Parameters<typeof getMinimumClockCorrectionSeconds>[0];
+  assert.equal(getMinimumClockCorrectionSeconds(regularFullTime, "second_half"), 900);
+
+  const extraTimeHalfTime = match({
+    phase: "extra_time_half_time",
+    tieBreakingRules: {
+      extraTime: { isAllowed: true, durationMinutes: 10 },
+      penaltyShootout: { isAllowed: true },
+    },
+  }) as unknown as Parameters<typeof getMinimumClockCorrectionSeconds>[0];
+  assert.equal(getMinimumClockCorrectionSeconds(extraTimeHalfTime, "extra_time_first_half"), 300);
+  assert.equal(getMinimumClockCorrectionSeconds(extraTimeHalfTime, "extra_time_second_half"), 0);
+
+  const extraTimeCompleted = match({
+    phase: "extra_time_completed",
+    tieBreakingRules: {
+      extraTime: { isAllowed: true, durationMinutes: 10 },
+      penaltyShootout: { isAllowed: true },
+    },
+  }) as unknown as Parameters<typeof getMinimumClockCorrectionSeconds>[0];
+  assert.equal(getMinimumClockCorrectionSeconds(extraTimeCompleted, "extra_time_second_half"), 300);
 });
