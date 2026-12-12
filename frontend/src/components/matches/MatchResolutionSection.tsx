@@ -19,6 +19,7 @@ import type { Venue } from "@/types/venue.types";
 import type { ResolveSeasonMatchWrite, SeasonMatch } from "@/types/seasonMatch.types";
 import { refId } from "@/utils/refs";
 import { getOnFieldScore, parseNonNegativeInteger } from "@/utils/officialScoreAdjustment";
+import { MatchTossDecisionSection } from "@/components/matches/MatchTossDecisionSection";
 import { readTeam, TeamBadge } from "@/components/matches/MatchTeamBadge";
 import { isResolutionErrorVisible, shouldClearResolutionError, type ResolutionErrorScope } from "./MatchResolutionSection.rules.js";
 
@@ -319,6 +320,16 @@ export function MatchResolutionSection({ seasonId, match, isAdmin, onMatchUpdate
       }
     >
       <div className="grid gap-5">
+        {canDecide && match.stage !== "group" ? (
+          <MatchTossDecisionSection
+            seasonId={seasonId}
+            match={match}
+            isAdmin={isAdmin}
+            context="committee"
+            onMatchUpdated={onMatchUpdated}
+          />
+        ) : null}
+
         {/* ── Recorded decision: ruling card ────────────────────────── */}
         {resolution ? (
           <article
