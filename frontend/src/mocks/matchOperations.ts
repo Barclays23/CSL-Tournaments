@@ -390,7 +390,7 @@ const MOCK_PHASE_CORRECTION_ORDER: Record<Exclude<MockSeasonMatch["phase"], null
 };
 
 export function resetMockElapsedPeriodsAfterPhaseCorrection(
-  match: Pick<MockSeasonMatch, "tieBreakingRules">,
+  match: Pick<MockSeasonMatch, "tieBreakingRules" | "clock">,
   phase: Exclude<MockSeasonMatch["phase"], null | "full_time">,
 ): MockSeasonMatch["clock"]["periodElapsedSecondsByPeriod"] {
   const indexByPhase: Record<Exclude<MockSeasonMatch["phase"], null | "full_time">, number> = {
