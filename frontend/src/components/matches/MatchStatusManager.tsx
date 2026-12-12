@@ -516,7 +516,6 @@ export function MatchStatusManager({
 
   return (
     <>
-      <MatchTossDecisionSection seasonId={seasonId} match={match} isAdmin={isAdmin} onMatchUpdated={onMatchUpdated} />
       <CollapsibleSection
         title="Match Status & Clock"
         description={
@@ -568,6 +567,14 @@ export function MatchStatusManager({
         }
       >
         <div className="grid gap-4">
+          <MatchTossDecisionSection
+            seasonId={seasonId}
+            match={match}
+            isAdmin={isAdmin}
+            context="match-play"
+            onMatchUpdated={onMatchUpdated}
+          />
+
           {/* ── Hero: status + live clock ───────────────────────────── */}
           <section
             className={`relative overflow-hidden rounded-2xl border p-4 sm:p-6 ${heroTone.glass}`}
