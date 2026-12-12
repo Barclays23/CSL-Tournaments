@@ -4,7 +4,7 @@ import type { IUploadService } from "./upload.interfaces.js";
 import type { ImageUploadResult, ImageUploadFile } from "./upload.types.js";
 import type { UploadPurpose } from "./upload.dto.js";
 import { appConfig } from "../../config/env.config.js";
-import { IMAGE_UPLOAD_LIMITS, SUPPORTED_IMAGE_MIME_TYPES } from "../../shared/constants/file.constants.js";
+import { assertValidImageUploadFile } from "./upload.validation.js";
 
 
 
@@ -21,17 +21,7 @@ const uploadFolderByPurpose: Record<UploadPurpose, string> = {
   "venue-photo": `${appConfig.CLOUDINARY_FOLDER}/venues`,
 };
 
-export function assertValidImageUploadFile(file: Pick<ImageUploadFile, "mimetype" | "size">): void {
-  if (!SUPPORTED_IMAGE_MIME_TYPES.includes(file.mimetype as (typeof SUPPORTED_IMAGE_MIME_TYPES)[number])) {
-    throw new AppError("Unsupported image type", 400, "INVALID_IMAGE");
-  }
-  if (!Number.isFinite(file.size) || file.size < 0 || file.size > IMAGE_UPLOAD_LIMITS.MAX_SIZE_BYTES) {
-    throw new AppError("Image must be 2 MB or smaller", 400, "IMAGE_TOO_LARGE");
-  }
-}
-
-interface CloudinaryUploadResult {
-  secure_url: string;
+export function assertValidImageUploadFcure_url: string;
   public_id: string;
 }
 
