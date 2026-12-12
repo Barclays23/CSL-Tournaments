@@ -329,6 +329,7 @@ export interface VenueBriefDto {
   _id: string;
   name: string;
   location: string | null;
+  image: Asset | null;
 }
 export interface SeasonGoalResponseDto {
   _id: string;
