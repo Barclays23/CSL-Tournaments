@@ -191,6 +191,7 @@ export interface SeasonMatchQueryDto {
   dateTo?: Date;
   seasonTeamRef?: string;
   search?: string;
+  sortBy?: "matchNumber" | "kickoffAt";
 }
 export interface MatchEventTimingDto {
   period?: MatchTimedPeriod | null;
@@ -328,6 +329,7 @@ export interface VenueBriefDto {
   _id: string;
   name: string;
   location: string | null;
+  image: Asset | null;
 }
 export interface SeasonGoalResponseDto {
   _id: string;

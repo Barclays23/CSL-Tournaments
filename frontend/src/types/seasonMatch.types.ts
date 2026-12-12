@@ -401,7 +401,7 @@ export interface SeasonMatch {
   stage: SeasonMatchStage;
   groupRef: string | null;
   kickoffAt: string;
-  venueRef: string | Pick<Venue, "_id" | "name" | "location">;
+  venueRef: string | Pick<Venue, "_id" | "name" | "location" | "image">;
   venue: string | null;
   homeSeasonTeamRef: SeasonMatchTeamRef;
   awaySeasonTeamRef: SeasonMatchTeamRef;
@@ -482,6 +482,7 @@ export interface SeasonMatchQuery {
   dateFrom?: string;
   dateTo?: string;
   seasonTeamRef?: string;
+  sortBy?: "matchNumber" | "kickoffAt";
 }
 
 export interface SeasonMatchWrite {

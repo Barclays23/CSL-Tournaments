@@ -36,7 +36,7 @@ import { formatCurrency } from "@/utils/formatCurrency";
 import { errorMessage } from "@/utils/errorHandler";
 import { getDefaultSeason } from "@/utils/defaultSeason";
 
-const EMPTY_LOTS: ApiResponse<AuctionLot[]> = { success: true, message: "", data: [] };
+const EMPTY_LOTS = { success: true as const, message: "", data: [] as AuctionLot[], pagination: { page: 1, limit: 10, total: 0, totalPages: 0 } };
 const EMPTY_SUMMARY: ApiResponse<null> = { success: true, message: "", data: null };
 const POSITIONS: Record<SeasonPlayerPosition, string> = {
   goalkeeper: "Goalkeeper",

@@ -1,8 +1,10 @@
 import { useState } from "react";
+import { MapPin } from "lucide-react";
 import { toast } from "sonner";
 import { useForm, type Resolver } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { FormField } from "@/components/forms/FormField";
+import { ImageUploader } from "@/components/ui/ImageUploader";
 import { Button } from "@/components/ui/Button";
 import { Drawer } from "@/components/ui/Drawer";
 import { EmptyState } from "@/components/ui/EmptyState";
@@ -26,6 +28,7 @@ import {
   updateVenue,
 } from "@/services/venueService";
 import type { Venue } from "@/types/venue.types";
+import type { Asset } from "@/types/api.types";
 import { errorMessage } from "@/utils/errorHandler";
 import { PageContainer } from "@/components/layout/PageContainer";
 import { SearchBar } from "@/components/forms/SearchBar";
@@ -40,6 +43,7 @@ function VenuesBody() {
   const [status, setStatus] = useState<"active" | "inactive" | "all">("all");
   const [search, setSearch] = useState("");
   const [saving, setSaving] = useState(false);
+  const [image, setImage] = useState<Asset | null>(null);
   const venues = useServiceQuery(() => getVenues(status), [status]);
   const visibleVenues = (venues.data?.data ?? []).filter((venue) => !search.trim() || venue.name.toLowerCase().includes(search.trim().toLowerCase()) || (venue.location ?? "").toLowerCase().includes(search.trim().toLowerCase()));
   const form = useForm<VenueFormValues>({
@@ -48,6 +52,7 @@ function VenuesBody() {
   });
   const open = (record: Venue | null) => {
     setEditing(record);
+    setImage(record?.image ?? null);
     form.reset({
       name: record?.name ?? "",
       location: record?.location ?? "",
@@ -58,10 +63,10 @@ function VenuesBody() {
     setSaving(true);
     try {
       if (editing) {
-        await updateVenue(editing._id, values);
+        await updateVenue(editing._id, { ...values, image });
         toast.success("Venue updated");
       } else {
-        await createVenue(values);
+        await createVenue({ ...values, image });
         toast.success("Venue created");
       }
       setEditing(undefined);
@@ -146,7 +151,22 @@ function VenuesBody() {
         ) : null}
         <div className="grid gap-3 md:grid-cols-2">
           {visibleVenues.map((record) => (
-            <GlassCard key={record._id} className="p-4">
+            <GlassCard key={record._id} className="overflow-hidden p-0">
+              {record.image ? (
+                <img
+                  src={record.image.url}
+                  alt={`${record.name} ground`}
+                  className="aspect-video w-full object-cover"
+                />
+              ) : (
+                <div className="flex aspect-video w-full items-center justify-center bg-surface text-muted">
+                  <div className="flex flex-col items-center gap-2">
+                    <MapPin className="h-8 w-8 opacity-60" />
+                    <span className="text-xs">No venue photo</span>
+                  </div>
+                </div>
+              )}
+              <div className="p-4">
               <div className="flex items-start justify-between gap-3">
                 <div>
                   <h2 className="font-semibold text-fg">{record.name}</h2>
@@ -182,6 +202,7 @@ function VenuesBody() {
                   Delete
                 </Button>
               </div>
+              </div>
             </GlassCard>
           ))}
         </div>
@@ -216,6 +237,13 @@ function VenuesBody() {
                 placeholder="Cherukunnu, Kerala"
               />
             </FormField>
+            <ImageUploader
+              label="Venue / Ground photo"
+              purpose="venue-photo"
+              value={image}
+              onChange={setImage}
+              previewMode="landscape"
+            />
             <FormField label="Notes" error={form.formState.errors.notes?.message}>
               <Textarea
                 {...form.register("notes")}

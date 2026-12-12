@@ -8,6 +8,7 @@ import {
   type MatchEventKind,
 } from "@/components/matches/MatchEventIcon";
 import type { SeasonMatch } from "@/types/seasonMatch.types";
+import type { Asset } from "@/types/api.types";
 import type { MatchEvent, MatchTeamDetails } from "@/utils/matchDetails";
 import { formatDate, formatTime } from "@/utils/formatDate";
 import {
@@ -305,6 +306,7 @@ interface MatchScoreboardProps {
   serverClockNow?: string;
   groupName: string | null;
   venueName: string | null;
+  venueImage: Asset | null;
   homeScore: number;
   awayScore: number;
   winnerId: string | null;
@@ -335,6 +337,7 @@ export function MatchScoreboard(props: MatchScoreboardProps) {
     serverClockNow,
     groupName,
     venueName,
+    venueImage,
     homeScore,
     awayScore,
     winnerId,
@@ -582,6 +585,15 @@ export function MatchScoreboard(props: MatchScoreboardProps) {
               ) : null}
             </div>
           </div>
+          {venueImage ? (
+            <div className="ml-auto mt-2 w-32 overflow-hidden rounded-xl border border-line bg-surface @sm:w-44">
+              <img
+                src={venueImage.url}
+                alt={venueName ? `${venueName} ground` : "Match venue"}
+                className="aspect-video w-full object-cover"
+              />
+            </div>
+          ) : null}
           <div aria-hidden="true" className="mt-3 h-px bg-linear-to-r from-transparent via-line to-transparent @sm:mt-4" />
 
           {/* Match status is intentionally above the score, independent of clock status. */}

@@ -4,6 +4,7 @@ import { getKnockoutStageTeamAssignmentConflict, getPairFixtureError, isActiveFi
 import { getFixtureLegFormat, calculateKnockoutTieAggregate, getKnockoutTieDecidingWinner } from "./seasonMatch.knockoutTieRules.js";
 import { getSeasonFixtureFormats } from "../seasons/season.types.js";
 import { getScoreboardScore } from "./seasonMatch.scoreboardRules.js";
+import { getMissingMatchNumbers } from "./seasonMatch.listing.js";
 import { hasRecordedMatchIncidents } from "./seasonMatch.deletion.js";
 import {
   assertStageMatchesResolved,
@@ -123,7 +124,20 @@ export class SeasonMatchService implements ISeasonMatchService {
     if (clauses.length === 1) filter.$or = clauses[0].$or;
     else if (clauses.length > 1) filter.$and = clauses;
 
-    const result = await this._seasonMatchRepo.find(filter, query.page, query.limit);
+    const sortBy = query.sortBy ?? "matchNumber";
+    const shouldReportMissingNumbers = !query.stage
+      && query.groupRef === undefined
+      && !query.status
+      && !query.dateFrom
+      && !query.dateTo
+      && !query.seasonTeamRef
+      && !query.search;
+    const [result, seasonMatchNumbers] = await Promise.all([
+      this._seasonMatchRepo.find(filter, query.page, query.limit, sortBy),
+      shouldReportMissingNumbers
+        ? this._seasonMatchRepo.findMatchNumbersForSeason(seasonId)
+        : Promise.resolve(null),
+    ]);
     return {
       items: result.items.map((m) => this.map(m)),
       pagination: {
@@ -131,6 +145,9 @@ export class SeasonMatchService implements ISeasonMatchService {
         limit: query.limit,
         total: result.total,
         totalPages: Math.ceil(result.total / query.limit),
+        ...(seasonMatchNumbers !== null
+          ? { missingMatchNumbers: getMissingMatchNumbers(seasonMatchNumbers) }
+          : {}),
       },
     };
   }
@@ -2379,6 +2396,7 @@ export class SeasonMatchService implements ISeasonMatchService {
             _id: String(m.venueRef._id),
             name: m.venueRef.name,
             location: m.venueRef.location,
+            image: m.venueRef.image ?? null,
           }
         : String(m.venueRef);
     return {

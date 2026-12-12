@@ -895,7 +895,7 @@ function populatedSeasonMatch(
     venueRef: (() => {
       const venue = db.venues.find((item) => item._id === match.venueRef);
       return venue
-        ? { _id: venue._id, name: venue.name, location: venue.location }
+        ? { _id: venue._id, name: venue.name, location: venue.location, image: venue.image ?? null }
         : match.venueRef;
     })(),
     homeSeasonTeamRef:
@@ -1430,13 +1430,22 @@ export const seasonPreviewRepository = {
         );
       });
     }
-    items.sort(
-      (a, b) =>
-        a.kickoffAt.localeCompare(b.kickoffAt) || a.matchNumber - b.matchNumber,
-    );
+    const sortBy = query.sortBy ?? "matchNumber";
+    items.sort((a, b) => sortBy === "kickoffAt"
+      ? a.kickoffAt.localeCompare(b.kickoffAt) || a.matchNumber - b.matchNumber
+      : a.matchNumber - b.matchNumber || a.kickoffAt.localeCompare(b.kickoffAt));
     const page = Math.max(1, query.page ?? 1);
     const limit = Math.max(1, query.limit ?? 8);
     const total = items.length;
+    const isDefaultNumberListing = !query.stage && !query.groupRef && !query.status && !query.search
+      && !query.dateFrom && !query.dateTo && !query.seasonTeamRef;
+    const seasonNumbers = isDefaultNumberListing
+      ? db.matches.filter(match => match.seasonRef === seasonId).map(match => match.matchNumber)
+      : [];
+    const numberSet = new Set(seasonNumbers);
+    const maximumNumber = Math.max(0, ...seasonNumbers);
+    const missingMatchNumbers = Array.from({ length: Math.max(0, maximumNumber - 1) }, (_, index) => index + 1)
+      .filter(matchNumber => !numberSet.has(matchNumber));
     const data = items
       .slice((page - 1) * limit, page * limit)
       .map((match) => populatedSeasonMatch(db, match));
@@ -1444,7 +1453,13 @@ export const seasonPreviewRepository = {
       success: true,
       message: "Season fixtures loaded",
       data,
-      pagination: { page, limit, total, totalPages: Math.ceil(total / limit) },
+      pagination: {
+        page,
+        limit,
+        total,
+        totalPages: Math.ceil(total / limit),
+        ...(isDefaultNumberListing ? { missingMatchNumbers } : {}),
+      },
     };
   },
   async getSeasonMatch(seasonId: string, matchId: string) {
@@ -4283,14 +4298,15 @@ export const seasonPreviewRepository = {
     const venue = db.venues.find((item) => item._id === id);
     if (!venue) return fail(404, "Venue not found");
     if (venue.status !== "active") requireAdmin();
-    return ok("Venue fetched", venue as Venue);
+    return ok("Venue fetched", { ...venue, image: venue.image ?? null } as Venue);
   },
   async getVenues(status: "active" | "inactive" | "all" = "active") {
     if (status !== "active") requireAdmin();
     const db = readSeasonDb();
     const items = db.venues
       .filter((venue) => status === "all" || venue.status === status)
-      .sort((a, b) => a.name.localeCompare(b.name));
+      .sort((a, b) => a.name.localeCompare(b.name))
+      .map((venue) => ({ ...venue, image: venue.image ?? null }));
     return ok("Venues fetched", items as Venue[]);
   },
   async createVenue(input: VenueWrite) {
@@ -4318,6 +4334,7 @@ export const seasonPreviewRepository = {
       name: input.name.trim(),
       location: input.location?.trim() || null,
       notes: input.notes?.trim() || null,
+      image: input.image ?? null,
       status: "active",
       createdAt: date,
       updatedAt: date,
@@ -4352,6 +4369,7 @@ export const seasonPreviewRepository = {
     if (input.location !== undefined)
       venue.location = input.location?.trim() || null;
     if (input.notes !== undefined) venue.notes = input.notes?.trim() || null;
+    if (input.image !== undefined) venue.image = input.image;
     if (input.status !== undefined) venue.status = input.status;
     venue.updatedAt = now();
     db.matches

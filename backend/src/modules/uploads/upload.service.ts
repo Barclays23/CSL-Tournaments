@@ -4,22 +4,19 @@ import type { IUploadService } from "./upload.interfaces.js";
 import type { ImageUploadResult, ImageUploadFile } from "./upload.types.js";
 import type { UploadPurpose } from "./upload.dto.js";
 import { appConfig } from "../../config/env.config.js";
-
-
+import { assertValidImageUploadFile } from "./upload.validation.js";
 
 const uploadFolderByPurpose: Record<UploadPurpose, string> = {
-  // eg: "purpose" : "cloudinary folder"
   "user-profile": `${appConfig.CLOUDINARY_FOLDER}/users`,
   "player-profile": `${appConfig.CLOUDINARY_FOLDER}/players`,
   "team-logo": `${appConfig.CLOUDINARY_FOLDER}/teams/logos`,
   "team-poster": `${appConfig.CLOUDINARY_FOLDER}/teams/posters`,
   "manager-profile": `${appConfig.CLOUDINARY_FOLDER}/managers`,
-  "organizer-profile": `${appConfig.CLOUDINARY_FOLDER}/organizers`,
   "sponsor-logo": `${appConfig.CLOUDINARY_FOLDER}/sponsors`,
+  "organizer-profile": `${appConfig.CLOUDINARY_FOLDER}/organizers`,
   "news-cover": `${appConfig.CLOUDINARY_FOLDER}/news`,
+  "venue-photo": `${appConfig.CLOUDINARY_FOLDER}/venues`,
 };
-
-const supportedImageMimeTypes = ["image/jpeg", "image/png", "image/webp", "image/avif"];
 
 interface CloudinaryUploadResult {
   secure_url: string;
@@ -31,9 +28,7 @@ export class UploadService implements IUploadService {
     if (!cloudinaryReady) {
       throw new AppError("Cloudinary is not configured", 503, "UPLOAD_NOT_CONFIGURED");
     }
-    if (!supportedImageMimeTypes.includes(file.mimetype)) {
-      throw new AppError("Unsupported image type", 400, "INVALID_IMAGE");
-    }
+    assertValidImageUploadFile(file);
 
     const folder = uploadFolderByPurpose[purpose];
     const result = await new Promise<CloudinaryUploadResult>((resolve, reject) => {

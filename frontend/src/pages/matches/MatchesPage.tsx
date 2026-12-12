@@ -207,6 +207,7 @@ export function MatchesPage({
   const [status, setStatus] = useState<SeasonMatchStatus | "">("");
   const [stage, setStage] = useState<SeasonMatchStage | "">("");
   const [groupRef, setGroupRef] = useState("");
+  const [sortBy, setSortBy] = useState<"matchNumber" | "kickoffAt">("matchNumber");
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(1);
   const [open, setOpen] = useState(false);
@@ -255,9 +256,10 @@ export function MatchesPage({
             ...(stage ? { stage } : {}),
             ...(groupRef ? { groupRef } : {}),
             ...(debounced.trim() ? { search: debounced.trim() } : {}),
+            sortBy,
           })
         : Promise.resolve(EMPTY_MATCH_RESPONSE),
-    [seasonId, page, status, stage, groupRef, debounced],
+    [seasonId, page, status, stage, groupRef, debounced, sortBy],
   );
 
   const eligibleSeasonTeams = (seasonTeams.data?.data ?? []).filter((team) =>
@@ -322,6 +324,7 @@ export function MatchesPage({
     setStage("");
     setGroupRef("");
     setSearch("");
+    setSortBy("matchNumber");
     setPage(1);
   };
 
@@ -754,7 +757,7 @@ export function MatchesPage({
             }}
           />
         </div>
-        <div className="relative mt-3 grid gap-3 md:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_minmax(0,1fr)]">
+        <div className="relative mt-3 grid gap-3 md:grid-cols-2 xl:grid-cols-4">
           <SearchBar
             value={search}
             onChange={(value) => {
@@ -795,6 +798,18 @@ export function MatchesPage({
                 {group.groupName}
               </option>
             ))}
+          </Select>
+          <Select
+            value={sortBy}
+            aria-label="Sort matches by"
+            className={fieldClass(TOOLBAR_TONE, "w-full")}
+            onChange={(event) => {
+              setSortBy(event.target.value as "matchNumber" | "kickoffAt");
+              setPage(1);
+            }}
+          >
+            <option value="matchNumber">Match number</option>
+            <option value="kickoffAt">Kick-off date &amp; time</option>
           </Select>
         </div>
 
@@ -875,6 +890,12 @@ export function MatchesPage({
             ) : null}
           </div>
         </div>
+      ) : null}
+
+      {managementMode && !matches.loading && (matches.data?.pagination?.missingMatchNumbers?.length ?? 0) > 0 ? (
+        <p role="status" className="mb-3 rounded-xl border border-warning/30 bg-warning/5 px-3 py-2 text-sm text-warning">
+          Missing match numbers: <span className="font-semibold tabular-nums">{matches.data?.pagination?.missingMatchNumbers?.map(number => `#${number}`).join(", ")}</span>
+        </p>
       ) : null}
 
       {!matches.loading ? (

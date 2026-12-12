@@ -2,6 +2,7 @@ import mongoose, { Types } from "mongoose";
 import type { ClientSession } from "mongoose";
 import type { SeasonMatchFields, SeasonMatchEntity, SeasonMatchListFilter, PopulatedSeasonMatch, MatchAuditHistoryEntry, MatchEventAuditHistoryEntry, SeasonMatchStatusHistoryEntry, SeasonGoalFields, SeasonMatchCardFields } from "./seasonMatch.types.js";
 import { SeasonMatchModel } from "./seasonMatch.model.js";
+import { getSeasonMatchSort, type SeasonMatchSortBy } from "./seasonMatch.listing.js";
 import { getKnockoutLoserToEliminate, knockoutEliminationReason } from "./seasonMatch.eliminationRules.js";
 import { SeasonAwardModel } from "../seasonAwards/seasonAward.model.js";
 import { SeasonModel } from "../seasons/season.model.js";
@@ -26,7 +27,7 @@ const population = [
   { path: "goals.scorerPlayerRef", select: "name profilePic" },
   { path: "cards.seasonTeamRef", select: "displayName logoSnapshot teamRef", populate: { path: "teamRef", select: "name shortName logo" } },
   { path: "cards.playerRef", select: "name profilePic" },
-  { path: "venueRef", select: "name location" },
+  { path: "venueRef", select: "name location image" },
 ];
 
 
@@ -47,13 +48,22 @@ export type ScoreboardMatchRecord = Pick<SeasonMatchEntity,
 };
 
 export class SeasonMatchRepository {
-  async find(filter: SeasonMatchListFilter, page: number, limit: number): Promise<{ items: PopulatedSeasonMatch[]; total: number }> {
+  async find(filter: SeasonMatchListFilter, page: number, limit: number, sortBy: SeasonMatchSortBy = "matchNumber"): Promise<{ items: PopulatedSeasonMatch[]; total: number }> {
     const [items, total] = await Promise.all([
-      SeasonMatchModel.find(filter).sort({ kickoffAt: 1, matchNumber: 1 }).skip((page - 1) * limit).limit(limit).populate(population).lean<PopulatedSeasonMatch[]>().exec(),
+      SeasonMatchModel.find(filter).sort(getSeasonMatchSort(sortBy)).skip((page - 1) * limit).limit(limit).populate(population).lean<PopulatedSeasonMatch[]>().exec(),
       SeasonMatchModel.countDocuments(filter).exec(),
     ]);
     return { items, total };
   }
+  async findMatchNumbersForSeason(seasonId: string): Promise<number[]> {
+    const rows = await SeasonMatchModel.find({ seasonRef: new Types.ObjectId(seasonId) })
+      .select("matchNumber")
+      .sort({ matchNumber: 1 })
+      .lean<Array<{ matchNumber: number }>>()
+      .exec();
+    return rows.map(row => row.matchNumber);
+  }
+
   async findSeasonTeamIdsByName(seasonId: string, search: string): Promise<Types.ObjectId[]> {
     const escaped = search.split("").map((character) => "\\^$.*+?()[]{}|".includes(character) ? `\\${character}` : character).join("");
     const rows = await SeasonTeamModel.find({ seasonRef: new Types.ObjectId(seasonId), displayName: { $regex: escaped, $options: "i" } }).select("_id").lean<Array<{ _id: Types.ObjectId }>>().exec();

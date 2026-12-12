@@ -83,7 +83,22 @@ export function getAuctionSummary(seasonId: string) {
   return run(() => USE_MOCK_API ? seasonPreviewRepository.getAuctionSummary(seasonId) : api.get<ApiResponse<AuctionSummary>>("/auctions/summary", { params: { seasonId } }).then((r) => r.data));
 }
 export function getAuctionLots(query: AuctionLotsQuery) {
-  return run(() => USE_MOCK_API ? seasonPreviewRepository.getAuctionLots(query) : api.get<ApiResponse<AuctionLot[]>>("/auctions", { params: query }).then((r) => r.data));
+  return run(async () => {
+    if (USE_MOCK_API) return seasonPreviewRepository.getAuctionLots(query);
+    const response = await api.get<ApiResponse<AuctionLot[]>>("/auctions", { params: query });
+    const page = query.page ?? 1;
+    const limit = query.limit ?? 10;
+    const total = response.data.pagination?.total ?? response.data.data.length;
+    return {
+      ...response.data,
+      pagination: response.data.pagination ?? {
+        page,
+        limit,
+        total,
+        totalPages: Math.ceil(total / limit),
+      },
+    };
+  });
 }
 
 export async function getAllAuctionLots(seasonId: string) {

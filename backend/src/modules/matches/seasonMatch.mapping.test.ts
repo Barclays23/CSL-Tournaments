@@ -16,7 +16,15 @@ test("list maps legacy goals and cards without embedded timestamps", async () =>
     stage: "group",
     groupRef: null,
     kickoffAt: new Date("2026-11-21T10:00:00.000Z"),
-    venueRef: id(),
+    venueRef: {
+      _id: id(),
+      name: "Central Ground",
+      location: "Cherukunnu",
+      image: {
+        url: "https://res.cloudinary.com/demo/image/upload/central-ground.jpg",
+        publicId: "venues/central-ground",
+      },
+    },
     homeSeasonTeamRef: id(),
     awaySeasonTeamRef: id(),
     status: "live",
@@ -64,6 +72,7 @@ test("list maps legacy goals and cards without embedded timestamps", async () =>
 
   const repo = {
     find: async () => ({ items: [match], total: 1 }),
+    findMatchNumbersForSeason: async () => [match.matchNumber],
   } as unknown as SeasonMatchRepository;
   const service = new SeasonMatchService(repo);
 
@@ -75,6 +84,15 @@ test("list maps legacy goals and cards without embedded timestamps", async () =>
   assert.equal(result.items[0]?.goals[0]?.createdAt, matchCreatedAt.toISOString());
   assert.equal(result.items[0]?.cards[0]?.createdAt,matchCreatedAt.toISOString());
   assert.equal(result.items[0]?.actualStartedAt,null);
+  assert.deepEqual(
+    result.items[0]?.venueRef && typeof result.items[0].venueRef === "object"
+      ? result.items[0].venueRef.image
+      : null,
+    {
+      url: "https://res.cloudinary.com/demo/image/upload/central-ground.jpg",
+      publicId: "venues/central-ground",
+    },
+  );
   assert.deepEqual(result.items[0]?.clock.periodElapsedSecondsByPeriod,{firstHalf:0,secondHalf:0,extraTimeFirstHalf:0,extraTimeSecondHalf:0});
   const history = result.items[0]?.correctionHistory[0];
   assert.equal(history?.originalResult.goals[0]?.minute, 22);
