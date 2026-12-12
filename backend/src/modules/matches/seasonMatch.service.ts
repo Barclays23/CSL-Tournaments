@@ -125,8 +125,7 @@ export class SeasonMatchService implements ISeasonMatchService {
     else if (clauses.length > 1) filter.$and = clauses;
 
     const sortBy = query.sortBy ?? "matchNumber";
-    const shouldReportMissingNumbers = sortBy === "matchNumber"
-      && !query.stage
+    const shouldReportMissingNumbers = !query.stage
       && query.groupRef === undefined
       && !query.status
       && !query.dateFrom
