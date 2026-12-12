@@ -27,7 +27,7 @@ const population = [
   { path: "goals.scorerPlayerRef", select: "name profilePic" },
   { path: "cards.seasonTeamRef", select: "displayName logoSnapshot teamRef", populate: { path: "teamRef", select: "name shortName logo" } },
   { path: "cards.playerRef", select: "name profilePic" },
-  { path: "venueRef", select: "name location" },
+  { path: "venueRef", select: "name location image" },
 ];
 
 
