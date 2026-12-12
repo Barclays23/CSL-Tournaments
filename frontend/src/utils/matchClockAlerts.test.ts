@@ -84,3 +84,67 @@ test("threshold elapsed time can be anchored to the server calculation", () => {
   assert.equal(getMatchClockThresholdAlert(running, start + 5_000, anchor)?.elapsedSeconds, 900);
   assert.equal(getMatchClockThresholdAlert(running, start + 5_000, anchor)?.title, "Half Time");
 });
+
+
+test("threshold tracker resets when a clock correction changes its running anchor without changing stored elapsed time", () => {
+  const tracker = new MatchClockThresholdTracker();
+  const running = match({
+    clock: {
+      isRunning: true,
+      clockStartedAt: new Date(start).toISOString(),
+      periodElapsedSecondsByPeriod: { firstHalf: 0, secondHalf: 0, extraTimeFirstHalf: 0, extraTimeSecondHalf: 0 },
+    },
+  });
+
+  assert.equal(tracker.evaluate(running, start + 15 * 60_000)?.title, "Half Time");
+
+  // A referee corrects the start anchor, but the persisted elapsed value stays the same.
+  const corrected = match({
+    clock: {
+      isRunning: true,
+      clockStartedAt: new Date(start + 14 * 60_000).toISOString(),
+      periodElapsedSecondsByPeriod: { firstHalf: 0, secondHalf: 0, extraTimeFirstHalf: 0, extraTimeSecondHalf: 0 },
+    },
+  });
+  assert.equal(tracker.evaluate(corrected, start + 15 * 60_000), null);
+
+  const correctedAgain = match({
+    clock: {
+      isRunning: true,
+      clockStartedAt: new Date(start).toISOString(),
+      periodElapsedSecondsByPeriod: { firstHalf: 0, secondHalf: 0, extraTimeFirstHalf: 0, extraTimeSecondHalf: 0 },
+    },
+  });
+  assert.equal(tracker.evaluate(correctedAgain, start + 15 * 60_000)?.title, "Half Time");
+});
+
+
+test("pausing and resuming after an alarm does not repeat the same threshold notification", () => {
+  const tracker = new MatchClockThresholdTracker();
+  const atThreshold = match({
+    clock: {
+      isRunning: true,
+      clockStartedAt: new Date(start).toISOString(),
+      periodElapsedSecondsByPeriod: { firstHalf: 0, secondHalf: 0, extraTimeFirstHalf: 0, extraTimeSecondHalf: 0 },
+    },
+  });
+  assert.equal(tracker.evaluate(atThreshold, start + 15 * 60_000)?.title, "Half Time");
+
+  const paused = match({
+    clock: {
+      isRunning: false,
+      clockStartedAt: null,
+      periodElapsedSecondsByPeriod: { firstHalf: 900, secondHalf: 0, extraTimeFirstHalf: 0, extraTimeSecondHalf: 0 },
+    },
+  });
+  assert.equal(tracker.evaluate(paused, start + 16 * 60_000), null);
+
+  const resumed = match({
+    clock: {
+      isRunning: true,
+      clockStartedAt: new Date(start + 16 * 60_000).toISOString(),
+      periodElapsedSecondsByPeriod: { firstHalf: 900, secondHalf: 0, extraTimeFirstHalf: 0, extraTimeSecondHalf: 0 },
+    },
+  });
+  assert.equal(tracker.evaluate(resumed, start + 16 * 60_000), null);
+});
