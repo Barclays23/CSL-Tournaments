@@ -542,7 +542,7 @@ export function MatchResolutionSection({ seasonId, match, isAdmin, onMatchUpdate
           <>
             <div className="grid gap-3">
               <p className="text-xs font-semibold uppercase tracking-[0.16em] text-muted">1 · Choose a match decision</p>
-              <div aria-label="Match decision options" className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
+              <div role="group" aria-label="Match decision options" className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
                 {availableDecisions.map(option => {
                   const m = DECISION_META[option.decision];
                   const tone = TONES[m.tone];
