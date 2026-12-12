@@ -14,13 +14,11 @@ import { formatDate, formatTime } from "@/utils/formatDate";
 import {
   formatMatchClock,
   formatMatchEventTime,
-  getMatchPauseDetails,
-  getMatchStoppedMinuteLabel,
   isTimedPlayingMatchPhase,
 } from "@/utils/matchTiming";
 import { refId } from "@/utils/refs";
 import { STATUS_LABEL, STATUS_TONE, STAGE_LABEL } from "@/utils/matchDetails";
-import { MatchResultNotice } from "@/components/matches/MatchResultNotice";
+import { MatchStatusNotice } from "@/components/matches/MatchStatusNotice";
 import { getOfficialMatchDecisionSummary } from "@/utils/officialScoreAdjustment";
 import { getAdminMatchClockThresholdAlert, MatchClockThresholdTracker } from "@/utils/matchClockAlerts";
 
@@ -371,9 +369,6 @@ export function MatchScoreboard(props: MatchScoreboardProps) {
   // Show the clock only during a timed playing period. A stopped phase (HT, FT,
   // extra-time break/completion, or a shootout) is not a paused in-play clock.
   const clockVisible = isLive && hasTimedPlayingPhase;
-  const pauseDetails = clockVisible && isLive && !match.clock.isRunning
-    ? getMatchPauseDetails(match) ?? { reason: null, pausedAt: "" }
-    : getMatchPauseDetails(match);
   const [now, setNow] = useState(() => Date.now());
   const thresholdTrackerRef = useRef<MatchClockThresholdTracker | null>(null);
   if (thresholdTrackerRef.current == null) thresholdTrackerRef.current = new MatchClockThresholdTracker();
@@ -633,67 +628,44 @@ export function MatchScoreboard(props: MatchScoreboardProps) {
             <TeamSide team={away} side="away" adminMode={adminMode} />
           </div>
 
-          {/* Match status is independent from clock status. */}
+          {/* Match phase and clock stay directly below the score. */}
           <div className="mt-1 flex flex-col items-center gap-1.5 text-center">
             {phaseLabel ? <span className="text-[12px] font-extrabold text-muted @sm:text-[15px]">{phaseLabel}</span> : null}
-            {match.resolution?.decision === "official_result" ? (
-              <span className="rounded-full border border-gold/30 bg-gold/10 px-3 py-1 text-[10px] font-bold uppercase tracking-wide text-gold @sm:text-[11px]">
-                Official Result
-              </span>
-            ) : match.resolution?.decision === "void" ? (
-              <span className="rounded-full border border-line bg-surface px-3 py-1 text-[10px] font-bold uppercase tracking-wide text-muted @sm:text-[11px]">
-                Void · No standings points
-              </span>
-            ) : null}
-
             {clockText ? (
-              <>
-                <span
-                  role="timer"
-                  className={`inline-flex items-center gap-2 rounded-full border px-3 py-0.5 font-display text-lg tabular-nums @sm:px-4 @sm:py-1 @sm:text-xl @3xl:text-2xl ${clockRunning ? "border-success/40 bg-success/10 text-success" : "border-line bg-surface text-fg"}`}
-                >
-                  {clockRunning ? <span className="h-2 w-2 animate-pulse rounded-full bg-success" aria-hidden="true" /> : null}
-                  {clockText}
-                </span>
-                {isLive && pauseDetails ? (
-                  <span className="rounded-full border border-warning/30 bg-warning/10 px-3 py-1 text-[10px] font-bold text-warning @sm:text-[11px]">
-                    Match Stopped Temporarily
-                  </span>
-                ) : null}
-                {pauseDetails ? (
-                  <span className="max-w-full text-balance wrap-break-word px-1 text-[11px] text-muted @sm:text-xs">
-                    Match stopped at {getMatchStoppedMinuteLabel(match, now) ?? "the current match minute"} minute{pauseDetails.reason ? ` due to ${pauseDetails.reason}` : ""}
-                  </span>
-                ) : null}
-                {adminClockAlerts && clockVisible ? (
-                  <div className="flex flex-wrap items-center justify-center gap-2">
-                    <button
-                      type="button"
-                      onClick={() => void enableClockAlertSound()}
-                      className="rounded-full border border-line bg-surface/80 px-3 py-1 text-[10px] font-semibold text-muted transition hover:border-info/50 hover:text-fg @sm:text-[11px]"
-                    >
-                      {soundEnabled ? "Sound alerts enabled" : "Enable clock alert sound"}
-                    </button>
-                    {soundUnavailable ? <span className="text-[10px] text-warning" role="status">Sound is unavailable or blocked. Click Enable clock alert sound again.</span> : null}
-                  </div>
-                ) : null}
-                {visibleClockAlert ? (
-                  <aside role="alert" aria-live="assertive" className="mt-1 w-full max-w-lg rounded-xl border border-warning/50 bg-warning/10 px-4 py-3 text-center text-warning">
-                    <p className="text-xs font-extrabold uppercase tracking-wide">{visibleClockAlert.title} threshold reached</p>
-                    <p className="mt-1 text-xs font-semibold text-fg">Next action: {visibleClockAlert.nextAction}</p>
-                  </aside>
-                ) : null}
-              </>
-            ) : null}
-
-            {match.penaltyShootout && winnerId ? (
-              <span className="text-[11px] font-semibold text-gold @sm:text-xs">
-                {winnerId === home.id ? home.name : away.name} won on penalty shootout
+              <span
+                role="timer"
+                className={`inline-flex items-center gap-2 rounded-full border px-3 py-0.5 font-display text-lg tabular-nums @sm:px-4 @sm:py-1 @sm:text-xl @3xl:text-2xl ${clockRunning ? "border-success/40 bg-success/10 text-success" : "border-line bg-surface text-fg"}`}
+              >
+                {clockRunning ? <span className="h-2 w-2 animate-pulse rounded-full bg-success" aria-hidden="true" /> : null}
+                {clockText}
               </span>
+            ) : null}
+            {adminClockAlerts && clockVisible ? (
+              <div className="flex flex-wrap items-center justify-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => void enableClockAlertSound()}
+                  className="rounded-full border border-line bg-surface/80 px-3 py-1 text-[10px] font-semibold text-muted transition hover:border-info/50 hover:text-fg @sm:text-[11px]"
+                >
+                  {soundEnabled ? "Sound alerts enabled" : "Enable clock alert sound"}
+                </button>
+                {soundUnavailable ? <span className="text-[10px] text-warning" role="status">Sound is unavailable or blocked. Click Enable clock alert sound again.</span> : null}
+              </div>
+            ) : null}
+            {visibleClockAlert ? (
+              <aside role="alert" aria-live="assertive" className="mt-1 w-full max-w-lg rounded-xl border border-warning/50 bg-warning/10 px-4 py-3 text-center text-warning">
+                <p className="text-xs font-extrabold uppercase tracking-wide">{visibleClockAlert.title} threshold reached</p>
+                <p className="mt-1 text-xs font-semibold text-fg">Next action: {visibleClockAlert.nextAction}</p>
+              </aside>
             ) : null}
           </div>
 
-          <MatchResultNotice match={match} />
+          <MatchStatusNotice
+            match={match}
+            shootoutWinnerName={match.penaltyShootout && winnerId
+              ? winnerId === home.id ? home.name : away.name
+              : null}
+          />
 
           {match.notes ? <p className="mt-4 text-center text-xs text-muted @sm:mt-6 @sm:text-sm">{match.notes}</p> : null}
           {hasPreMatchGoals ? (
