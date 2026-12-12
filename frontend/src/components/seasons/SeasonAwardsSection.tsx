@@ -157,6 +157,7 @@ export function SeasonAwardsSection({
   };
 
   return (
+    <>
             {/* ───── Awards ───── */}
             <GlassCard className="relative overflow-hidden p-5 sm:p-6">
               <div
@@ -464,5 +465,6 @@ export function SeasonAwardsSection({
                 </p>
               </div>
             </GlassCard>
+    </>
   );
 }
