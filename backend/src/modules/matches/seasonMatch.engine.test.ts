@@ -4,6 +4,8 @@ import { AppError } from "../../shared/errors/appError.js";
 import {
   assertPhaseCorrectionIsRollback,
   assertPhaseCorrectionPeriodsComplete,
+  resetElapsedPeriodsAfterPhaseCorrection,
+  assertClockCorrectionDoesNotPrecedeRecordedEvents,
   assertClockCorrectionDoesNotRegressCompletedPeriods,
   assertTimedPeriodMayEnd,
   eventElapsedSeconds,
@@ -784,6 +786,28 @@ test("phase correction allows only a rollback to an earlier phase", () => {
   );
 });
 
+test("phase rollback resets every later period and preserves earlier elapsed time", () => {
+  const elapsed = {
+    firstHalf: 900,
+    secondHalf: 225,
+    extraTimeFirstHalf: 150,
+    extraTimeSecondHalf: 60,
+  };
+
+  assert.deepEqual(resetElapsedPeriodsAfterPhaseCorrection(elapsed, 0), {
+    firstHalf: 900,
+    secondHalf: 0,
+    extraTimeFirstHalf: 0,
+    extraTimeSecondHalf: 0,
+  });
+  assert.deepEqual(resetElapsedPeriodsAfterPhaseCorrection(elapsed, 2), {
+    firstHalf: 900,
+    secondHalf: 225,
+    extraTimeFirstHalf: 150,
+    extraTimeSecondHalf: 0,
+  });
+});
+
 test("phase correction cannot roll back before recorded penalty shootout kicks", () => {
   const inShootout = match({
     phase: "penalty_shootout",
@@ -808,6 +832,50 @@ test("phase correction cannot roll back before recorded penalty shootout kicks",
   );
 });
 
+
+test("clock correction cannot place a recorded goal or card after its period clock", () => {
+  const firstHalfGoal = match({
+    phase: "first_half",
+    goals: [
+      { period: "first_half", minute: 12, addedMinutes: 0 } as SeasonMatchEntity["goals"][number],
+    ],
+  });
+  errorCode(
+    () => assertClockCorrectionDoesNotPrecedeRecordedEvents(firstHalfGoal, {
+      ...zeroElapsed,
+      firstHalf: 11 * 60 + 59,
+    }),
+    "MATCH_CLOCK_BEFORE_EXISTING_EVENT",
+  );
+  assert.doesNotThrow(() =>
+    assertClockCorrectionDoesNotPrecedeRecordedEvents(firstHalfGoal, {
+      ...zeroElapsed,
+      firstHalf: 12 * 60,
+    }),
+  );
+
+  const secondHalfCard = match({
+    phase: "second_half",
+    cards: [
+      { period: "second_half", minute: 22, addedMinutes: 0 } as NonNullable<SeasonMatchEntity["cards"]>[number],
+    ],
+  });
+  errorCode(
+    () => assertClockCorrectionDoesNotPrecedeRecordedEvents(secondHalfCard, {
+      ...zeroElapsed,
+      firstHalf: 15 * 60,
+      secondHalf: 6 * 60 + 59,
+    }),
+    "MATCH_CLOCK_BEFORE_EXISTING_EVENT",
+  );
+  assert.doesNotThrow(() =>
+    assertClockCorrectionDoesNotPrecedeRecordedEvents(secondHalfCard, {
+      ...zeroElapsed,
+      firstHalf: 15 * 60,
+      secondHalf: 7 * 60,
+    }),
+  );
+});
 
 test("clock corrections cannot shorten a period after its phase has ended", () => {
   const regularDuration = 15 * 60;

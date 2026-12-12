@@ -198,24 +198,39 @@ test("mock Group Stage cannot enter Extra Time even when the fixture is tied", (
 });
 
 
-test("mock clock correction rejects values that place a timed event after the corrected period clock", async () => {
+test("mock clock correction never moves a period clock before a recorded goal or card", async () => {
   const { resolveMockClockCorrection } = await import("./matchOperations.ts");
-  const paused = match({
+  const firstHalfGoal = match({
+    phase: "first_half",
+    clock: {
+      isRunning: false,
+      clockStartedAt: null,
+      periodElapsedSecondsByPeriod: { firstHalf: 13 * 60, secondHalf: 0, extraTimeFirstHalf: 0, extraTimeSecondHalf: 0 },
+    },
+    goals: [{
+      _id: "goal-1", scoringSeasonTeamRef: "home", scorerPlayerRef: "p1",
+      playerSeasonTeamRef: "home", goalType: "normal", period: "first_half", minute: 12, addedMinutes: 0,
+      createdAt: start.toISOString(),
+    }],
+  });
+  expectCode(() => resolveMockClockCorrection(firstHalfGoal, { firstHalf: 11 * 60 }, fail), "MATCH_CLOCK_BEFORE_EXISTING_EVENT");
+
+  const secondHalfCard = match({
     phase: "second_half",
     clock: {
       isRunning: false,
       clockStartedAt: null,
-      periodElapsedSecondsByPeriod: { firstHalf: 900, secondHalf: 900, extraTimeFirstHalf: 0, extraTimeSecondHalf: 0 },
+      periodElapsedSecondsByPeriod: { firstHalf: 900, secondHalf: 8 * 60, extraTimeFirstHalf: 0, extraTimeSecondHalf: 0 },
     },
-    goals: [{
-      _id: "goal-1", scoringSeasonTeamRef: "home", scorerPlayerRef: "p1",
-      playerSeasonTeamRef: "home", goalType: "normal", period: "second_half", minute: 27, addedMinutes: 0,
+    cards: [{
+      _id: "card-1", seasonTeamRef: "home", playerRef: "p1",
+      cardType: "yellow_card", period: "second_half", minute: 22, addedMinutes: 0,
       createdAt: start.toISOString(),
     }],
   });
-  expectCode(() => resolveMockClockCorrection(paused, { secondHalf: 600 }, fail), "MATCH_CLOCK_BEFORE_EXISTING_EVENT");
-  assert.deepEqual(resolveMockClockCorrection(paused, { secondHalf: 800 }, fail), {
-    firstHalf: 900, secondHalf: 800, extraTimeFirstHalf: 0, extraTimeSecondHalf: 0,
+  expectCode(() => resolveMockClockCorrection(secondHalfCard, { secondHalf: 6 * 60 }, fail), "MATCH_CLOCK_BEFORE_EXISTING_EVENT");
+  assert.deepEqual(resolveMockClockCorrection(secondHalfCard, { secondHalf: 7 * 60 }, fail), {
+    firstHalf: 900, secondHalf: 7 * 60, extraTimeFirstHalf: 0, extraTimeSecondHalf: 0,
   });
 });
 
@@ -239,8 +254,35 @@ test("mock clock correction rejects Extra Time values when Extra Time is disable
   expectCode(() => resolveMockClockCorrection(afterRegularTime, { extraTimeFirstHalf: 1 }, fail), "EXTRA_TIME_DISABLED");
 });
 
-test("mock phase correction blocks forward movement and allows an earlier phase", async () => {
-  const { assertMockPhaseCorrectionAllowed } = await import("./matchOperations.ts");
+test("mock phase correction allows elapsed-only rollback and resets later-period clocks", async () => {
+  const { assertMockPhaseCorrectionAllowed, resetMockElapsedPeriodsAfterPhaseCorrection } = await import("./matchOperations.ts");
+  const secondHalf = match({
+    phase: "second_half",
+    clock: {
+      isRunning: false,
+      clockStartedAt: null,
+      periodElapsedSecondsByPeriod: { firstHalf: 900, secondHalf: 225, extraTimeFirstHalf: 0, extraTimeSecondHalf: 0 },
+    },
+  });
+  assert.doesNotThrow(() => assertMockPhaseCorrectionAllowed(secondHalf, "half_time", 0, 0, fail));
+  assert.doesNotThrow(() => assertMockPhaseCorrectionAllowed(secondHalf, "first_half", 0, 0, fail));
+  assert.deepEqual(resetMockElapsedPeriodsAfterPhaseCorrection(secondHalf, "half_time"), {
+    firstHalf: 900, secondHalf: 0, extraTimeFirstHalf: 0, extraTimeSecondHalf: 0,
+  });
+  assert.deepEqual(resetMockElapsedPeriodsAfterPhaseCorrection(secondHalf, "first_half"), {
+    firstHalf: 900, secondHalf: 0, extraTimeFirstHalf: 0, extraTimeSecondHalf: 0,
+  });
+
+  const secondHalfWithGoal = {
+    ...secondHalf,
+    goals: [{
+      _id: "goal-2", scoringSeasonTeamRef: "home", scorerPlayerRef: "p1",
+      playerSeasonTeamRef: "home", goalType: "normal" as const, period: "second_half" as const,
+      minute: 17, addedMinutes: 0, createdAt: start.toISOString(),
+    }],
+  };
+  expectCode(() => assertMockPhaseCorrectionAllowed(secondHalfWithGoal, "half_time", 0, 0, fail), "MATCH_PHASE_BEFORE_EVENT");
+
   const stoppedGroup = match({
     stage: "group",
     phase: "regular_full_time",
@@ -252,8 +294,6 @@ test("mock phase correction blocks forward movement and allows an earlier phase"
   });
   expectCode(() => assertMockPhaseCorrectionAllowed(stoppedGroup, "extra_time_first_half", 0, 0, fail), "MATCH_PHASE_CORRECTION_FORWARD_NOT_ALLOWED");
   expectCode(() => assertMockPhaseCorrectionAllowed({ ...stoppedGroup, clock: { ...stoppedGroup.clock, isRunning: true } }, "second_half", 0, 0, fail), "MATCH_PHASE_CORRECTION_NOT_ALLOWED");
-  const secondHalf = match({ phase: "second_half", clock: { isRunning: false, clockStartedAt: null, periodElapsedSecondsByPeriod: { firstHalf: 900, secondHalf: 0, extraTimeFirstHalf: 0, extraTimeSecondHalf: 0 } } });
-  assert.doesNotThrow(() => assertMockPhaseCorrectionAllowed(secondHalf, "half_time", 0, 0, fail));
   expectCode(() => assertMockPhaseCorrectionAllowed(secondHalf, "regular_full_time", 0, 0, fail), "MATCH_PHASE_CORRECTION_FORWARD_NOT_ALLOWED");
 });
 
@@ -622,23 +662,83 @@ test("Phase Correction keeps First Half selectable after Half Time", () => {
   });
 });
 
-test("Phase Correction keeps a previous phase visible but disabled when later-period time exists", () => {
-  const halfTimeWithLaterClockProgress = phaseCorrectionMatch({
+test("clock correction UI minimums include the latest goal or card in each period", () => {
+  const firstHalfWithGoal = match({
+    phase: "first_half",
+    clock: {
+      isRunning: false,
+      clockStartedAt: null,
+      periodElapsedSecondsByPeriod: { firstHalf: 13 * 60, secondHalf: 0, extraTimeFirstHalf: 0, extraTimeSecondHalf: 0 },
+    },
+    goals: [{
+      _id: "goal-clock-min", scoringSeasonTeamRef: "home", scorerPlayerRef: "p1",
+      playerSeasonTeamRef: "home", goalType: "normal", period: "first_half", minute: 12,
+      addedMinutes: 0, createdAt: start.toISOString(),
+    }],
+  }) as unknown as Parameters<typeof getMinimumClockCorrectionSeconds>[0];
+  assert.equal(getMinimumClockCorrectionSeconds(firstHalfWithGoal, "first_half"), 12 * 60);
+
+  const secondHalfWithCard = match({
+    phase: "second_half",
+    clock: {
+      isRunning: false,
+      clockStartedAt: null,
+      periodElapsedSecondsByPeriod: { firstHalf: 900, secondHalf: 8 * 60, extraTimeFirstHalf: 0, extraTimeSecondHalf: 0 },
+    },
+    cards: [{
+      _id: "card-clock-min", seasonTeamRef: "home", playerRef: "p1",
+      cardType: "yellow_card", period: "second_half", minute: 22, addedMinutes: 0,
+      createdAt: start.toISOString(),
+    }],
+  }) as unknown as Parameters<typeof getMinimumClockCorrectionSeconds>[0];
+  assert.equal(getMinimumClockCorrectionSeconds(secondHalfWithCard, "second_half"), 7 * 60);
+});
+
+test("Phase Correction allows rollback when a later period has elapsed time but no events", () => {
+  const secondHalfWithElapsedTime = phaseCorrectionMatch({
+    phase: "second_half",
     clock: {
       isRunning: false,
       clockStartedAt: null,
       periodElapsedSecondsByPeriod: {
         firstHalf: 900,
-        secondHalf: 60,
+        secondHalf: 19 * 60 + 29,
         extraTimeFirstHalf: 0,
         extraTimeSecondHalf: 0,
       },
     },
   });
-  const firstHalfOption = getMatchPhaseCorrectionOptions(
-    halfTimeWithLaterClockProgress,
-  ).find(option => option.phase === "first_half");
+  const options = getMatchPhaseCorrectionOptions(secondHalfWithElapsedTime);
+  const firstHalfOption = options.find(option => option.phase === "first_half");
+  const halfTimeOption = options.find(option => option.phase === "half_time");
+
+  assert.deepEqual(firstHalfOption, { phase: "first_half", eligible: true, reason: null });
+  assert.deepEqual(halfTimeOption, { phase: "half_time", eligible: true, reason: null });
+});
+
+test("Phase Correction blocks rollback while an event remains in a later period", () => {
+  const secondHalfWithGoal = phaseCorrectionMatch({
+    phase: "second_half",
+    clock: {
+      isRunning: false,
+      clockStartedAt: null,
+      periodElapsedSecondsByPeriod: {
+        firstHalf: 900,
+        secondHalf: 19 * 60 + 29,
+        extraTimeFirstHalf: 0,
+        extraTimeSecondHalf: 0,
+      },
+    },
+    goals: [{
+      _id: "goal-phase-block", scoringSeasonTeamRef: "home", scorerPlayerRef: "p1",
+      playerSeasonTeamRef: "home", goalType: "normal", period: "second_half", minute: 20,
+      addedMinutes: 0, createdAt: start.toISOString(),
+    }] as unknown as PhaseCorrectionMatch["goals"],
+  });
+  const firstHalfOption = getMatchPhaseCorrectionOptions(secondHalfWithGoal).find(
+    option => option.phase === "first_half",
+  );
 
   assert.equal(firstHalfOption?.eligible, false);
-  assert.match(firstHalfOption?.reason ?? "", /Second Half.*recorded elapsed time/);
+  assert.match(firstHalfOption?.reason ?? "", /event is still recorded in that period/);
 });

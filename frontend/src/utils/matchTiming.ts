@@ -105,13 +105,35 @@ export function getLastCompletedPeriodIndex(match: SeasonMatch): number {
   }
 }
 
+/** Latest recorded goal/card time within one period, expressed as elapsed seconds in that period. */
+export function getLatestMatchEventElapsedSeconds(
+  match: SeasonMatch,
+  period: MatchTimedPeriod,
+): number {
+  const base = getPeriodBaseMinutes(match, period);
+  const nominalSeconds = getPeriodLengthMinutes(match, period) * 60;
+  return [...match.goals, ...(match.cards ?? [])].reduce((latest, event) => {
+    if (event.period !== period || event.minute == null) return latest;
+    const addedMinutes = event.addedMinutes ?? 0;
+    const eventSeconds = addedMinutes > 0
+      ? nominalSeconds + addedMinutes * 60
+      : event.minute === base + 1
+        ? 0
+        : (event.minute - base) * 60;
+    return Math.max(latest, eventSeconds);
+  }, 0);
+}
+
 export function getMinimumClockCorrectionSeconds(
   match: SeasonMatch,
   period: MatchTimedPeriod,
 ): number {
   const periodIndex = MATCH_TIMED_PERIODS.indexOf(period);
-  if (periodIndex > getLastCompletedPeriodIndex(match)) return 0;
-  return Math.ceil(getPeriodLengthMinutes(match, period) * 60);
+  const completedPeriodMinimum = periodIndex <= getLastCompletedPeriodIndex(match)
+    ? Math.ceil(getPeriodLengthMinutes(match, period) * 60)
+    : 0;
+  const recordedEventMinimum = getLatestMatchEventElapsedSeconds(match, period);
+  return Math.max(completedPeriodMinimum, recordedEventMinimum);
 }
 
 export function getAvailableEventPeriods(match: SeasonMatch): MatchTimedPeriod[] {

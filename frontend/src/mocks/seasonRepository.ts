@@ -52,6 +52,7 @@ import {
   mockTimedPeriodForPhase,
   resolveMockEventTiming,
   resolveMockClockCorrection,
+  resetMockElapsedPeriodsAfterPhaseCorrection,
   startMockMatchClock,
   stopMockMatchClock,
 } from "./matchOperations.js";
@@ -1956,7 +1957,12 @@ export const seasonPreviewRepository = {
     const previous = mockMatchAuditSnapshot(match);
     const timestamp = now();
     match.phase = input.phase;
-    match.clock = { ...match.clock, isRunning: false, clockStartedAt: null };
+    match.clock = {
+      ...match.clock,
+      isRunning: false,
+      clockStartedAt: null,
+      periodElapsedSecondsByPeriod: resetMockElapsedPeriodsAfterPhaseCorrection(match, input.phase),
+    };
     appendMockMatchAudit(
       match,
       "phase_correction",
