@@ -12,7 +12,7 @@ interface MatchTossDecisionSectionProps {
   seasonId: string;
   match: SeasonMatch;
   isAdmin: boolean;
-  context: "match-play" | "committee";
+  presentation: "resolution-option" | "status-clock";
   onMatchUpdated: (match: SeasonMatch) => void;
 }
 
@@ -20,50 +20,76 @@ export function MatchTossDecisionSection({
   seasonId,
   match,
   isAdmin,
-  context,
+  presentation,
   onMatchUpdated,
 }: MatchTossDecisionSectionProps) {
   const [winnerSeasonTeamRef, setWinnerSeasonTeamRef] = useState("");
   const [reason, setReason] = useState("");
-  const [confirmOpen, setConfirmOpen] = useState(false);
+  const [formOpen, setFormOpen] = useState(false);
+  const [confirming, setConfirming] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
 
   const home = readTeam(match.homeSeasonTeamRef, "Home");
   const away = readTeam(match.awaySeasonTeamRef, "Away");
-  if (!isAdmin || match.stage === "group") return null;
+  const homeId = refId(match.homeSeasonTeamRef);
+  const awayId = refId(match.awaySeasonTeamRef);
   const pendingCommitteeResolution =
     (match.status === "cancelled" || match.status === "abandoned")
     && (!match.resolution || match.resolution.decision === "pending");
-  const showForMatchPlay = context === "match-play" && match.status === "live";
-  const showForCommittee = context === "committee" && pendingCommitteeResolution;
-  if (!showForMatchPlay && !showForCommittee) return null;
 
-  // The backend is the single source of truth for both phase-based Toss and
-  // the committee override exposed from Match Resolution.
+  // The backend remains the source of truth for availability. Keep the option
+  // visible when unavailable so administrators can understand why it is disabled.
   const tossEligible = match.resolutionEligibility?.toss?.eligible ?? match.tossEligible === true;
-  if (!tossEligible) return null;
-  const winner = winnerSeasonTeamRef === refId(match.homeSeasonTeamRef)
+  const unavailableReason = match.resolutionEligibility?.toss?.reason
+    ?? (tossEligible
+      ? null
+      : "Toss eligibility details are not available. Refresh the match to retrieve the latest backend rules.");
+  const eligibilityDescription = tossEligible
+    ? pendingCommitteeResolution
+      ? "The committee can resolve this pending knockout fixture by Toss. The recorded goals, cards and shootout data will be retained."
+      : "Toss is available after the configured deciding phases are complete and the result remains tied."
+    : unavailableReason ?? "Toss is not available for the current match state.";
+
+  const winner = winnerSeasonTeamRef === homeId
     ? home
-    : winnerSeasonTeamRef === refId(match.awaySeasonTeamRef)
+    : winnerSeasonTeamRef === awayId
       ? away
       : null;
 
-  const requestConfirmation = () => {
-    if (!winnerSeasonTeamRef) {
-      setError("Select the team that won the Toss decision.");
+  if (!isAdmin) return null;
+
+  const openForm = () => {
+    setWinnerSeasonTeamRef("");
+    setReason("");
+    setError("");
+    setConfirming(false);
+    setFormOpen(true);
+  };
+
+  const closeForm = () => {
+    if (saving) return;
+    setFormOpen(false);
+    setConfirming(false);
+    setError("");
+  };
+
+  const reviewDecision = () => {
+    if (!tossEligible) return;
+    if (!winnerSeasonTeamRef || (winnerSeasonTeamRef !== homeId && winnerSeasonTeamRef !== awayId)) {
+      setError("Select one of the two participating teams as the Toss winner.");
       return;
     }
-    if (reason.trim().length < 3) {
-      setError("Enter the mandatory Toss decision reason (at least 3 characters).");
+    if (reason.trim().length < 3 || reason.trim().length > 200) {
+      setError("Enter the mandatory Toss decision reason (3–200 characters).");
       return;
     }
     setError("");
-    setConfirmOpen(true);
+    setConfirming(true);
   };
 
   const submit = async () => {
-    if (!winner || reason.trim().length < 3) return;
+    if (!winner || reason.trim().length < 3 || reason.trim().length > 200 || !tossEligible) return;
     setSaving(true);
     setError("");
     try {
@@ -72,58 +98,156 @@ export function MatchTossDecisionSection({
         reason: reason.trim(),
       });
       onMatchUpdated(response.data);
-      setConfirmOpen(false);
+      setFormOpen(false);
+      setConfirming(false);
+      setWinnerSeasonTeamRef("");
       setReason("");
       toast.success("Match decision recorded by Toss");
     } catch (cause) {
       const message = cause instanceof Error ? cause.message : "Unable to save the Toss decision.";
       setError(message);
-      setConfirmOpen(false);
+      setConfirming(false);
       toast.error(message);
     } finally {
       setSaving(false);
     }
   };
 
+  const formModal = (
+    <Modal
+      open={formOpen}
+      title={confirming ? "Confirm Toss Decision" : "Toss Decision"}
+      description={confirming
+        ? "Confirm the selected team and the recorded reason. This will complete the knockout match."
+        : eligibilityDescription}
+      onClose={closeForm}
+    >
+      <div className="grid gap-4">
+        {confirming ? (
+          <>
+            <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-3 rounded-xl border border-line bg-glass p-3">
+              <p className="text-center text-sm font-semibold text-fg">{home.name}</p>
+              <span className="text-xs font-bold uppercase text-muted">VS</span>
+              <p className="text-center text-sm font-semibold text-fg">{away.name}</p>
+            </div>
+            <p className="text-sm text-muted">
+              Toss winner: <strong className="text-fg">{winner?.name ?? "Not selected"}</strong>
+            </p>
+            <p className="rounded-xl border border-line bg-glass p-3 text-sm text-fg">{reason.trim()}</p>
+            <div className="flex flex-wrap justify-end gap-2">
+              <Button type="button" variant="surface" disabled={saving} onClick={() => setConfirming(false)}>
+                Back to Form
+              </Button>
+              <Button type="button" disabled={saving || !winner} onClick={() => void submit()}>
+                {saving ? "Saving..." : "Confirm Toss Winner"}
+              </Button>
+            </div>
+          </>
+        ) : (
+          <>
+            <div className="grid gap-2 sm:grid-cols-2">
+              <Button
+                type="button"
+                className="w-full"
+                variant={winnerSeasonTeamRef === homeId ? "primary" : "surface"}
+                aria-pressed={winnerSeasonTeamRef === homeId}
+                onClick={() => { setWinnerSeasonTeamRef(homeId ?? ""); setError(""); }}
+              >
+                {home.name}
+              </Button>
+              <Button
+                type="button"
+                className="w-full"
+                variant={winnerSeasonTeamRef === awayId ? "primary" : "surface"}
+                aria-pressed={winnerSeasonTeamRef === awayId}
+                onClick={() => { setWinnerSeasonTeamRef(awayId ?? ""); setError(""); }}
+              >
+                {away.name}
+              </Button>
+            </div>
+            <label className="grid gap-1.5 text-sm font-medium text-fg">
+              Toss decision reason
+              <Textarea
+                value={reason}
+                onChange={(event) => { setReason(event.target.value); setError(""); }}
+                placeholder="Explain why the Toss decision was used..."
+                rows={3}
+                minLength={3}
+                maxLength={200}
+              />
+            </label>
+            {error ? <p role="alert" className="text-sm font-semibold text-danger">{error}</p> : null}
+            <div className="flex flex-wrap justify-end gap-2">
+              <Button type="button" variant="surface" disabled={saving} onClick={closeForm}>
+                Cancel
+              </Button>
+              <Button
+                type="button"
+                disabled={!winnerSeasonTeamRef || reason.trim().length < 3 || reason.trim().length > 200 || saving}
+                onClick={reviewDecision}
+              >
+                Review Toss Decision
+              </Button>
+            </div>
+          </>
+        )}
+      </div>
+    </Modal>
+  );
+
+  if (presentation === "resolution-option") {
+    return (
+      <>
+        <button
+          type="button"
+          disabled={!tossEligible}
+          title={unavailableReason ?? "Open the Toss decision form"}
+          onClick={openForm}
+          className={
+            "group relative flex min-h-full flex-col items-start gap-2 rounded-2xl border p-3.5 text-left backdrop-blur-md transition-all " +
+            (tossEligible
+              ? "border-gold/40 bg-gold/10 hover:-translate-y-0.5 hover:bg-gold/15"
+              : "cursor-not-allowed border-line bg-glass opacity-65")
+          }
+        >
+          <span className="flex w-full items-center justify-between">
+            <span className="flex h-9 w-9 items-center justify-center rounded-xl border border-gold/30 bg-gold/10 text-sm font-bold text-gold">
+              T
+            </span>
+            <span className={
+              "rounded-full border px-2 py-1 text-[10px] font-bold uppercase tracking-wide " +
+              (tossEligible ? "border-success/30 bg-success/10 text-success" : "border-line bg-surface text-muted")
+            }>
+              {tossEligible ? "Available" : "Unavailable"}
+            </span>
+          </span>
+          <span className="text-sm font-semibold text-fg">Decide by Toss</span>
+          <span className="text-xs leading-5 text-muted">{eligibilityDescription}</span>
+        </button>
+        {formModal}
+      </>
+    );
+  }
+
   return (
-    <section className="rounded-2xl border border-gold/35 bg-gold/5 p-4 sm:p-5" aria-label="Toss decision">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <p className="text-sm font-bold text-fg">{showForCommittee ? "Toss — Committee Resolution" : "Decide match by Toss"}</p>
+    <>
+      <section className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-gold/30 bg-gold/5 p-3 sm:p-4" aria-label="Toss decision">
+        <div className="min-w-0 flex-1">
+          <p className="text-sm font-bold text-fg">Toss Decision</p>
           <p className="mt-1 text-xs text-muted">
-            {showForCommittee
-              ? "The committee may resolve this pending knockout fixture by Toss. The recorded score, goals, cards and shootout record will be retained."
-              : "All configured deciding phases are complete. The match score and completed shootout score, when used, must both remain tied."}
-            {" "}Select the winner and record the reason.
+            {tossEligible ? eligibilityDescription : `Not available: ${eligibilityDescription}`}
           </p>
         </div>
-        <span className="rounded-full border border-gold/30 bg-gold/10 px-3 py-1 text-[10px] font-bold uppercase tracking-wide text-gold">Toss eligible</span>
-      </div>
-      <div className="mt-4 grid gap-2 sm:grid-cols-2">
-        <Button type="button" className="w-full" variant={winnerSeasonTeamRef === refId(match.homeSeasonTeamRef) ? "primary" : "surface"} onClick={() => { setWinnerSeasonTeamRef(refId(match.homeSeasonTeamRef) ?? ""); setError(""); }}>
-          {home.name}
+        <Button
+          type="button"
+          disabled={!tossEligible}
+          title={unavailableReason ?? "Open the Toss decision form"}
+          onClick={openForm}
+        >
+          Decide by Toss
         </Button>
-        <Button type="button" className="w-full" variant={winnerSeasonTeamRef === refId(match.awaySeasonTeamRef) ? "primary" : "surface"} onClick={() => { setWinnerSeasonTeamRef(refId(match.awaySeasonTeamRef) ?? ""); setError(""); }}>
-          {away.name}
-        </Button>
-      </div>
-      <div className="mt-3">
-        <label className="grid gap-1.5 text-sm font-medium text-fg">Toss decision reason<Textarea value={reason} onChange={(event) => { setReason(event.target.value); setError(""); }} placeholder="Explain why the Toss decision was used..." rows={3} maxLength={200} /></label>
-      </div>
-      {error ? <p role="alert" className="mt-3 text-sm font-semibold text-danger">{error}</p> : null}
-      <div className="mt-3 flex justify-end">
-        <Button type="button" disabled={!winnerSeasonTeamRef || reason.trim().length < 3} onClick={requestConfirmation}>Review Toss Decision</Button>
-      </div>
-      <Modal open={confirmOpen} title="Confirm Toss Decision" description="This will complete the knockout match and record the selected team as the winner." onClose={() => !saving && setConfirmOpen(false)}>
-        <div className="grid gap-4">
-          <p className="text-sm text-muted">Winner: <strong className="text-fg">{winner?.name ?? "Not selected"}</strong></p>
-          <p className="rounded-xl border border-line bg-glass p-3 text-sm text-fg">{reason.trim()}</p>
-          <div className="flex justify-end gap-2">
-            <Button type="button" variant="surface" disabled={saving} onClick={() => setConfirmOpen(false)}>Go back</Button>
-            <Button type="button" disabled={saving || !winner} onClick={submit}>{saving ? "Saving..." : "Confirm Toss Winner"}</Button>
-          </div>
-        </div>
-      </Modal>
-    </section>
+      </section>
+      {formModal}
+    </>
   );
 }
