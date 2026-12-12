@@ -3,6 +3,7 @@ import test from "node:test";
 import type { MockSeasonMatch } from "./seasonSeed.ts";
 import type { MockFail } from "./matchLifecycleRules.ts";
 import { formatMatchClock, getMatchPauseDetails, getMatchStoppedMinuteLabel, getMinimumClockCorrectionSeconds } from "../utils/matchTiming.ts";
+import { getMatchPhaseCorrectionOptions } from "../utils/matchPhaseCorrection.ts";
 import {
   assertMockPhaseTransitionAllowed,
   assertMockTimedPeriodMayEnd,
@@ -558,4 +559,86 @@ test("clock correction UI minimums follow each completed match phase", () => {
     },
   }) as unknown as Parameters<typeof getMinimumClockCorrectionSeconds>[0];
   assert.equal(getMinimumClockCorrectionSeconds(extraTimeCompleted, "extra_time_second_half"), 300);
+});
+
+
+type PhaseCorrectionMatch = Parameters<typeof getMatchPhaseCorrectionOptions>[0];
+
+function phaseCorrectionMatch(
+  overrides: Partial<PhaseCorrectionMatch> = {},
+): PhaseCorrectionMatch {
+  return {
+    status: "live",
+    resolution: null,
+    phase: "half_time",
+    stage: "group",
+    matchDurationMinutes: 30,
+    tieBreakingRules: {
+      extraTime: { isAllowed: false, durationMinutes: 10 },
+      penaltyShootout: { isAllowed: false },
+    },
+    clock: {
+      isRunning: false,
+      clockStartedAt: null,
+      periodElapsedSecondsByPeriod: {
+        firstHalf: 900,
+        secondHalf: 0,
+        extraTimeFirstHalf: 0,
+        extraTimeSecondHalf: 0,
+      },
+    },
+    goals: [],
+    cards: [],
+    penaltyShootout: null,
+    homeSeasonTeamRef: "home",
+    awaySeasonTeamRef: "away",
+    ...overrides,
+  };
+}
+
+test("Phase Correction keeps First Half selectable after Half Time", () => {
+  // This also covers an older stored clock value such as 14:36 that existed
+  // before completed-period clock correction minimums were introduced.
+  const halfTime = phaseCorrectionMatch({
+    clock: {
+      isRunning: false,
+      clockStartedAt: null,
+      periodElapsedSecondsByPeriod: {
+        firstHalf: 14 * 60 + 36,
+        secondHalf: 0,
+        extraTimeFirstHalf: 0,
+        extraTimeSecondHalf: 0,
+      },
+    },
+  });
+  const firstHalfOption = getMatchPhaseCorrectionOptions(halfTime).find(
+    option => option.phase === "first_half",
+  );
+
+  assert.deepEqual(firstHalfOption, {
+    phase: "first_half",
+    eligible: true,
+    reason: null,
+  });
+});
+
+test("Phase Correction keeps a previous phase visible but disabled when later-period time exists", () => {
+  const halfTimeWithLaterClockProgress = phaseCorrectionMatch({
+    clock: {
+      isRunning: false,
+      clockStartedAt: null,
+      periodElapsedSecondsByPeriod: {
+        firstHalf: 900,
+        secondHalf: 60,
+        extraTimeFirstHalf: 0,
+        extraTimeSecondHalf: 0,
+      },
+    },
+  });
+  const firstHalfOption = getMatchPhaseCorrectionOptions(
+    halfTimeWithLaterClockProgress,
+  ).find(option => option.phase === "first_half");
+
+  assert.equal(firstHalfOption?.eligible, false);
+  assert.match(firstHalfOption?.reason ?? "", /Second Half.*recorded elapsed time/);
 });

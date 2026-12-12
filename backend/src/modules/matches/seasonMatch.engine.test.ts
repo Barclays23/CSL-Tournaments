@@ -957,3 +957,25 @@ test("clock corrections cannot shorten a period after its phase has ended", () =
     "MATCH_CLOCK_BELOW_COMPLETED_PERIOD",
   );
 });
+
+
+test("phase correction can roll back an accidental Half Time transition before the nominal duration", () => {
+  const accidentalHalfTime = match({
+    phase: "half_time",
+    clock: {
+      isRunning: false,
+      clockStartedAt: null,
+      periodElapsedSecondsByPeriod: {
+        ...zeroElapsed,
+        firstHalf: 14 * 60 + 36,
+      },
+    },
+  });
+
+  assert.doesNotThrow(() =>
+    assertPhaseCorrectionIsRollback(accidentalHalfTime, "first_half"),
+  );
+  assert.doesNotThrow(() =>
+    assertPhaseCorrectionPeriodsComplete(accidentalHalfTime, "first_half"),
+  );
+});

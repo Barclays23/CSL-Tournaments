@@ -17,6 +17,12 @@ type PhaseCorrectionMatch = Pick<
   | "awaySeasonTeamRef"
 >;
 
+export interface MatchPhaseCorrectionOption {
+  phase: CorrectablePhase;
+  eligible: boolean;
+  reason: string | null;
+}
+
 const PHASE_CORRECTION_ORDER: Record<CorrectablePhase, number> = {
   first_half: 0,
   half_time: 1,
@@ -28,6 +34,19 @@ const PHASE_CORRECTION_ORDER: Record<CorrectablePhase, number> = {
   extra_time_completed: 7,
   penalty_shootout: 8,
   penalty_shootout_completed: 9,
+};
+
+const PHASE_LABEL: Record<CorrectablePhase, string> = {
+  first_half: "First Half",
+  half_time: "Half Time",
+  second_half: "Second Half",
+  regular_full_time: "Regular Full Time",
+  extra_time_first_half: "Extra Time First Half",
+  extra_time_half_time: "Extra Time Half Time",
+  extra_time_second_half: "Extra Time Second Half",
+  extra_time_completed: "Extra Time Completed",
+  penalty_shootout: "Penalty Shootout",
+  penalty_shootout_completed: "Penalty Shootout Completed",
 };
 
 function getScore(match: PhaseCorrectionMatch) {
@@ -55,9 +74,13 @@ function getScore(match: PhaseCorrectionMatch) {
   };
 }
 
-export function getMatchPhaseCorrectionCandidates(
+/**
+ * Return all earlier phases that apply to this fixture. Ineligible phases are
+ * retained with a reason instead of disappearing from the correction UI.
+ */
+export function getMatchPhaseCorrectionOptions(
   match: PhaseCorrectionMatch,
-): CorrectablePhase[] {
+): MatchPhaseCorrectionOption[] {
   const canCorrectInterruptedAttempt = match.status === "abandoned"
     && (match.resolution?.decision === "pending" || match.resolution?.decision === "resume");
   if ((match.status !== "live" && !canCorrectInterruptedAttempt) || !match.phase || match.phase === "full_time") return [];
@@ -136,30 +159,69 @@ export function getMatchPhaseCorrectionCandidates(
       ? match.matchDurationMinutes / 2
       : match.tieBreakingRules.extraTime.durationMinutes / 2) * 60;
 
-  return options.filter((candidate) => {
-    if (PHASE_CORRECTION_ORDER[candidate] >= currentOrder) return false;
-    const targetPeriodIndex = lastPeriodIndexByPhase[candidate];
-    const laterElapsedTimeExists = elapsedByPeriod.some(
-      (seconds, index) => index > targetPeriodIndex && seconds > 0,
-    );
-    const laterEventExists = [...match.goals, ...(match.cards ?? [])].some(
-      (event) =>
-        event.period != null &&
-        timedPeriods.indexOf(event.period) > targetPeriodIndex,
-    );
-    const shootoutKicksExist = (match.penaltyShootout?.kicks.length ?? 0) > 0;
-    const rollsBackBeforeShootout =
-      PHASE_CORRECTION_ORDER[candidate] <
-      PHASE_CORRECTION_ORDER.penalty_shootout;
-    const requiredPeriodsAreComplete = requiredForPhase[candidate].every(
-      (index) => elapsedByPeriod[index] >= requiredSeconds(index),
-    );
+  return options
+    .filter((candidate) => PHASE_CORRECTION_ORDER[candidate] < currentOrder)
+    .map((candidate) => {
+      const targetPeriodIndex = lastPeriodIndexByPhase[candidate];
+      const laterElapsedPeriodIndex = elapsedByPeriod.findIndex(
+        (seconds, index) => index > targetPeriodIndex && seconds > 0,
+      );
+      if (laterElapsedPeriodIndex >= 0) {
+        const laterPeriod = timedPeriods[laterElapsedPeriodIndex];
+        return {
+          phase: candidate,
+          eligible: false,
+          reason: `Cannot roll back before ${PHASE_LABEL[laterPeriod]} because that period already has recorded elapsed time.`,
+        };
+      }
 
-    return (
-      !laterElapsedTimeExists &&
-      !laterEventExists &&
-      !(shootoutKicksExist && rollsBackBeforeShootout) &&
-      requiredPeriodsAreComplete
-    );
-  });
+      const laterEvent = [...match.goals, ...(match.cards ?? [])].find(
+        (event) =>
+          event.period != null &&
+          timedPeriods.indexOf(event.period) > targetPeriodIndex,
+      );
+      if (laterEvent) {
+        return {
+          phase: candidate,
+          eligible: false,
+          reason: `Cannot roll back before ${PHASE_LABEL[laterEvent.period!]} while an event remains recorded in that period.`,
+        };
+      }
+
+      const shootoutKicksExist = (match.penaltyShootout?.kicks.length ?? 0) > 0;
+      const rollsBackBeforeShootout =
+        PHASE_CORRECTION_ORDER[candidate] <
+        PHASE_CORRECTION_ORDER.penalty_shootout;
+      if (shootoutKicksExist && rollsBackBeforeShootout) {
+        return {
+          phase: candidate,
+          eligible: false,
+          reason: "Recorded Penalty Shootout kicks prevent rolling back before the shootout.",
+        };
+      }
+
+      const incompletePeriodIndex = requiredForPhase[candidate].find(
+        (index) => elapsedByPeriod[index] < requiredSeconds(index),
+      );
+      if (incompletePeriodIndex !== undefined) {
+        const period = timedPeriods[incompletePeriodIndex];
+        const required = requiredSeconds(incompletePeriodIndex);
+        return {
+          phase: candidate,
+          eligible: false,
+          reason: `${PHASE_LABEL[period]} must reach ${Math.floor(required / 60)}:${String(required % 60).padStart(2, "0")} before this phase can be selected.`,
+        };
+      }
+
+      return { phase: candidate, eligible: true, reason: null };
+    });
+}
+
+/** Eligible-only compatibility helper for existing callers. */
+export function getMatchPhaseCorrectionCandidates(
+  match: PhaseCorrectionMatch,
+): CorrectablePhase[] {
+  return getMatchPhaseCorrectionOptions(match)
+    .filter((option) => option.eligible)
+    .map((option) => option.phase);
 }

@@ -12,7 +12,7 @@ import {
 } from "@/components/ui/Tones";
 import type { MatchPhase, SeasonMatch } from "@/types/seasonMatch.types";
 import { getLastPlayedPeriodIndex, getMinimumClockCorrectionSeconds } from "@/utils/matchTiming";
-import { getMatchPhaseCorrectionCandidates } from "@/utils/matchPhaseCorrection";
+import { getMatchPhaseCorrectionOptions } from "@/utils/matchPhaseCorrection";
 import {
   correctSeasonMatchActualKickoff,
   correctSeasonMatchClock,
@@ -103,8 +103,10 @@ export function MatchEngineCorrectionSection({
   const [phaseReason, setPhaseReason] = useState("");
   const [saving, setSaving] = useState(false);
   const [tab, setTab] = useState<TabKey>("kickoff");
-  const candidates = useMemo(() => getMatchPhaseCorrectionCandidates(match), [match]);
-  const selectedCorrectionPhase = phase && candidates.includes(phase) ? phase : null;
+  const phaseOptions = useMemo(() => getMatchPhaseCorrectionOptions(match), [match]);
+  const selectedCorrectionPhase = phase && phaseOptions.some(option => option.phase === phase && option.eligible)
+    ? phase
+    : null;
   const canCorrectInterruptedAttempt = match.status === "abandoned"
     && (match.resolution?.decision === "pending" || match.resolution?.decision === "resume");
   if (!isAdmin || (match.status !== "live" && !canCorrectInterruptedAttempt) || !match.actualStartedAt) return null;
@@ -465,9 +467,9 @@ export function MatchEngineCorrectionSection({
                     <li>At Half Time, Regular Full Time, Extra Time breaks/completion, or a shootout phase, use the normal next-phase controls when the match is ready to progress.</li>
                   </ul>
                 </div>
-                {candidates.length === 0 ? (
+                {phaseOptions.length === 0 ? (
                   <p className={`rounded-lg border px-3 py-2 text-xs ${t.note}`}>
-                    There is no earlier valid phase to roll back to from the current phase. Use the normal Match Phases &amp; Clock controls for forward progression.
+                    There is no earlier phase to show from the current phase. Use the normal Match Phases &amp; Clock controls for forward progression.
                   </p>
                 ) : (
                   <>
@@ -482,16 +484,33 @@ export function MatchEngineCorrectionSection({
                         className={fieldClass("accent")}
                         value={selectedCorrectionPhase ?? ""}
                         disabled={saving || !clockStopped}
-                        onChange={(event) => setPhase(event.target.value ? event.target.value as CorrectablePhase : null)}
+                        onChange={(event) => {
+                          const selected = phaseOptions.find(option => option.phase === event.target.value && option.eligible);
+                          setPhase(selected?.phase ?? null);
+                        }}
                       >
                         <option value="">Choose an earlier phase</option>
-                        {candidates.map((candidate) => (
-                          <option key={candidate} value={candidate}>
-                            {PHASE_LABEL[candidate]}
+                        {phaseOptions.map((option) => (
+                          <option
+                            key={option.phase}
+                            value={option.phase}
+                            disabled={!option.eligible}
+                            title={option.reason ?? undefined}
+                          >
+                            {PHASE_LABEL[option.phase]}{option.eligible ? "" : " — Unavailable"}
                           </option>
                         ))}
                       </select>
                     </label>
+                    {phaseOptions.some(option => !option.eligible) ? (
+                      <ul className="grid gap-1 rounded-lg border border-line bg-glass px-3 py-2 text-xs text-muted">
+                        {phaseOptions.filter(option => !option.eligible).map(option => (
+                          <li key={option.phase}>
+                            <span className="font-semibold text-fg">{PHASE_LABEL[option.phase]}:</span> {option.reason}
+                          </li>
+                        ))}
+                      </ul>
+                    ) : null}
                     <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
                       {reasonField(
                         phaseReason,
