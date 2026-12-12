@@ -1149,7 +1149,7 @@ function SeasonDetailsBody({ seasonId }: { seasonId: string }) {
       <div className="space-y-5">
         {selected ? (
           <>
-<SeasonOverviewSection
+            <SeasonOverviewSection
               selected={selected}
               editable={editable}
               saving={saving}
