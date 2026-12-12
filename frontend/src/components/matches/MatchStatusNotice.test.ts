@@ -123,6 +123,7 @@ test("a live resumed match does not show a redundant resolution notice", () => {
     resolutionHistory: [{ status: "abandoned", reason: "Old weather interruption" }],
   }));
   assert.equal(notice, null);
+});
 
 test("scheduled replay notices describe the archived attempt and fresh 0-0 start", () => {
   const now = getMatchStatusNoticeData(match({
@@ -209,6 +210,16 @@ test("withdrawn Official Result and reopened Void decisions do not leave stale n
   }))?.title, "Continuation Approved");
 });
 
+
+test("a completed penalty shootout winner is shown in the consolidated status notice", () => {
+  const notice = getMatchStatusNoticeData(match({
+    status: "completed",
+    phase: "full_time",
+    penaltyShootout: { homeTeamScore: 4, awayTeamScore: 3, status: "completed" },
+  }), "Home Team");
+  assert.equal(notice?.title, "Penalty Shootout Result");
+  assert.equal(notice?.message, "Home Team won on penalty shootout.");
+});
 
 test("paused notices require a fully stopped clock, not merely a non-running flag", () => {
   const notice = getMatchStatusNoticeData(match({
