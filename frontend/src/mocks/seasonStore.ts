@@ -28,6 +28,10 @@ function compactSeasonDatabase(database: SeasonMockDatabase): SeasonMockDatabase
       logoSnapshot: withoutInlineImage(team.logoSnapshot),
     })),
     news: database.news ?? [],
+    venues: database.venues.map((venue) => ({
+      ...venue,
+      image: withoutInlineImage(venue.image),
+    })),
     awards: database.awards.map((award) => ({
       ...award,
       recipients: award.recipients.map((recipient) => ({
@@ -152,7 +156,12 @@ export function commitSeasonDb(database: SeasonMockDatabase): void {
       throw new Error("Season preview storage is full. Remove a large uploaded image or free browser storage, then try again.");
     }
   }
-  memory = compacted;
+  // Keep temporary data-URL Venue previews in memory for the current browser session;
+  // the compact persisted copy above never stores inline image bytes.
+  memory = {
+    ...compacted,
+    venues: database.venues.map((venue) => ({ ...venue, image: venue.image ?? null })),
+  };
 }
 
 export function resetSeasonPreviewData(): SeasonMockDatabase {
