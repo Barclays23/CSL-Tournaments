@@ -1,5 +1,7 @@
+import { useState, type Dispatch, type SetStateAction, type FormEvent } from "react";
+import { toast } from "sonner";
+import { useConfirm } from "@/contexts/ConfirmContext";
 import { Layers3, Lock, Plus, UserPlus, Users, X } from "lucide-react";
-import type { FormEvent } from "react";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { ErrorState } from "@/components/ui/ErrorState";
@@ -12,6 +14,9 @@ import {
   SeasonDetailsSectionHeader,
   SeasonTeamAvatar,
 } from "@/components/seasons/SeasonDetailsPrimitives";
+import { createSeasonGroup, deleteSeasonGroup, updateSeasonGroup } from "@/services/seasonMatchService";
+import { updateSeasonTeam } from "@/services/seasonService";
+import { errorMessage } from "@/utils/errorHandler";
 import type { Season, SeasonTeam } from "@/types/season.types";
 import type { SeasonGroup, SeasonMatch } from "@/types/seasonMatch.types";
 
@@ -26,61 +31,178 @@ interface SeasonGroupManagementSectionProps {
   selected: Season;
   hasFixtures: boolean;
   preActivation: boolean;
+  saving: boolean;
+  setSaving: Dispatch<SetStateAction<boolean>>;
   seasonGroups: SeasonGroup[];
   registeredTeams: SeasonTeam[];
-  assignableTeams: SeasonTeam[];
-  unassignedTeams: SeasonTeam[];
-  assignedTeamCount: number;
   seasonFixtures: SeasonMatch[];
   groups: GroupQueryState;
-  newGroupName: string;
-  newGroupOrder: number;
-  onNewGroupNameChange: (value: string) => void;
-  onNewGroupOrderChange: (value: number) => void;
-  onCreateGroup: (event: FormEvent<HTMLFormElement>) => void;
-  groupDrafts: Record<string, { groupName: string; displayOrder: number }>;
-  onGroupDraftChange: (groupId: string, draft: { groupName: string; displayOrder: number }) => void;
-  groupsLocked: boolean;
-  saving: boolean;
-  onEditGroup: (group: SeasonGroup) => void;
-  onRemoveGroup: (group: SeasonGroup) => void;
-  onSaveGroup: (group: SeasonGroup) => void;
-  onCancelGroupEdit: (groupId: string) => void;
-  onChangeGroupAssignment: (team: SeasonTeam, groupId: string) => void;
   auctionLotCount: number;
   fixtureCount: number;
+  onRefresh: () => void;
 }
 
 export function SeasonGroupManagementSection({
   selected,
   hasFixtures,
   preActivation,
+  saving,
+  setSaving,
   seasonGroups,
   registeredTeams,
-  assignableTeams,
-  unassignedTeams,
-  assignedTeamCount,
   seasonFixtures,
   groups,
-  newGroupName,
-  newGroupOrder,
-  onNewGroupNameChange,
-  onNewGroupOrderChange,
-  onCreateGroup,
-  groupDrafts,
-  onGroupDraftChange,
-  groupsLocked,
-  saving,
-  onEditGroup,
-  onRemoveGroup,
-  onSaveGroup,
-  onCancelGroupEdit,
-  onChangeGroupAssignment,
   auctionLotCount,
   fixtureCount,
+  onRefresh,
 }: SeasonGroupManagementSectionProps) {
+  const confirm = useConfirm();
   const panel = SEASON_PANEL_CLASS;
-  return (
+  const [newGroupName, setNewGroupName] = useState("");
+  const [newGroupOrder, setNewGroupOrder] = useState(1);
+  const [groupDrafts, setGroupDrafts] = useState<
+    Record<string, { groupName: string; displayOrder: number }>
+  >({});
+  const assignableTeams = registeredTeams.filter((team) => team.status !== "withdrawn");
+  const unassignedTeams = assignableTeams.filter((team) => !team.groupRef);
+  const assignedTeamCount = assignableTeams.length - unassignedTeams.length;
+  const groupsLocked =
+    !preActivation || hasFixtures || selected.groupStageEnabled === false;
+
+  const setNewGroupName = (value: string) => setNewGroupName(value);
+  const setNewGroupOrder = (value: number) => setNewGroupOrder(value);
+  const updateGroupDraft = (
+    groupId: string,
+    draft: { groupName: string; displayOrder: number },
+  ) => setGroupDrafts((current) => ({ ...current, [groupId]: draft }));
+
+  const createGroup = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const groupName = newGroupName.trim().replace(/\\s+/g, " ");
+    if (!groupName) {
+      toast.error("Enter a group name");
+      return;
+    }
+    if (groupName.length > 40) {
+      toast.error("Group name must be 40 characters or fewer");
+      return;
+    }
+    if (!Number.isInteger(newGroupOrder) || newGroupOrder < 0 || newGroupOrder > 1000) {
+      toast.error("Display order must be a whole number between 0 and 1000");
+      return;
+    }
+    if (!registeredTeams.length) {
+      toast.error("Register participating teams before creating groups");
+      return;
+    }
+    if (selected.groupStageEnabled === false) {
+      toast.error("Groups are disabled for this season");
+      return;
+    }
+
+    setSaving(true);
+    try {
+      await createSeasonGroup(selected._id, { groupName, displayOrder: newGroupOrder });
+      toast.success("Group created");
+      setNewGroupName("");
+      setNewGroupOrder(
+        Math.max(newGroupOrder, ...seasonGroups.map((group) => group.displayOrder), 0) + 1,
+      );
+      groups.reload();
+    } catch (error) {
+      toast.error(errorMessage(error));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const editGroup = (group: SeasonGroup) => {
+    setGroupDrafts((current) => ({
+      ...current,
+      [group._id]: { groupName: group.groupName, displayOrder: group.displayOrder },
+    }));
+  };
+
+  const cancelGroupEdit = (groupId: string) => {
+    setGroupDrafts((current) => {
+      const next = { ...current };
+      delete next[groupId];
+      return next;
+    });
+  };
+
+  const saveGroup = async (group: SeasonGroup) => {
+    const draft = groupDrafts[group._id];
+    if (!draft) return;
+    const groupName = draft.groupName.trim().replace(/\\s+/g, " ");
+    if (!groupName) {
+      toast.error("Group name cannot be empty");
+      return;
+    }
+    if (groupName.length > 40) {
+      toast.error("Group name must be 40 characters or fewer");
+      return;
+    }
+    if (!Number.isInteger(draft.displayOrder) || draft.displayOrder < 0 || draft.displayOrder > 1000) {
+      toast.error("Display order must be a whole number between 0 and 1000");
+      return;
+    }
+    const patch: { groupName?: string; displayOrder?: number } = {};
+    if (groupName !== group.groupName) patch.groupName = groupName;
+    if (draft.displayOrder !== group.displayOrder) patch.displayOrder = draft.displayOrder;
+    if (!Object.keys(patch).length) {
+      toast.info("There are no changes to save");
+      return;
+    }
+
+    setSaving(true);
+    try {
+      await updateSeasonGroup(selected._id, group._id, patch);
+      toast.success("Group updated");
+      cancelGroupEdit(group._id);
+      groups.reload();
+    } catch (error) {
+      toast.error(errorMessage(error));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const removeGroup = async (group: SeasonGroup) => {
+    const yes = await confirm({
+      title: "Delete unused group?",
+      description:
+        "A group can be deleted only when no SeasonTeam or fixture references it. No team or match history will be deleted.",
+      confirmLabel: "Delete group",
+      danger: true,
+    });
+    if (!yes) return;
+
+    setSaving(true);
+    try {
+      await deleteSeasonGroup(selected._id, group._id);
+      toast.success("Group deleted");
+      onRefresh();
+    } catch (error) {
+      toast.error(errorMessage(error));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const changeGroupAssignment = async (team: SeasonTeam, groupId: string) => {
+    setSaving(true);
+    try {
+      await updateSeasonTeam(selected._id, team._id, { groupId: groupId || null });
+      toast.success("Group assignment updated");
+      onRefresh();
+    } catch (error) {
+      toast.error(errorMessage(error));
+    } finally {
+      setSaving(false);
+    }
+  };
+
             <div className="grid items-start gap-5 lg:grid-cols-5">
               {/* ───── Season groups ───── */}
               <GlassCard className="p-5 sm:p-6 lg:col-span-3">
@@ -164,7 +286,7 @@ export function SeasonGroupManagementSection({
                 selected.groupStageEnabled !== false ? (
                   <form
                     className="mb-4 grid gap-3 sm:grid-cols-[minmax(0,1fr)_7rem_auto] sm:items-end"
-                    onSubmit={onCreateGroup}
+                    onSubmit={createGroup}
                   >
                     <label
                       className="block text-sm font-medium text-fg"
@@ -178,7 +300,7 @@ export function SeasonGroupManagementSection({
                         maxLength={40}
                         required
                         value={newGroupName}
-                        onChange={(e) => onNewGroupNameChange(e.target.value)}
+                        onChange={(e) => setNewGroupName(e.target.value)}
                       />
                     </label>
                     <label
@@ -195,7 +317,7 @@ export function SeasonGroupManagementSection({
                         step="1"
                         required
                         value={newGroupOrder}
-                        onChange={(e) => onNewGroupOrderChange(Number(e.target.value))}
+                        onChange={(e) => setNewGroupOrder(Number(e.target.value))}
                       />
                     </label>
                     <Button
@@ -314,7 +436,7 @@ export function SeasonGroupManagementSection({
                                     size="sm"
                                     variant="surface"
                                     disabled={saving || groupsLocked}
-                                    onClick={() => onEditGroup(group)}
+                                    onClick={() => editGroup(group)}
                                   >
                                     Edit
                                   </Button>
@@ -323,7 +445,7 @@ export function SeasonGroupManagementSection({
                                     variant="danger"
                                     disabled={saving || Boolean(deleteBlocker)}
                                     title={deleteBlocker || "Delete group"}
-                                    onClick={() => void onRemoveGroup(group)}
+                                    onClick={() => void removeGroup(group)}
                                   >
                                     Delete
                                   </Button>
@@ -339,7 +461,7 @@ export function SeasonGroupManagementSection({
                                     value={draft.groupName}
                                     disabled={saving}
                                     onChange={(e) =>
-                                      onGroupDraftChange(group._id, { ...draft, groupName: e.target.value })
+                                      updateGroupDraft(group._id, { ...draft, groupName: e.target.value })
                                     }
                                   />
                                 </label>
@@ -354,7 +476,7 @@ export function SeasonGroupManagementSection({
                                     value={draft.displayOrder}
                                     disabled={saving}
                                     onChange={(e) =>
-                                      onGroupDraftChange(group._id, { ...draft, displayOrder: Number(e.target.value) })
+                                      updateGroupDraft(group._id, { ...draft, displayOrder: Number(e.target.value) })
                                     }
                                   />
                                 </label>
@@ -362,7 +484,7 @@ export function SeasonGroupManagementSection({
                                   <Button
                                     size="sm"
                                     disabled={saving}
-                                    onClick={() => void onSaveGroup(group)}
+                                    onClick={() => void saveGroup(group)}
                                   >
                                     {saving ? "Saving…" : "Save"}
                                   </Button>
@@ -370,7 +492,7 @@ export function SeasonGroupManagementSection({
                                     size="sm"
                                     variant="surface"
                                     disabled={saving}
-                                    onClick={() => onCancelGroupEdit(group._id)}
+                                    onClick={() => cancelGroupEdit(group._id)}
                                   >
                                     Cancel
                                   </Button>
@@ -438,7 +560,7 @@ export function SeasonGroupManagementSection({
                                             title="Remove from group"
                                             disabled={saving}
                                             onClick={() =>
-                                              void onChangeGroupAssignment(
+                                              void changeGroupAssignment(
                                                 team,
                                                 "",
                                               )
@@ -491,7 +613,7 @@ export function SeasonGroupManagementSection({
                                           group.groupName
                                         }
                                         onClick={() =>
-                                          void onChangeGroupAssignment(
+                                          void changeGroupAssignment(
                                             team,
                                             group._id,
                                           )

@@ -1,3 +1,6 @@
+import { useState, type Dispatch, type SetStateAction } from "react";
+import { toast } from "sonner";
+import { useConfirm } from "@/contexts/ConfirmContext";
 import { Award, Medal, Trophy } from "lucide-react";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
@@ -12,6 +15,8 @@ import {
   SeasonSelectionChip,
   type OptionalAwardType,
 } from "@/components/seasons/SeasonDetailsPrimitives";
+import { createSeasonAward, deleteSeasonAward, updateSeasonAward } from "@/services/seasonAwardService";
+import { errorMessage } from "@/utils/errorHandler";
 import type { AuctionLot, Season, SeasonTeam } from "@/types/season.types";
 import type { SeasonAward, SeasonAwardType } from "@/types/seasonAward.types";
 
@@ -24,44 +29,132 @@ interface AwardsQueryState {
 
 interface SeasonAwardsSectionProps {
   selected: Season;
-  teamHonoursComplete: boolean;
+  saving: boolean;
+  setSaving: Dispatch<SetStateAction<boolean>>;
   awardsQuery: AwardsQueryState;
   seasonAwards: SeasonAward[];
   awardsEditable: boolean;
   registeredTeams: SeasonTeam[];
-  saving: boolean;
-  optionalAwardType: OptionalAwardType;
-  onOptionalAwardTypeChange: (value: OptionalAwardType) => void;
-  soldLots: AuctionLot[];
-  optionalAwardLotIds: string[];
-  onToggleOptionalAwardLot: (lotId: string) => void;
-  onAssignTeamAward: (awardType: Extract<SeasonAwardType, "champions" | "runner_up">, seasonTeamId: string) => void;
-  onAssignOptionalAward: () => void;
-  onRemoveAward: (awardId: string) => void;
+  seasonLots: AuctionLot[];
   awardReadinessBlockers: string[];
   completionBlockers: string[];
+  onClearCompletionBlockers: () => void;
 }
 
 export function SeasonAwardsSection({
   selected,
-  teamHonoursComplete,
+  saving,
+  setSaving,
   awardsQuery,
   seasonAwards,
   awardsEditable,
   registeredTeams,
-  saving,
-  optionalAwardType,
-  onOptionalAwardTypeChange,
-  soldLots,
-  optionalAwardLotIds,
-  onToggleOptionalAwardLot,
-  onAssignTeamAward,
-  onAssignOptionalAward,
-  onRemoveAward,
+  seasonLots,
   awardReadinessBlockers,
   completionBlockers,
+  onClearCompletionBlockers,
 }: SeasonAwardsSectionProps) {
-  return (
+  const confirm = useConfirm();
+  const [optionalAwardType, setOptionalAwardType] = useState<OptionalAwardType>("golden_boot");
+  const [optionalAwardLotIds, setOptionalAwardLotIds] = useState<string[]>([]);
+  const soldLots = seasonLots.filter(
+    (lot) =>
+      lot.auctionStatus === "sold" &&
+      typeof lot.playerRef === "object" &&
+      typeof lot.seasonTeamRef === "object",
+  );
+  const teamHonoursComplete =
+    seasonAwards.some((award) => award.awardType === "champions") &&
+    seasonAwards.some((award) => award.awardType === "runner_up");
+
+  const toggleOptionalAwardLot = (lotId: string) =>
+    setOptionalAwardLotIds((current) =>
+      current.includes(lotId)
+        ? current.filter((id) => id !== lotId)
+        : [...current, lotId],
+    );
+
+  const assignOptionalAward = async () => {
+    if (!optionalAwardLotIds.length) return;
+    const selectedLots = seasonLots.filter((lot) => optionalAwardLotIds.includes(lot._id));
+    if (
+      !selectedLots.length ||
+      selectedLots.some(
+        (lot) =>
+          typeof lot.playerRef !== "object" ||
+          !lot.seasonTeamRef ||
+          typeof lot.seasonTeamRef !== "object",
+      )
+    ) {
+      toast.error("Select sold player lots");
+      return;
+    }
+    const existing = seasonAwards.find((award) => award.awardType === optionalAwardType);
+    const recipients = selectedLots.map((lot) => ({
+      seasonTeamId: (lot.seasonTeamRef as { _id: string })._id,
+      playerId: (lot.playerRef as { _id: string })._id,
+    }));
+    setSaving(true);
+    try {
+      if (existing) {
+        await updateSeasonAward(selected._id, existing._id, { recipients });
+      } else {
+        await createSeasonAward(selected._id, { awardType: optionalAwardType, recipients });
+      }
+      toast.success("Optional award saved");
+      setOptionalAwardLotIds([]);
+      awardsQuery.reload();
+    } catch (error) {
+      toast.error(errorMessage(error));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const assignTeamAward = async (
+    awardType: Extract<SeasonAwardType, "champions" | "runner_up">,
+    seasonTeamId: string,
+  ) => {
+    if (!seasonTeamId) return;
+    setSaving(true);
+    try {
+      const existing = seasonAwards.find((award) => award.awardType === awardType);
+      const body = { awardType, recipients: [{ seasonTeamId }] };
+      if (existing) {
+        await updateSeasonAward(selected._id, existing._id, { recipients: body.recipients });
+      } else {
+        await createSeasonAward(selected._id, body);
+      }
+      toast.success(awardType === "champions" ? "Champion saved" : "Runner-up saved");
+      onClearCompletionBlockers();
+      awardsQuery.reload();
+    } catch (error) {
+      toast.error(errorMessage(error));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const removeAward = async (awardId: string) => {
+    const yes = await confirm({
+      title: "Remove optional award?",
+      description: "This removes the optional award record for this active season.",
+      confirmLabel: "Remove award",
+      danger: true,
+    });
+    if (!yes) return;
+    setSaving(true);
+    try {
+      await deleteSeasonAward(selected._id, awardId);
+      awardsQuery.reload();
+      toast.success("Award removed");
+    } catch (error) {
+      toast.error(errorMessage(error));
+    } finally {
+      setSaving(false);
+    }
+  };
+
             {/* ───── Awards ───── */}
             <GlassCard className="relative overflow-hidden p-5 sm:p-6">
               <div
@@ -155,7 +248,7 @@ export function SeasonAwardsSection({
                                 value={chosen}
                                 disabled={saving}
                                 onChange={(event) =>
-                                  void onAssignTeamAward(type, event.target.value)
+                                  void assignTeamAward(type, event.target.value)
                                 }
                               >
                                 <option value="">
@@ -188,7 +281,7 @@ export function SeasonAwardsSection({
                               className={SEASON_NATIVE_FIELD_CLASS + " mt-1"}
                               value={optionalAwardType}
                               onChange={(event) =>
-                                onOptionalAwardTypeChange(
+                                setOptionalAwardType(
                                   event.target.value as OptionalAwardType,
                                 )
                               }
@@ -215,7 +308,7 @@ export function SeasonAwardsSection({
                                     lot._id,
                                   )}
                                   onClick={() =>
-                                    onToggleOptionalAwardLot(lot._id)
+                                    toggleOptionalAwardLot(lot._id)
                                   }
                                 >
                                   {(lot.playerRef as { name: string }).name} ·{" "}
@@ -244,7 +337,7 @@ export function SeasonAwardsSection({
                           <Button
                             size="sm"
                             disabled={saving || !optionalAwardLotIds.length}
-                            onClick={() => void onAssignOptionalAward()}
+                            onClick={() => void assignOptionalAward()}
                           >
                             {seasonAwards.some(
                               (award) => award.awardType === optionalAwardType,
@@ -289,7 +382,7 @@ export function SeasonAwardsSection({
                                     size="sm"
                                     variant="danger"
                                     disabled={saving}
-                                    onClick={() => void onRemoveAward(award._id)}
+                                    onClick={() => void removeAward(award._id)}
                                   >
                                     Remove
                                   </Button>
