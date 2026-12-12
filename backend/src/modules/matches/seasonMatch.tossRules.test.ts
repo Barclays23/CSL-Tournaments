@@ -88,8 +88,8 @@ test("cancelled and abandoned matches with an existing non-pending resolution ca
   }), tied), false);
 });
 
-test("Toss is rejected for abandoned matches without an explicit pending resolution", () => {
-  assert.equal(isTossDecisionEligible(fixture({ status: "abandoned", resolution: null }), tied), false);
+test("a legacy abandoned knockout match without a resolution record remains eligible for committee Toss", () => {
+  assert.equal(isTossDecisionEligible(fixture({ status: "abandoned", resolution: null }), tied), true);
 });
 
 test("Toss is rejected for an abandoned match with a non-pending resolution", () => {
