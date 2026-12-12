@@ -19,8 +19,8 @@ const CLOCK_KEYS: Record<MatchTimedPeriod, keyof SeasonMatch["clock"]["periodEla
   extra_time_second_half: "extraTimeSecondHalf",
 };
 
-const NEXT_ACTION: Record<MatchTimedPeriod, { title: string; action: string }> = {
-  first_half: { title: "Half Time", action: "End the First Half and move the match to Half Time." },
+const NEXT_ACTION: Record<MatchTimedPeriod, { title: string; nextAction: string }> = {
+  first_half: { title: "Half Time", nextAction: "End the First Half and move the match to Half Time." },
   second_half: { title: "Full Time", action: "End regular time and review the result or configured deciding procedure." },
   extra_time_first_half: { title: "Extra Time Half Time", action: "End the first Extra Time period and start its second half." },
   extra_time_second_half: { title: "Extra Time Full Time", action: "End Extra Time and continue to the configured deciding procedure." },
