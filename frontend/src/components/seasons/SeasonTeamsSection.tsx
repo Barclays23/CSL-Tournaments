@@ -6,6 +6,7 @@ import { Avatar } from "@/components/ui/Avatar";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { ErrorState } from "@/components/ui/ErrorState";
+import { GlassCard } from "@/components/ui/GlassCard";
 import { Input } from "@/components/ui/Input";
 import { Modal } from "@/components/ui/Modal";
 import { Skeleton } from "@/components/ui/Skeleton";
@@ -186,6 +187,8 @@ export function SeasonTeamsSection({
     }
   };
 
+  return (
+    <>
             <GlassCard className="p-5 sm:p-6">
               <SeasonDetailsSectionHeader
                 icon={Users}
@@ -646,7 +649,7 @@ export function SeasonTeamsSection({
                                               (Inactive)
                                             </span>
                                           ) : null}
-                                        </Chip>
+                                        </SeasonSelectionChip>
                                       );
                                     })}
                                     {!teamManagerOptions.length ? (
@@ -843,6 +846,6 @@ export function SeasonTeamsSection({
                 </div>
               </form>
             </Modal>
-
+    </>
   );
 }

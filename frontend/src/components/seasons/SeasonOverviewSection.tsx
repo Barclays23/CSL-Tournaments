@@ -270,6 +270,7 @@ export function SeasonOverviewSection({
     setEditOpen(true);
   };
 
+  return (
     <>
             {/* Hero */}
             <GlassCard className="relative overflow-hidden p-5 sm:p-6">
