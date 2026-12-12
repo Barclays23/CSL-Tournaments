@@ -299,6 +299,7 @@ interface MatchScoreboardProps {
   home: MatchTeamDetails;
   away: MatchTeamDetails;
   adminMode: boolean;
+  autoRefreshEnabled: boolean;
   adminClockAlerts?: boolean;
   serverClockElapsedSeconds?: number;
   serverClockNow?: string;
@@ -330,6 +331,7 @@ export function MatchScoreboard(props: MatchScoreboardProps) {
     home,
     away,
     adminMode,
+    autoRefreshEnabled,
     adminClockAlerts = false,
     serverClockElapsedSeconds,
     serverClockNow,
@@ -592,9 +594,27 @@ export function MatchScoreboard(props: MatchScoreboardProps) {
           <div aria-hidden="true" className="mt-3 h-px bg-linear-to-r from-transparent via-line to-transparent @sm:mt-4" />
 
           {/* Match status is intentionally above the score, independent of clock status. */}
-          <div className="mt-3 flex justify-center @sm:mt-4">
+          <div className="mt-3 flex flex-wrap items-center justify-center gap-2 @sm:mt-4">
             <span className={`inline-flex items-center gap-1.5 rounded-full px-3 py-0.5 text-[11px] font-bold @sm:px-4 @sm:py-1 @sm:text-xs ${STATUS_TONE[match.status]}`}>
               {STATUS_LABEL[match.status]}
+            </span>
+            <span
+              role="status"
+              aria-label={autoRefreshEnabled ? "Automatic scoreboard refresh is enabled" : "Automatic scoreboard refresh is disabled"}
+              title={autoRefreshEnabled
+                ? "The scoreboard refreshes automatically while the match clock is running."
+                : "Automatic refresh is inactive because the match is not in a live timed playing phase."}
+              className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[10px] font-semibold @sm:px-3 @sm:py-1 @sm:text-[11px] ${
+                autoRefreshEnabled
+                  ? "border-success/35 bg-success/10 text-success"
+                  : "border-line bg-surface/70 text-muted"
+              }`}
+            >
+              <span
+                aria-hidden="true"
+                className={`h-1.5 w-1.5 rounded-full ${autoRefreshEnabled ? "bg-success" : "bg-muted"}`}
+              />
+              Auto refresh {autoRefreshEnabled ? "On" : "Off"}
             </span>
           </div>
 
