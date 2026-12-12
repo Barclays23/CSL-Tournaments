@@ -2,6 +2,15 @@ import { createSeasonDatabase, type MockPlayer, type MockSeason, type MockSeason
 import type { Asset } from "@/types/api.types";
 import { createMockObjectId } from "./objectId.js";
 
+type LegacyMockMatchRules = Partial<MockSeason["matchRules"]> & {
+  groupStageDrawAllowed?: boolean;
+  knockoutDrawRequiresShootout?: boolean;
+};
+
+type LegacyMockSeason = Omit<MockSeason, "matchRules"> & {
+  matchRules?: LegacyMockMatchRules;
+};
+
 const DB_KEY = "csl-season-preview-db-v4";
 let memory: SeasonMockDatabase | null = null;
 
@@ -113,7 +122,7 @@ function loadDatabase(): SeasonMockDatabase {
         sponsors: Array.isArray(stored.sponsors) ? stored.sponsors : seeded.sponsors,
         organizers: Array.isArray(stored.organizers) ? stored.organizers : seeded.organizers,
         news: Array.isArray(stored.news) ? stored.news : seeded.news,
-        seasons:Array.isArray(stored.seasons)?stored.seasons.map((season: MockSeason) =>{const legacy=season.matchRules??{};return {...season,homeAndAwayFixtures:season.homeAndAwayFixtures??false,matchRules:{groupStageDrawAllowed:legacy.groupStageDrawAllowed??true,defaultMatchDurationMinutes:legacy.defaultMatchDurationMinutes??30,extraTime:legacy.extraTime??{isAllowedByDefault:false,defaultDurationMinutes:10},penaltyShootout:legacy.penaltyShootout??{isAllowedByDefault:legacy.knockoutDrawRequiresShootout??true},shootoutCountsForMatchScore:false,shootoutCountsForPlayerGoals:false}};}):seeded.seasons,
+        seasons:Array.isArray(stored.seasons)?stored.seasons.map((season: LegacyMockSeason) =>{const legacy=season.matchRules??{};return {...season,homeAndAwayFixtures:season.homeAndAwayFixtures??false,matchRules:{groupStageDrawAllowed:legacy.groupStageDrawAllowed??true,defaultMatchDurationMinutes:legacy.defaultMatchDurationMinutes??30,extraTime:legacy.extraTime??{isAllowedByDefault:false,defaultDurationMinutes:10},penaltyShootout:legacy.penaltyShootout??{isAllowedByDefault:legacy.knockoutDrawRequiresShootout??true},shootoutCountsForMatchScore:false,shootoutCountsForPlayerGoals:false}};}):seeded.seasons,
         seasonTeams: Array.isArray(stored.seasonTeams) ? stored.seasonTeams : seeded.seasonTeams,
         auctionLots: Array.isArray(stored.auctionLots) ? stored.auctionLots : seeded.auctionLots,
         matches: normalizedMatches.map((match: MockSeasonMatch) => {
