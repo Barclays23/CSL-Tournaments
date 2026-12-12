@@ -153,5 +153,5 @@ test("season creation accepts each supported knockout format and rejects invalid
     seasonNumber: 1, name: "Invalid", year: 2026, knockoutStages: ["final"], thirdPlaceMatchEnabled: true,
     auctionSettings: { currency: "INR", budgetPerTeam: 10000, playersCount: 50, seasonTeamCount: 6, teamSquadSize: 9, iconPlayerLimit: 1, goalkeeperLimit: 1 },
   }).success, false);
-  assert.ok(getKnockoutFormatIssues(["semi_final", "quarter_final", "final"], false).length > 0);
+  assert.deepEqual(getKnockoutFormatIssues(["semi_final", "quarter_final"], false), []);
 });

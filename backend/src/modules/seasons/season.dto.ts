@@ -31,6 +31,7 @@ export interface UpdateSeasonDto {
   knockoutStages?: SeasonKnockoutStage[];
   thirdPlaceMatchEnabled?: boolean;
   homeAndAwayFixtures?: boolean;
+  fixtureFormats?: SeasonFixtureFormats;
   auctionSettings?: Partial<SeasonAuctionSettings>;
   pointsRules?: Partial<SeasonPointsRules>;
   standingsTieBreakers?: SeasonTieBreaker[];

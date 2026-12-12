@@ -166,8 +166,6 @@ export interface SeasonMatchCorrectionHistoryDto {
 export interface CreateSeasonMatchDto {
   matchNumber: number;
   roundNumber: number;
-  legNumber?: 1 | 2;
-  tieRef?: string | null;
   stage: SeasonMatchStage;
   groupRef?: string | null;
   kickoffAt: Date;
@@ -347,8 +345,6 @@ export interface SeasonMatchResponseDto {
   seasonRef: string;
   matchNumber: number;
   roundNumber: number;
-  legNumber: 1 | 2;
-  tieRef: string | null;
   stage: SeasonMatchStage;
   groupRef: string | null;
   kickoffAt: string;

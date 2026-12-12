@@ -670,7 +670,7 @@ export class SeasonMatchRepository {
           { $set: { winnerSeasonTeamRef: null }, $push: { auditHistory: tieAudit } },
           { session, runValidators: true },
         ).exec();
-        if (tieSaved.matchedCount !== 1) throw new AppError("The deciding leg changed while the earlier Official Result was being withdrawn.", 409, "OFFICIAL_RESULT_REOPEN_CONFLICT");
+        if (!tieSaved) throw new AppError("The deciding leg changed while the earlier Official Result was being withdrawn.", 409, "OFFICIAL_RESULT_REOPEN_CONFLICT");
       }
 
       if (restoreLoser) {

@@ -1071,7 +1071,7 @@ export class SeasonMatchService implements ISeasonMatchService {
       awayId = input.awaySeasonTeamRef;
     const fixtureFormats = getSeasonFixtureFormats(season.fixtureFormats, season.homeAndAwayFixtures ?? false);
     const fixtureFormat = getFixtureLegFormat(input.stage, fixtureFormats);
-    const legNumber = input.legNumber ?? 1;
+    const legNumber = (input.legNumber ?? 1) as 1 | 2;
     if (fixtureFormat === "single_leg" && (legNumber !== 1 || input.tieRef)) throw new AppError("Single-leg fixtures cannot have a second leg or tie reference.", 422, "FIXTURE_LEG_FORMAT_INVALID");
     if (fixtureFormat === "two_leg" && legNumber === 2 && !input.tieRef) throw new AppError("Select the existing first-leg tie when creating the second leg.", 422, "FIXTURE_TIE_REQUIRED");
     let tieRef: Types.ObjectId | null = null;
@@ -1213,7 +1213,7 @@ export class SeasonMatchService implements ISeasonMatchService {
       ? (existing.groupRef ? String(existing.groupRef) : null)
       : input.groupRef;
     const roundNumber = input.roundNumber ?? existing.roundNumber;
-    const legNumber = input.legNumber ?? existing.legNumber ?? 1;
+    const legNumber = (input.legNumber ?? existing.legNumber ?? 1) as 1 | 2;
     const tieRefValue = input.tieRef === undefined ? (existing.tieRef ? String(existing.tieRef) : null) : input.tieRef;
     const fixtureFormats = getSeasonFixtureFormats(season.fixtureFormats, season.homeAndAwayFixtures ?? false);
     const fixtureFormat = getFixtureLegFormat(stage, fixtureFormats);
@@ -1257,7 +1257,7 @@ export class SeasonMatchService implements ISeasonMatchService {
     const data: Partial<SeasonMatchFields> = {};
     if (input.matchNumber !== undefined) data.matchNumber = input.matchNumber;
     if (input.roundNumber !== undefined) data.roundNumber = input.roundNumber;
-    if (input.legNumber !== undefined) data.legNumber = input.legNumber;
+    if (input.legNumber !== undefined) data.legNumber = input.legNumber as 1 | 2;
     if (input.tieRef !== undefined) data.tieRef = input.tieRef ? new Types.ObjectId(input.tieRef) : null;
     if (input.stage !== undefined) data.stage = input.stage;
     if (input.groupRef !== undefined) data.groupRef = stage === "group" && groupId ? new Types.ObjectId(groupId) : null;
@@ -1856,12 +1856,11 @@ export class SeasonMatchService implements ISeasonMatchService {
       );
     if (issue === "PAIR_FIXTURE_LIMIT")
       throw new AppError(
-        "A team pair can have at most two fixtures in a home-and-away season",
+        "A two-legged stage can contain only one first leg and one second leg",
         409,
         issue,
       );
     if (issue === "DUPLICATE_LEG" || issue === "LEG_ORDER_INVALID" || issue === "LEG_ORIENTATION_INVALID") throw new AppError("Two-legged fixtures require a first leg followed by one reversed second leg in a different round.", 409, issue);
-    if (issue === "PAIR_FIXTURE_LIMIT") throw new AppError("A two-legged tie can contain only one first leg and one second leg.", 409, issue);
     if (issue === "DUPLICATE_HOME_AWAY_ORIENTATION")
       throw new AppError(
         "This home/away orientation already exists. The return fixture must reverse the home and away teams.",
