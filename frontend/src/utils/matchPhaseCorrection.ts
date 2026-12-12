@@ -163,18 +163,6 @@ export function getMatchPhaseCorrectionOptions(
     .filter((candidate) => PHASE_CORRECTION_ORDER[candidate] < currentOrder)
     .map((candidate) => {
       const targetPeriodIndex = lastPeriodIndexByPhase[candidate];
-      const laterElapsedPeriodIndex = elapsedByPeriod.findIndex(
-        (seconds, index) => index > targetPeriodIndex && seconds > 0,
-      );
-      if (laterElapsedPeriodIndex >= 0) {
-        const laterPeriod = timedPeriods[laterElapsedPeriodIndex];
-        return {
-          phase: candidate,
-          eligible: false,
-          reason: `Cannot roll back before ${PHASE_LABEL[laterPeriod]} because that period already has recorded elapsed time.`,
-        };
-      }
-
       const laterEvent = [...match.goals, ...(match.cards ?? [])].find(
         (event) =>
           event.period != null &&
@@ -184,7 +172,7 @@ export function getMatchPhaseCorrectionOptions(
         return {
           phase: candidate,
           eligible: false,
-          reason: `Cannot roll back before ${PHASE_LABEL[laterEvent.period!]} while an event remains recorded in that period.`,
+          reason: `Cannot roll back before ${PHASE_LABEL[laterEvent.period!]} because an event is still recorded in that period. Delete or correct the event first.`,
         };
       }
 
