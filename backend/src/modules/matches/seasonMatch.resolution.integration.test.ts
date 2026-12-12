@@ -830,3 +830,79 @@ test("Match resolution rejects a reason longer than 200 characters before attemp
   assert.equal(h.document().status, "abandoned");
   assert.equal(h.document().replayHistory?.length, 0);
 });
+
+
+test("match interruption endpoints reject running clocks, breaks and full-time deciding periods", async () => {
+  const running = interruptedMatch("final");
+  running.status = "live";
+  running.phase = "second_half";
+  running.clock = { ...running.clock, isRunning: true, clockStartedAt: new Date() };
+  const runningHarness = harness(running, false);
+  await expectError(
+    () => runningHarness.service.changeStatus(id.match, { action: "abandon", reason: "Unsafe conditions" }, id.admin),
+    "MATCH_CLOCK_MUST_BE_STOPPED",
+  );
+  assert.equal(runningHarness.writes.length, 0);
+
+  for (const phase of ["half_time", "extra_time_half_time", "extra_time_completed", "penalty_shootout", "penalty_shootout_completed"] as const) {
+    const paused = interruptedMatch("final");
+    paused.status = "live";
+    paused.phase = phase;
+    paused.tieBreakingRules = { extraTime: { isAllowed: true, durationMinutes: 10 }, penaltyShootout: { isAllowed: true } };
+    paused.auditHistory = [{
+      action: "pause_clock", actor: new Types.ObjectId(id.admin), timestamp: new Date(),
+      previousValue: {} as never, newValue: {} as never, reason: "Stop during break",
+    }];
+    const h = harness(paused, false);
+    await expectError(
+      () => h.service.changeStatus(id.match, { action: "postpone", reason: "Delay fixture" }, id.admin),
+      "MATCH_PHASE_NOT_PLAYING",
+    );
+    assert.equal(h.writes.length, 0);
+  }
+
+  const deciding = interruptedMatch("final");
+  deciding.status = "live";
+  deciding.phase = "regular_full_time";
+  deciding.tieBreakingRules = { extraTime: { isAllowed: true, durationMinutes: 10 }, penaltyShootout: { isAllowed: true } };
+  deciding.auditHistory = [{
+    action: "pause_clock", actor: new Types.ObjectId(id.admin), timestamp: new Date(),
+    previousValue: {} as never, newValue: {} as never, reason: "Full-time whistle",
+  }];
+  const decidingHarness = harness(deciding, false);
+  await expectError(
+    () => decidingHarness.service.changeStatus(id.match, { action: "abandon", reason: "Interrupt match" }, id.admin),
+    "MATCH_DECIDING_PROCESS_PENDING",
+  );
+  assert.equal(decidingHarness.writes.length, 0);
+});
+
+test("backend accepts interruption actions during a genuine audited in-play pause", async () => {
+  const paused = interruptedMatch("final");
+  paused.status = "live";
+  paused.phase = "second_half";
+  paused.auditHistory = [{
+    action: "pause_clock", actor: new Types.ObjectId(id.admin), timestamp: new Date(),
+    previousValue: {} as never, newValue: {} as never, reason: "Player injury",
+  }];
+  const h = harness(paused, false);
+  const saved = await h.service.changeStatus(id.match, {
+    action: "abandon", reason: "Medical interruption",
+  }, id.admin);
+  assert.equal(saved.status, "abandoned");
+  assert.equal(saved.resolution?.decision, "pending");
+  assert.equal(saved.clock.isRunning, false);
+  assert.equal(h.writes.length, 1);
+});
+
+test("scheduled not-started matches can still be postponed through the backend", async () => {
+  const scheduled = interruptedMatch("group");
+  scheduled.status = "scheduled";
+  scheduled.actualStartedAt = null;
+  scheduled.phase = null;
+  const h = harness(scheduled, true);
+  const saved = await h.service.changeStatus(id.match, {
+    action: "postpone", reason: "Venue unavailable",
+  }, id.admin);
+  assert.equal(saved.status, "postponed");
+});

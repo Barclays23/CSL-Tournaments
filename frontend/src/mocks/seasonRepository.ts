@@ -40,6 +40,7 @@ import type { SeasonAward, SeasonAwardInput } from "@/types/seasonAward.types";
 import { ApiError } from "../utils/errorHandler.js";
 import { getMockAuctionSetupBlockers } from "./auctionCompletionRules.js";
 import { getMockMatchResolutionEligibility } from "./matchResolutionEligibility.js";
+import { getMatchInterruptionActions } from "../utils/matchInterruptionRules.js";
 import { createMockObjectId } from "./objectId.js";
 import {
   assertMockPhaseCorrectionAllowed,
@@ -80,6 +81,30 @@ import {
 
 const newId = () => createMockObjectId();
 const now = () => new Date().toISOString();
+
+function assertMockMatchInterruptionAllowed(
+  match: MockSeasonMatch,
+  action: "postpone" | "abandon",
+): void {
+  const actions = getMatchInterruptionActions(match as unknown as SeasonMatch);
+  if (action === "postpone" ? actions.canPostpone : actions.canAbandon) return;
+
+  if (action === "postpone" && match.status !== "live" && !(match.status === "scheduled" && !match.actualStartedAt)) {
+    fail(409, "Only a not-started Scheduled match or a genuinely paused Live match can be postponed.", "MATCH_POSTPONE_NOT_ALLOWED");
+  }
+  if (action === "abandon" && ((match.status !== "live" && match.status !== "postponed") || !match.actualStartedAt)) {
+    fail(409, "A started Match may be abandoned only while Live or Postponed.", "MATCH_ABANDON_NOT_ALLOWED");
+  }
+  if (!["first_half", "second_half", "extra_time_first_half", "extra_time_second_half"].includes(match.phase ?? "")) {
+    fail(409, "Postpone and Abandon are available only during timed playing periods, not during breaks, full-time decisions or shootouts.", "MATCH_PHASE_NOT_PLAYING");
+  }
+  if (match.clock.isRunning || match.clock.clockStartedAt) {
+    fail(409, "Pause the running match clock before taking an interruption action.", "MATCH_CLOCK_MUST_BE_STOPPED");
+  }
+  fail(409, "The stopped clock is not a recorded in-play pause. Only a genuine in-play interruption can be postponed or abandoned.", "MATCH_IN_PLAY_PAUSE_REQUIRED");
+}
+
+
 const ok = <T>(message: string, data: T): ApiResponse<T> => ({
   success: true,
   message,
@@ -2118,21 +2143,7 @@ export const seasonPreviewRepository = {
         );
       match.status = "live";
     } else if (action.action === "postpone") {
-      if (match.status !== "scheduled" && match.status !== "live")
-        fail(
-          409,
-          "Only Scheduled or Live matches can be postponed.",
-          "MATCH_POSTPONE_NOT_ALLOWED",
-        );
-      if (
-        match.status === "live" &&
-        (match.clock.isRunning || match.clock.clockStartedAt)
-      )
-        fail(
-          409,
-          "Pause the Match clock before postponing a Live Match.",
-          "MATCH_CLOCK_MUST_BE_STOPPED",
-        );
+      assertMockMatchInterruptionAllowed(match, "postpone");
       match.status = "postponed";
     } else if (action.action === "cancel") {
       if (
@@ -2153,23 +2164,12 @@ export const seasonPreviewRepository = {
         decidedAt: timestamp,
       });
     } else {
-      if (
-        (match.status !== "live" && match.status !== "postponed") ||
-        !match.actualStartedAt
-      )
-        fail(
-          409,
-          "A started Match may be abandoned only while Live or Postponed.",
-          "MATCH_ABANDON_NOT_ALLOWED",
-        );
-      if (match.clock.isRunning)
-        match.clock = stopMockMatchClock(match, fail, new Date(timestamp));
-      else
-        match.clock = {
-          ...match.clock,
-          isRunning: false,
-          clockStartedAt: null,
-        };
+      assertMockMatchInterruptionAllowed(match, "abandon");
+      match.clock = {
+        ...match.clock,
+        isRunning: false,
+        clockStartedAt: null,
+      };
       match.status = "abandoned";
       match.resolution = { decision: "pending", reason: reason!, decidedAt: null, decidedBy: null, officialResult: null, scheduledAt: null };
       match.resolutionHistory ??= [];
@@ -2521,22 +2521,24 @@ export const seasonPreviewRepository = {
         fail(409, "Only a Cancelled match that never kicked off can be rescheduled.", "MATCH_RESCHEDULE_NOT_ALLOWED");
       if (input.decision !== "reschedule" && (match.status !== "abandoned" || !match.actualStartedAt))
         fail(409, "Resume and Replay decisions require an Abandoned match that has kicked off.", input.decision === "resume" ? "MATCH_RESUME_NOT_ALLOWED" : "MATCH_REPLAY_NOT_ALLOWED");
-      const kickoffAt = new Date(input.kickoffAt);
-      mockValidateResolutionKickoff(season, kickoffAt);
+      const kickoffAt = input.kickoffAt ? new Date(input.kickoffAt) : null;
+      if (input.decision === "reschedule" && !kickoffAt)
+        fail(422, "A new scheduled kickoff date and time are required when rescheduling.", "RESCHEDULE_KICKOFF_REQUIRED");
+      if (kickoffAt) mockValidateResolutionKickoff(season, kickoffAt);
       const venue = mockResolutionVenue(db, match, input.venueRef);
       if (input.decision === "resume") {
-        match.kickoffAt = kickoffAt.toISOString();
+        if (kickoffAt) match.kickoffAt = kickoffAt.toISOString();
         match.venueRef = venue._id;
         match.venue = venue.name;
-        match.resolution = { ...base, scheduledAt: kickoffAt.toISOString() };
+        match.resolution = { ...base, scheduledAt: kickoffAt?.toISOString() ?? null };
       } else if (input.decision === "reschedule") {
         const fromStatus = match.status;
         const previousKickoff = match.kickoffAt;
         match.status = "scheduled";
-        match.kickoffAt = kickoffAt.toISOString();
+        match.kickoffAt = kickoffAt!.toISOString();
         match.venueRef = venue._id;
         match.venue = venue.name;
-        match.resolution = { ...base, scheduledAt: kickoffAt.toISOString() };
+        match.resolution = { ...base, scheduledAt: kickoffAt!.toISOString() };
         match.statusHistory ??= [];
         const actor = readSession()?._id;
         if (!actor) fail(401, "An authenticated administrator is required to change Match status.", "UNAUTHENTICATED");
@@ -2563,7 +2565,7 @@ export const seasonPreviewRepository = {
         });
         const fromStatus = match.status;
         match.status = "scheduled";
-        match.kickoffAt = kickoffAt.toISOString();
+        if (kickoffAt) match.kickoffAt = kickoffAt.toISOString();
         match.venueRef = venue._id;
         match.venue = venue.name;
         match.actualStartedAt = null;
@@ -2573,7 +2575,7 @@ export const seasonPreviewRepository = {
         match.cards = [];
         match.penaltyShootout = null;
         match.winnerSeasonTeamRef = null;
-        match.resolution = { ...base, scheduledAt: kickoffAt.toISOString() };
+        match.resolution = { ...base, scheduledAt: kickoffAt?.toISOString() ?? null };
         appendMockStatusHistory(match, fromStatus, "scheduled", reason, timestamp, match.kickoffAt);
       }
     }
@@ -2591,10 +2593,10 @@ export const seasonPreviewRepository = {
     const match = db.matches.find(item => item._id === matchId && item.seasonRef === seasonId);
     if (!match) return fail(404, "Season fixture not found", "MATCH_NOT_FOUND");
     assertMockGroupStageOpen(db, match);
-    if (match.status !== "abandoned" || match.resolution?.decision !== "resume" || !match.resolution.scheduledAt)
+    if (match.status !== "abandoned" || match.resolution?.decision !== "resume")
       fail(409, "Only an Abandoned Match with an approved continuation can be resumed.", "MATCH_CONTINUATION_NOT_APPROVED");
-    const scheduledAt = new Date(match.resolution.scheduledAt);
-    if (scheduledAt.getTime() > Date.now())
+    const scheduledAt = match.resolution.scheduledAt ? new Date(match.resolution.scheduledAt) : null;
+    if (scheduledAt && scheduledAt.getTime() > Date.now())
       fail(409, "The approved continuation kickoff time has not arrived yet.", "MATCH_CONTINUATION_NOT_DUE");
     const timedPeriod = match.phase ? mockTimedPeriodForPhase(match.phase) : null;
     const breakPhase = match.phase === "half_time" || match.phase === "extra_time_half_time";

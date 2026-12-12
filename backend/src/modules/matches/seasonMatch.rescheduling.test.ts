@@ -376,11 +376,25 @@ test("Scheduled matches can be postponed with a reason and preserve the original
   );
 });
 
-test("Live matches can be postponed with a reason and preserve the scheduled kickoff", async () => {
+test("genuinely paused Live matches can be postponed with a reason and preserve the scheduled kickoff", async () => {
   const harness = makeHarness(
     createMatch({
       status: "live",
       actualStartedAt: new Date("2026-12-10T14:00:00.000Z"),
+      phase: "first_half",
+      clock: {
+        isRunning: false,
+        clockStartedAt: null,
+        periodElapsedSecondsByPeriod: { firstHalf: 300, secondHalf: 0, extraTimeFirstHalf: 0, extraTimeSecondHalf: 0 },
+      },
+      auditHistory: [{
+        action: "pause_clock",
+        actor: new Types.ObjectId(actorId),
+        timestamp: new Date("2026-12-10T14:05:00.000Z"),
+        previousValue: {},
+        newValue: {},
+        reason: "Unsafe weather conditions",
+      }],
     }),
   );
 
@@ -686,4 +700,100 @@ test("abandoned-match replay accepts a past kickoff inside the season period", a
 
   assert.equal(harness.document().status, "scheduled");
   assert.equal(harness.document().kickoffAt.getTime(), kickoffAt.getTime());
+});
+
+
+test("immediate continuation preserves the current kickoff, venue and saved match state", async () => {
+  const startedAt = new Date("2026-12-10T14:00:00.000Z");
+  const goal = {
+    _id: new Types.ObjectId(),
+    scoringSeasonTeamRef: new Types.ObjectId(homeId),
+    scorerPlayerRef: new Types.ObjectId(actorId),
+    playerSeasonTeamRef: new Types.ObjectId(homeId),
+    goalType: "normal" as const,
+    period: "first_half" as const,
+    minute: 12,
+    addedMinutes: 0,
+    createdAt: new Date("2026-12-10T14:12:00.000Z"),
+  };
+  const abandoned = createMatch({
+    stage: "final", groupRef: null, status: "abandoned",
+    actualStartedAt: startedAt, phase: "first_half", goals: [goal],
+    clock: {
+      isRunning: false, clockStartedAt: null,
+      periodElapsedSecondsByPeriod: { firstHalf: 17 * 60, secondHalf: 0, extraTimeFirstHalf: 0, extraTimeSecondHalf: 0 },
+    },
+    resolution: { decision: "pending", reason: "Weather", decidedAt: null, decidedBy: null, officialResult: null, scheduledAt: null },
+  });
+  const harness = makeHarness(abandoned, { isGroupStageCompleted: true });
+  await harness.service.resolveMatch(matchId, {
+    decision: "resume", reason: "Continue immediately",
+  }, actorId);
+
+  assert.equal(harness.document().status, "abandoned");
+  assert.equal(harness.document().kickoffAt.getTime(), originalKickoffAt.getTime());
+  assert.equal(String(harness.document().venueRef), venueId);
+  assert.equal(harness.document().resolution?.scheduledAt, null);
+  assert.equal(harness.document().actualStartedAt?.getTime(), startedAt.getTime());
+  assert.equal(harness.document().phase, "first_half");
+  assert.equal(harness.document().clock.periodElapsedSecondsByPeriod.firstHalf, 17 * 60);
+  assert.equal(harness.document().goals.length, 1);
+  assert.equal(harness.document().goals[0]?._id, goal._id);
+
+  const resumed = await harness.service.resumeResolvedMatch(matchId, actorId);
+  assert.equal(harness.document().status, "live");
+  assert.equal(harness.document().phase, "first_half");
+  assert.equal(harness.document().clock.periodElapsedSecondsByPeriod.firstHalf, 17 * 60);
+  assert.equal(harness.document().clock.isRunning, true);
+  assert.equal(resumed.goals.length, 1);
+});
+
+test("immediate replay archives the prior attempt and reuses the existing kickoff and venue", async () => {
+  const startedAt = new Date("2026-12-10T14:00:00.000Z");
+  const firstGoal = {
+    _id: new Types.ObjectId(),
+    scoringSeasonTeamRef: new Types.ObjectId(homeId),
+    scorerPlayerRef: new Types.ObjectId(actorId),
+    playerSeasonTeamRef: new Types.ObjectId(homeId),
+    goalType: "normal" as const,
+    period: "first_half" as const,
+    minute: 12,
+    addedMinutes: 0,
+    createdAt: new Date("2026-12-10T14:12:00.000Z"),
+  };
+  const abandoned = createMatch({
+    stage: "final", groupRef: null, status: "abandoned",
+    actualStartedAt: startedAt, phase: "first_half", goals: [firstGoal],
+    clock: {
+      isRunning: false, clockStartedAt: null,
+      periodElapsedSecondsByPeriod: { firstHalf: 17 * 60, secondHalf: 0, extraTimeFirstHalf: 0, extraTimeSecondHalf: 0 },
+    },
+    resolution: { decision: "pending", reason: "Weather", decidedAt: null, decidedBy: null, officialResult: null, scheduledAt: null },
+  });
+  const harness = makeHarness(abandoned, { isGroupStageCompleted: true });
+  const response = await harness.service.resolveMatch(matchId, {
+    decision: "replay", reason: "Replay immediately",
+  }, actorId);
+
+  assert.equal(harness.document().status, "scheduled");
+  assert.equal(harness.document().kickoffAt.getTime(), originalKickoffAt.getTime());
+  assert.equal(String(harness.document().venueRef), venueId);
+  assert.equal(harness.document().resolution?.scheduledAt, null);
+  assert.equal(harness.document().actualStartedAt, null);
+  assert.equal(harness.document().phase, null);
+  assert.deepEqual(harness.document().clock.periodElapsedSecondsByPeriod, {
+    firstHalf: 0, secondHalf: 0, extraTimeFirstHalf: 0, extraTimeSecondHalf: 0,
+  });
+  assert.equal(harness.document().goals.length, 0);
+  assert.equal(harness.document().replayHistory?.length, 1);
+  assert.equal(harness.document().replayHistory?.[0]?.homeScore, 1);
+  assert.equal(harness.document().replayHistory?.[0]?.goals.length, 1);
+  assert.equal(response.replayHistory.length, 1);
+});
+
+test("reschedule continues to require an explicit new kickoff", async () => {
+  const { resolveSeasonMatchSchema } = await import("./seasonMatch.schema.js");
+  assert.equal(resolveSeasonMatchSchema.safeParse({ decision: "reschedule", reason: "New schedule" }).success, false);
+  assert.equal(resolveSeasonMatchSchema.safeParse({ decision: "resume", reason: "Continue now" }).success, true);
+  assert.equal(resolveSeasonMatchSchema.safeParse({ decision: "replay", reason: "Replay now" }).success, true);
 });

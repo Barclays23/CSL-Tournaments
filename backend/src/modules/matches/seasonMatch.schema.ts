@@ -229,8 +229,8 @@ export const reopenVoidedMatchSchema = reopenOfficialResultSchema;
 
 export const resolveSeasonMatchSchema = z.discriminatedUnion("decision", [
   z.object({ decision: z.literal("reschedule"), kickoffAt: z.coerce.date(), venueRef: objectId.optional(), reason: z.string().trim().min(3).max(200) }).strict(),
-  z.object({ decision: z.literal("resume"), kickoffAt: z.coerce.date(), venueRef: objectId.optional(), reason: z.string().trim().min(3).max(200) }).strict(),
-  z.object({ decision: z.literal("replay"), kickoffAt: z.coerce.date(), venueRef: objectId.optional(), reason: z.string().trim().min(3).max(200) }).strict(),
+  z.object({ decision: z.literal("resume"), kickoffAt: z.coerce.date().optional(), venueRef: objectId.optional(), reason: z.string().trim().min(3).max(200) }).strict(),
+  z.object({ decision: z.literal("replay"), kickoffAt: z.coerce.date().optional(), venueRef: objectId.optional(), reason: z.string().trim().min(3).max(200) }).strict(),
   z.object({ decision: z.literal("official_result"), reason: z.string().trim().min(3).max(200), homeAdjustment: z.number().int().min(0).max(Number.MAX_SAFE_INTEGER).default(0), awayAdjustment: z.number().int().min(0).max(Number.MAX_SAFE_INTEGER).default(0) }).strict(),
   z.object({ decision: z.literal("void"), reason: z.string().trim().min(3).max(200) }).strict(),
 ]);

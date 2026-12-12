@@ -10,6 +10,7 @@ import {
 import { getKnockoutLoserToEliminate, knockoutEliminationReason } from "./seasonMatch.eliminationRules.js";
 import { getTossDecisionEligibility } from "./seasonMatch.tossRules.js";
 import { getMatchResolutionEligibility } from "./seasonMatch.resolutionRules.js";
+import { assertMatchInterruptionAllowed } from "./seasonMatch.interruptionRules.js";
 import {
   isKickoffWithinSeasonDateWindow,
 } from "../seasons/season.rules.js";
@@ -484,9 +485,8 @@ export class SeasonMatchService implements ISeasonMatchService {
     }
 
     if (input.action === "postpone") {
+      assertMatchInterruptionAllowed(match, "postpone", this.score(match));
       assertMatchStatusTransition(match.status, "postponed");
-      if (match.status !== "scheduled" && match.status !== "live") throw new AppError("Only Scheduled or Live matches can be postponed.", 409, "MATCH_POSTPONE_NOT_ALLOWED");
-      if (match.status === "live" && (match.clock.isRunning || match.clock.clockStartedAt)) throw new AppError("Pause the Match clock before postponing a Live Match.", 409, "MATCH_CLOCK_MUST_BE_STOPPED");
       return this.persistOperation(match, { status: "postponed" }, "status_change", actor, reason);
     }
 
@@ -499,8 +499,8 @@ export class SeasonMatchService implements ISeasonMatchService {
     }
 
     if (input.action === "abandon") {
+      assertMatchInterruptionAllowed(match, "abandon", this.score(match));
       assertMatchStatusTransition(match.status, "abandoned");
-      if ((match.status !== "live" && match.status !== "postponed") || !match.actualStartedAt) throw new AppError("A started Match may be abandoned only while Live or Postponed.", 409, "MATCH_ABANDON_NOT_ALLOWED");
       const clock = match.clock.isRunning ? stopTimedPeriodClock(match, new Date()) : { ...match.clock, isRunning: false, clockStartedAt: null };
       const decidedAt = new Date();
       const resolutionHistory = [...(match.resolutionHistory ?? []), { status: "abandoned" as const, reason: reason!, decidedAt }];
@@ -745,6 +745,7 @@ export class SeasonMatchService implements ISeasonMatchService {
       if (match.status !== "cancelled" || match.actualStartedAt) {
         throw new AppError("Only a Cancelled match that never kicked off can be rescheduled.", 409, "MATCH_RESCHEDULE_NOT_ALLOWED");
       }
+      if (!input.kickoffAt) throw new AppError("A new scheduled kickoff date and time are required when rescheduling.", 422, "RESCHEDULE_KICKOFF_REQUIRED");
       const season = await this._seasonMatchRepo.findSeason(String(match.seasonRef));
       if (!season) throw new AppError("Season not found.", 404, "SEASON_NOT_FOUND");
       this.assertKickoffWithinSeason(season, input.kickoffAt);
@@ -759,22 +760,22 @@ export class SeasonMatchService implements ISeasonMatchService {
       if (match.status !== "abandoned" || !match.actualStartedAt) throw new AppError("Only an Abandoned match that has kicked off can be continued.", 409, "MATCH_RESUME_NOT_ALLOWED");
       const season = await this._seasonMatchRepo.findSeason(String(match.seasonRef));
       if (!season) throw new AppError("Season not found.", 404, "SEASON_NOT_FOUND");
-      this.assertKickoffWithinSeason(season, input.kickoffAt);
+      if (input.kickoffAt) this.assertKickoffWithinSeason(season, input.kickoffAt);
       const venue = await this._seasonMatchRepo.findVenue(input.venueRef ? input.venueRef : String(match.venueRef));
-      if (!venue || venue.status !== "active") throw new AppError("Choose an active venue for the continuation.", 422, "INVALID_VENUE");
+      if (!venue || venue.status !== "active") throw new AppError("Choose an active venue for the continuation or keep its existing active venue.", 422, "INVALID_VENUE");
       return this.persistOperation(match, {
-        kickoffAt: input.kickoffAt,
+        ...(input.kickoffAt ? { kickoffAt: input.kickoffAt } : {}),
         venueRef: new Types.ObjectId(venue._id),
-        resolution: { ...baseResolution, scheduledAt: input.kickoffAt },
+        resolution: { ...baseResolution, scheduledAt: input.kickoffAt ?? null },
       }, "status_change", actor, reason);
     }
     if (input.decision === "replay") {
       if (match.status !== "abandoned" || !match.actualStartedAt) throw new AppError("Only an Abandoned match can be replayed.", 409, "MATCH_REPLAY_NOT_ALLOWED");
       const season = await this._seasonMatchRepo.findSeason(String(match.seasonRef));
       if (!season) throw new AppError("Season not found.", 404, "SEASON_NOT_FOUND");
-      this.assertKickoffWithinSeason(season, input.kickoffAt);
+      if (input.kickoffAt) this.assertKickoffWithinSeason(season, input.kickoffAt);
       const venue = await this._seasonMatchRepo.findVenue(input.venueRef ? input.venueRef : String(match.venueRef));
-      if (!venue || venue.status !== "active") throw new AppError("Choose an active venue for the replay.", 422, "INVALID_VENUE");
+      if (!venue || venue.status !== "active") throw new AppError("Choose an active venue for the replay or keep its existing active venue.", 422, "INVALID_VENUE");
       const homeScore = match.goals.filter(g => String(g.scoringSeasonTeamRef) === String(match.homeSeasonTeamRef)).length;
       const awayScore = match.goals.filter(g => String(g.scoringSeasonTeamRef) === String(match.awaySeasonTeamRef)).length;
       const replayHistory = [...(match.replayHistory ?? []), {
@@ -783,9 +784,11 @@ export class SeasonMatchService implements ISeasonMatchService {
       }];
       const clock = { isRunning: false, clockStartedAt: null, periodElapsedSecondsByPeriod: { firstHalf: 0, secondHalf: 0, extraTimeFirstHalf: 0, extraTimeSecondHalf: 0 } };
       return this.persistOperation(match, {
-        status: "scheduled", kickoffAt: input.kickoffAt, venueRef: new Types.ObjectId(venue._id),
+        status: "scheduled",
+        ...(input.kickoffAt ? { kickoffAt: input.kickoffAt } : {}),
+        venueRef: new Types.ObjectId(venue._id),
         actualStartedAt: null, phase: null, clock, goals: [], cards: [], penaltyShootout: null, winnerSeasonTeamRef: null,
-        replayHistory, resolution: { ...baseResolution, scheduledAt: input.kickoffAt },
+        replayHistory, resolution: { ...baseResolution, scheduledAt: input.kickoffAt ?? null },
       }, "status_change", actor, reason, false, true);
     }
     throw new AppError("Unsupported committee decision.", 422, "INVALID_MATCH_RESOLUTION");
@@ -797,10 +800,10 @@ export class SeasonMatchService implements ISeasonMatchService {
     const seasonForLock = await this._seasonMatchRepo.findSeason(String(match.seasonRef));
     if (!seasonForLock) throw new AppError("Season not found.", 404, "SEASON_NOT_FOUND");
     this.assertGroupStageFixtureState(seasonForLock, match.stage);
-    if (match.status !== "abandoned" || match.resolution?.decision !== "resume" || !match.resolution.scheduledAt) {
+    if (match.status !== "abandoned" || match.resolution?.decision !== "resume") {
       throw new AppError("Only an Abandoned Match with an approved continuation can be resumed.", 409, "MATCH_CONTINUATION_NOT_APPROVED");
     }
-    if (match.resolution.scheduledAt.getTime() > Date.now()) {
+    if (match.resolution.scheduledAt && match.resolution.scheduledAt.getTime() > Date.now()) {
       throw new AppError("The approved continuation kickoff time has not arrived yet.", 409, "MATCH_CONTINUATION_NOT_DUE");
     }
     const resumableBreakPhase = match.phase === "half_time" || match.phase === "extra_time_half_time";

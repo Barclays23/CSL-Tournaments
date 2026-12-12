@@ -1858,3 +1858,165 @@ test("mock replay archives a 3-2 attempt abandoned at match time 16:42 (1:42 int
   }), "MATCH_AUDIT_REASON_REQUIRED");
   assert.equal(readSeasonDb().matches.find(item => item._id === tooLong.match._id)?.status, "abandoned");
 });
+
+
+test("mock immediate continuation keeps the existing kickoff, venue, score, events and elapsed match time", async () => {
+  const { seasonId, match } = seedMockSeasonMatch({
+    stage: "final",
+    groupRef: null,
+    status: "abandoned",
+    actualStartedAt: "2026-11-20T12:00:00.000Z",
+    phase: "second_half",
+    clock: {
+      isRunning: false,
+      clockStartedAt: null,
+      periodElapsedSecondsByPeriod: { firstHalf: 900, secondHalf: 480, extraTimeFirstHalf: 0, extraTimeSecondHalf: 0 },
+    },
+    resolution: { decision: "pending", reason: "Awaiting committee decision", decidedAt: null, decidedBy: null, officialResult: null, scheduledAt: null },
+  });
+  match.goals = recordedGoals(match, 2, 1);
+  const originalKickoff = match.kickoffAt;
+  const originalVenue = match.venueRef;
+  const originalGoals = structuredClone(match.goals);
+  const originalGoalTeamIds = originalGoals.map(goal => responseRefId(goal.scoringSeasonTeamRef));
+  const originalElapsed = structuredClone(match.clock.periodElapsedSecondsByPeriod);
+
+  const approved = await seasonPreviewRepository.resolveSeasonMatch(seasonId, match._id, {
+    decision: "resume",
+    reason: "Continue immediately",
+  });
+  assert.equal(approved.data.status, "abandoned");
+  assert.equal(approved.data.kickoffAt, originalKickoff);
+  assert.equal(responseRefId(approved.data.venueRef), originalVenue);
+  assert.equal(approved.data.resolution?.scheduledAt, null);
+  assert.deepEqual(approved.data.goals.map(goal => responseRefId(goal.scoringSeasonTeamRef)), originalGoalTeamIds);
+  assert.deepEqual(approved.data.goals.map(goal => goal.goalType), originalGoals.map(goal => goal.goalType));
+  assert.deepEqual(approved.data.clock.periodElapsedSecondsByPeriod, originalElapsed);
+  assert.equal(approved.data.phase, "second_half");
+
+  const resumed = await seasonPreviewRepository.resumeResolvedSeasonMatch(seasonId, match._id);
+  assert.equal(resumed.data.status, "live");
+  assert.equal(resumed.data.kickoffAt, originalKickoff);
+  assert.equal(responseRefId(resumed.data.venueRef), originalVenue);
+  assert.equal(resumed.data.clock.isRunning, true);
+  assert.deepEqual(resumed.data.clock.periodElapsedSecondsByPeriod, originalElapsed);
+  assert.deepEqual(resumed.data.goals.map(goal => responseRefId(goal.scoringSeasonTeamRef)), originalGoalTeamIds);
+  assert.deepEqual(resumed.data.goals.map(goal => goal.goalType), originalGoals.map(goal => goal.goalType));
+});
+
+test("mock immediate replay archives the previous attempt and starts a fresh 0-0 attempt with the current venue", async () => {
+  const { seasonId, match } = seedMockSeasonMatch({
+    stage: "final",
+    groupRef: null,
+    status: "abandoned",
+    actualStartedAt: "2026-11-20T12:00:00.000Z",
+    phase: "second_half",
+    clock: {
+      isRunning: false,
+      clockStartedAt: null,
+      periodElapsedSecondsByPeriod: { firstHalf: 900, secondHalf: 480, extraTimeFirstHalf: 0, extraTimeSecondHalf: 0 },
+    },
+    resolution: { decision: "pending", reason: "Awaiting committee decision", decidedAt: null, decidedBy: null, officialResult: null, scheduledAt: null },
+  });
+  match.goals = recordedGoals(match, 2, 1);
+  const originalKickoff = match.kickoffAt;
+  const originalVenue = match.venueRef;
+
+  const replayed = await seasonPreviewRepository.resolveSeasonMatch(seasonId, match._id, {
+    decision: "replay",
+    reason: "Replay immediately",
+  });
+  assert.equal(replayed.data.status, "scheduled");
+  assert.equal(replayed.data.kickoffAt, originalKickoff);
+  assert.equal(responseRefId(replayed.data.venueRef), originalVenue);
+  assert.equal(replayed.data.resolution?.scheduledAt, null);
+  assert.equal(replayed.data.actualStartedAt, null);
+  assert.equal(replayed.data.phase, null);
+  assert.equal(replayed.data.clock.isRunning, false);
+  assert.deepEqual(replayed.data.clock.periodElapsedSecondsByPeriod, {
+    firstHalf: 0, secondHalf: 0, extraTimeFirstHalf: 0, extraTimeSecondHalf: 0,
+  });
+  assert.equal(replayed.data.goals.length, 0);
+  assert.equal(replayed.data.replayHistory.length, 1);
+  assert.equal(replayed.data.replayHistory[0]?.homeScore, 2);
+  assert.equal(replayed.data.replayHistory[0]?.awayScore, 1);
+  assert.equal(replayed.data.replayHistory[0]?.goals.length, 3);
+});
+
+test("mock reschedule rejects an omitted new kickoff date and time", async () => {
+  const { seasonId, match } = seedMockSeasonMatch({
+    stage: "group",
+    status: "cancelled",
+    actualStartedAt: null,
+    phase: null,
+    resolution: { decision: "pending", reason: "Awaiting committee decision", decidedAt: null, decidedBy: null, officialResult: null, scheduledAt: null },
+  });
+  await expectCode(
+    () => seasonPreviewRepository.resolveSeasonMatch(seasonId, match._id, {
+      decision: "reschedule", reason: "New schedule required",
+    } as unknown as import("@/types/seasonMatch.types").ResolveSeasonMatchWrite),
+    "RESCHEDULE_KICKOFF_REQUIRED",
+  );
+});
+
+test("mock Postpone and Abandon reject running clocks and non-playing match phases", async () => {
+  const running = seedMockSeasonMatch({
+    status: "live",
+    phase: "second_half",
+    clock: { isRunning: true, clockStartedAt: "2026-11-20T12:20:00.000Z", periodElapsedSecondsByPeriod: { firstHalf: 900, secondHalf: 300, extraTimeFirstHalf: 0, extraTimeSecondHalf: 0 } },
+  });
+  await expectCode(
+    () => seasonPreviewRepository.changeSeasonMatchStatus(running.seasonId, running.match._id, { action: "postpone", reason: "Rain interruption" }),
+    "MATCH_CLOCK_MUST_BE_STOPPED",
+  );
+  await expectCode(
+    () => seasonPreviewRepository.changeSeasonMatchStatus(running.seasonId, running.match._id, { action: "abandon", reason: "Rain interruption" }),
+    "MATCH_CLOCK_MUST_BE_STOPPED",
+  );
+
+  for (const phase of ["half_time", "regular_full_time", "extra_time_half_time", "extra_time_completed", "penalty_shootout", "penalty_shootout_completed"] as const) {
+    const stopped = seedMockSeasonMatch({
+      status: "live",
+      stage: "final",
+      phase,
+      actualStartedAt: "2026-11-20T12:00:00.000Z",
+      clock: { isRunning: false, clockStartedAt: null, periodElapsedSecondsByPeriod: { firstHalf: 900, secondHalf: 900, extraTimeFirstHalf: 300, extraTimeSecondHalf: 300 } },
+      auditHistory: [{
+        action: "pause_clock", actor: "admin", timestamp: "2026-11-20T12:30:00.000Z",
+        previousValue: {} as never, newValue: {} as never, reason: "Match break",
+      }],
+    });
+    await expectCode(
+      () => seasonPreviewRepository.changeSeasonMatchStatus(stopped.seasonId, stopped.match._id, { action: "abandon", reason: "Interruption" }),
+      "MATCH_PHASE_NOT_PLAYING",
+    );
+  }
+});
+
+test("mock scheduled fixtures and genuinely paused in-play matches retain their allowed interruption workflows", async () => {
+  const scheduled = seedMockSeasonMatch({
+    status: "scheduled", actualStartedAt: null, phase: null,
+    clock: { isRunning: false, clockStartedAt: null, periodElapsedSecondsByPeriod: { firstHalf: 0, secondHalf: 0, extraTimeFirstHalf: 0, extraTimeSecondHalf: 0 } },
+  });
+  const postponed = await seasonPreviewRepository.changeSeasonMatchStatus(scheduled.seasonId, scheduled.match._id, {
+    action: "postpone", reason: "Venue unavailable",
+  });
+  assert.equal(postponed.data.status, "postponed");
+
+  const paused = seedMockSeasonMatch({
+    status: "live",
+    phase: "second_half",
+    actualStartedAt: "2026-11-20T12:00:00.000Z",
+    clock: { isRunning: false, clockStartedAt: null, periodElapsedSecondsByPeriod: { firstHalf: 900, secondHalf: 480, extraTimeFirstHalf: 0, extraTimeSecondHalf: 0 } },
+    auditHistory: [{
+      action: "pause_clock", actor: "admin", timestamp: "2026-11-20T12:30:00.000Z",
+      previousValue: {} as never, newValue: {} as never, reason: "Player injury",
+    }],
+  });
+  const abandoned = await seasonPreviewRepository.changeSeasonMatchStatus(paused.seasonId, paused.match._id, {
+    action: "abandon", reason: "Medical interruption",
+  });
+  assert.equal(abandoned.data.status, "abandoned");
+  assert.equal(abandoned.data.phase, "second_half");
+  assert.equal(abandoned.data.clock.isRunning, false);
+});

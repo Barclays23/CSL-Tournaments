@@ -312,3 +312,13 @@ test("all match resolution decisions enforce a 200-character reason maximum", ()
     assert.equal(resolveSeasonMatchSchema.safeParse({ ...decision, reason: reason201 }).success, false);
   }
 });
+
+
+test("resume and replay accept optional kickoff times while reschedule requires one", () => {
+  assert.equal(resolveSeasonMatchSchema.safeParse({ decision: "resume", reason: "Continue immediately" }).success, true);
+  assert.equal(resolveSeasonMatchSchema.safeParse({ decision: "replay", reason: "Replay immediately" }).success, true);
+  assert.equal(resolveSeasonMatchSchema.safeParse({ decision: "reschedule", reason: "New kickoff required" }).success, false);
+  assert.equal(resolveSeasonMatchSchema.safeParse({
+    decision: "resume", kickoffAt: "2026-12-20T12:00:00.000Z", reason: "Planned continuation",
+  }).success, true);
+});
