@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { IMAGE_UPLOAD_LIMITS } from "../../shared/constants/file.constants.js";
-import { assertValidImageUploadFile } from "./upload.service.js";
+import { assertValidImageUploadFile } from "./upload.validation.js";
 
 test("shared upload rules accept supported image MIME types within the configured size limit", () => {
   assert.doesNotThrow(() => assertValidImageUploadFile({ mimetype: "image/jpeg", size: IMAGE_UPLOAD_LIMITS.MAX_SIZE_BYTES }));
