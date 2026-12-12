@@ -374,6 +374,23 @@ export function assertPhaseCorrectionIsRollback(
   }
 }
 
+/**
+ * Keep completed periods intact, but clear elapsed time for every period
+ * after the phase selected during an audited rollback.
+ */
+export function resetElapsedPeriodsAfterPhaseCorrection(
+  elapsed: MatchClock["periodElapsedSecondsByPeriod"],
+  targetPeriodIndex: number,
+): MatchClock["periodElapsedSecondsByPeriod"] {
+  const next = { ...elapsed };
+  for (const [index, period] of MATCH_TIMED_PERIODS.entries()) {
+    if (index > targetPeriodIndex) {
+      next[MATCH_PERIOD_CLOCK_KEYS[period]] = 0;
+    }
+  }
+  return next;
+}
+
 export function assertPhaseCorrectionPeriodsComplete(
   match: Pick<
     SeasonMatchEntity,
