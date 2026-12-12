@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { Avatar } from "@/components/ui/Avatar";
 import { GlassCard } from "@/components/ui/GlassCard";
@@ -21,6 +21,7 @@ import { refId } from "@/utils/refs";
 import { STATUS_LABEL, STATUS_TONE, STAGE_LABEL } from "@/utils/matchDetails";
 import { MatchResultNotice } from "@/components/matches/MatchResultNotice";
 import { getOfficialMatchDecisionSummary } from "@/utils/officialScoreAdjustment";
+import { getAdminMatchClockThresholdAlert, MatchClockThresholdTracker } from "@/utils/matchClockAlerts";
 
 /*
  * RESPONSIVE STRATEGY
@@ -299,6 +300,9 @@ interface MatchScoreboardProps {
   home: MatchTeamDetails;
   away: MatchTeamDetails;
   adminMode: boolean;
+  adminClockAlerts?: boolean;
+  serverClockElapsedSeconds?: number;
+  serverClockNow?: string;
   groupName: string | null;
   venueName: string | null;
   homeScore: number;
@@ -326,6 +330,9 @@ export function MatchScoreboard(props: MatchScoreboardProps) {
     home,
     away,
     adminMode,
+    adminClockAlerts = false,
+    serverClockElapsedSeconds,
+    serverClockNow,
     groupName,
     venueName,
     homeScore,
@@ -361,8 +368,79 @@ export function MatchScoreboard(props: MatchScoreboardProps) {
   // Show the clock only during a timed playing period. A stopped phase (HT, FT,
   // extra-time break/completion, or a shootout) is not a paused in-play clock.
   const clockVisible = isLive && hasTimedPlayingPhase;
-  const pauseDetails = getMatchPauseDetails(match);
+  const pauseDetails = clockVisible && isLive && !match.clock.isRunning
+    ? getMatchPauseDetails(match) ?? { reason: null, pausedAt: "" }
+    : getMatchPauseDetails(match);
   const [now, setNow] = useState(() => Date.now());
+  const thresholdTrackerRef = useRef<MatchClockThresholdTracker | null>(null);
+  if (!thresholdTrackerRef.current) thresholdTrackerRef.current = new MatchClockThresholdTracker();
+  const audioContextRef = useRef<AudioContext | null>(null);
+  const [soundEnabled, setSoundEnabled] = useState(false);
+  const [soundUnavailable, setSoundUnavailable] = useState(false);
+  const [clockAlert, setClockAlert] = useState<ReturnType<typeof getAdminMatchClockThresholdAlert>>(null);
+  const serverClockAnchor = serverClockElapsedSeconds !== undefined && serverClockNow
+    ? { elapsedSeconds: serverClockElapsedSeconds, serverNow: serverClockNow }
+    : undefined;
+  const currentClockThreshold = getAdminMatchClockThresholdAlert(adminClockAlerts, match, now, serverClockAnchor);
+
+  const playClockAlertTone = useCallback((context: AudioContext) => {
+    if (context.state !== "running") {
+      setSoundUnavailable(true);
+      return;
+    }
+    const oscillator = context.createOscillator();
+    const gain = context.createGain();
+    oscillator.type = "sine";
+    oscillator.frequency.setValueAtTime(880, context.currentTime);
+    oscillator.frequency.setValueAtTime(660, context.currentTime + 0.18);
+    gain.gain.setValueAtTime(0.0001, context.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.18, context.currentTime + 0.03);
+    gain.gain.exponentialRampToValueAtTime(0.0001, context.currentTime + 0.45);
+    oscillator.connect(gain);
+    gain.connect(context.destination);
+    oscillator.start();
+    oscillator.stop(context.currentTime + 0.46);
+  }, []);
+
+  const enableClockAlertSound = async () => {
+    try {
+      if (!("AudioContext" in window)) {
+        setSoundUnavailable(true);
+        return;
+      }
+      const context = audioContextRef.current ?? new window.AudioContext();
+      audioContextRef.current = context;
+      await context.resume();
+      if (context.state !== "running") {
+        setSoundUnavailable(true);
+        return;
+      }
+      setSoundEnabled(true);
+      setSoundUnavailable(false);
+      playClockAlertTone(context);
+    } catch {
+      setSoundUnavailable(true);
+    }
+  };
+
+  useEffect(() => {
+    if (!adminClockAlerts) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- remove admin-only visual alert after admin access changes
+      setClockAlert(null);
+      return;
+    }
+    const nextAlert = thresholdTrackerRef.current?.evaluate(
+      match,
+      now,
+      serverClockElapsedSeconds !== undefined && serverClockNow
+        ? { elapsedSeconds: serverClockElapsedSeconds, serverNow: serverClockNow }
+        : undefined,
+    ) ?? null;
+    if (!nextAlert) return;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- notify when the authoritative match clock reaches a phase boundary
+    setClockAlert(nextAlert);
+    if (soundEnabled && audioContextRef.current) playClockAlertTone(audioContextRef.current);
+  }, [adminClockAlerts, match, now, playClockAlertTone, serverClockElapsedSeconds, serverClockNow, soundEnabled]);
 
   useEffect(() => {
     if (!clockRunning) return;
@@ -372,7 +450,27 @@ export function MatchScoreboard(props: MatchScoreboardProps) {
     return () => window.clearInterval(id);
   }, [clockRunning]);
 
+  useEffect(() => {
+    const onVisibilityChange = () => {
+      if (document.visibilityState === "visible") setNow(Date.now());
+    };
+    document.addEventListener("visibilitychange", onVisibilityChange);
+    return () => document.removeEventListener("visibilitychange", onVisibilityChange);
+  }, []);
+
+  useEffect(() => () => {
+    const context = audioContextRef.current;
+    audioContextRef.current = null;
+    if (context && context.state !== "closed") void context.close();
+  }, []);
+
   const clockText = clockVisible && match.actualStartedAt ? formatMatchClock(match, now) : null;
+  const visibleClockAlert = adminClockAlerts
+    && clockAlert
+    && currentClockThreshold?.key === clockAlert.key
+    && currentClockThreshold.elapsedSeconds >= currentClockThreshold.thresholdSeconds
+    ? clockAlert
+    : null;
   const phaseLabel = match.actualStartedAt && phaseKey ? (PHASE_LABEL[phaseKey] ?? humanize(phaseKey)) : null;
 
   /* ----- Timeline rows with HT / FT / AET / Pen score dividers ----- */
@@ -557,6 +655,24 @@ export function MatchScoreboard(props: MatchScoreboardProps) {
                   <span className="max-w-full text-balance wrap-break-word px-1 text-[11px] text-muted @sm:text-xs">
                     Match stopped at {getMatchStoppedMinuteLabel(match, now) ?? "the current match minute"} minute{pauseDetails.reason ? ` due to ${pauseDetails.reason}` : ""}
                   </span>
+                ) : null}
+                {adminClockAlerts && clockVisible ? (
+                  <div className="flex flex-wrap items-center justify-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => void enableClockAlertSound()}
+                      className="rounded-full border border-line bg-surface/80 px-3 py-1 text-[10px] font-semibold text-muted transition hover:border-info/50 hover:text-fg @sm:text-[11px]"
+                    >
+                      {soundEnabled ? "Sound alerts enabled" : "Enable clock alert sound"}
+                    </button>
+                    {soundUnavailable ? <span className="text-[10px] text-warning" role="status">Sound is unavailable or blocked. Click Enable clock alert sound again.</span> : null}
+                  </div>
+                ) : null}
+                {visibleClockAlert ? (
+                  <aside role="alert" aria-live="assertive" className="mt-1 w-full max-w-lg rounded-xl border border-warning/50 bg-warning/10 px-4 py-3 text-center text-warning">
+                    <p className="text-xs font-extrabold uppercase tracking-wide">{visibleClockAlert.title} threshold reached</p>
+                    <p className="mt-1 text-xs font-semibold text-fg">Next action: {visibleClockAlert.nextAction}</p>
+                  </aside>
                 ) : null}
               </>
             ) : null}

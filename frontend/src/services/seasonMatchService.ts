@@ -1,6 +1,7 @@
 import { USE_MOCK_API } from "@/config/env";
 import { seasonPreviewRepository } from "@/mocks/seasonRepository";
 import { api, run } from "@/services/api";
+import { getPeriodElapsedSeconds, isTimedPlayingMatchPhase } from "@/utils/matchTiming";
 import type { ApiResponse, Pagination } from "@/types/api.types";
 import type { SeasonGroup, SeasonMatch, SeasonMatchQuery, SeasonMatchStatus, SeasonMatchFixtureUpdate, SeasonMatchCreateWrite, SeasonMatchCorrectionWrite, SeasonMatchCardType, MatchEventTimingWrite } from "@/types/seasonMatch.types";
 
@@ -52,6 +53,54 @@ export function getSeasonMatchById(seasonId: string, matchId: string) {
       ? seasonPreviewRepository.getSeasonMatch(seasonId, matchId)
       : api.get<ApiResponse<SeasonMatch>>(`/seasons/${seasonId}/matches/${matchId}`).then((response) => response.data),
   );
+}
+
+export function getSeasonMatchScoreboard(seasonId: string, matchId: string, signal?: AbortSignal) {
+  return run(async () => {
+    if (USE_MOCK_API) {
+      const response = await seasonPreviewRepository.getSeasonMatch(seasonId, matchId);
+      const match = response.data;
+      const homeId = typeof match.homeSeasonTeamRef === "string" ? match.homeSeasonTeamRef : match.homeSeasonTeamRef._id;
+      const awayId = typeof match.awaySeasonTeamRef === "string" ? match.awaySeasonTeamRef : match.awaySeasonTeamRef._id;
+      const onFieldScore = {
+        homeScore: match.goals.filter(goal => (typeof goal.scoringSeasonTeamRef === "string" ? goal.scoringSeasonTeamRef : goal.scoringSeasonTeamRef._id) === homeId).length,
+        awayScore: match.goals.filter(goal => (typeof goal.scoringSeasonTeamRef === "string" ? goal.scoringSeasonTeamRef : goal.scoringSeasonTeamRef._id) === awayId).length,
+      };
+      const score = match.resolution?.decision === "void"
+        ? { homeScore: 0, awayScore: 0 }
+        : match.resolution?.decision === "official_result" && match.resolution.officialResult
+          ? { homeScore: match.resolution.officialResult.homeScore, awayScore: match.resolution.officialResult.awayScore }
+          : onFieldScore;
+      const elapsedSeconds = isTimedPlayingMatchPhase(match.phase)
+        ? getPeriodElapsedSeconds(match, match.phase as import("@/types/seasonMatch.types").MatchTimedPeriod, Date.now())
+        : 0;
+      const data: SeasonMatchScoreboardSnapshot = {
+        status: match.status,
+        phase: match.phase,
+        actualStartedAt: match.actualStartedAt,
+        matchDurationMinutes: match.matchDurationMinutes,
+        tieBreakingRules: match.tieBreakingRules,
+        clock: match.clock,
+        elapsedSeconds,
+        serverNow: new Date().toISOString(),
+        score,
+        goals: match.goals,
+        cards: match.cards ?? [],
+        penaltyShootout: match.penaltyShootout,
+        winnerSeasonTeamRef: typeof match.winnerSeasonTeamRef === "string" || !match.winnerSeasonTeamRef
+          ? match.winnerSeasonTeamRef
+          : match.winnerSeasonTeamRef._id,
+        resolution: match.resolution,
+        tossDecision: match.tossDecision ?? null,
+      };
+      return { ...response, data };
+    }
+    const response = await api.get<ApiResponse<SeasonMatchScoreboardSnapshot>>(
+      `/seasons/${seasonId}/matches/${matchId}/scoreboard`,
+      { signal },
+    );
+    return response.data;
+  });
 }
 
 export function getSeasonMatchResolutionEligibility(seasonId: string, matchId: string) {

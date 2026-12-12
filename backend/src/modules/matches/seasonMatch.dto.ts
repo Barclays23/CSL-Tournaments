@@ -342,6 +342,25 @@ export interface SeasonGoalResponseDto {
 }
 export interface SeasonMatchOfficialResultReopenHistoryDto { previousDecision: { reason: string; decidedAt: string; decidedBy: string; officialResult: NonNullable<SeasonMatchResolutionDto["officialResult"]> }; reason: string; reopenedAt: string; reopenedBy: string; }
 export interface SeasonMatchVoidReopenHistoryDto { previousDecision: { reason: string; decidedAt: string; decidedBy: string }; reason: string; reopenedAt: string; reopenedBy: string; }
+
+export interface SeasonMatchScoreboardDto {
+  status: SeasonMatchStatus;
+  phase: MatchPhase;
+  actualStartedAt: string | null;
+  matchDurationMinutes: number;
+  tieBreakingRules: MatchTieBreakingRules;
+  clock: Omit<MatchClock, "clockStartedAt"> & { clockStartedAt: string | null };
+  elapsedSeconds: number;
+  serverNow: string;
+  score: { homeScore: number; awayScore: number };
+  goals: SeasonGoalResponseDto[];
+  cards: SeasonMatchCardResponseDto[];
+  penaltyShootout: SeasonMatchResponseDto["penaltyShootout"];
+  winnerSeasonTeamRef: string | null;
+  resolution: SeasonMatchResolutionDto | null;
+  tossDecision: SeasonMatchTossDecisionDto | null;
+}
+
 export interface SeasonMatchResponseDto {
   _id: string;
   seasonRef: string;

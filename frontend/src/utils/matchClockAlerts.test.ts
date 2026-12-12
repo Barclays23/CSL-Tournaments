@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { getMatchClockThresholdAlert, MatchClockThresholdTracker } from "./matchClockAlerts.js";
+import { getAdminMatchClockThresholdAlert, getMatchClockThresholdAlert, MatchClockThresholdTracker } from "./matchClockAlerts.js";
 import type { SeasonMatch } from "@/types/seasonMatch.types";
 
 const start = Date.parse("2026-12-12T10:00:00.000Z");
@@ -31,6 +31,7 @@ test("regular-time thresholds are derived from the configured match duration", (
     clock: { isRunning: true, clockStartedAt: new Date(start).toISOString(), periodElapsedSecondsByPeriod: { firstHalf: 1_200, secondHalf: 0, extraTimeFirstHalf: 0, extraTimeSecondHalf: 0 } },
   });
   assert.equal(getMatchClockThresholdAlert(secondHalf, start + 20 * 60_000)?.title, "Full Time");
+  assert.equal(getMatchClockThresholdAlert(secondHalf, start + 20 * 60_000)?.elapsedSeconds, 1_200);
 });
 
 test("Extra Time thresholds use its configured duration", () => {
@@ -56,7 +57,7 @@ test("threshold tracker triggers once, advances on phase change and resets after
   const atThreshold = match({ clock: { isRunning: true, clockStartedAt: new Date(start).toISOString(), periodElapsedSecondsByPeriod: { firstHalf: 900, secondHalf: 0, extraTimeFirstHalf: 0, extraTimeSecondHalf: 0 } } });
   assert.equal(tracker.evaluate(atThreshold, start + 15 * 60_000)?.title, "Half Time");
   assert.equal(tracker.evaluate(atThreshold, start + 15 * 60_000), null);
-  const nextPhase = match({ phase: "second_half", clock: { isRunning: true, clockStartedAt: new Date(start).toISOString(), periodElapsedSecondsByPeriod: { firstHalf: 900, secondHalf: 900, extraTimeFirstHalf: 0, extraTimeSecondHalf: 0 } } });
+  const nextPhase = match({ phase: "second_half", clock: { isRunning: true, clockStartedAt: new Date(start).toISOString(), periodElapsedSecondsByPeriod: { firstHalf: 900, secondHalf: 0, extraTimeFirstHalf: 0, extraTimeSecondHalf: 0 } } });
   assert.equal(tracker.evaluate(nextPhase, start + 15 * 60_000)?.title, "Full Time");
   const corrected = match({ clock: { isRunning: true, clockStartedAt: new Date(start).toISOString(), periodElapsedSecondsByPeriod: { firstHalf: 0, secondHalf: 0, extraTimeFirstHalf: 0, extraTimeSecondHalf: 0 } } });
   tracker.evaluate(corrected, start);
@@ -69,4 +70,17 @@ test("dynamic rule changes reset the threshold tracker", () => {
   assert.ok(tracker.evaluate(base, start + 15 * 60_000));
   const longer = match({ matchDurationMinutes: 40, clock: { isRunning: true, clockStartedAt: new Date(start).toISOString(), periodElapsedSecondsByPeriod: { firstHalf: 1_200, secondHalf: 0, extraTimeFirstHalf: 0, extraTimeSecondHalf: 0 } } });
   assert.equal(tracker.evaluate(longer, start + 20 * 60_000)?.thresholdSeconds, 1_200);
+});
+
+test("clock threshold notifications are available only to administrators", () => {
+  const running = match();
+  assert.equal(getAdminMatchClockThresholdAlert(false, running, start + 15 * 60_000), null);
+  assert.equal(getAdminMatchClockThresholdAlert(true, running, start + 15 * 60_000)?.title, "Half Time");
+});
+
+test("threshold elapsed time can be anchored to the server calculation", () => {
+  const running = match();
+  const anchor = { elapsedSeconds: 895, serverNow: new Date(start).toISOString() };
+  assert.equal(getMatchClockThresholdAlert(running, start + 5_000, anchor)?.elapsedSeconds, 900);
+  assert.equal(getMatchClockThresholdAlert(running, start + 5_000, anchor)?.title, "Half Time");
 });

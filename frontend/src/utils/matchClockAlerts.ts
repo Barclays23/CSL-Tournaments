@@ -28,18 +28,28 @@ const NEXT_ACTION: Record<MatchTimedPeriod, { title: string; action: string }> =
   extra_time_second_half: { title: "Extra Time Full Time", action: "End Extra Time and continue to the configured deciding procedure." },
 };
 
+export interface ServerClockAnchor {
+  elapsedSeconds: number;
+  serverNow: string;
+}
+
 export function getMatchClockThresholdAlert(
   match: ThresholdMatch,
   now = Date.now(),
+  serverClock?: ServerClockAnchor,
 ): MatchClockThresholdAlert | null {
   if (match.status !== "live" || !match.clock.isRunning || !isTimedPlayingMatchPhase(match.phase)) return null;
   const period = match.phase as MatchTimedPeriod;
   const thresholdSeconds = Math.round(getPeriodLengthMinutes(match, period) * 60);
+  const serverTime = serverClock ? Date.parse(serverClock.serverNow) : Number.NaN;
+  const elapsedSeconds = serverClock && Number.isFinite(serverTime)
+    ? serverClock.elapsedSeconds + Math.max(0, Math.floor((now - serverTime) / 1000))
+    : getPeriodElapsedSeconds(match, period, now);
   return {
     key: `${match._id}:${period}`,
     phase: period,
     thresholdSeconds,
-    elapsedSeconds: getPeriodElapsedSeconds(match, period, now),
+    elapsedSeconds,
     ...NEXT_ACTION[period],
   };
 }
@@ -50,7 +60,7 @@ export class MatchClockThresholdTracker {
   private previousStoredElapsed: number | null = null;
   private notified = false;
 
-  evaluate(match: ThresholdMatch, now = Date.now()): MatchClockThresholdAlert | null {
+  evaluate(match: ThresholdMatch, now = Date.now(), serverClock?: ServerClockAnchor): MatchClockThresholdAlert | null {
     const phase = match.phase;
     const period = isTimedPlayingMatchPhase(phase) ? phase as MatchTimedPeriod : null;
     const context = `${match._id}:${phase ?? "not-started"}:${match.matchDurationMinutes}:${match.tieBreakingRules.extraTime.durationMinutes}`;
@@ -68,7 +78,7 @@ export class MatchClockThresholdTracker {
     this.context = context;
     this.previousStoredElapsed = storedElapsed;
 
-    const alert = getMatchClockThresholdAlert(match, now);
+    const alert = getMatchClockThresholdAlert(match, now, serverClock);
     if (!alert || alert.elapsedSeconds < alert.thresholdSeconds || this.notified) return null;
     this.notified = true;
     return alert;
@@ -79,4 +89,13 @@ export class MatchClockThresholdTracker {
     this.previousStoredElapsed = null;
     this.notified = false;
   }
+}
+
+export function getAdminMatchClockThresholdAlert(
+  isAdmin: boolean,
+  match: ThresholdMatch,
+  now = Date.now(),
+  serverClock?: ServerClockAnchor,
+): MatchClockThresholdAlert | null {
+  return isAdmin ? getMatchClockThresholdAlert(match, now, serverClock) : null;
 }

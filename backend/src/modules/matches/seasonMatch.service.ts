@@ -3,6 +3,7 @@ import { Types } from "mongoose";
 import { getKnockoutStageTeamAssignmentConflict, getPairFixtureError, isActiveFixtureVenue, resolveFixtureTieBreakingRulesForStage } from "./seasonMatch.fixtureRules.js";
 import { getFixtureLegFormat, calculateKnockoutTieAggregate, getKnockoutTieDecidingWinner } from "./seasonMatch.knockoutTieRules.js";
 import { getSeasonFixtureFormats } from "../seasons/season.types.js";
+import { getScoreboardScore } from "./seasonMatch.scoreboardRules.js";
 import { hasRecordedMatchIncidents } from "./seasonMatch.deletion.js";
 import {
   assertStageMatchesResolved,
@@ -21,7 +22,7 @@ import {
   calculateCompletedMatchWinner,
 } from "./seasonMatch.completionRules.js";
 import { assertMatchStatusTransition } from "./seasonMatch.statusRules.js";
-import { getTimedPeriodForPhase, getLastAvailablePeriodIndex, MATCH_TIMED_PERIODS, MATCH_PERIOD_CLOCK_KEYS, resolveMatchEventTiming, stopTimedPeriodClock, startTimedPeriodClock, eventElapsedSeconds, assertTimedPeriodMayEnd, assertPhaseCorrectionPeriodsComplete, assertPhaseCorrectionIsRollback, type MatchPhaseAction, type MatchEventTimingInput } from "./seasonMatch.engine.js";
+import { getTimedPeriodForPhase, getLastAvailablePeriodIndex, MATCH_TIMED_PERIODS, MATCH_PERIOD_CLOCK_KEYS, resolveMatchEventTiming, stopTimedPeriodClock, startTimedPeriodClock, eventElapsedSeconds, assertTimedPeriodMayEnd, assertPhaseCorrectionPeriodsComplete, assertPhaseCorrectionIsRollback, getClockElapsedSeconds, type MatchPhaseAction, type MatchEventTimingInput } from "./seasonMatch.engine.js";
 import { assertPhaseTransitionAllowed, getRegularFullTimeOutcome, getExtraTimeOutcome } from "./seasonMatch.phaseRules.js";
 import { AppError } from "../../shared/errors/appError.js";
 import type { PaginatedResult } from "../../shared/types/common.types.js";
@@ -35,6 +36,7 @@ import type {
   SeasonMatchCardDto,
   SeasonMatchCardResponseDto,
   SeasonMatchResponseDto,
+  SeasonMatchScoreboardDto,
   SeasonGoalResponseDto,
   SeasonMatchTeamDto,
   SeasonMatchPlayerDto,
@@ -137,6 +139,83 @@ export class SeasonMatchService implements ISeasonMatchService {
     const m = await this._seasonMatchRepo.findPopulatedById(id);
     if (!m) throw new AppError("Match not found", 404, "MATCH_NOT_FOUND");
     return this.map(m);
+  }
+  async getScoreboard(id: string): Promise<SeasonMatchScoreboardDto> {
+    this.id(id, "match");
+    const match = await this._seasonMatchRepo.findScoreboardById(id);
+    if (!match) throw new AppError("Match not found", 404, "MATCH_NOT_FOUND");
+    const serverNow = new Date();
+    const score = getScoreboardScore(match);
+    const mapPlayer = (value: Types.ObjectId | { _id: Types.ObjectId; name: string } | null) => {
+      if (!value) return null;
+      if (value instanceof Types.ObjectId) return String(value);
+      return { _id: String(value._id), name: value.name, profilePic: null };
+    };
+    return {
+      status: match.status,
+      phase: match.phase,
+      actualStartedAt: match.actualStartedAt?.toISOString() ?? null,
+      matchDurationMinutes: match.matchDurationMinutes,
+      tieBreakingRules: {
+        extraTime: { ...match.tieBreakingRules.extraTime },
+        penaltyShootout: { ...match.tieBreakingRules.penaltyShootout },
+      },
+      clock: {
+        isRunning: match.clock.isRunning,
+        clockStartedAt: match.clock.clockStartedAt?.toISOString() ?? null,
+        periodElapsedSecondsByPeriod: { ...match.clock.periodElapsedSecondsByPeriod },
+      },
+      elapsedSeconds: getClockElapsedSeconds(match, serverNow),
+      serverNow: serverNow.toISOString(),
+      score,
+      goals: match.goals.map((goal) => ({
+        _id: String(goal._id),
+        scoringSeasonTeamRef: String(goal.scoringSeasonTeamRef),
+        scorerPlayerRef: mapPlayer(goal.scorerPlayerRef),
+        playerSeasonTeamRef: goal.playerSeasonTeamRef ? String(goal.playerSeasonTeamRef) : null,
+        goalType: goal.goalType,
+        period: goal.period ?? null,
+        minute: goal.minute ?? null,
+        addedMinutes: goal.addedMinutes ?? 0,
+        createdAt: (goal.createdAt ?? match.createdAt).toISOString(),
+      })),
+      cards: (match.cards ?? []).map((card) => ({
+        _id: String(card._id),
+        seasonTeamRef: String(card.seasonTeamRef),
+        playerRef: mapPlayer(card.playerRef)!,
+        cardType: card.cardType,
+        period: card.period ?? null,
+        minute: card.minute ?? null,
+        addedMinutes: card.addedMinutes ?? 0,
+        createdAt: (card.createdAt ?? match.createdAt).toISOString(),
+      })),
+      penaltyShootout: match.penaltyShootout ? {
+        status: match.penaltyShootout.status,
+        homeTeamScore: match.penaltyShootout.homeTeamScore,
+        awayTeamScore: match.penaltyShootout.awayTeamScore,
+        kicks: match.penaltyShootout.kicks.map((kick) => ({
+          seasonTeamRef: String(kick.seasonTeamRef),
+          playerRef: kick.playerRef ? String(kick.playerRef) : null,
+          result: kick.result,
+        })),
+      } : null,
+      winnerSeasonTeamRef: match.winnerSeasonTeamRef ? String(match.winnerSeasonTeamRef) : null,
+      resolution: match.resolution ? {
+        decision: match.resolution.decision,
+        reason: match.resolution.reason,
+        decidedAt: match.resolution.decidedAt?.toISOString() ?? null,
+        decidedBy: match.resolution.decidedBy ? String(match.resolution.decidedBy) : null,
+        officialResult: match.resolution.officialResult ? { ...match.resolution.officialResult } : null,
+        scheduledAt: match.resolution.scheduledAt?.toISOString() ?? null,
+      } : null,
+      tossDecision: match.tossDecision ? {
+        decision: "toss",
+        winnerSeasonTeamRef: String(match.tossDecision.winnerSeasonTeamRef),
+        reason: match.tossDecision.reason,
+        decidedAt: match.tossDecision.decidedAt.toISOString(),
+        decidedBy: String(match.tossDecision.decidedBy),
+      } : null,
+    };
   }
 
   async getResolutionEligibility(id: string): Promise<import("./seasonMatch.resolutionRules.js").SeasonMatchResolutionEligibility> {

@@ -5,6 +5,7 @@ import { seasonMatchController } from "../../container/dependencies.js";
 
 export const seasonMatchRouter = Router({ mergeParams: true });
 seasonMatchRouter.get("/", seasonMatchController.list);
+seasonMatchRouter.get("/:matchId/scoreboard", seasonMatchController.getScoreboard);
 seasonMatchRouter.get("/:matchId/resolution-eligibility", seasonMatchController.getResolutionEligibility);
 seasonMatchRouter.get("/:matchId", seasonMatchController.get);
 seasonMatchRouter.post("/", authenticate, requireAdmin, seasonMatchController.create);
