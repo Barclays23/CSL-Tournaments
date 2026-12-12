@@ -114,8 +114,9 @@ export function getLatestMatchEventElapsedSeconds(
   const nominalSeconds = getPeriodLengthMinutes(match, period) * 60;
   return [...match.goals, ...(match.cards ?? [])].reduce((latest, event) => {
     if (event.period !== period || event.minute == null) return latest;
-    const eventSeconds = event.addedMinutes > 0
-      ? nominalSeconds + event.addedMinutes * 60
+    const addedMinutes = event.addedMinutes ?? 0;
+    const eventSeconds = addedMinutes > 0
+      ? nominalSeconds + addedMinutes * 60
       : event.minute === base + 1
         ? 0
         : (event.minute - base) * 60;
