@@ -26,6 +26,12 @@ export class SeasonMatchController {
     try { res.status(200).json(ApiResponse.success("Season match fetched", await this.service.get(this.matchId(req)))); }
     catch (error) { next(error); }
   };
+  getScoreboard = async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      res.setHeader("Cache-Control", "no-store");
+      res.status(200).json(ApiResponse.success("Match scoreboard refreshed", await this.service.getScoreboard(this.matchId(req))));
+    } catch (error) { next(error); }
+  };
   getResolutionEligibility = async (req: Request, res: Response, next: NextFunction) => {
     try {
       res.status(200).json(ApiResponse.success("Match resolution eligibility fetched", await this.service.getResolutionEligibility(this.matchId(req))));

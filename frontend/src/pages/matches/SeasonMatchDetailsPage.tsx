@@ -11,6 +11,8 @@ import { MatchDetailDrawers } from "@/components/matches/MatchDetailDrawers";
 import { MatchFixtureEditDrawer } from "@/components/matches/MatchFixtureEditDrawer";
 import { MatchOperationsPanel } from "@/components/matches/MatchOperationsPanel";
 import { useServiceQuery } from "@/hooks/useServiceQuery";
+import { useLiveScoreboardRefresh } from "@/hooks/useLiveScoreboardRefresh";
+import { isScoreboardPollingEligible } from "@/utils/scoreboardPolling";
 import {
   addSeasonMatchGoal,
   addSeasonMatchCard,
@@ -115,6 +117,38 @@ export function SeasonMatchDetailsPage(props: {
     canAccessAdminTools,
   );
   const match = matchQuery.data?.data;
+  const scoreboardSnapshot = useLiveScoreboardRefresh(
+    seasonId,
+    matchId,
+    isScoreboardPollingEligible(match),
+    match
+      ? [
+          match.status,
+          match.phase,
+          match.clock.isRunning,
+          match.clock.clockStartedAt ?? "",
+          JSON.stringify(match.clock.periodElapsedSecondsByPeriod),
+          match.matchDurationMinutes,
+          match.tieBreakingRules.extraTime.durationMinutes,
+          match.updatedAt,
+        ].join(":")
+      : "not-loaded",
+  );
+  const scoreboardMatch: SeasonMatch | undefined = match && scoreboardSnapshot ? {
+    ...match,
+    status: scoreboardSnapshot.status,
+    phase: scoreboardSnapshot.phase,
+    actualStartedAt: scoreboardSnapshot.actualStartedAt,
+    matchDurationMinutes: scoreboardSnapshot.matchDurationMinutes,
+    tieBreakingRules: scoreboardSnapshot.tieBreakingRules,
+    clock: scoreboardSnapshot.clock,
+    goals: scoreboardSnapshot.goals,
+    cards: scoreboardSnapshot.cards,
+    penaltyShootout: scoreboardSnapshot.penaltyShootout,
+    winnerSeasonTeamRef: scoreboardSnapshot.winnerSeasonTeamRef,
+    resolution: scoreboardSnapshot.resolution,
+    tossDecision: scoreboardSnapshot.tossDecision,
+  } : match;
   const selectedSeason = seasonQuery.data?.data;
   const canManageActiveSeason = canAccessAdminTools && selectedSeason?.status === "active";
   const canChangeFixtures =
@@ -165,17 +199,21 @@ export function SeasonMatchDetailsPage(props: {
 
   const home = teamDetails(match.homeSeasonTeamRef);
   const away = teamDetails(match.awaySeasonTeamRef);
-  const homeScore = match.resolution?.decision === "void"
-    ? 0
-    : match.resolution?.decision === "official_result"
-      ? match.resolution.officialResult?.homeScore ?? 0
-      : match.goals.filter((goal) => refId(goal.scoringSeasonTeamRef) === home.id).length;
-  const awayScore = match.resolution?.decision === "void"
-    ? 0
-    : match.resolution?.decision === "official_result"
-      ? match.resolution.officialResult?.awayScore ?? 0
-      : match.goals.filter((goal) => refId(goal.scoringSeasonTeamRef) === away.id).length;
-  const winnerId = refId(match.winnerSeasonTeamRef);
+  const homeScore = scoreboardSnapshot?.score.homeScore ?? (
+    match.resolution?.decision === "void"
+      ? 0
+      : match.resolution?.decision === "official_result"
+        ? match.resolution.officialResult?.homeScore ?? 0
+        : match.goals.filter((goal) => refId(goal.scoringSeasonTeamRef) === home.id).length
+  );
+  const awayScore = scoreboardSnapshot?.score.awayScore ?? (
+    match.resolution?.decision === "void"
+      ? 0
+      : match.resolution?.decision === "official_result"
+        ? match.resolution.officialResult?.awayScore ?? 0
+        : match.goals.filter((goal) => refId(goal.scoringSeasonTeamRef) === away.id).length
+  );
+  const winnerId = refId(scoreboardMatch?.winnerSeasonTeamRef ?? match.winnerSeasonTeamRef);
   const scoringTeamId = goalTeamId || home.id;
   const playerTeamId =
     goalType === "normal"
@@ -205,13 +243,12 @@ export function SeasonMatchDetailsPage(props: {
     match.status === "live" &&
     match.phase === "penalty_shootout";
   const showScore =
-    match.status === "live" ||
-    match.status === "completed" ||
-    match.resolution?.decision === "official_result" ||
-    (match.status !== "scheduled" && match.goals.length > 0);
-  const hasPreMatchGoals =
-    match.status === "scheduled" && match.goals.length > 0;
-  const events = buildEvents(match.goals, match.cards ?? [], match.eventAuditHistory ?? []);
+    scoreboardMatch?.status === "live" ||
+    scoreboardMatch?.status === "completed" ||
+    scoreboardMatch?.resolution?.decision === "official_result" ||
+    (scoreboardMatch?.status !== "scheduled" && Boolean(scoreboardMatch?.goals.length));
+  const hasPreMatchGoals = scoreboardMatch?.status === "scheduled" && Boolean(scoreboardMatch.goals.length);
+  const events = buildEvents(scoreboardMatch?.goals ?? match.goals, scoreboardMatch?.cards ?? [], match.eventAuditHistory ?? []);
   const availableEventPeriods = getAvailableEventPeriods(match);
   const goalStoppageTimeAllowed = Boolean(
     goalPeriod && goalMinute === getPeriodBoundaryMinute(match, goalPeriod),
@@ -571,10 +608,13 @@ export function SeasonMatchDetailsPage(props: {
       ) : null}
 
       <MatchScoreboard
-        match={match}
+        match={scoreboardMatch ?? match}
         home={home}
         away={away}
         adminMode={adminMode}
+        adminClockAlerts={canAccessAdminTools}
+        serverClockElapsedSeconds={scoreboardSnapshot?.elapsedSeconds}
+        serverClockNow={scoreboardSnapshot?.serverNow}
         groupName={groupName}
         venueName={venueName}
         homeScore={homeScore}

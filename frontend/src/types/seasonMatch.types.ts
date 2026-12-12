@@ -453,6 +453,25 @@ export interface SeasonMatch {
   updatedAt: string;
 }
 
+
+export interface SeasonMatchScoreboardSnapshot {
+  status: SeasonMatchStatus;
+  phase: MatchPhase;
+  actualStartedAt: string | null;
+  matchDurationMinutes: number;
+  tieBreakingRules: MatchTieBreakingRules;
+  clock: MatchClock;
+  elapsedSeconds: number;
+  serverNow: string;
+  score: { homeScore: number; awayScore: number };
+  goals: SeasonMatchGoal[];
+  cards: SeasonMatchCard[];
+  penaltyShootout: SeasonMatch["penaltyShootout"];
+  winnerSeasonTeamRef: string | null;
+  resolution: SeasonMatchResolution | null;
+  tossDecision: SeasonMatchTossDecision | null;
+}
+
 export interface SeasonMatchQuery {
   page?: number;
   limit?: number;

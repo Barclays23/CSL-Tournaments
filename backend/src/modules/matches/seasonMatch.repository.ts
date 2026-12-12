@@ -1,6 +1,6 @@
 import mongoose, { Types } from "mongoose";
 import type { ClientSession } from "mongoose";
-import type { SeasonMatchFields, SeasonMatchEntity, SeasonMatchListFilter, PopulatedSeasonMatch, MatchAuditHistoryEntry, MatchEventAuditHistoryEntry, SeasonMatchStatusHistoryEntry } from "./seasonMatch.types.js";
+import type { SeasonMatchFields, SeasonMatchEntity, SeasonMatchListFilter, PopulatedSeasonMatch, MatchAuditHistoryEntry, MatchEventAuditHistoryEntry, SeasonMatchStatusHistoryEntry, SeasonGoalFields, SeasonMatchCardFields } from "./seasonMatch.types.js";
 import { SeasonMatchModel } from "./seasonMatch.model.js";
 import { getKnockoutLoserToEliminate, knockoutEliminationReason } from "./seasonMatch.eliminationRules.js";
 import { SeasonAwardModel } from "../seasonAwards/seasonAward.model.js";
@@ -29,6 +29,23 @@ const population = [
   { path: "venueRef", select: "name location" },
 ];
 
+
+interface ScoreboardPlayerRecord { _id: Types.ObjectId; name: string; }
+export type ScoreboardMatchRecord = Pick<SeasonMatchEntity,
+  "_id" | "homeSeasonTeamRef" | "awaySeasonTeamRef" | "status" | "phase"
+  | "actualStartedAt" | "matchDurationMinutes" | "tieBreakingRules" | "clock"
+  | "penaltyShootout" | "winnerSeasonTeamRef" | "resolution" | "tossDecision" | "createdAt"
+> & {
+  goals: Array<Omit<SeasonGoalFields, "scorerPlayerRef"> & {
+    _id: Types.ObjectId;
+    scorerPlayerRef: Types.ObjectId | ScoreboardPlayerRecord | null;
+  }>;
+  cards: Array<Omit<SeasonMatchCardFields, "playerRef"> & {
+    _id: Types.ObjectId;
+    playerRef: Types.ObjectId | ScoreboardPlayerRecord;
+  }>;
+};
+
 export class SeasonMatchRepository {
   async find(filter: SeasonMatchListFilter, page: number, limit: number): Promise<{ items: PopulatedSeasonMatch[]; total: number }> {
     const [items, total] = await Promise.all([
@@ -43,6 +60,17 @@ export class SeasonMatchRepository {
     return rows.map((row) => row._id);
   }
   async findById(id: string): Promise<SeasonMatchEntity | null> { return SeasonMatchModel.findById(id).lean<SeasonMatchEntity>().exec(); }
+  async findScoreboardById(id: string): Promise<ScoreboardMatchRecord | null> {
+    return SeasonMatchModel.findById(id)
+      .select("_id homeSeasonTeamRef awaySeasonTeamRef status phase actualStartedAt matchDurationMinutes tieBreakingRules clock goals cards penaltyShootout winnerSeasonTeamRef resolution tossDecision createdAt")
+      .populate([
+        { path: "goals.scorerPlayerRef", select: "name" },
+        { path: "cards.playerRef", select: "name" },
+      ])
+      .lean<ScoreboardMatchRecord | null>()
+      .exec();
+  }
+
   async findByTieRef(seasonId: string, tieRef: string): Promise<SeasonMatchEntity[]> {
     return SeasonMatchModel.find({ seasonRef: new Types.ObjectId(seasonId), tieRef: new Types.ObjectId(tieRef) }).sort({ legNumber: 1 }).lean<SeasonMatchEntity[]>().exec();
   }
