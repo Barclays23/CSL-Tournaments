@@ -55,6 +55,29 @@ test("mock Toss is allowed after every configured deciding procedure, including 
   assert.equal(result.toss.reason, null);
 });
 
+test("mock committee resolution allows Toss for a pending cancelled knockout match without requiring a tie or kickoff", () => {
+  const result = getMockMatchResolutionEligibility(fixture({
+    status: "cancelled",
+    actualStartedAt: null,
+    phase: null,
+    goals: [],
+    resolution: { decision: "pending", reason: "Fixture cancelled", decidedAt: null, decidedBy: null, officialResult: null, scheduledAt: null },
+  }), { homeScore: 0, awayScore: 2 });
+  assert.equal(result.toss.eligible, true);
+  assert.equal(result.toss.reason, null);
+});
+
+test("mock Toss requires the completed shootout score to remain tied", () => {
+  const result = getMockMatchResolutionEligibility(fixture({
+    status: "live",
+    phase: "penalty_shootout_completed",
+    tieBreakingRules: { extraTime: { isAllowed: false, durationMinutes: 10 }, penaltyShootout: { isAllowed: true } },
+    penaltyShootout: { status: "completed", homeTeamScore: 5, awayTeamScore: 4, kicks: [] },
+  }), score);
+  assert.equal(result.toss.eligible, false);
+  assert.match(result.toss.reason ?? "", /shootout score is also tied/);
+});
+
 test("mock Toss remains blocked until enabled shootout is complete", () => {
   const result = getMockMatchResolutionEligibility(fixture({
     status: "live",
