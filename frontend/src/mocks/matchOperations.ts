@@ -389,6 +389,30 @@ const MOCK_PHASE_CORRECTION_ORDER: Record<Exclude<MockSeasonMatch["phase"], null
   penalty_shootout_completed: 9,
 };
 
+export function resetMockElapsedPeriodsAfterPhaseCorrection(
+  match: Pick<MockSeasonMatch, "tieBreakingRules">,
+  phase: Exclude<MockSeasonMatch["phase"], null | "full_time">,
+): MockSeasonMatch["clock"]["periodElapsedSecondsByPeriod"] {
+  const indexByPhase: Record<Exclude<MockSeasonMatch["phase"], null | "full_time">, number> = {
+    first_half: 0,
+    half_time: 0,
+    second_half: 1,
+    regular_full_time: 1,
+    extra_time_first_half: 2,
+    extra_time_half_time: 2,
+    extra_time_second_half: 3,
+    extra_time_completed: 3,
+    penalty_shootout: match.tieBreakingRules.extraTime.isAllowed ? 3 : 1,
+    penalty_shootout_completed: match.tieBreakingRules.extraTime.isAllowed ? 3 : 1,
+  };
+  const targetIndex = indexByPhase[phase];
+  const next = { ...match.clock.periodElapsedSecondsByPeriod };
+  for (const period of MOCK_TIMED_PERIODS) {
+    if (PERIOD_INDEX[period] > targetIndex) next[CLOCK_KEY[period]] = 0;
+  }
+  return next;
+}
+
 export function assertMockPhaseCorrectionAllowed(
   match: MockSeasonMatch,
   phase: Exclude<MockSeasonMatch["phase"], null | "full_time">,
@@ -430,13 +454,9 @@ export function assertMockPhaseCorrectionAllowed(
     fail(422, "Choose a valid Match phase.", "INVALID_MATCH_PHASE");
   }
   const targetIndex = indexByPhase[phase];
-  const elapsed = Object.values(match.clock.periodElapsedSecondsByPeriod);
-  if (elapsed.some((seconds, index) => index > targetIndex && seconds > 0)) {
-    fail(409, "The corrected phase cannot precede already recorded elapsed time in a later period.", "MATCH_PHASE_BEFORE_CLOCK");
-  }
   for (const event of [...match.goals, ...(match.cards ?? [])]) {
     if (event.period && PERIOD_INDEX[event.period] > targetIndex) {
-      fail(409, "The corrected phase cannot precede existing Match events. Correct those events first.", "MATCH_PHASE_BEFORE_EVENT");
+      fail(409, "Phase correction is blocked because a goal or card is still recorded in a later period. Delete or correct that event first.", "MATCH_PHASE_BEFORE_EVENT");
     }
   }
   if (phase.startsWith("extra_time_")) {
