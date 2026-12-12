@@ -118,7 +118,7 @@ const toSeasonWritePayload = (form: SeasonFormState): SeasonWrite => ({
 export function SeasonOverviewSection({
   selected, editable, saving, setSaving, identityLocked, auctionRulesLocked, matchRulesLocked,
   hasAuctionHistory, hasFixtures, dependenciesExist, activationReadinessBlockers,
-  upcomingReadinessBlockers, completionReadinessBlockers, completionBlockers,
+  upcomingReadinessBlockers, completionReadinessBlockers,
   onCompletionBlockersChange, fixtureCount, registeredTeamCount, seasonGroupCount,
   auctionLotCount, onRefresh,
 }: SeasonOverviewSectionProps) {

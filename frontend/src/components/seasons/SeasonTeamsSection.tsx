@@ -19,7 +19,6 @@ import { SeasonDetailsSectionHeader, SeasonSelectionChip, SeasonTeamAvatar } fro
 import { canEditSeasonTeamManagers, canToggleSeasonTeamManagerAssignment, getSeasonTeamManagerOptions } from "@/utils/seasonTeamPermissions";
 import type { AuctionLot, Season, SeasonTeam } from "@/types/season.types";
 import type { SeasonMatch } from "@/types/seasonMatch.types";
-import type { Team } from "@/types/team.types";
 
 interface QueryStatus {
   loading: boolean;
