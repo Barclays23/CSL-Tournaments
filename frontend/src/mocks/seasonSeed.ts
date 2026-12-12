@@ -76,7 +76,7 @@ export interface MockSeasonMatch {
   eventAuditHistory?: MatchEventAuditHistoryEntry[];
   createdAt: string; updatedAt: string;
 }
-export interface MockVenue { _id:string; name:string; location:string|null; notes:string|null; status:"active"|"inactive"; createdAt:string; updatedAt:string; }
+export interface MockVenue { _id:string; name:string; location:string|null; notes:string|null; image?:Asset|null; status:"active"|"inactive"; createdAt:string; updatedAt:string; }
 export interface MockSeasonAwardRecipient { _id:string; recipientType:"season_team"|"player"; seasonTeamRef:string; playerRef:string|null; displayNameSnapshot:string; profileImageSnapshot:Asset|null; teamNameSnapshot:string; teamLogoSnapshot:Asset|null; }
 export interface MockSeasonAward { _id:string; seasonRef:string; awardType:"champions"|"runner_up"|"golden_boot"|"golden_glove"|"player_of_the_season"|"best_young_player"|"best_defender"|"best_midfielder"|"special"; title:string; description:string|null; recipients:MockSeasonAwardRecipient[]; createdAt:string; updatedAt:string; }
 export interface MockUser {
