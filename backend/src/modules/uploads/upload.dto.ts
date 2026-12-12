@@ -6,7 +6,8 @@ export type UploadPurpose =
   | "manager-profile"
   | "sponsor-logo"
   | "organizer-profile"
-  | "news-cover";
+  | "news-cover"
+  | "venue-photo";
 
 export interface ImageUploadDto {
   purpose: UploadPurpose;
