@@ -166,10 +166,10 @@ export function getMatchStatusNoticeData(
     return {
       title: match.status === "cancelled" ? "Match Cancelled" : "Match Abandoned",
       message: match.status === "cancelled"
-        ? "This fixture has been cancelled and is awaiting a committee resolution."
+        ? "This fixture has been cancelled and is awaiting a committee / official resolution."
         : position
-          ? `This match was abandoned ${position} and is awaiting a committee resolution.`
-          : "This match was abandoned and is awaiting a committee resolution.",
+          ? `This match was abandoned ${position} and is awaiting a committee / official resolution.`
+          : "This match was abandoned and is awaiting a committee / official resolution.",
       reason: (match.resolution?.reason ?? latest?.reason ?? "").trim() || null,
       kind: "interruption",
     };
