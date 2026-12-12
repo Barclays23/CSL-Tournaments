@@ -318,7 +318,7 @@ export function MatchResolutionSection({ seasonId, match, isAdmin, onMatchUpdate
       }
     >
       <div className="grid gap-5">
-        {isAdmin ? (
+        {isAdmin && !canDecide ? (
           <>
             <MatchTossDecisionSection
               seasonId={seasonId}
@@ -585,6 +585,13 @@ export function MatchResolutionSection({ seasonId, match, isAdmin, onMatchUpdate
                     </button>
                   );
                 })}
+                <MatchTossDecisionSection
+                  seasonId={seasonId}
+                  match={match}
+                  isAdmin={isAdmin}
+                  presentation="resolution-option"
+                  onMatchUpdated={onMatchUpdated}
+                />
               </div>
             </div>
 
