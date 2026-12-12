@@ -95,20 +95,59 @@ test("rescheduled fixtures show the saved schedule and tolerate missing optional
   assert.match(withoutSchedule?.message ?? "", /new kickoff time has not been recorded/);
 });
 
-test("approved abandoned-match continuation supports immediate and scheduled continuation", () => {
+test("approved abandoned-match continuation shows the preserved score and proposed minute", () => {
+  const savedMatchState = {
+    phase: "second_half",
+    clock: {
+      isRunning: false,
+      clockStartedAt: null,
+      periodElapsedSecondsByPeriod: { firstHalf: 900, secondHalf: 420, extraTimeFirstHalf: 0, extraTimeSecondHalf: 0 },
+    },
+    goals: [
+      { scoringSeasonTeamRef: "team-a" },
+      { scoringSeasonTeamRef: "team-a" },
+      { scoringSeasonTeamRef: "team-b" },
+    ],
+  };
+
   const immediate = getMatchStatusNoticeData(match({
+    ...savedMatchState,
     status: "abandoned",
     resolution: decision("resume", "Weather has cleared", null),
   }));
   assert.equal(immediate?.title, "Continuation Approved");
+  assert.match(immediate?.message ?? "", /score at 2–1/);
+  assert.match(immediate?.message ?? "", /continuing from the 22nd minute of the Second Half/);
   assert.match(immediate?.message ?? "", /resume immediately/);
+  assert.match(immediate?.message ?? "", /recorded events will be preserved/i);
   assert.equal(immediate?.reason, "Weather has cleared");
 
   const planned = getMatchStatusNoticeData(match({
+    ...savedMatchState,
     status: "abandoned",
     resolution: decision("resume", "Referee requested a delay", "2026-12-06T12:00:00.000Z"),
   }));
+  assert.match(planned?.message ?? "", /score at 2–1/);
+  assert.match(planned?.message ?? "", /continuing from the 22nd minute of the Second Half/);
   assert.match(planned?.message ?? "", /on /);
+});
+
+test("abandoned-match notice identifies the incident minute and match period", () => {
+  const notice = getMatchStatusNoticeData(match({
+    status: "abandoned",
+    phase: "second_half",
+    clock: {
+      isRunning: false,
+      clockStartedAt: null,
+      periodElapsedSecondsByPeriod: { firstHalf: 900, secondHalf: 420, extraTimeFirstHalf: 0, extraTimeSecondHalf: 0 },
+    },
+    resolution: decision("pending", "Floodlights failed"),
+  }));
+  assert.equal(
+    notice?.message,
+    "This match was abandoned at the 22nd minute of the Second Half and is awaiting a committee resolution.",
+  );
+  assert.equal(notice?.reason, "Floodlights failed");
 });
 
 test("a live resumed match does not show a redundant resolution notice", () => {
@@ -161,7 +200,7 @@ test("a genuine in-play pause notice displays the current match minute and reaso
     }],
   }));
   assert.equal(notice?.title, "Match Stopped Temporarily");
-  assert.match(notice?.message ?? "", /stopped at the 22nd minute/);
+  assert.match(notice?.message ?? "", /stopped at the 22nd minute of the Second Half/);
   assert.equal(notice?.reason, "Player injury");
 });
 
