@@ -50,6 +50,15 @@ test("Toss is eligible after tied extra time when no shootout is configured", ()
   }), tied), true);
 });
 
+test("Toss is eligible after a tied completed shootout when extra time is disabled", () => {
+  const match = fixture({
+    phase: "penalty_shootout_completed",
+    tieBreakingRules: { extraTime: { isAllowed: false, durationMinutes: 10 }, penaltyShootout: { isAllowed: true } },
+    penaltyShootout: { status: "completed", homeTeamScore: 3, awayTeamScore: 3, kicks: [] } as never,
+  });
+  assert.equal(isTossDecisionEligible(match, tied), true);
+});
+
 test("Toss is rejected when extra time and shootout are both configured", () => {
   assert.equal(isTossDecisionEligible(fixture({
     phase: "extra_time_completed",
