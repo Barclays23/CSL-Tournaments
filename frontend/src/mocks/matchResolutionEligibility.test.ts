@@ -67,6 +67,17 @@ test("mock committee resolution allows Toss for a pending cancelled knockout mat
   assert.equal(result.toss.reason, null);
 });
 
+test("mock Toss is eligible after a completed tied shootout when extra time is disabled", () => {
+  const result = getMockMatchResolutionEligibility(fixture({
+    status: "live",
+    phase: "penalty_shootout_completed",
+    tieBreakingRules: { extraTime: { isAllowed: false, durationMinutes: 10 }, penaltyShootout: { isAllowed: true } },
+    penaltyShootout: { status: "completed", homeTeamScore: 3, awayTeamScore: 3, kicks: [] },
+  }), score);
+  assert.equal(result.toss.eligible, true);
+  assert.equal(result.toss.reason, null);
+});
+
 test("mock Toss requires the completed shootout score to remain tied", () => {
   const result = getMockMatchResolutionEligibility(fixture({
     status: "live",
