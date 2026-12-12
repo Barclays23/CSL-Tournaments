@@ -355,12 +355,8 @@ export interface SeasonMatchReplayAttempt {
   awayScore: number;
 }
 export type ResolveSeasonMatchWrite =
-  | {
-      decision: "reschedule" | "resume" | "replay";
-      kickoffAt: string;
-      venueRef?: string;
-      reason: string;
-    }
+  | { decision: "reschedule"; kickoffAt: string; venueRef?: string; reason: string }
+  | { decision: "resume" | "replay"; kickoffAt?: string; venueRef?: string; reason: string }
   | {
       decision: "official_result";
       reason: string;

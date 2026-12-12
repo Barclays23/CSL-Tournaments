@@ -33,13 +33,27 @@ export function MatchTossDecisionSection({
   const awayId = refId(match.awaySeasonTeamRef);
   const homeScore = match.goals.filter((goal) => refId(goal.scoringSeasonTeamRef) === homeId).length;
   const awayScore = match.goals.filter((goal) => refId(goal.scoringSeasonTeamRef) === awayId).length;
+  if (!isAdmin) return null;
+  if (match.stage === "group") {
+    return (
+      <section className="mt-4 rounded-2xl border border-line bg-glass p-4 sm:p-5" aria-label="Toss decision">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <p className="text-sm font-bold text-fg">Toss decision</p>
+            <p className="mt-1 text-xs text-muted">Toss decisions are available only for eligible knockout matches. Group-stage fixtures cannot be decided by Toss.</p>
+          </div>
+          <Button type="button" variant="surface" disabled title="Toss decisions are not available for group-stage matches">Decide by Toss</Button>
+        </div>
+      </section>
+    );
+  }
   const isTossCandidate = match.stage !== "group"
     && Boolean(match.actualStartedAt)
     && (match.status === "live" || match.status === "abandoned")
     && homeScore === awayScore
     && !match.winnerSeasonTeamRef
     && !match.tossDecision;
-  if (!isAdmin || !isTossCandidate) return null;
+  if (!isTossCandidate) return null;
 
   const tossEligibility = match.resolutionEligibility?.toss;
   const tossEligible = tossEligibility?.eligible ?? match.tossEligible === true;

@@ -2521,22 +2521,24 @@ export const seasonPreviewRepository = {
         fail(409, "Only a Cancelled match that never kicked off can be rescheduled.", "MATCH_RESCHEDULE_NOT_ALLOWED");
       if (input.decision !== "reschedule" && (match.status !== "abandoned" || !match.actualStartedAt))
         fail(409, "Resume and Replay decisions require an Abandoned match that has kicked off.", input.decision === "resume" ? "MATCH_RESUME_NOT_ALLOWED" : "MATCH_REPLAY_NOT_ALLOWED");
-      const kickoffAt = new Date(input.kickoffAt);
-      mockValidateResolutionKickoff(season, kickoffAt);
+      const kickoffAt = input.kickoffAt ? new Date(input.kickoffAt) : null;
+      if (input.decision === "reschedule" && !kickoffAt)
+        fail(422, "A new scheduled kickoff date and time are required when rescheduling.", "RESCHEDULE_KICKOFF_REQUIRED");
+      if (kickoffAt) mockValidateResolutionKickoff(season, kickoffAt);
       const venue = mockResolutionVenue(db, match, input.venueRef);
       if (input.decision === "resume") {
-        match.kickoffAt = kickoffAt.toISOString();
+        if (kickoffAt) match.kickoffAt = kickoffAt.toISOString();
         match.venueRef = venue._id;
         match.venue = venue.name;
-        match.resolution = { ...base, scheduledAt: kickoffAt.toISOString() };
+        match.resolution = { ...base, scheduledAt: kickoffAt?.toISOString() ?? null };
       } else if (input.decision === "reschedule") {
         const fromStatus = match.status;
         const previousKickoff = match.kickoffAt;
         match.status = "scheduled";
-        match.kickoffAt = kickoffAt.toISOString();
+        match.kickoffAt = kickoffAt!.toISOString();
         match.venueRef = venue._id;
         match.venue = venue.name;
-        match.resolution = { ...base, scheduledAt: kickoffAt.toISOString() };
+        match.resolution = { ...base, scheduledAt: kickoffAt!.toISOString() };
         match.statusHistory ??= [];
         const actor = readSession()?._id;
         if (!actor) fail(401, "An authenticated administrator is required to change Match status.", "UNAUTHENTICATED");
@@ -2563,7 +2565,7 @@ export const seasonPreviewRepository = {
         });
         const fromStatus = match.status;
         match.status = "scheduled";
-        match.kickoffAt = kickoffAt.toISOString();
+        if (kickoffAt) match.kickoffAt = kickoffAt.toISOString();
         match.venueRef = venue._id;
         match.venue = venue.name;
         match.actualStartedAt = null;
@@ -2573,7 +2575,7 @@ export const seasonPreviewRepository = {
         match.cards = [];
         match.penaltyShootout = null;
         match.winnerSeasonTeamRef = null;
-        match.resolution = { ...base, scheduledAt: kickoffAt.toISOString() };
+        match.resolution = { ...base, scheduledAt: kickoffAt?.toISOString() ?? null };
         appendMockStatusHistory(match, fromStatus, "scheduled", reason, timestamp, match.kickoffAt);
       }
     }
@@ -2591,10 +2593,10 @@ export const seasonPreviewRepository = {
     const match = db.matches.find(item => item._id === matchId && item.seasonRef === seasonId);
     if (!match) return fail(404, "Season fixture not found", "MATCH_NOT_FOUND");
     assertMockGroupStageOpen(db, match);
-    if (match.status !== "abandoned" || match.resolution?.decision !== "resume" || !match.resolution.scheduledAt)
+    if (match.status !== "abandoned" || match.resolution?.decision !== "resume")
       fail(409, "Only an Abandoned Match with an approved continuation can be resumed.", "MATCH_CONTINUATION_NOT_APPROVED");
-    const scheduledAt = new Date(match.resolution.scheduledAt);
-    if (scheduledAt.getTime() > Date.now())
+    const scheduledAt = match.resolution.scheduledAt ? new Date(match.resolution.scheduledAt) : null;
+    if (scheduledAt && scheduledAt.getTime() > Date.now())
       fail(409, "The approved continuation kickoff time has not arrived yet.", "MATCH_CONTINUATION_NOT_DUE");
     const timedPeriod = match.phase ? mockTimedPeriodForPhase(match.phase) : null;
     const breakPhase = match.phase === "half_time" || match.phase === "extra_time_half_time";

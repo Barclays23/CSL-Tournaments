@@ -36,6 +36,7 @@ import {
   getPeriodLabel,
 } from "@/utils/matchTiming";
 import { refId } from "@/utils/refs";
+import { getMatchInterruptionActions } from "@/utils/matchInterruptionRules";
 import { PauseClockModal, type PauseClockPayload } from "./PauseClockModal";
 import { MatchTossDecisionSection } from "./MatchTossDecisionSection";
 
@@ -157,6 +158,7 @@ export function MatchStatusManager({
     : match.matchDurationMinutes / 2;
   const hasStartedClock = Boolean(match.actualStartedAt);
   const pausedDetails = getMatchPauseDetails(match);
+  const interruptionActions = getMatchInterruptionActions(match);
   const phaseTransitions = getMatchPhaseTransitionDetails(match);
   const canAdvanceTimedPhase =
     match.clock.isRunning && Boolean(match.clock.clockStartedAt);
@@ -389,17 +391,11 @@ export function MatchStatusManager({
       : match.phase === "extra_time_completed"
         ? extraTimeOutcome === "complete"
         : match.phase === "penalty_shootout_completed");
-  const canPostpone =
-    match.status === "scheduled" ||
-    (match.status === "live" &&
-      !match.clock.isRunning &&
-      !match.clock.clockStartedAt);
+  const canPostpone = interruptionActions.canPostpone;
   const canCancel =
     (match.status === "scheduled" || match.status === "postponed") &&
     !match.actualStartedAt;
-  const canAbandon =
-    (match.status === "live" || match.status === "postponed") &&
-    Boolean(match.actualStartedAt);
+  const canAbandon = interruptionActions.canAbandon;
   const canReschedule = match.status === "postponed" && !match.actualStartedAt;
   const canResumePostponed =
     match.status === "postponed" && Boolean(match.actualStartedAt);
@@ -825,9 +821,9 @@ export function MatchStatusManager({
                       Complete Match
                     </Button>
                   ) : null}
-                  {!canPostpone ? (
+                  {timedPhase && match.clock.isRunning && !canPostpone ? (
                     <p className="self-center text-xs text-muted">
-                      Pause the clock before postponing this Match.
+                      Pause the running clock during play before postponing or abandoning this Match.
                     </p>
                   ) : null}
                 </div>

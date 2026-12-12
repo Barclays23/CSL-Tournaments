@@ -108,7 +108,7 @@ export function MatchResolutionSection({ seasonId, match, isAdmin, onMatchUpdate
   const resolution = match.resolution ?? null;
   const isInterrupted = match.status === "cancelled" || match.status === "abandoned";
   const canDecide = isAdmin && isInterrupted && (!resolution || resolution.decision === "pending");
-  const canResume = isAdmin && match.status === "abandoned" && resolution?.decision === "resume" && Boolean(resolution.scheduledAt);
+  const canResume = isAdmin && match.status === "abandoned" && resolution?.decision === "resume";
 
   useEffect(() => {
     if (!canDecide) return;
@@ -150,16 +150,21 @@ export function MatchResolutionSection({ seasonId, match, isAdmin, onMatchUpdate
     }
     let payload: ResolveSeasonMatchWrite;
     if (isScheduleDecision) {
-      if (!kickoffAt || !venueRef) {
-        reportError("Choose the restart date, time and an active venue.", "schedule");
+      if (decision === "reschedule" && !kickoffAt) {
+        reportError("Choose a new scheduled kickoff date and time.", "schedule");
         return;
       }
-      const date = new Date(kickoffAt);
-      if (!Number.isFinite(date.getTime())) {
-        reportError("Enter a valid restart date and time.", "schedule");
+      const date = kickoffAt ? new Date(kickoffAt) : null;
+      if (date && !Number.isFinite(date.getTime())) {
+        reportError("Enter a valid kickoff date and time.", "schedule");
         return;
       }
-      payload = { decision: decision as "reschedule" | "resume" | "replay", kickoffAt: date.toISOString(), venueRef, reason: normalizedReason };
+      payload = {
+        decision: decision as "reschedule" | "resume" | "replay",
+        ...(date ? { kickoffAt: date.toISOString() } : {}),
+        ...(venueRef ? { venueRef } : {}),
+        reason: normalizedReason,
+      };
     } else if (decision === "official_result") {
       if (!adjustmentValuesValid) {
         reportError("Enter non-negative whole numbers for both teams' additional goals.", "official_result");
@@ -246,7 +251,8 @@ export function MatchResolutionSection({ seasonId, match, isAdmin, onMatchUpdate
 
   const home = readTeam(match.homeSeasonTeamRef, "Home");
   const away = readTeam(match.awaySeasonTeamRef, "Away");
-  const due = Boolean(resolution?.scheduledAt && new Date(resolution.scheduledAt).getTime() <= now);
+  const due = resolution?.decision === "resume"
+    && (!resolution.scheduledAt || new Date(resolution.scheduledAt).getTime() <= now);
   const meta = DECISION_META[decision];
   const t = TONES[meta.tone];
   const hasReplayHistory = (match.replayHistory ?? []).length > 0;
@@ -564,9 +570,10 @@ export function MatchResolutionSection({ seasonId, match, isAdmin, onMatchUpdate
                     <>
                       <div className="grid gap-3 sm:grid-cols-2">
                         <label className="grid gap-1.5 text-sm">
-                          New Rescheduled Date and Time
+                          {decision === "reschedule" ? "New Rescheduled Date and Time" : "Planned Kickoff (Optional)"}
                           <Input
                             type="datetime-local"
+                            required={decision === "reschedule"}
                             className={t.input}
                             value={kickoffAt}
                             onChange={event => {
@@ -586,7 +593,7 @@ export function MatchResolutionSection({ seasonId, match, isAdmin, onMatchUpdate
                             }}
                             disabled={loadingVenues}
                           >
-                            <option value="">Select Active Venue</option>
+                            <option value="">Keep Existing Venue</option>
                             {venues.map(venue => <option key={venue._id} value={venue._id}>{venue.name}{venue.location ? ` · ${venue.location}` : ""}</option>)}
                           </select>
                         </label>
@@ -594,10 +601,10 @@ export function MatchResolutionSection({ seasonId, match, isAdmin, onMatchUpdate
                       {scheduleErrorBox}
                       <p className={"rounded-xl border p-3 text-xs " + t.note}>
                         {decision === "resume"
-                          ? "The saved score, events, match phase and clock are preserved. The match remains Abandoned until the approved restart time."
+                          ? "Leave the date blank to approve immediate continuation. The saved score, events, phase, clock and elapsed time are preserved. A future date keeps the match Abandoned until that time."
                           : decision === "replay"
-                            ? "The current attempt is archived and the new replay starts at 0–0 with a fresh clock."
-                            : "The cancelled fixture returns to Scheduled with the new kickoff."}
+                            ? "Leave the date blank to make the replay ready immediately. The previous attempt is archived and the new attempt starts at 0–0 with a fresh clock. The existing venue is reused unless you select another."
+                            : "A new kickoff date and time are required. The cancelled fixture returns to Scheduled; the existing venue is reused unless you select another."}
                       </p>
                     </>
                   ) : null}
@@ -683,7 +690,7 @@ export function MatchResolutionSection({ seasonId, match, isAdmin, onMatchUpdate
                   <div className={"flex flex-wrap items-center justify-between gap-3 border-t pt-4 " + t.divider}>
                     <span className="text-xs text-muted">{reason.trim().length}/200 · recorded in match history</span>
                     <Button
-                      disabled={saving || (isScheduleDecision && (loadingVenues || !kickoffAt || !venueRef)) || (decision === "official_result" && !adjustmentValuesValid) || reason.trim().length < 3}
+                      disabled={saving || (decision === "reschedule" && (!kickoffAt || loadingVenues)) || (decision === "official_result" && !adjustmentValuesValid) || reason.trim().length < 3}
                       onClick={() => void submit()}
                     >
                       {saving ? (decision === "official_result" ? "Declaring Official Result…" : "Saving Match Decision…") : decision === "official_result" ? "Declare Official Result" : "Save Match Decision"}
@@ -705,9 +712,11 @@ export function MatchResolutionSection({ seasonId, match, isAdmin, onMatchUpdate
                   tone="accent"
                   icon={<ToneIcon d={ICONS.clock} />}
                   title="Continuation approved"
-                  description={due
-                    ? "The approved restart time has arrived. Start the continuation when the referee is ready."
-                    : `Available from ${new Date(resolution!.scheduledAt!).toLocaleString()}.`}
+                  description={!resolution?.scheduledAt
+                    ? "Immediate continuation is approved. Start from the saved match state when the referee is ready."
+                    : due
+                      ? "The approved restart time has arrived. Start the continuation when the referee is ready."
+                      : `Available from ${new Date(resolution.scheduledAt).toLocaleString()}.`}
                 />
                 <span className={pillClass(due ? "success" : "accent")}>{due ? "Ready" : "Scheduled"}</span>
               </div>

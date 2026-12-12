@@ -63,12 +63,8 @@ export interface DecideMatchByTossDto { winnerSeasonTeamRef: string; reason: str
 export interface ReopenOfficialResultDto { reason: string; }
 export type ReopenVoidedMatchDto = ReopenOfficialResultDto;
 export type ResolveSeasonMatchDto =
-  | {
-      decision: "reschedule" | "resume" | "replay";
-      kickoffAt: Date;
-      venueRef?: string;
-      reason: string;
-    }
+  | { decision: "reschedule"; kickoffAt: Date; venueRef?: string; reason: string }
+  | { decision: "resume" | "replay"; kickoffAt?: Date; venueRef?: string; reason: string }
   | {
       decision: "official_result";
       reason: string;
