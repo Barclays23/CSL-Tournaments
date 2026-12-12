@@ -1,4 +1,4 @@
-import { createSeasonDatabase, type MockVenue, type SeasonMockDatabase } from "./seasonSeed.js";
+import { createSeasonDatabase, type MockPlayer, type MockSeason, type MockSeasonMatch, type MockVenue, type SeasonMockDatabase } from "./seasonSeed.js";
 import type { Asset } from "@/types/api.types";
 import { createMockObjectId } from "./objectId.js";
 
@@ -58,7 +58,7 @@ function loadDatabase(): SeasonMockDatabase {
       const availableSeasonTeams = Array.isArray(stored.seasonTeams) ? stored.seasonTeams : seeded.seasonTeams;
       const storedMatches = Array.isArray(stored.matches) ? stored.matches : seeded.matches;
       const usedMatchIds = new Set<string>();
-      const normalizedMatches = storedMatches.map((match: any) => {
+      const normalizedMatches = storedMatches.map((match: MockSeasonMatch) => {
         const storedId = typeof match._id === "string" ? match._id : "";
         const matchId = !storedId || usedMatchIds.has(storedId)
           ? createMockObjectId(usedMatchIds)
@@ -69,24 +69,24 @@ function loadDatabase(): SeasonMockDatabase {
           ...match,
           _id:matchId,
           matchDurationMinutes:Number.isInteger(match.matchDurationMinutes)&&match.matchDurationMinutes>=10&&match.matchDurationMinutes<=120&&match.matchDurationMinutes%2===0?match.matchDurationMinutes:30,
-          tieBreakingRules:match.tieBreakingRules??{extraTime:{isAllowed:false,durationMinutes:10},penaltyShootout:{isAllowed:match.stage!=="group"&&(match as any).legacyKnockoutShootoutRequired!==false}},
+          tieBreakingRules:match.tieBreakingRules??{extraTime:{isAllowed:false,durationMinutes:10},penaltyShootout:{isAllowed:match.stage!=="group"&&(match as MockSeasonMatch & { legacyKnockoutShootoutRequired?: boolean }).legacyKnockoutShootoutRequired!==false}},
           actualStartedAt:match.actualStartedAt??null,phase:match.phase??null,
           clock:match.clock??{isRunning:false,clockStartedAt:null,periodElapsedSecondsByPeriod:{firstHalf:0,secondHalf:0,extraTimeFirstHalf:0,extraTimeSecondHalf:0}},
-          goals:isScheduled?[]:Array.isArray(match.goals)?match.goals.map((goal:any)=>({...goal,period:goal.period??null,minute:goal.minute??null,addedMinutes:goal.addedMinutes??0})):[],
-          cards:Array.isArray(match.cards)?match.cards.map((card:any)=>({...card,period:card.period??null,minute:card.minute??null,addedMinutes:card.addedMinutes??0})):[],
+          goals:isScheduled?[]:Array.isArray(match.goals)?match.goals.map((goal: MockSeasonMatch["goals"][number]) =>({...goal,period:goal.period??null,minute:goal.minute??null,addedMinutes:goal.addedMinutes??0})):[],
+          cards:Array.isArray(match.cards)?match.cards.map((card: NonNullable<MockSeasonMatch["cards"]>[number]) =>({...card,period:card.period??null,minute:card.minute??null,addedMinutes:card.addedMinutes??0})):[],
           winnerSeasonTeamRef: isScheduled ? null : match.winnerSeasonTeamRef ?? null,
         };
       });
       const availableVenues: MockVenue[] = Array.isArray(stored.venues) ? stored.venues : [...seeded.venues];
       if (availableVenues.length === 0) availableVenues.push(...seeded.venues);
       for (const match of storedMatches) {
-        const venueName = String((match as any).venue ?? "").trim();
+        const venueName = String(match.venue ?? "").trim();
         if (!venueName || availableVenues.some((venue) => venue.name.trim().toLowerCase() === venueName.toLowerCase())) continue;
         let hash = 0;
         for (const character of venueName) hash = (hash * 31 + character.charCodeAt(0)) >>> 0;
         availableVenues.push({ _id: "000000000000" + hash.toString(16).padStart(12, "0"), name: venueName, location: null, notes: "Migrated from existing mock fixture", status: "active", createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() });
       }
-      const availablePlayers = Array.isArray(stored.players) ? stored.players.map((player: any) => ({
+      const availablePlayers = Array.isArray(stored.players) ? stored.players.map((player: MockPlayer) => ({
         _id: player._id, __v: player.__v ?? 0, name: player.name,
         mobile: player.mobile ?? null, email: player.email ?? null, dateOfBirth: player.dateOfBirth ?? null,
         profilePic: player.profilePic ?? null, status: player.status === "inactive" ? "inactive" : "active",
@@ -101,7 +101,7 @@ function loadDatabase(): SeasonMockDatabase {
         ...stored,
         users: Array.isArray(stored.users) ? stored.users : seeded.users,
         teams: Array.isArray(stored.teams) ? stored.teams : seeded.teams,
-        players: Array.isArray(stored.players) ? stored.players.map((player: any) => ({
+        players: Array.isArray(stored.players) ? stored.players.map((player: MockPlayer) => ({
           _id: player._id, __v: player.__v ?? 0, name: player.name,
           mobile: player.mobile ?? null, email: player.email ?? null,
           dateOfBirth: player.dateOfBirth ?? null, profilePic: player.profilePic ?? null,
@@ -113,10 +113,10 @@ function loadDatabase(): SeasonMockDatabase {
         sponsors: Array.isArray(stored.sponsors) ? stored.sponsors : seeded.sponsors,
         organizers: Array.isArray(stored.organizers) ? stored.organizers : seeded.organizers,
         news: Array.isArray(stored.news) ? stored.news : seeded.news,
-        seasons:Array.isArray(stored.seasons)?stored.seasons.map((season:any)=>{const legacy=season.matchRules??{};return {...season,homeAndAwayFixtures:season.homeAndAwayFixtures??false,matchRules:{groupStageDrawAllowed:legacy.groupStageDrawAllowed??true,defaultMatchDurationMinutes:legacy.defaultMatchDurationMinutes??30,extraTime:legacy.extraTime??{isAllowedByDefault:false,defaultDurationMinutes:10},penaltyShootout:legacy.penaltyShootout??{isAllowedByDefault:legacy.knockoutDrawRequiresShootout??true},shootoutCountsForMatchScore:false,shootoutCountsForPlayerGoals:false}};}):seeded.seasons,
+        seasons:Array.isArray(stored.seasons)?stored.seasons.map((season: MockSeason) =>{const legacy=season.matchRules??{};return {...season,homeAndAwayFixtures:season.homeAndAwayFixtures??false,matchRules:{groupStageDrawAllowed:legacy.groupStageDrawAllowed??true,defaultMatchDurationMinutes:legacy.defaultMatchDurationMinutes??30,extraTime:legacy.extraTime??{isAllowedByDefault:false,defaultDurationMinutes:10},penaltyShootout:legacy.penaltyShootout??{isAllowedByDefault:legacy.knockoutDrawRequiresShootout??true},shootoutCountsForMatchScore:false,shootoutCountsForPlayerGoals:false}};}):seeded.seasons,
         seasonTeams: Array.isArray(stored.seasonTeams) ? stored.seasonTeams : seeded.seasonTeams,
         auctionLots: Array.isArray(stored.auctionLots) ? stored.auctionLots : seeded.auctionLots,
-        matches: normalizedMatches.map((match: any) => {
+        matches: normalizedMatches.map((match: MockSeasonMatch) => {
           const venue = availableVenues.find((item) => item._id === match.venueRef)
             ?? availableVenues.find((item) => item.name.trim().toLowerCase() === String(match.venue ?? "").trim().toLowerCase())
             ?? availableVenues[0];
