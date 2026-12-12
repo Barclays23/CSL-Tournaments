@@ -31,8 +31,6 @@ export function MatchTossDecisionSection({
 
   const home = readTeam(match.homeSeasonTeamRef, "Home");
   const away = readTeam(match.awaySeasonTeamRef, "Away");
-  const homeId = refId(match.homeSeasonTeamRef);
-  const awayId = refId(match.awaySeasonTeamRef);
   if (!isAdmin || match.stage === "group") return null;
   const pendingCommitteeResolution =
     (match.status === "cancelled" || match.status === "abandoned")
