@@ -11,7 +11,7 @@ import {
   type Tone,
 } from "@/components/ui/Tones";
 import type { MatchPhase, SeasonMatch } from "@/types/seasonMatch.types";
-import { getLastPlayedPeriodIndex } from "@/utils/matchTiming";
+import { getLastPlayedPeriodIndex, getMinimumClockCorrectionSeconds } from "@/utils/matchTiming";
 import { getMatchPhaseCorrectionCandidates } from "@/utils/matchPhaseCorrection";
 import {
   correctSeasonMatchActualKickoff,
@@ -58,10 +58,10 @@ const TAB_META: Record<
   },
 };
 const CLOCK_FIELDS = [
-  ["firstHalf", "First Half"],
-  ["secondHalf", "Second Half"],
-  ["extraTimeFirstHalf", "Extra Time · 1st Half"],
-  ["extraTimeSecondHalf", "Extra Time · 2nd Half"],
+  ["firstHalf", "First Half", "first_half"],
+  ["secondHalf", "Second Half", "second_half"],
+  ["extraTimeFirstHalf", "Extra Time · 1st Half", "extra_time_first_half"],
+  ["extraTimeSecondHalf", "Extra Time · 2nd Half", "extra_time_second_half"],
 ] as const;
 
 function toDateTimeLocal(value: string | null): string {
@@ -114,6 +114,13 @@ export function MatchEngineCorrectionSection({
   const invalidClock = Object.values(clockValues).some(
     (value) => !Number.isSafeInteger(value) || value < 0,
   );
+  const completedPeriodClockViolations = CLOCK_FIELDS.flatMap(([key, label, period]) => {
+    const minimumSeconds = getMinimumClockCorrectionSeconds(match, period);
+    return minimumSeconds > 0 && clockValues[key] < minimumSeconds
+      ? [{ label, minimumSeconds }]
+      : [];
+  });
+  const completedPeriodClockInvalid = completedPeriodClockViolations.length > 0;
   const clockChanged = (
     Object.keys(clockValues) as Array<keyof typeof clockValues>
   ).some(
@@ -160,6 +167,7 @@ export function MatchEngineCorrectionSection({
     if (
       !clockChanged ||
       invalidClock ||
+      completedPeriodClockInvalid ||
       clockReason.trim().length < 3 ||
       !clockStopped
     )
@@ -363,16 +371,18 @@ export function MatchEngineCorrectionSection({
                   </p>
                 ) : null}
                 <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-                  {CLOCK_FIELDS.map(([key, label], index) => {
-                    const isExtraTimePeriod = index >= 2;
-                    const periodReached = index <= lastReachedPeriodIndex;
+                  {CLOCK_FIELDS.map(([key, label, period]) => {
+                    const isExtraTimePeriod = period.startsWith("extra_time_");
+                    const periodReached = CLOCK_FIELDS.findIndex((field) => field[0] === key) <= lastReachedPeriodIndex;
                     const unavailable = isExtraTimePeriod && (extraTimeClockUnavailable || !periodReached);
+                    const minimumSeconds = getMinimumClockCorrectionSeconds(match, period);
+                    const belowMinimum = clockValues[key] < minimumSeconds;
                     const original = match.clock.periodElapsedSecondsByPeriod[key];
                     const changed = clockValues[key] !== original;
                     return (
                       <label
                         key={key}
-                        className={`grid gap-1 rounded-xl border p-3 text-xs transition ${changed ? t.cardOn : t.cardOff}`}
+                        className={`grid gap-1 rounded-xl border p-3 text-xs transition ${belowMinimum ? "border-danger/50 bg-danger/5" : changed ? t.cardOn : t.cardOff}`}
                       >
                         <span>{label}</span>
                         <span className="font-display text-xl tabular-nums text-fg">
@@ -381,7 +391,7 @@ export function MatchEngineCorrectionSection({
                         <Input
                           className={t.input}
                           type="number"
-                          min={0}
+                          min={minimumSeconds}
                           step={1}
                           value={clockValues[key]}
                           disabled={saving || !clockStopped || unavailable}
@@ -393,7 +403,13 @@ export function MatchEngineCorrectionSection({
                           }
                         />
                         <span className="font-normal text-muted">
-                          {unavailable ? (extraTimeClockUnavailable ? "Extra Time is not available for this fixture." : "This Extra Time period has not been reached yet.") : changed ? `Was ${mmss(original)} (${original}s)` : "seconds · unchanged"}
+                          {unavailable
+                            ? (extraTimeClockUnavailable ? "Extra Time is not available for this fixture." : "This Extra Time period has not been reached yet.")
+                            : belowMinimum
+                              ? `This period has ended. Minimum: ${mmss(minimumSeconds)} (${minimumSeconds}s).`
+                              : changed
+                                ? `Was ${mmss(original)} (${original}s)`
+                                : "seconds · unchanged"}
                         </span>
                       </label>
                     );
@@ -403,6 +419,13 @@ export function MatchEngineCorrectionSection({
                   <p className="text-xs text-danger">
                     Elapsed-time values must be non-negative whole numbers of
                     seconds.
+                  </p>
+                ) : null}
+                {completedPeriodClockInvalid ? (
+                  <p role="alert" className="text-xs text-danger">
+                    {completedPeriodClockViolations.map(({ label, minimumSeconds }) =>
+                      `${label} has already ended and must remain at or above ${mmss(minimumSeconds)} (${minimumSeconds} seconds).`,
+                    ).join(" ")}
                   </p>
                 ) : null}
                 <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
@@ -418,6 +441,7 @@ export function MatchEngineCorrectionSection({
                       saving ||
                       !clockStopped ||
                       invalidClock ||
+                      completedPeriodClockInvalid ||
                       !clockChanged ||
                       clockReason.trim().length < 3
                     }

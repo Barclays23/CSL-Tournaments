@@ -260,6 +260,30 @@ export function getMockEventElapsedSeconds(
   return event.minute === base + 1 ? 0 : (event.minute - base) * 60;
 }
 
+function mockLastCompletedPeriodIndex(match: MockSeasonMatch): number {
+  switch (match.phase) {
+    case "first_half":
+      return -1;
+    case "half_time":
+    case "second_half":
+      return 0;
+    case "regular_full_time":
+    case "extra_time_first_half":
+      return 1;
+    case "extra_time_half_time":
+    case "extra_time_second_half":
+      return 2;
+    case "extra_time_completed":
+      return 3;
+    case "penalty_shootout":
+    case "penalty_shootout_completed":
+    case "full_time":
+      return mockLastPlayedPeriodIndex(match);
+    default:
+      return -1;
+  }
+}
+
 export function resolveMockClockCorrection(
   match: MockSeasonMatch,
   updates: Partial<MockSeasonMatch["clock"]["periodElapsedSecondsByPeriod"]>,
@@ -284,6 +308,25 @@ export function resolveMockClockCorrection(
   for (const period of MOCK_TIMED_PERIODS) {
     if (PERIOD_INDEX[period] > lastAvailablePeriodIndex && next[CLOCK_KEY[period]] > 0) {
       fail(409, "Clock correction cannot add elapsed time to a period that the Match has not reached.", "MATCH_CLOCK_FUTURE_PERIOD");
+    }
+  }
+  const lastCompletedPeriodIndex = mockLastCompletedPeriodIndex(match);
+  const labels: Record<MatchTimedPeriod, string> = {
+    first_half: "First Half",
+    second_half: "Second Half",
+    extra_time_first_half: "Extra Time First Half",
+    extra_time_second_half: "Extra Time Second Half",
+  };
+  for (const period of MOCK_TIMED_PERIODS) {
+    if (PERIOD_INDEX[period] > lastCompletedPeriodIndex) continue;
+    const key = CLOCK_KEY[period];
+    const minimumSeconds = Math.ceil(mockPeriodLengthMinutes(match, period) * 60);
+    if (next[key] < minimumSeconds) {
+      fail(
+        409,
+        `${labels[period]} has already ended and cannot be corrected below its configured duration (${minimumSeconds} seconds).`,
+        "MATCH_CLOCK_BELOW_COMPLETED_PERIOD",
+      );
     }
   }
   const periodKey: Record<MatchTimedPeriod, keyof typeof next> = {

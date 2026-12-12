@@ -4,6 +4,7 @@ import { AppError } from "../../shared/errors/appError.js";
 import {
   assertPhaseCorrectionIsRollback,
   assertPhaseCorrectionPeriodsComplete,
+  assertClockCorrectionDoesNotRegressCompletedPeriods,
   assertTimedPeriodMayEnd,
   eventElapsedSeconds,
   getPeriodElapsedSeconds,
@@ -804,5 +805,155 @@ test("phase correction cannot roll back before recorded penalty shootout kicks",
   errorCode(
     () => assertPhaseCorrectionIsRollback(inShootout, "regular_full_time"),
     "MATCH_PHASE_CORRECTION_SHOOTOUT_HISTORY",
+  );
+});
+
+
+test("clock corrections cannot shorten a period after its phase has ended", () => {
+  const regularDuration = 15 * 60;
+  const halfTime = match({
+    phase: "half_time",
+    clock: {
+      isRunning: false,
+      clockStartedAt: null,
+      periodElapsedSecondsByPeriod: { ...zeroElapsed, firstHalf: regularDuration },
+    },
+  });
+  errorCode(
+    () =>
+      assertClockCorrectionDoesNotRegressCompletedPeriods(halfTime, {
+        ...zeroElapsed,
+        firstHalf: regularDuration - 24,
+      }),
+    "MATCH_CLOCK_BELOW_COMPLETED_PERIOD",
+  );
+  assert.doesNotThrow(() =>
+    assertClockCorrectionDoesNotRegressCompletedPeriods(halfTime, {
+      ...zeroElapsed,
+      firstHalf: regularDuration,
+    }),
+  );
+
+  const secondHalf = match({
+    phase: "second_half",
+    clock: {
+      isRunning: false,
+      clockStartedAt: null,
+      periodElapsedSecondsByPeriod: {
+        ...zeroElapsed,
+        firstHalf: regularDuration,
+        secondHalf: 8 * 60,
+      },
+    },
+  });
+  assert.doesNotThrow(() =>
+    assertClockCorrectionDoesNotRegressCompletedPeriods(secondHalf, {
+      ...zeroElapsed,
+      firstHalf: regularDuration,
+      secondHalf: 0,
+    }),
+  );
+
+  const regularFullTime = match({
+    phase: "regular_full_time",
+    clock: {
+      isRunning: false,
+      clockStartedAt: null,
+      periodElapsedSecondsByPeriod: {
+        ...zeroElapsed,
+        firstHalf: regularDuration,
+        secondHalf: regularDuration,
+      },
+    },
+  });
+  errorCode(
+    () =>
+      assertClockCorrectionDoesNotRegressCompletedPeriods(regularFullTime, {
+        ...zeroElapsed,
+        firstHalf: regularDuration,
+        secondHalf: regularDuration - 1,
+      }),
+    "MATCH_CLOCK_BELOW_COMPLETED_PERIOD",
+  );
+
+  const extraTimeRules = {
+    extraTime: { isAllowed: true, durationMinutes: 10 },
+    penaltyShootout: { isAllowed: true },
+  };
+  const extraTimeHalfTime = match({
+    phase: "extra_time_half_time",
+    tieBreakingRules: extraTimeRules,
+    clock: {
+      isRunning: false,
+      clockStartedAt: null,
+      periodElapsedSecondsByPeriod: {
+        ...zeroElapsed,
+        firstHalf: regularDuration,
+        secondHalf: regularDuration,
+        extraTimeFirstHalf: 300,
+      },
+    },
+  });
+  errorCode(
+    () =>
+      assertClockCorrectionDoesNotRegressCompletedPeriods(extraTimeHalfTime, {
+        ...zeroElapsed,
+        firstHalf: regularDuration,
+        secondHalf: regularDuration,
+        extraTimeFirstHalf: 299,
+      }),
+    "MATCH_CLOCK_BELOW_COMPLETED_PERIOD",
+  );
+
+  const extraTimeSecondHalf = match({
+    phase: "extra_time_second_half",
+    tieBreakingRules: extraTimeRules,
+    clock: {
+      isRunning: false,
+      clockStartedAt: null,
+      periodElapsedSecondsByPeriod: {
+        ...zeroElapsed,
+        firstHalf: regularDuration,
+        secondHalf: regularDuration,
+        extraTimeFirstHalf: 300,
+        extraTimeSecondHalf: 90,
+      },
+    },
+  });
+  assert.doesNotThrow(() =>
+    assertClockCorrectionDoesNotRegressCompletedPeriods(extraTimeSecondHalf, {
+      ...zeroElapsed,
+      firstHalf: regularDuration,
+      secondHalf: regularDuration,
+      extraTimeFirstHalf: 300,
+      extraTimeSecondHalf: 0,
+    }),
+  );
+
+  const extraTimeCompleted = match({
+    phase: "extra_time_completed",
+    tieBreakingRules: extraTimeRules,
+    clock: {
+      isRunning: false,
+      clockStartedAt: null,
+      periodElapsedSecondsByPeriod: {
+        ...zeroElapsed,
+        firstHalf: regularDuration,
+        secondHalf: regularDuration,
+        extraTimeFirstHalf: 300,
+        extraTimeSecondHalf: 300,
+      },
+    },
+  });
+  errorCode(
+    () =>
+      assertClockCorrectionDoesNotRegressCompletedPeriods(extraTimeCompleted, {
+        ...zeroElapsed,
+        firstHalf: regularDuration,
+        secondHalf: regularDuration,
+        extraTimeFirstHalf: 300,
+        extraTimeSecondHalf: 299,
+      }),
+    "MATCH_CLOCK_BELOW_COMPLETED_PERIOD",
   );
 });
