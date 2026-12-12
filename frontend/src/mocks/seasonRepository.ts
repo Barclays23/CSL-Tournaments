@@ -99,7 +99,13 @@ function assertMockMatchInterruptionAllowed(
     fail(409, "A started Match may be abandoned only while Live or Postponed.", "MATCH_ABANDON_NOT_ALLOWED");
   }
   if (!["first_half", "second_half", "extra_time_first_half", "extra_time_second_half"].includes(match.phase ?? "")) {
-    fail(409, "Postpone and Abandon are available only during timed playing periods, not during breaks, full-time decisions or shootouts.", "MATCH_PHASE_NOT_PLAYING");
+    fail(
+      409,
+      action === "postpone"
+        ? "Postpone is available only during a genuine pause in a timed playing period."
+        : "Abandon is available during a break only while another configured match phase or final Toss decision remains. Otherwise complete the fixture.",
+      "MATCH_PHASE_NOT_PLAYING",
+    );
   }
   if (match.clock.isRunning || match.clock.clockStartedAt) {
     fail(409, "Pause the running match clock before taking an interruption action.", "MATCH_CLOCK_MUST_BE_STOPPED");
