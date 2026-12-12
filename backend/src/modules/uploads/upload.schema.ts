@@ -9,6 +9,7 @@ export const uploadPurposeSchema = z.enum([
   "manager-profile",
   "sponsor-logo",
   "news-cover",
+  "venue-photo",
 ]);
 
 export const imageUploadSchema = z.object({
