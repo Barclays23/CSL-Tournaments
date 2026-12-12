@@ -616,6 +616,7 @@ export function SeasonMatchDetailsPage(props: {
         home={home}
         away={away}
         adminMode={adminMode}
+        autoRefreshEnabled={isScoreboardPollingEligible(scoreboardMatch ?? match)}
         adminClockAlerts={canAccessAdminTools}
         serverClockElapsedSeconds={scoreboardSnapshot?.elapsedSeconds}
         serverClockNow={scoreboardSnapshot?.serverNow}
