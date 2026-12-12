@@ -571,7 +571,7 @@ export function MatchStatusManager({
             seasonId={seasonId}
             match={match}
             isAdmin={isAdmin}
-            context="match-play"
+            presentation="status-clock"
             onMatchUpdated={onMatchUpdated}
           />
 

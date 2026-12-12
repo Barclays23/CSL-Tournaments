@@ -57,7 +57,7 @@ export function MatchOperationsPanel({
   const [activeTab, setActiveTab] = useState<OperationsTab>("status&clock");
 
   const isInterrupted = match.status === "cancelled" || match.status === "abandoned";
-  const showResolution = isInterrupted || Boolean(match.resolution);
+  const showResolution = isAdmin || isInterrupted || Boolean(match.resolution);
   const showResolutionHistory = (match.resolutionHistory?.length ?? 0) > 0;
 
   // Same conditions under which MatchEngineCorrectionSection renders (it returns null otherwise)

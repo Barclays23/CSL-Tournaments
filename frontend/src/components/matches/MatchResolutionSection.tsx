@@ -135,9 +135,7 @@ export function MatchResolutionSection({ seasonId, match, isAdmin, onMatchUpdate
     : decisionState;
   const isScheduleDecision = decision === "reschedule" || decision === "resume" || decision === "replay";
 
-  if (!isAdmin && !resolution && !isInterrupted) return null;
-  if (!isAdmin && !resolution && isInterrupted) return null;
-  if (!isInterrupted && !resolution) return null;
+  if (!isAdmin && !resolution) return null;
 
   const submit = async () => {
     if (!availableDecisions.find(item => item.decision === decision)?.eligible) {
@@ -320,14 +318,21 @@ export function MatchResolutionSection({ seasonId, match, isAdmin, onMatchUpdate
       }
     >
       <div className="grid gap-5">
-        {canDecide && match.stage !== "group" ? (
-          <MatchTossDecisionSection
-            seasonId={seasonId}
-            match={match}
-            isAdmin={isAdmin}
-            context="committee"
-            onMatchUpdated={onMatchUpdated}
-          />
+        {isAdmin && !canDecide ? (
+          <>
+            <MatchTossDecisionSection
+              seasonId={seasonId}
+              match={match}
+              isAdmin={isAdmin}
+              presentation="resolution-option"
+              onMatchUpdated={onMatchUpdated}
+            />
+            {!isInterrupted && !resolution ? (
+              <p className="text-xs text-muted">
+                No committee resolution is pending. Toss can be selected here when the current match state meets the eligibility rules.
+              </p>
+            ) : null}
+          </>
         ) : null}
 
         {/* ── Recorded decision: ruling card ────────────────────────── */}
@@ -537,7 +542,7 @@ export function MatchResolutionSection({ seasonId, match, isAdmin, onMatchUpdate
           <>
             <div className="grid gap-3">
               <p className="text-xs font-semibold uppercase tracking-[0.16em] text-muted">1 · Choose a match decision</p>
-              <div role="radiogroup" aria-label="Match decision" className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
+              <div role="group" aria-label="Match decision options" className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
                 {availableDecisions.map(option => {
                   const m = DECISION_META[option.decision];
                   const tone = TONES[m.tone];
@@ -546,8 +551,7 @@ export function MatchResolutionSection({ seasonId, match, isAdmin, onMatchUpdate
                     <button
                       key={option.decision}
                       type="button"
-                      role="radio"
-                      aria-checked={selected}
+                      aria-pressed={selected}
                       disabled={!option.eligible}
                       aria-disabled={!option.eligible}
                       title={option.reason ?? undefined}
@@ -581,6 +585,13 @@ export function MatchResolutionSection({ seasonId, match, isAdmin, onMatchUpdate
                     </button>
                   );
                 })}
+                <MatchTossDecisionSection
+                  seasonId={seasonId}
+                  match={match}
+                  isAdmin={isAdmin}
+                  presentation="resolution-option"
+                  onMatchUpdated={onMatchUpdated}
+                />
               </div>
             </div>
 
