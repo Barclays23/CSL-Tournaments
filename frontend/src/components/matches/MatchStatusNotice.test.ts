@@ -146,7 +146,7 @@ test("scheduled replay notices describe the archived attempt and fresh 0-0 start
   assert.equal(started, null);
 });
 
-test("a genuine in-play paused match displays the current match time", () => {
+test("a genuine in-play pause notice displays the current match minute and reason", () => {
   const notice = getMatchStatusNoticeData(match({
     status: "live",
     phase: "second_half",
