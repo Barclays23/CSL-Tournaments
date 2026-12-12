@@ -11,6 +11,7 @@ const clock = {
 };
 function match(overrides: Partial<Pick<SeasonMatchFields,
   "status" | "stage" | "actualStartedAt" | "phase" | "clock" | "tieBreakingRules" | "auditHistory"
+  | "penaltyShootout" | "winnerSeasonTeamRef" | "tossDecision" | "resolution"
 >> = {}) {
   return {
     status: "live" as const,
