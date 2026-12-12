@@ -61,7 +61,7 @@ export class MatchClockThresholdTracker {
   evaluate(match: ThresholdMatch, now = Date.now(), serverClock?: ServerClockAnchor): MatchClockThresholdAlert | null {
     const phase = match.phase;
     const period = isTimedPlayingMatchPhase(phase) ? phase as MatchTimedPeriod : null;
-    const context = `${match._id}:${phase ?? "not-started"}:${match.matchDurationMinutes}:${match.tieBreakingRules.extraTime.durationMinutes}`;
+    const context = `${match._id}:${phase ?? "not-started"}:${match.status}:${match.matchDurationMinutes}:${match.tieBreakingRules.extraTime.durationMinutes}:${match.clock.isRunning}:${match.clock.clockStartedAt ?? ""}:${match.actualStartedAt ?? ""}`;
     const storedElapsed = period
       ? match.clock.periodElapsedSecondsByPeriod[CLOCK_KEYS[period]] ?? 0
       : null;
