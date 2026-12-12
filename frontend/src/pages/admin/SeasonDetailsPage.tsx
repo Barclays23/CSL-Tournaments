@@ -281,7 +281,7 @@ function SeasonDetailsBody({ seasonId }: { seasonId: string }) {
   );
   const awardsQuery = useServiceQuery(() => selectedSeasonId ? getSeasonAwards(selectedSeasonId) : Promise.resolve({ success: true, message: "", data: [] } as Awaited<ReturnType<typeof getSeasonAwards>>), [selectedSeasonId]);
   const lots = useServiceQuery(
-    () => selectedSeasonId ? getAllAuctionLots(selectedSeasonId) : Promise.resolve({ success: true, message: "", data: [] } as Awaited<ReturnType<typeof getAllAuctionLots>>),
+    () => selectedSeasonId ? getAllAuctionLots(selectedSeasonId) : Promise.resolve({ success: true, message: "", data: [], pagination: { page: 1, limit: 100, total: 0, totalPages: 0 } } as Awaited<ReturnType<typeof getAllAuctionLots>>),
     [selectedSeasonId],
   );
 
