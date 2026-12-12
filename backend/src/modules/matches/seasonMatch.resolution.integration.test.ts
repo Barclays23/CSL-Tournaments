@@ -443,9 +443,10 @@ test("Toss completes a tied knockout match, preserves its score/events and elimi
   }]);
 });
 
-test("Toss is rejected when configured extra time or penalty shootout has not been completed", async () => {
+test("live Toss is blocked until every configured deciding phase is complete", async () => {
   const extraTime = harness({
     ...interruptedMatch("quarter_final"),
+    status: "live",
     phase: "regular_full_time",
     tieBreakingRules: { extraTime: { isAllowed: true, durationMinutes: 10 }, penaltyShootout: { isAllowed: false } },
   });
@@ -454,6 +455,7 @@ test("Toss is rejected when configured extra time or penalty shootout has not be
 
   const shootout = harness({
     ...interruptedMatch("quarter_final"),
+    status: "live",
     phase: "regular_full_time",
     tieBreakingRules: { extraTime: { isAllowed: false, durationMinutes: 10 }, penaltyShootout: { isAllowed: true } },
   });
@@ -461,27 +463,71 @@ test("Toss is rejected when configured extra time or penalty shootout has not be
   assert.equal(shootout.writes.length, 0);
 });
 
-test("Toss rejects an existing winner, a non-tied score, and a match that never kicked off", async () => {
+test("Toss rejects an existing winner and a non-tied live knockout score", async () => {
   const existingWinner = harness({ ...interruptedMatch("final"), phase: "regular_full_time", winnerSeasonTeamRef: new Types.ObjectId(id.home) });
   await expectError(() => existingWinner.service.decideByToss(id.match, { winnerSeasonTeamRef: id.home, reason: "Already decided" }, id.admin), "MATCH_WINNER_ALREADY_EXISTS");
 
   const notTied = harness({
     ...interruptedMatch("final"),
+    status: "live",
     phase: "regular_full_time",
     goals: [{ scoringSeasonTeamRef: new Types.ObjectId(id.home) } as never],
   });
   await expectError(() => notTied.service.decideByToss(id.match, { winnerSeasonTeamRef: id.home, reason: "Not tied" }, id.admin), "MATCH_TOSS_NOT_ELIGIBLE");
-
-  const notStarted = harness({ ...interruptedMatch("final"), actualStartedAt: null, status: "cancelled" });
-  await expectError(() => notStarted.service.decideByToss(id.match, { winnerSeasonTeamRef: id.home, reason: "Never started" }, id.admin), "MATCH_TOSS_NOT_ELIGIBLE");
 });
 
-test("Toss rejects abandoned matches with incomplete deciding phases and invalid winner references", async () => {
-  const incomplete = harness({ ...interruptedMatch("final"), phase: "second_half", tieBreakingRules: { extraTime: { isAllowed: true, durationMinutes: 10 }, penaltyShootout: { isAllowed: false } } });
+test("committee Toss can resolve a pending cancelled knockout fixture before kickoff", async () => {
+  const cancelled = harness({
+    ...interruptedMatch("final"),
+    actualStartedAt: null,
+    phase: null,
+    status: "cancelled",
+  });
+  const saved = await cancelled.service.decideByToss(id.match, {
+    winnerSeasonTeamRef: id.home,
+    reason: "The committee chose Toss to resolve the cancelled knockout fixture.",
+  }, id.admin);
+  assert.equal(saved.status, "completed");
+  assert.equal(saved.winnerSeasonTeamRef, id.home);
+  assert.equal(saved.tossDecision?.decision, "toss");
+  assert.equal(saved.resolution, null);
+});
+
+test("live Toss rejects incomplete deciding phases and committee Toss still validates the selected winner", async () => {
+  const incomplete = harness({
+    ...interruptedMatch("final"),
+    status: "live",
+    phase: "second_half",
+    tieBreakingRules: { extraTime: { isAllowed: true, durationMinutes: 10 }, penaltyShootout: { isAllowed: false } },
+  });
   await expectError(() => incomplete.service.decideByToss(id.match, { winnerSeasonTeamRef: id.home, reason: "Incomplete match" }, id.admin), "MATCH_TOSS_NOT_ELIGIBLE");
 
   const invalidWinner = harness({ ...interruptedMatch("final"), phase: "regular_full_time", tieBreakingRules: { extraTime: { isAllowed: false, durationMinutes: 10 }, penaltyShootout: { isAllowed: false } } });
   await expectError(() => invalidWinner.service.decideByToss(id.match, { winnerSeasonTeamRef: id.season, reason: "Invalid team" }, id.admin), "INVALID_TOSS_WINNER");
+});
+
+test("committee Toss can resolve an abandoned knockout fixture before the normal deciding phases finish and preserves its events", async () => {
+  const initial = {
+    ...interruptedMatch("final"),
+    phase: "second_half" as const,
+    goals: goalsForScore(2, 1),
+    cards: [{ _id: new Types.ObjectId(), cardType: "yellow_card" } as never],
+    tieBreakingRules: {
+      extraTime: { isAllowed: true, durationMinutes: 10 },
+      penaltyShootout: { isAllowed: true },
+    },
+  };
+  const h = harness(initial);
+  const saved = await h.service.decideByToss(id.match, {
+    winnerSeasonTeamRef: id.away,
+    reason: "The committee selected Toss to resolve the abandoned knockout fixture.",
+  }, id.admin);
+  assert.equal(saved.status, "completed");
+  assert.equal(saved.winnerSeasonTeamRef, id.away);
+  assert.equal(saved.tossDecision?.decision, "toss");
+  assert.equal(saved.goals.length, 3);
+  assert.equal(saved.cards.length, 1);
+  assert.equal(saved.resolution, null);
 });
 
 test("Toss is disabled for group fixtures and duplicate Toss decisions are rejected", async () => {
