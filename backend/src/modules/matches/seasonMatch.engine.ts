@@ -143,6 +143,65 @@ export function getLastAvailablePeriodIndex(
   }
 }
 
+export function getLastCompletedPeriodIndex(
+  match: Pick<SeasonMatchEntity, "phase" | "tieBreakingRules"> &
+    Partial<Pick<SeasonMatchEntity, "clock" | "auditHistory">>,
+): number {
+  switch (match.phase) {
+    case "first_half":
+      return -1;
+    case "half_time":
+    case "second_half":
+      return 0;
+    case "regular_full_time":
+    case "extra_time_first_half":
+      return 1;
+    case "extra_time_half_time":
+    case "extra_time_second_half":
+      return 2;
+    case "extra_time_completed":
+      return 3;
+    case "penalty_shootout":
+    case "penalty_shootout_completed":
+    case "full_time":
+      return getLastAvailablePeriodIndex(match);
+    default:
+      return -1;
+  }
+}
+
+export function assertClockCorrectionDoesNotRegressCompletedPeriods(
+  match: Pick<
+    SeasonMatchEntity,
+    "phase" | "matchDurationMinutes" | "tieBreakingRules"
+  > &
+    Partial<Pick<SeasonMatchEntity, "clock" | "auditHistory">>,
+  nextElapsed: MatchClock["periodElapsedSecondsByPeriod"],
+): void {
+  const lastCompletedPeriodIndex = getLastCompletedPeriodIndex(match);
+  const labels: Record<MatchTimedPeriod, string> = {
+    first_half: "First Half",
+    second_half: "Second Half",
+    extra_time_first_half: "Extra Time First Half",
+    extra_time_second_half: "Extra Time Second Half",
+  };
+
+  for (const [index, period] of MATCH_TIMED_PERIODS.entries()) {
+    if (index > lastCompletedPeriodIndex) continue;
+
+    const key = MATCH_PERIOD_CLOCK_KEYS[period];
+    const minimumSeconds = Math.ceil(periodLengthMinutes(match, period) * 60);
+    if (nextElapsed[key] < minimumSeconds) {
+      throw new AppError(
+        `${labels[period]} has already ended and cannot be corrected below its configured duration (${minimumSeconds} seconds).`,
+        409,
+        "MATCH_CLOCK_BELOW_COMPLETED_PERIOD",
+        { [key]: `${labels[period]} must remain at or above ${minimumSeconds} seconds.` },
+      );
+    }
+  }
+}
+
 export function getPeriodElapsedSeconds(
   match: Pick<SeasonMatchEntity, "phase" | "clock">,
   period: MatchTimedPeriod,
