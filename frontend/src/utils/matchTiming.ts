@@ -244,13 +244,12 @@ function ordinalMinute(minute: number): string {
   return `${minute}${suffix}`;
 }
 
-/** Returns the public-facing ordinal match minute for an active, manually stopped period. */
-/** Returns the public-facing match minute for an active, manually stopped period. */
+/** Returns the public-facing ordinal match minute for a manually stopped live or abandoned period. */
 export function getMatchStoppedMinuteLabel(
   match: SeasonMatch,
   now = Date.now(),
 ): string | null {
-  if (match.status !== "live" || match.clock.isRunning) return null;
+  if ((match.status !== "live" && match.status !== "abandoned") || match.clock.isRunning) return null;
 
   const period: MatchTimedPeriod | null =
     match.phase === "first_half" ? "first_half"
