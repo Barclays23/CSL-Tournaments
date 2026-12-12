@@ -61,10 +61,10 @@ export function MatchResultNotice({ match }: { match: SeasonMatch }) {
     : "border-gold/35 bg-gold/10 text-gold";
 
   return (
-    <aside className={`mt-4 rounded-xl border px-4 py-3 ${tone}`} aria-label="Match result reason">
+    <aside className={`mt-4 rounded-xl border px-4 py-3 text-center ${tone}`} aria-label="Match result reason">
       <p className="text-[11px] font-extrabold uppercase tracking-[0.14em]">{notice.title}</p>
       {notice.winner ? <p className="mt-1 text-sm font-semibold text-fg">Winner: {notice.winner}</p> : null}
-      <p className="mt-1 whitespace-pre-wrap text-sm leading-relaxed text-fg">{notice.reason}</p>
+      <p className="mt-1 whitespace-pre-wrap text-sm text-left leading-relaxed text-fg">{notice.reason}</p>
     </aside>
   );
 }
