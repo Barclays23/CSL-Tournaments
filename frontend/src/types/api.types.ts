@@ -3,6 +3,7 @@ export interface IPagination {
   limit: number;
   total: number;
   totalPages: number;
+  missingMatchNumbers?: number[];
 }
 
 export type Pagination = IPagination;
