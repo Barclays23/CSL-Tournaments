@@ -237,7 +237,6 @@ function TimelineEventRow({
           {event.kind === "own_goal" ? <span className="ml-1 text-[9px] font-medium text-danger @md:text-xs">(OG)</span> : null}
         </p>
         <p className={`text-[10px] font-medium leading-tight @sm:text-[11px] @md:text-xs ${t.text}`}>{title}</p>
-        {event.auditReason ? <p className="mt-0.5 line-clamp-2 max-w-64 text-[9px] leading-snug text-muted @sm:text-[10px]">Audit note: {event.auditReason}</p> : null}
       </div>
     </div>
   );

@@ -686,7 +686,7 @@ export function MatchResolutionSection({ seasonId, match, isAdmin, onMatchUpdate
                       disabled={saving || (isScheduleDecision && (loadingVenues || !kickoffAt || !venueRef)) || (decision === "official_result" && !adjustmentValuesValid) || reason.trim().length < 3}
                       onClick={() => void submit()}
                     >
-                      {saving ? (decision === "official_result" ? "Declaring Official Result…" : "Saving match decision…") : decision === "official_result" ? "Declare Official Result" : "Save match decision"}
+                      {saving ? (decision === "official_result" ? "Declaring Official Result…" : "Saving Match Decision…") : decision === "official_result" ? "Declare Official Result" : "Save Match Decision"}
                     </Button>
                   </div>
                 </div>

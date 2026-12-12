@@ -848,6 +848,7 @@ export function MatchesPage({
       {matches.error ? (
         <ErrorState message={matches.error} onRetry={matches.reload} />
       ) : null}
+      
       {!matches.loading && !matches.error && matches.data?.data.length === 0 ? (
         <div
           className={`relative overflow-hidden rounded-card p-2 ${glass(RESULTS_TONE)}`}

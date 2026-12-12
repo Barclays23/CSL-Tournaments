@@ -36,9 +36,9 @@ export function RouteErrorPage({ error, reset }: RouteErrorPageProps) {
         {isDevelopment ? (
           <div className="mt-6 rounded-xl border border-danger/20 bg-danger/5 p-4 text-left">
             <p className="text-xs font-bold uppercase tracking-wide text-danger">Error details</p>
-            <p className="mt-2 break-words font-mono text-sm text-fg">{message}</p>
+            <p className="mt-2 wrap-break-word font-mono text-sm text-fg">{message}</p>
             {error.stack ? (
-              <pre className="mt-3 max-h-64 overflow-auto whitespace-pre-wrap break-words border-t border-danger/15 pt-3 font-mono text-xs leading-5 text-muted">{error.stack}</pre>
+              <pre className="mt-3 max-h-64 overflow-auto whitespace-pre-wrap wrap-break-word border-t border-danger/15 pt-3 font-mono text-xs leading-5 text-muted">{error.stack}</pre>
             ) : null}
           </div>
         ) : null}

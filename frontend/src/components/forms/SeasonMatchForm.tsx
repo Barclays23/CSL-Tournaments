@@ -514,7 +514,7 @@ export function SeasonMatchForm({
       </p>
 
       <Button type="submit" disabled={submitting || fixtureLocked}>
-        {submitting ? "Saving…" : match ? "Save changes" : "Save fixture"}
+        {submitting ? "Saving…" : match ? "Save Changes" : "Save Fixture"}
       </Button>
 
       {fixtureLocked ? <p className="rounded-xl border border-warning/30 bg-warning/5 p-3 text-xs text-muted" role="status">Fixture details are locked because this Match has already started. Postponing it does not unlock its original fixture details.</p> : null}

@@ -91,39 +91,28 @@ function TeamSide({
   isLoser: boolean;
 }) {
   const t = TONES[tone];
-  const logoEl = (
-    <span
-      className={`shrink-0 rounded-xl p-0.5 ${t.chip} `}
-    >
-      <Avatar name={name} asset={logo} className="h-10 w-10 rounded-[0.65rem]" />
-    </span>
-  );
-  const nameEl = (
-    <p
-      className={`line-clamp-2 min-w-0 text-sm leading-5 sm:text-base ${
-        align === "end" ? "text-right" : "text-left"
-      } ${isWinner ? `font-bold ${t.text}` : "font-semibold text-fg"}`}
-    >
-      {name}
-    </p>
-  );
+  const home = align === "end";
   return (
     <div
-      className={`flex min-w-0 items-center gap-2.5 ${
-        align === "end" ? "justify-end" : "justify-start"
+      className={`flex w-full min-w-0 flex-col items-center gap-1.5 @sm:flex-row @sm:gap-3 ${
+        // home: logo goes to the right edge (next to the score), name fills the rest
+        home ? "@sm:flex-row-reverse" : ""
       } ${isLoser ? "opacity-70" : ""}`}
     >
-      {align === "end" ? (
-        <>
-          {nameEl}
-          {logoEl}
-        </>
-      ) : (
-        <>
-          {logoEl}
-          {nameEl}
-        </>
-      )}
+      <span className={`shrink-0 rounded-xl p-0.5 ${t.chip}`}>
+        <Avatar
+          name={name}
+          asset={logo}
+          className="h-11 w-11 rounded-[0.65rem] @lg:h-12 @lg:w-12"
+        />
+      </span>
+      <p
+        className={`min-w-0 text-center text-sm leading-5 text-balance line-clamp-2 @sm:flex-1 @lg:text-base ${
+          home ? "@sm:text-right" : "@sm:text-left"
+        } ${isWinner ? `font-bold ${t.text}` : "font-semibold text-fg"}`}
+      >
+        {name}
+      </p>
     </div>
   );
 }
@@ -184,9 +173,8 @@ export function SeasonFixtureCard({
   const t = TONES[tone];
 
   return (
-    <GlassCard
-      className={`relative overflow-hidden p-4 backdrop-blur-xl shadow-glass transition duration-200 ${t.cardOff}`}
-    >
+    <GlassCard className={`@container relative overflow-hidden p-3 @sm:p-4 backdrop-blur-xl shadow-glass transition duration-200 ${t.cardOff}`}>
+
       <div
         aria-hidden="true"
         className={`pointer-events-none absolute inset-0 ${t.glow}`}
@@ -196,7 +184,7 @@ export function SeasonFixtureCard({
 
       <div className="relative">
         {/* header: match details left, status right */}
-        <div className="mb-4 flex items-start justify-between gap-3">
+        <div className="mb-3 flex items-start justify-between gap-3">
           {/* Match information - top left */}
           <div className="min-w-0 text-left">
             <p className="text-xs font-semibold uppercase tracking-wide text-muted">
@@ -230,7 +218,7 @@ export function SeasonFixtureCard({
           search={{ seasonId: match.seasonRef }}
           className="block rounded-lg focus-visible:outline-2 focus-visible:outline-accent"
         >
-          <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-3">
+          <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2 @sm:gap-3">
             <TeamSide
               name={home.name}
               logo={home.logo}
@@ -240,7 +228,7 @@ export function SeasonFixtureCard({
               isLoser={awayWins}
             />
             <p
-              className={`tabular font-display text-4xl leading-none sm:text-5xl ${
+              className={`tabular whitespace-nowrap px-1 text-center font-display text-3xl leading-none @lg:text-4xl ${
                 showScore ? t.text : "text-muted"
               }`}
             >
@@ -264,7 +252,7 @@ export function SeasonFixtureCard({
             </p>
           ) : null}
 
-          <p className="mt-4 flex flex-wrap items-center justify-center gap-x-4 gap-y-1 text-xs text-muted">
+          <p className="mt-3 flex flex-wrap items-center justify-center gap-x-4 gap-y-1 text-xs text-muted">
             <span className="inline-flex items-center gap-1.5">
               <span className={t.text}>
                 <ToneIcon d={ICONS.clock} />
@@ -283,12 +271,10 @@ export function SeasonFixtureCard({
         </Link>
 
         {onEdit || onDelete ? (
-          <div
-            className={`mt-4 flex justify-end gap-2 border-t pt-3 ${t.divider}`}
-          >
+          <div className={`mt-3 flex justify-end gap-2 border-t pt-2.5 ${t.divider}`}>
             {onEdit && canEditSeasonMatch(match) ? (
               <Button size="sm" variant="surface" onClick={() => onEdit(match)}>
-                Edit Fixture
+                Edit
               </Button>
             ) : null}
             {onDelete ? (
@@ -297,7 +283,7 @@ export function SeasonFixtureCard({
                 variant="danger"
                 onClick={() => onDelete(match)}
               >
-                Delete Fixture
+                Delete
               </Button>
             ) : null}
           </div>
