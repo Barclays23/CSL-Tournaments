@@ -81,6 +81,39 @@ export function getLastPlayedPeriodIndex(match: SeasonMatch): number {
   }
 }
 
+export function getLastCompletedPeriodIndex(match: SeasonMatch): number {
+  switch (match.phase) {
+    case "first_half":
+      return -1;
+    case "half_time":
+    case "second_half":
+      return 0;
+    case "regular_full_time":
+    case "extra_time_first_half":
+      return 1;
+    case "extra_time_half_time":
+    case "extra_time_second_half":
+      return 2;
+    case "extra_time_completed":
+      return 3;
+    case "penalty_shootout":
+    case "penalty_shootout_completed":
+    case "full_time":
+      return getLastPlayedPeriodIndex(match);
+    default:
+      return -1;
+  }
+}
+
+export function getMinimumClockCorrectionSeconds(
+  match: SeasonMatch,
+  period: MatchTimedPeriod,
+): number {
+  const periodIndex = MATCH_TIMED_PERIODS.indexOf(period);
+  if (periodIndex > getLastCompletedPeriodIndex(match)) return 0;
+  return Math.ceil(getPeriodLengthMinutes(match, period) * 60);
+}
+
 export function getAvailableEventPeriods(match: SeasonMatch): MatchTimedPeriod[] {
   const lastIndex = getLastPlayedPeriodIndex(match);
   return MATCH_TIMED_PERIODS.filter((_, index) => index <= lastIndex);
