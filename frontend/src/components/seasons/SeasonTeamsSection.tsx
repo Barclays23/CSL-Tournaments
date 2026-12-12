@@ -1,15 +1,23 @@
+import { useState, type Dispatch, type SetStateAction, type FormEvent } from "react";
+import { toast } from "sonner";
+import { useConfirm } from "@/contexts/ConfirmContext";
 import { Check, Lock, Plus, Search, Users } from "lucide-react";
 import { Avatar } from "@/components/ui/Avatar";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { ErrorState } from "@/components/ui/ErrorState";
 import { Input } from "@/components/ui/Input";
+import { Modal } from "@/components/ui/Modal";
 import { Skeleton } from "@/components/ui/Skeleton";
+import { useServiceQuery } from "@/hooks/useServiceQuery";
+import { getTeams } from "@/services/teamService";
+import { getManagers } from "@/services/managerService";
+import { registerSeasonTeams, removeSeasonTeam, recallSeasonTeam, updateSeasonTeam, withdrawSeasonTeam } from "@/services/seasonService";
+import { errorMessage } from "@/utils/errorHandler";
 import { SeasonDetailsSectionHeader, SeasonSelectionChip, SeasonTeamAvatar } from "@/components/seasons/SeasonDetailsPrimitives";
 import { canEditSeasonTeamManagers, canToggleSeasonTeamManagerAssignment, getSeasonTeamManagerOptions } from "@/utils/seasonTeamPermissions";
 import type { AuctionLot, Season, SeasonTeam } from "@/types/season.types";
 import type { SeasonMatch } from "@/types/seasonMatch.types";
-import type { ManagerResponse } from "@/types/manager.types";
 import type { Team } from "@/types/team.types";
 
 interface QueryStatus {
@@ -22,55 +30,162 @@ interface SeasonTeamsSectionProps {
   selected: Season;
   preActivation: boolean;
   saving: boolean;
-  teamCap: number;
-  slotsLeft: number;
+  setSaving: Dispatch<SetStateAction<boolean>>;
   registeredTeams: SeasonTeam[];
-  allCandidates: Team[];
-  candidateTeams: Team[];
   seasonLots: AuctionLot[];
   seasonFixtures: SeasonMatch[];
-  managerDirectory: ManagerResponse[];
-  managersQuery: QueryStatus;
   seasonTeamsQuery: QueryStatus;
-  activeTeamsTab: "registered" | "add";
-  onTeamsTabChange: (tab: "registered" | "add") => void;
-  registrationIds: string[];
-  onToggleRegistrationTeam: (teamId: string) => void;
-  onClearRegistrationSelection: () => void;
-  teamSearch: string;
-  onTeamSearchChange: (value: string) => void;
-  onManageSeasonTeam: (team: SeasonTeam, action: "remove" | "withdraw" | "recall") => void;
-  onAssignManagers: (team: SeasonTeam, managerIds: string[]) => void;
-  onRegisterTeams: () => void;
+  onRefresh: () => void;
+  onRefreshTeams: () => void;
 }
 
 export function SeasonTeamsSection({
   selected,
   preActivation,
   saving,
-  teamCap,
-  slotsLeft,
+  setSaving,
   registeredTeams,
-  allCandidates,
-  candidateTeams,
   seasonLots,
   seasonFixtures,
-  managerDirectory,
-  managersQuery,
   seasonTeamsQuery,
-  activeTeamsTab,
-  onTeamsTabChange,
-  registrationIds,
-  onToggleRegistrationTeam,
-  onClearRegistrationSelection,
-  teamSearch,
-  onTeamSearchChange,
-  onManageSeasonTeam,
-  onAssignManagers,
-  onRegisterTeams,
+  onRefresh,
+  onRefreshTeams,
 }: SeasonTeamsSectionProps) {
+  const confirm = useConfirm();
+  const [registrationIds, setRegistrationIds] = useState<string[]>([]);
+  const [teamsTab, setTeamsTab] = useState<"registered" | "add">("registered");
+  const [teamSearch, setTeamSearch] = useState("");
+  const [recallTarget, setRecallTarget] = useState<SeasonTeam | null>(null);
+  const [recallReason, setRecallReason] = useState(
+    "Recalled by tournament administrator after review",
+  );
+  const permanentTeams = useServiceQuery(() => getTeams(), []);
+  const managersQuery = useServiceQuery(
+    () => getManagers({ page: 1, limit: 100 }),
+    [],
+  );
   const seasonTeams = seasonTeamsQuery;
-  return (
+  const managerDirectory = managersQuery.data?.data ?? [];
+  const registeredTeamIds = new Set(registeredTeams.map((team) => team.teamRef));
+  const allCandidates = (permanentTeams.data?.data ?? []).filter(
+    (team) => team.status === "active" && !registeredTeamIds.has(team._id),
+  );
+  const candidateTeams = allCandidates.filter(
+    (team) =>
+      !teamSearch.trim() ||
+      team.name.toLowerCase().includes(teamSearch.trim().toLowerCase()),
+  );
+  const teamCap = selected.auctionSettings?.seasonTeamCount ?? 0;
+  const slotsLeft = Math.max(teamCap - registeredTeams.length, 0);
+  const activeTeamsTab = preActivation ? teamsTab : "registered";
+
+  const toggleRegistrationTeam = (teamId: string) =>
+    setRegistrationIds((current) =>
+      current.includes(teamId)
+        ? current.filter((id) => id !== teamId)
+        : [...current, teamId],
+    );
+
+  const clearRegistrationSelection = () => setRegistrationIds([]);
+
+  const registerTeams = async () => {
+    if (!registrationIds.length) return;
+    setSaving(true);
+    try {
+      await registerSeasonTeams(selected._id, registrationIds);
+      toast.success("Teams registered");
+      clearRegistrationSelection();
+      setTeamsTab("registered");
+      onRefresh();
+    } catch (error) {
+      toast.error(errorMessage(error));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const assignManagers = async (team: SeasonTeam, managerIds: string[]) => {
+    setSaving(true);
+    try {
+      await updateSeasonTeam(selected._id, team._id, { managerIds });
+      toast.success("Managers updated");
+      onRefreshTeams();
+    } catch (error) {
+      toast.error(errorMessage(error));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const manageSeasonTeam = async (
+    team: SeasonTeam,
+    action: "remove" | "withdraw" | "recall",
+  ) => {
+    const yes = await confirm({
+      title:
+        action === "remove"
+          ? "Remove unused registration?"
+          : action === "withdraw"
+            ? "Withdraw this team?"
+            : "Recall this team?",
+      description:
+        action === "remove"
+          ? "This permanently removes only the unused SeasonTeam registration. Teams with auction or fixture history cannot be deleted."
+          : action === "withdraw"
+            ? "Withdrawal is not permanent removal. The SeasonTeam record, auction history and completed match history are preserved. This team cannot participate in future auction sales or fixtures. Finish live matches, reschedule or cancel scheduled/postponed fixtures, and record a reason for every cancelled or abandoned fixture before withdrawing."
+            : "Reinstate this withdrawn team. Its historical auction and completed match records remain unchanged. A recall reason is required, and unresolved fixtures prevent reinstatement.",
+      confirmLabel:
+        action === "remove"
+          ? "Remove registration"
+          : action === "withdraw"
+            ? "Withdraw team"
+            : "Recall team",
+      danger: action !== "recall",
+    });
+    if (!yes) return;
+
+    setSaving(true);
+    try {
+      if (action === "remove") {
+        await removeSeasonTeam(selected._id, team._id);
+        toast.success("Registration removed");
+        onRefresh();
+      } else if (action === "withdraw") {
+        await withdrawSeasonTeam(selected._id, team._id);
+        toast.success("Team withdrawn");
+        onRefresh();
+      } else {
+        setRecallTarget(team);
+        setRecallReason("Recalled by tournament administrator after review");
+      }
+    } catch (error) {
+      toast.error(errorMessage(error));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const submitRecall = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!recallTarget) return;
+    if (recallReason.trim().length < 3) {
+      toast.error("A recall reason of at least 3 characters is required.");
+      return;
+    }
+    setSaving(true);
+    try {
+      await recallSeasonTeam(selected._id, recallTarget._id, recallReason.trim());
+      toast.success("Team recalled");
+      setRecallTarget(null);
+      setRecallReason("Recalled by tournament administrator after review");
+      onRefresh();
+    } catch (error) {
+      toast.error(errorMessage(error));
+    } finally {
+      setSaving(false);
+    }
+  };
+
             <GlassCard className="p-5 sm:p-6">
               <SeasonDetailsSectionHeader
                 icon={Users}
@@ -156,7 +271,7 @@ export function SeasonTeamsSection({
                       type="button"
                       role="tab"
                       aria-selected={activeTeamsTab === key}
-                      onClick={() => onTeamsTabChange(key)}
+                      onClick={() => setTeamsTab(key)}
                       className={
                         "flex items-center justify-center gap-2 rounded-lg px-3 py-1.5 text-sm font-medium transition " +
                         (activeTeamsTab === key
@@ -288,7 +403,7 @@ export function SeasonTeamsSection({
                                         " from season"
                                       }
                                       onClick={() =>
-                                        void onManageSeasonTeam(team, "remove")
+                                        void manageSeasonTeam(team, "remove")
                                       }
                                       className="inline-flex h-6 items-center gap-1 rounded-full border border-danger/40 bg-bg px-2 text-[11px] font-semibold text-danger backdrop-blur-md transition-colors hover:bg-danger hover:text-danger-fg disabled:cursor-not-allowed disabled:opacity-45 disabled:hover:bg-glass-strong disabled:hover:text-danger"
                                     >
@@ -394,7 +509,7 @@ export function SeasonTeamsSection({
                                     variant="danger"
                                     disabled={saving}
                                     onClick={() =>
-                                      void onManageSeasonTeam(team, "withdraw")
+                                      void manageSeasonTeam(team, "withdraw")
                                     }
                                   >
                                     Withdraw
@@ -405,7 +520,7 @@ export function SeasonTeamsSection({
                                     size="sm"
                                     disabled={saving}
                                     onClick={() =>
-                                      void onManageSeasonTeam(team, "recall")
+                                      void manageSeasonTeam(team, "recall")
                                     }
                                   >
                                     Recall / Reinstate
@@ -505,7 +620,7 @@ export function SeasonTeamsSection({
                                             ) || saving
                                           }
                                           onClick={() =>
-                                            void onAssignManagers(
+                                            void assignManagers(
                                               team,
                                               assigned
                                                 ? team.managerRefs.filter(
@@ -568,7 +683,7 @@ export function SeasonTeamsSection({
                         <Button
                           className="mt-4"
                           size="sm"
-                          onClick={() => onTeamsTabChange("add")}
+                          onClick={() => setTeamsTab("add")}
                         >
                           <Plus className="h-4 w-4" /> Add teams
                         </Button>
@@ -587,7 +702,7 @@ export function SeasonTeamsSection({
                         aria-label="Search permanent teams"
                         placeholder="Search teams…"
                         value={teamSearch}
-                        onChange={(event) => onTeamSearchChange(event.target.value)}
+                        onChange={(event) => setTeamSearch(event.target.value)}
                       />
                     </div>
                     <span className="tabular hidden shrink-0 rounded-full border border-line bg-surface/60 px-3 py-1 text-xs text-muted sm:inline">
@@ -611,7 +726,7 @@ export function SeasonTeamsSection({
                               aria-checked={checked}
                               disabled={blocked}
                               onClick={() =>
-                                onToggleRegistrationTeam(team._id)
+                                toggleRegistrationTeam(team._id)
                               }
                               className={
                                 "group relative flex flex-col items-center gap-2.5 rounded-card border px-3 pb-3 pt-5 text-center backdrop-blur-xl transition duration-200 disabled:cursor-not-allowed disabled:opacity-45 " +
@@ -667,7 +782,7 @@ export function SeasonTeamsSection({
                           size="sm"
                           variant="surface"
                           disabled={saving}
-                          onClick={() => onClearRegistrationSelection()}
+                          onClick={() => clearRegistrationSelection()}
                         >
                           Clear
                         </Button>
@@ -680,7 +795,7 @@ export function SeasonTeamsSection({
                           registeredTeams.length + registrationIds.length >
                             teamCap
                         }
-                        onClick={() => void onRegisterTeams()}
+                        onClick={() => void registerTeams()}
                       >
                         Register selected teams
                       </Button>
@@ -689,5 +804,45 @@ export function SeasonTeamsSection({
                 </div>
               )}
             </GlassCard>
+            <Modal
+              open={Boolean(recallTarget)}
+              title="Recall / reinstate team"
+              description={
+                recallTarget
+                  ? `Enter the reason for reinstating ${recallTarget.displayName}. This reason will be saved in the team's participation history.`
+                  : undefined
+              }
+              onClose={() => setRecallTarget(null)}
+            >
+              <form className="grid gap-3" onSubmit={submitRecall}>
+                <label className="grid gap-1.5 text-sm text-fg">
+                  Recall reason
+                  <Input
+                    autoFocus
+                    value={recallReason}
+                    onChange={(event) => setRecallReason(event.target.value)}
+                    placeholder="Enter a reason for recalling this team"
+                    required
+                  />
+                </label>
+                <div className="flex justify-end gap-2">
+                  <Button
+                    type="button"
+                    variant="surface"
+                    disabled={saving}
+                    onClick={() => setRecallTarget(null)}
+                  >
+                    Cancel
+                  </Button>
+                  <Button
+                    type="submit"
+                    disabled={saving || recallReason.trim().length < 3}
+                  >
+                    {saving ? "Saving…" : "Recall team"}
+                  </Button>
+                </div>
+              </form>
+            </Modal>
+
   );
 }
