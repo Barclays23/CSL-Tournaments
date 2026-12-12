@@ -145,7 +145,7 @@ test("abandoned-match notice identifies the incident minute and match period", (
   }));
   assert.equal(
     notice?.message,
-    "This match was abandoned at the 22nd minute of the Second Half and is awaiting a committee resolution.",
+    "This match was abandoned at the 22nd minute of the Second Half and is awaiting a committee / official resolution.",
   );
   assert.equal(notice?.reason, "Floodlights failed");
 });
