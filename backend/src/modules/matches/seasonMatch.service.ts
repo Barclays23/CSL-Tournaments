@@ -23,7 +23,7 @@ import {
   calculateCompletedMatchWinner,
 } from "./seasonMatch.completionRules.js";
 import { assertMatchStatusTransition } from "./seasonMatch.statusRules.js";
-import { getTimedPeriodForPhase, getLastAvailablePeriodIndex, MATCH_TIMED_PERIODS, MATCH_PERIOD_CLOCK_KEYS, resolveMatchEventTiming, stopTimedPeriodClock, startTimedPeriodClock, eventElapsedSeconds, assertTimedPeriodMayEnd, assertPhaseCorrectionPeriodsComplete, assertPhaseCorrectionIsRollback, getClockElapsedSeconds, type MatchPhaseAction, type MatchEventTimingInput } from "./seasonMatch.engine.js";
+import { getTimedPeriodForPhase, getLastAvailablePeriodIndex, assertClockCorrectionDoesNotRegressCompletedPeriods, MATCH_TIMED_PERIODS, MATCH_PERIOD_CLOCK_KEYS, resolveMatchEventTiming, stopTimedPeriodClock, startTimedPeriodClock, eventElapsedSeconds, assertTimedPeriodMayEnd, assertPhaseCorrectionPeriodsComplete, assertPhaseCorrectionIsRollback, getClockElapsedSeconds, type MatchPhaseAction, type MatchEventTimingInput } from "./seasonMatch.engine.js";
 import { assertPhaseTransitionAllowed, getRegularFullTimeOutcome, getExtraTimeOutcome } from "./seasonMatch.phaseRules.js";
 import { AppError } from "../../shared/errors/appError.js";
 import type { PaginatedResult } from "../../shared/types/common.types.js";
@@ -1002,6 +1002,7 @@ export class SeasonMatchService implements ISeasonMatchService {
         "EXTRA_TIME_DISABLED",
       );
     }
+    assertClockCorrectionDoesNotRegressCompletedPeriods(match, nextElapsed);
     for (const goal of match.goals) {
       const elapsed = eventElapsedSeconds(match, goal);
       if (elapsed !== null && elapsed > nextElapsed[MATCH_PERIOD_CLOCK_KEYS[goal.period!]]) {
