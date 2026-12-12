@@ -6,22 +6,20 @@ import type { UploadPurpose } from "./upload.dto.js";
 import { appConfig } from "../../config/env.config.js";
 import { assertValidImageUploadFile } from "./upload.validation.js";
 
-
-
 const uploadFolderByPurpose: Record<UploadPurpose, string> = {
-  // eg: "purpose" : "cloudinary folder"
   "user-profile": `${appConfig.CLOUDINARY_FOLDER}/users`,
   "player-profile": `${appConfig.CLOUDINARY_FOLDER}/players`,
   "team-logo": `${appConfig.CLOUDINARY_FOLDER}/teams/logos`,
   "team-poster": `${appConfig.CLOUDINARY_FOLDER}/teams/posters`,
   "manager-profile": `${appConfig.CLOUDINARY_FOLDER}/managers`,
-  "organizer-profile": `${appConfig.CLOUDINARY_FOLDER}/organizers`,
   "sponsor-logo": `${appConfig.CLOUDINARY_FOLDER}/sponsors`,
+  "organizer-profile": `${appConfig.CLOUDINARY_FOLDER}/organizers`,
   "news-cover": `${appConfig.CLOUDINARY_FOLDER}/news`,
   "venue-photo": `${appConfig.CLOUDINARY_FOLDER}/venues`,
 };
 
-export function assertValidImageUploadFcure_url: string;
+interface CloudinaryUploadResult {
+  secure_url: string;
   public_id: string;
 }
 
