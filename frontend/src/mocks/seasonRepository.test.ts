@@ -514,7 +514,7 @@ test("mock repository rejects forward corrections to disabled tie-breaking stage
   );
 });
 
-test("mock repository prevents correcting phase before elapsed time or events in a later period", async () => {
+test("mock repository allows elapsed-only phase rollback and blocks events in a later period", async () => {
   const elapsed = seedMockSeasonMatch({
     phase: "extra_time_second_half",
     tieBreakingRules: {
@@ -532,15 +532,19 @@ test("mock repository prevents correcting phase before elapsed time or events in
       },
     },
   });
-  await expectCode(
-    () =>
-      seasonPreviewRepository.correctSeasonMatchPhase(
-        elapsed.seasonId,
-        elapsed.match._id,
-        { phase: "second_half", reason: "Correct phase" },
-      ),
-    "MATCH_PHASE_BEFORE_CLOCK",
+  const corrected = await seasonPreviewRepository.correctSeasonMatchPhase(
+    elapsed.seasonId,
+    elapsed.match._id,
+    { phase: "second_half", reason: "Correct phase" },
   );
+  assert.equal(corrected.success, true);
+  assert.equal(corrected.data.phase, "second_half");
+  assert.deepEqual(corrected.data.clock.periodElapsedSecondsByPeriod, {
+    firstHalf: 900,
+    secondHalf: 900,
+    extraTimeFirstHalf: 0,
+    extraTimeSecondHalf: 0,
+  });
 
   const laterEvent = seedMockSeasonMatch({
     phase: "extra_time_first_half",
