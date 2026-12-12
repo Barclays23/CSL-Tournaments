@@ -5,6 +5,7 @@ import { Award, Medal, Trophy } from "lucide-react";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { ErrorState } from "@/components/ui/ErrorState";
+import { GlassCard } from "@/components/ui/GlassCard";
 import { Skeleton } from "@/components/ui/Skeleton";
 import {
   SEASON_NATIVE_FIELD_CLASS,
@@ -155,6 +156,8 @@ export function SeasonAwardsSection({
     }
   };
 
+  return (
+    <>
             {/* ───── Awards ───── */}
             <GlassCard className="relative overflow-hidden p-5 sm:p-6">
               <div
@@ -319,7 +322,7 @@ export function SeasonAwardsSection({
                                       }
                                     ).displayName
                                   }
-                                </Chip>
+                                </SeasonSelectionChip>
                               ))}
                               {!soldLots.length ? (
                                 <span className="text-xs text-muted">
@@ -421,7 +424,7 @@ export function SeasonAwardsSection({
                         <SeasonDetailsNote>
                           No achievements recorded yet. Assign the Champion and
                           Runner-up to prepare this season for completion.
-                        </Note>
+                        </SeasonDetailsNote>
                       )}
                     </div>
                   </div>
@@ -439,7 +442,7 @@ export function SeasonAwardsSection({
                           <li key={index}>{item}</li>
                         ))}
                       </ul>
-                    </Note>
+                    </SeasonDetailsNote>
                   </div>
                 ) : null}
                 {completionBlockers.length > 0 ? (
@@ -453,7 +456,7 @@ export function SeasonAwardsSection({
                           <li key={index}>{item}</li>
                         ))}
                       </ul>
-                    </Note>
+                    </SeasonDetailsNote>
                   </div>
                 ) : null}
                 <p className="mt-4 text-xs text-faint">
@@ -462,5 +465,6 @@ export function SeasonAwardsSection({
                 </p>
               </div>
             </GlassCard>
+    </>
   );
 }

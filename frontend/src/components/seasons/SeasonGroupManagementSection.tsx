@@ -69,8 +69,6 @@ export function SeasonGroupManagementSection({
   const groupsLocked =
     !preActivation || hasFixtures || selected.groupStageEnabled === false;
 
-  const setNewGroupName = (value: string) => setNewGroupName(value);
-  const setNewGroupOrder = (value: number) => setNewGroupOrder(value);
   const updateGroupDraft = (
     groupId: string,
     draft: { groupName: string; displayOrder: number },
@@ -203,6 +201,7 @@ export function SeasonGroupManagementSection({
     }
   };
 
+  return (
             <div className="grid items-start gap-5 lg:grid-cols-5">
               {/* ───── Season groups ───── */}
               <GlassCard className="p-5 sm:p-6 lg:col-span-3">
@@ -336,14 +335,14 @@ export function SeasonGroupManagementSection({
                   <div className="mb-3">
                     <SeasonDetailsNote>
                       Group management is disabled for this season's format.
-                    </Note>
+                    </SeasonDetailsNote>
                   </div>
                 ) : (
                   <div className="mb-3">
                     <SeasonDetailsNote>
                       Group creation, editing and team assignment are frozen
                       after activation or fixture creation.
-                    </Note>
+                    </SeasonDetailsNote>
                   </div>
                 )}
                 {preActivation &&
@@ -353,7 +352,7 @@ export function SeasonGroupManagementSection({
                   <div className="mb-3">
                     <SeasonDetailsNote>
                       Register participating teams before creating groups.
-                    </Note>
+                    </SeasonDetailsNote>
                   </div>
                 ) : null}
 
