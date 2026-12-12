@@ -8,10 +8,7 @@ export function getKnockoutFormatIssues(stages: readonly string[], thirdPlaceMat
   const issues: string[] = [];
   if (!stages.length) issues.push("Select at least one knockout stage.");
   if (new Set(stages).size !== stages.length) issues.push("Knockout stages must not contain duplicates.");
-  const positions = stages.map((stage) => KNOCKOUT_STAGE_ORDER.indexOf(stage as SeasonKnockoutStage));
-  if (positions.some((position) => position < 0)) issues.push("Only supported knockout stages may be selected.");
-  else if (positions.some((position, index) => index > 0 && position <= positions[index - 1])) issues.push("Knockout stages must follow the order Round of 16, Quarter-Final, Semi-Final, Final.");
-  if (stages.at(-1) !== "final") issues.push("Final must be the last configured knockout stage.");
+  if (stages.some((stage) => !KNOCKOUT_STAGE_ORDER.includes(stage as SeasonKnockoutStage))) issues.push("Only supported knockout stages may be selected.");
   if (thirdPlaceMatchEnabled && !stages.includes("semi_final")) issues.push("A third-place match can only be enabled when Semi-Final is configured.");
   return issues;
 }

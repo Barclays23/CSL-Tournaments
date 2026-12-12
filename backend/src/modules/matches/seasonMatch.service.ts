@@ -1,6 +1,8 @@
 import { getFixtureGroupReadinessBlockers } from "./seasonMatch.readiness.js";
 import { Types } from "mongoose";
 import { getKnockoutStageTeamAssignmentConflict, getPairFixtureError, isActiveFixtureVenue, resolveFixtureTieBreakingRulesForStage } from "./seasonMatch.fixtureRules.js";
+import { getFixtureLegFormat, calculateKnockoutTieAggregate, getKnockoutTieDecidingWinner } from "./seasonMatch.knockoutTieRules.js";
+import { getSeasonFixtureFormats } from "../seasons/season.types.js";
 import { hasRecordedMatchIncidents } from "./seasonMatch.deletion.js";
 import {
   assertStageMatchesResolved,
@@ -310,7 +312,18 @@ export class SeasonMatchService implements ISeasonMatchService {
     const season = await this._seasonMatchRepo.findSeason(String(match.seasonRef));
     if (!season || !season.matchRules) throw new AppError("Season match rules are unavailable.", 409, "SEASON_RULES_UNAVAILABLE");
     const score = this.score(match);
-    assertPhaseTransitionAllowed(match, action, score.homeScore, score.awayScore);
+    if (match.tieRef && match.legNumber === 1 && ["start_extra_time", "extra_time_half_time", "start_extra_time_second_half", "end_extra_time", "start_penalty_shootout", "complete_penalty_shootout"].includes(action)) {
+      throw new AppError("Extra Time and Penalty Shootout are available only after the second leg of a two-legged knockout tie.", 409, "FIRST_LEG_DECIDING_STAGE_NOT_ALLOWED");
+    }
+    const phaseTieLegs = match.tieRef ? await this._seasonMatchRepo.findByTieRef(String(match.seasonRef), String(match.tieRef)) : [];
+    const phaseTieAggregate = match.tieRef ? calculateKnockoutTieAggregate(phaseTieLegs.map(leg => String(leg._id) === String(match._id) ? { ...leg, status: "completed" } : leg)) : null;
+    if (match.tieRef && match.legNumber === 2 && !phaseTieAggregate?.isComplete && ["start_extra_time", "start_penalty_shootout"].includes(action)) {
+      throw new AppError("The first leg must be completed before the second leg can enter a deciding stage.", 409, "KNOCKOUT_TIE_LEG_INCOMPLETE");
+    }
+    const phaseScore = phaseTieAggregate && match.legNumber === 2
+      ? { homeScore: phaseTieAggregate.homeScore, awayScore: phaseTieAggregate.awayScore }
+      : score;
+    assertPhaseTransitionAllowed(match, action, phaseScore.homeScore, phaseScore.awayScore);
 
     const now = new Date();
     const endingPeriodByAction: Partial<Record<MatchPhaseAction, MatchTimedPeriod>> = {
@@ -406,16 +419,22 @@ export class SeasonMatchService implements ISeasonMatchService {
     const season = await this._seasonMatchRepo.findSeason(String(match.seasonRef));
     if (!season?.matchRules) throw new AppError("Season match rules are unavailable.", 409, "SEASON_RULES_UNAVAILABLE");
     const score = this.score(match);
+    const tieLegs = match.tieRef ? await this._seasonMatchRepo.findByTieRef(String(match.seasonRef), String(match.tieRef)) : [];
+    const tieAggregate = match.tieRef ? calculateKnockoutTieAggregate(tieLegs.map(leg => String(leg._id) === String(match._id) ? { ...leg, status: "completed" } : leg)) : null;
+    if (match.tieRef && match.legNumber === 2 && !tieAggregate?.isComplete) throw new AppError("The first leg must be completed before the second leg can enter its deciding stages.", 409, "KNOCKOUT_TIE_LEG_INCOMPLETE");
+    const decidingScore = tieAggregate && match.legNumber === 2 ? { homeScore: tieAggregate.homeScore, awayScore: tieAggregate.awayScore } : score;
     if (match.stage === "group") {
       if (match.tieBreakingRules.extraTime.isAllowed || match.tieBreakingRules.penaltyShootout.isAllowed || match.phase !== "regular_full_time") {
         throw new AppError("A group-stage Match must finish after Regular Full Time without Extra Time or Penalty Shootout.", 409, "GROUP_TIE_BREAKING_RULES");
       }
+    } else if (match.tieRef && match.legNumber === 1) {
+      if (match.phase !== "regular_full_time") throw new AppError("The first leg of a two-legged tie must finish at Regular Full Time without an individual deciding stage.", 409, "FIRST_LEG_DECIDING_STAGE_NOT_ALLOWED");
     } else if (match.phase === "regular_full_time") {
-      const outcome = getRegularFullTimeOutcome(match.stage, match.tieBreakingRules, score.homeScore, score.awayScore);
+      const outcome = getRegularFullTimeOutcome(match.stage, match.tieBreakingRules, decidingScore.homeScore, decidingScore.awayScore);
       if (outcome === "unresolved") throw new AppError("This knockout match is tied and has no remaining configured deciding method. It must remain unresolved until the Toss decision is available.", 409, "KNOCKOUT_DECISION_REQUIRED");
       if (outcome !== "complete") throw new AppError("This Match still requires its configured tie-breaking stage.", 409, outcome === "extra_time" ? "EXTRA_TIME_REQUIRED" : "SHOOTOUT_REQUIRED");
     } else if (match.phase === "extra_time_completed") {
-      const outcome = getExtraTimeOutcome(match.tieBreakingRules, score.homeScore, score.awayScore);
+      const outcome = getExtraTimeOutcome(match.tieBreakingRules, decidingScore.homeScore, decidingScore.awayScore);
       if (outcome === "unresolved") throw new AppError("This knockout match remains tied after Extra Time and has no configured shootout. It must remain unresolved until the Toss decision is available.", 409, "KNOCKOUT_DECISION_REQUIRED");
       if (outcome !== "complete") throw new AppError("A tied Match after Extra Time requires the configured Penalty Shootout.", 409, "SHOOTOUT_REQUIRED");
     } else if (match.phase === "penalty_shootout_completed") {
@@ -424,10 +443,16 @@ export class SeasonMatchService implements ISeasonMatchService {
       }
     }
     const resultMatch: SeasonMatchFields = { ...match, status: "completed" };
-    const winner = match.stage === "group" && score.homeScore === score.awayScore ? null : this.calculateWinner(resultMatch, season.matchRules, season.pointsRules);
-    if (match.stage !== "group" && !winner) throw new AppError("A knockout match cannot be completed without a valid winner.", 409, "KNOCKOUT_WINNER_REQUIRED");
+    let winner: Types.ObjectId | null;
+    if (match.stage === "group") winner = score.homeScore === score.awayScore ? null : this.calculateWinner(resultMatch, season.matchRules, season.pointsRules);
+    else if (match.tieRef && match.legNumber === 1) winner = null;
+    else if (tieAggregate) {
+      const decided = getKnockoutTieDecidingWinner(tieAggregate, { ...match, status: "completed" });
+      winner = decided ? new Types.ObjectId(decided) : null;
+    } else winner = this.calculateWinner(resultMatch, season.matchRules, season.pointsRules);
+    if (match.stage !== "group" && !(match.tieRef && match.legNumber === 1) && !winner) throw new AppError("The completed knockout tie must have a valid aggregate winner or a completed deciding procedure.", 409, "KNOCKOUT_WINNER_REQUIRED");
     resultMatch.winnerSeasonTeamRef = winner;
-    const loser = match.stage === "group" || match.stage === "semi_final" || !winner ? null : getKnockoutLoserToEliminate(match.stage, match.homeSeasonTeamRef, match.awaySeasonTeamRef, winner);
+    const loser = match.stage === "group" || match.stage === "semi_final" || !winner || (match.tieRef && match.legNumber === 1) ? null : getKnockoutLoserToEliminate(match.stage, match.homeSeasonTeamRef, match.awaySeasonTeamRef, winner);
     const changes = loser ? [{ seasonTeamId: loser, reason: knockoutEliminationReason(match.stage, match.matchNumber) }] : [];
     return this.persistOperation(match, { status: "completed", phase: "full_time", clock: { ...match.clock, isRunning: false, clockStartedAt: null }, winnerSeasonTeamRef: winner }, "status_change", actor, "Match completed after all required stages were resolved.", false, false, undefined, changes);
   }
@@ -516,14 +541,19 @@ export class SeasonMatchService implements ISeasonMatchService {
     const reason = input.reason.trim();
     if (reason.length < 3 || reason.length > 200) throw new AppError("Enter a Toss decision reason between 3 and 200 characters.", 422, "MATCH_AUDIT_REASON_REQUIRED");
     if (match.stage === "group") throw new AppError("Toss decisions are disabled for Group-stage matches until the tournament points rule is explicitly defined.", 409, "GROUP_TOSS_NOT_CONFIGURED");
+    const tossTieLegs = match.tieRef ? await this._seasonMatchRepo.findByTieRef(String(match.seasonRef), String(match.tieRef)) : [];
+    const tieAggregate = match.tieRef ? calculateKnockoutTieAggregate(tossTieLegs.map(leg => String(leg._id) === String(match._id) ? { ...leg, status: "completed" } : leg)) : null;
+    if (match.tieRef && (match.legNumber !== 2 || !tieAggregate?.isComplete || tieAggregate.homeScore !== tieAggregate.awayScore)) {
+      throw new AppError("Toss can decide a two-legged knockout tie only after both legs are completed and the aggregate remains level.", 409, "MATCH_TOSS_NOT_ELIGIBLE");
+    }
     if (match.tossDecision) throw new AppError("This Match already has a Toss decision.", 409, "MATCH_ALREADY_DECIDED_BY_TOSS");
     if (match.winnerSeasonTeamRef) throw new AppError("This Match already has a valid winner.", 409, "MATCH_WINNER_ALREADY_EXISTS");
-    const tossEligibility = getTossDecisionEligibility(match, this.score(match));
+    const tossEligibility = getTossDecisionEligibility(match, tieAggregate && match.legNumber === 2 ? { homeScore: tieAggregate.homeScore, awayScore: tieAggregate.awayScore } : this.score(match));
     if (!tossEligibility.eligible) throw new AppError(tossEligibility.reason ?? "Toss is not available for this Match.", 409, "MATCH_TOSS_NOT_ELIGIBLE");
     const homeId = String(match.homeSeasonTeamRef), awayId = String(match.awaySeasonTeamRef);
     if (input.winnerSeasonTeamRef !== homeId && input.winnerSeasonTeamRef !== awayId) throw new AppError("Select one of the two participating teams as the Toss winner.", 422, "INVALID_TOSS_WINNER");
     const actorRef = this.requireActor(actor);
-    const loser = getKnockoutLoserToEliminate(match.stage, match.homeSeasonTeamRef, match.awaySeasonTeamRef, input.winnerSeasonTeamRef);
+    const loser = match.tieRef && match.legNumber === 1 ? null : getKnockoutLoserToEliminate(match.stage, match.homeSeasonTeamRef, match.awaySeasonTeamRef, input.winnerSeasonTeamRef);
     const changes = loser ? [{ seasonTeamId: loser, reason: knockoutEliminationReason(match.stage, match.matchNumber) + " Decision: Toss." }] : [];
     return this.persistOperation(match, {
       status: "completed",
@@ -731,9 +761,22 @@ export class SeasonMatchService implements ISeasonMatchService {
       const { calculateOfficialScoreAdjustment } = await import("./seasonMatch.completionRules.js");
       const officialScore = calculateOfficialScoreAdjustment(match, input.homeAdjustment ?? 0, input.awayAdjustment ?? 0);
       const { homeScore, awayScore } = officialScore;
-      if (match.stage !== "group" && homeScore === awayScore) throw new AppError("A knockout official result must have a winner; the event-derived scores cannot be tied.", 422, "KNOCKOUT_OFFICIAL_RESULT_REQUIRES_WINNER");
-      const winner = match.stage === "group" ? (homeScore === awayScore ? null : homeScore > awayScore ? match.homeSeasonTeamRef : match.awaySeasonTeamRef) : (homeScore > awayScore ? match.homeSeasonTeamRef : match.awaySeasonTeamRef);
-      const loser = match.stage === "group" || match.stage === "semi_final" ? null : getKnockoutLoserToEliminate(match.stage, match.homeSeasonTeamRef, match.awaySeasonTeamRef, winner);
+      let winner: Types.ObjectId | null;
+      if (match.stage === "group") winner = homeScore === awayScore ? null : (homeScore > awayScore ? match.homeSeasonTeamRef : match.awaySeasonTeamRef);
+      else if (match.tieRef && match.legNumber === 1) winner = null;
+      else if (match.tieRef) {
+        const legs = await this._seasonMatchRepo.findByTieRef(String(match.seasonRef), String(match.tieRef));
+        const aggregate = calculateKnockoutTieAggregate(legs.map(leg => String(leg._id) === String(match._id)
+          ? { ...leg, status: "completed", resolution: { decision: "official_result", officialResult: officialScore } }
+          : leg));
+        winner = aggregate?.winnerSeasonTeamRef ? new Types.ObjectId(aggregate.winnerSeasonTeamRef) : null;
+        if (!winner) throw new AppError("The declared Official Result leaves the two-legged aggregate level. A valid deciding procedure is required before the tie can be completed.", 422, "KNOCKOUT_OFFICIAL_RESULT_REQUIRES_WINNER");
+      } else {
+        if (homeScore === awayScore) throw new AppError("A knockout official result must have a winner; the event-derived scores cannot be tied.", 422, "KNOCKOUT_OFFICIAL_RESULT_REQUIRES_WINNER");
+        winner = homeScore > awayScore ? match.homeSeasonTeamRef : match.awaySeasonTeamRef;
+      }
+      const loser = match.stage === "group" || match.stage === "semi_final" || !winner || (match.tieRef && match.legNumber === 1)
+        ? null : getKnockoutLoserToEliminate(match.stage, match.homeSeasonTeamRef, match.awaySeasonTeamRef, winner);
       const changes = loser ? [{ seasonTeamId: loser, reason: knockoutEliminationReason(match.stage, match.matchNumber) }] : [];
       return this.persistOperation(match, { status: "completed", phase: "full_time", clock: { ...match.clock, isRunning: false, clockStartedAt: null }, winnerSeasonTeamRef: winner, resolution: { ...baseResolution, officialResult: officialScore } }, "status_change", actor, reason, false, false, undefined, changes);
     }
@@ -890,6 +933,9 @@ export class SeasonMatchService implements ISeasonMatchService {
       throw new AppError("Phase corrections require a started Live Match or an unresolved abandoned attempt, with its clock stopped.", 409, "MATCH_PHASE_CORRECTION_NOT_ALLOWED");
     }
     const phase = input.phase;
+    if (match.tieRef && match.legNumber === 1 && (phase.startsWith("extra_time_") || phase.startsWith("penalty_shootout"))) {
+      throw new AppError("Extra Time and Penalty Shootout are available only after the second leg of a two-legged knockout tie.", 409, "FIRST_LEG_DECIDING_STAGE_NOT_ALLOWED");
+    }
     assertPhaseCorrectionIsRollback(match, phase);
     const indexByPhase: Record<Exclude<SeasonMatchFields["phase"], null | "full_time">, number> = {
       first_half: 0, half_time: 0, second_half: 1, regular_full_time: 1,
@@ -914,7 +960,10 @@ export class SeasonMatchService implements ISeasonMatchService {
     assertPhaseCorrectionPeriodsComplete(match, phase);
     if (phase.startsWith("penalty_shootout")) {
       const score = this.score(match);
-      if (match.stage === "group" || !match.tieBreakingRules.penaltyShootout.isAllowed || score.homeScore !== score.awayScore) {
+      const tieLegs = match.tieRef ? await this._seasonMatchRepo.findByTieRef(String(match.seasonRef), String(match.tieRef)) : [];
+      const aggregate = match.tieRef ? calculateKnockoutTieAggregate(tieLegs.map(leg => String(leg._id) === String(match._id) ? { ...leg, status: "completed" } : leg)) : null;
+      const decidingScore = aggregate && match.legNumber === 2 ? { homeScore: aggregate.homeScore, awayScore: aggregate.awayScore } : score;
+      if (match.stage === "group" || !match.tieBreakingRules.penaltyShootout.isAllowed || decidingScore.homeScore !== decidingScore.awayScore) {
         throw new AppError("Penalty Shootout is not valid for this fixture state.", 409, "SHOOTOUT_NOT_ALLOWED");
       }
       if (match.tieBreakingRules.extraTime.isAllowed && phase === "penalty_shootout" && match.phase !== "extra_time_completed" && match.phase !== "penalty_shootout" && match.phase !== "penalty_shootout_completed") {
@@ -1020,6 +1069,23 @@ export class SeasonMatchService implements ISeasonMatchService {
       );
     const homeId = input.homeSeasonTeamRef,
       awayId = input.awaySeasonTeamRef;
+    const fixtureFormats = getSeasonFixtureFormats(season.fixtureFormats, season.homeAndAwayFixtures ?? false);
+    const fixtureFormat = getFixtureLegFormat(input.stage, fixtureFormats);
+    const legNumber = input.legNumber ?? 1;
+    if (fixtureFormat === "single_leg" && (legNumber !== 1 || input.tieRef)) throw new AppError("Single-leg fixtures cannot have a second leg or tie reference.", 422, "FIXTURE_LEG_FORMAT_INVALID");
+    if (fixtureFormat === "two_leg" && legNumber === 2 && !input.tieRef) throw new AppError("Select the existing first-leg tie when creating the second leg.", 422, "FIXTURE_TIE_REQUIRED");
+    let tieRef: Types.ObjectId | null = null;
+    if (fixtureFormat === "two_leg" && input.stage !== "group") {
+      if (legNumber === 1) tieRef = new Types.ObjectId();
+      else {
+        const legs = await this._seasonMatchRepo.findByTieRef(seasonId, input.tieRef!);
+        const firstLeg = legs.find(leg => leg.legNumber === 1);
+        if (legs.length !== 1 || !firstLeg || firstLeg.stage !== input.stage || String(firstLeg.homeSeasonTeamRef) !== awayId || String(firstLeg.awaySeasonTeamRef) !== homeId) {
+          throw new AppError("The second leg must reverse the participating teams from the selected first leg.", 422, "FIXTURE_TIE_INVALID");
+        }
+        tieRef = new Types.ObjectId(input.tieRef!);
+      }
+    }
     await this.validateSeasonTeams(
       seasonId,
       homeId,
@@ -1034,7 +1100,10 @@ export class SeasonMatchService implements ISeasonMatchService {
       input.roundNumber,
       homeId,
       awayId,
-      input.stage === "group" && (season.homeAndAwayFixtures ?? false),
+      fixtureFormat === "two_leg",
+      undefined,
+      legNumber,
+      tieRef ? String(tieRef) : null,
     );
     const venue = await this._seasonMatchRepo.findVenue(input.venueRef);
     if (!isActiveFixtureVenue(venue))
@@ -1064,6 +1133,8 @@ export class SeasonMatchService implements ISeasonMatchService {
       seasonRef: new Types.ObjectId(seasonId),
       matchNumber: input.matchNumber,
       roundNumber: input.roundNumber,
+      legNumber,
+      tieRef,
       stage: input.stage,
       groupRef:
         input.stage === "group" && input.groupRef
@@ -1087,7 +1158,7 @@ export class SeasonMatchService implements ISeasonMatchService {
     };
     const created = await this._seasonMatchRepo.create(
       fields,
-      season.homeAndAwayFixtures ?? false,
+      fixtureFormat === "two_leg",
     );
     const populated = await this._seasonMatchRepo.findPopulatedById(String(created._id));
     if (!populated)
@@ -1106,13 +1177,13 @@ export class SeasonMatchService implements ISeasonMatchService {
     this.id(id, "match");
     const existing = await this._seasonMatchRepo.findById(id);
     if (!existing) throw new AppError("Match not found", 404, "MATCH_NOT_FOUND");
-    const allowedFields = new Set(["matchNumber", "roundNumber", "stage", "groupRef", "kickoffAt", "venueRef", "homeSeasonTeamRef", "awaySeasonTeamRef", "notes", "matchDurationMinutes"]);
+    const allowedFields = new Set(["matchNumber", "roundNumber", "legNumber", "tieRef", "stage", "groupRef", "kickoffAt", "venueRef", "homeSeasonTeamRef", "awaySeasonTeamRef", "notes", "matchDurationMinutes"]);
     const unsupportedFields = Object.keys(input).filter(field => !allowedFields.has(field));
     if (unsupportedFields.length) throw new AppError("Match status, phase, clock, tie-breaking rules and shootout must use their dedicated Match operations.", 422, "MATCH_OPERATION_REQUIRES_DEDICATED_ENDPOINT");
     if (["completed", "cancelled", "abandoned"].includes(existing.status)) {
       throw new AppError("Completed, Cancelled and Abandoned matches are terminal. Use the audited correction workflow where permitted.", 409, "MATCH_TERMINAL");
     }
-    const coreFields = ["kickoffAt", "homeSeasonTeamRef", "awaySeasonTeamRef", "stage", "groupRef", "roundNumber", "matchNumber", "venueRef", "matchDurationMinutes"] as const;
+    const coreFields = ["kickoffAt", "homeSeasonTeamRef", "awaySeasonTeamRef", "stage", "groupRef", "roundNumber", "legNumber", "tieRef", "matchNumber", "venueRef", "matchDurationMinutes"] as const;
     const coreMutation = coreFields.some(field => input[field] !== undefined);
     if (existing.actualStartedAt && coreMutation) {
       throw new AppError("Fixture identity, schedule, participants, venue and regular duration are immutable after the first actual kickoff, including after postponement.", 409, "FIXTURE_LOCKED_AFTER_KICKOFF");
@@ -1142,6 +1213,20 @@ export class SeasonMatchService implements ISeasonMatchService {
       ? (existing.groupRef ? String(existing.groupRef) : null)
       : input.groupRef;
     const roundNumber = input.roundNumber ?? existing.roundNumber;
+    const legNumber = input.legNumber ?? existing.legNumber ?? 1;
+    const tieRefValue = input.tieRef === undefined ? (existing.tieRef ? String(existing.tieRef) : null) : input.tieRef;
+    const fixtureFormats = getSeasonFixtureFormats(season.fixtureFormats, season.homeAndAwayFixtures ?? false);
+    const fixtureFormat = getFixtureLegFormat(stage, fixtureFormats);
+    if (fixtureFormat === "single_leg" && (legNumber !== 1 || tieRefValue)) throw new AppError("Single-leg fixtures cannot have a second leg or tie reference.", 422, "FIXTURE_LEG_FORMAT_INVALID");
+    if (fixtureFormat === "two_leg" && stage !== "group" && legNumber === 2 && !tieRefValue) throw new AppError("A second knockout leg must reference its first leg.", 422, "FIXTURE_TIE_REQUIRED");
+    if (fixtureFormat === "two_leg" && stage !== "group" && legNumber === 2) {
+      const tieLegs = await this._seasonMatchRepo.findByTieRef(String(existing.seasonRef), tieRefValue!);
+      const firstLeg = tieLegs.find(leg => leg.legNumber === 1);
+      const duplicateSecond = tieLegs.some(leg => leg.legNumber === 2 && String(leg._id) !== id);
+      if (!firstLeg || firstLeg.stage !== stage || String(firstLeg.homeSeasonTeamRef) !== awayId || String(firstLeg.awaySeasonTeamRef) !== homeId || duplicateSecond) {
+        throw new AppError("The second leg must reverse the selected first-leg tie and cannot be duplicated.", 409, "FIXTURE_TIE_INVALID");
+      }
+    }
     const venueRef = input.venueRef ?? String(existing.venueRef);
     const kickoffAt = input.kickoffAt ?? existing.kickoffAt;
 
@@ -1154,7 +1239,7 @@ export class SeasonMatchService implements ISeasonMatchService {
         || groupId !== (existing.groupRef ? String(existing.groupRef) : null)
         || roundNumber !== existing.roundNumber;
       if (pairChanged) {
-        await this.validateFixturePair(String(existing.seasonRef), stage, groupId, roundNumber, homeId, awayId, stage === "group" && (season.homeAndAwayFixtures ?? false), id);
+        await this.validateFixturePair(String(existing.seasonRef), stage, groupId, roundNumber, homeId, awayId, fixtureFormat === "two_leg", id, legNumber, tieRefValue);
       }
       const venue = await this._seasonMatchRepo.findVenue(venueRef);
       if (!isActiveFixtureVenue(venue)) {
@@ -1172,6 +1257,8 @@ export class SeasonMatchService implements ISeasonMatchService {
     const data: Partial<SeasonMatchFields> = {};
     if (input.matchNumber !== undefined) data.matchNumber = input.matchNumber;
     if (input.roundNumber !== undefined) data.roundNumber = input.roundNumber;
+    if (input.legNumber !== undefined) data.legNumber = input.legNumber;
+    if (input.tieRef !== undefined) data.tieRef = input.tieRef ? new Types.ObjectId(input.tieRef) : null;
     if (input.stage !== undefined) data.stage = input.stage;
     if (input.groupRef !== undefined) data.groupRef = stage === "group" && groupId ? new Types.ObjectId(groupId) : null;
     if (input.kickoffAt !== undefined) data.kickoffAt = input.kickoffAt;
@@ -1193,7 +1280,7 @@ export class SeasonMatchService implements ISeasonMatchService {
     const saved = await this._seasonMatchRepo.update(
       id,
       data,
-      season.homeAndAwayFixtures ?? false,
+      fixtureFormat === "two_leg",
       undefined,
       { requireEditableWithoutEvents: false, requireAuctionCompleted: true },
     );
@@ -1363,13 +1450,42 @@ export class SeasonMatchService implements ISeasonMatchService {
       winnerSeasonTeamRef: null,
     };
     const correctedScoreBeforeWinner = this.score(correctedMatch);
-    const winner = correctedMatch.stage === "group" && correctedScoreBeforeWinner.homeScore === correctedScoreBeforeWinner.awayScore
-      ? null
-      : this.calculateWinner(
-          correctedMatch,
-          season.matchRules,
-          season.pointsRules,
-        );
+    let tieWinnerUpdate: {
+      tieRef: Types.ObjectId;
+      decidingLegId: Types.ObjectId;
+      previousWinnerSeasonTeamRef: Types.ObjectId | null;
+      winnerSeasonTeamRef: Types.ObjectId | null;
+      eliminationReason: string;
+    } | undefined;
+    let winner: Types.ObjectId | null;
+    if (existing.stage === "group") {
+      winner = correctedScoreBeforeWinner.homeScore === correctedScoreBeforeWinner.awayScore ? null : this.calculateWinner(correctedMatch, season.matchRules, season.pointsRules);
+    } else if (existing.tieRef) {
+      const legs = await this._seasonMatchRepo.findByTieRef(String(existing.seasonRef), String(existing.tieRef));
+      const decidingLeg = legs.find(leg => leg.legNumber === 2);
+      const aggregate = calculateKnockoutTieAggregate(legs.map(leg => String(leg._id) === id
+        ? { ...leg, status: "completed", goals: correctedGoals, penaltyShootout: shootout }
+        : leg));
+      if (existing.legNumber === 1) {
+        winner = null;
+        if (decidingLeg?.status === "completed") {
+          const nextTieWinner = aggregate ? getKnockoutTieDecidingWinner(aggregate, decidingLeg) : null;
+          tieWinnerUpdate = {
+            tieRef: new Types.ObjectId(existing.tieRef),
+            decidingLegId: decidingLeg._id,
+            previousWinnerSeasonTeamRef: decidingLeg.winnerSeasonTeamRef ?? null,
+            winnerSeasonTeamRef: nextTieWinner ? new Types.ObjectId(nextTieWinner) : null,
+            eliminationReason: knockoutEliminationReason(existing.stage, decidingLeg.matchNumber),
+          };
+        }
+      } else {
+        const tieWinner = aggregate && decidingLeg ? getKnockoutTieDecidingWinner(aggregate, { ...decidingLeg, goals: correctedGoals, penaltyShootout: shootout }) : null;
+        winner = tieWinner ? new Types.ObjectId(tieWinner) : null;
+        if (!winner) throw new AppError("The corrected second leg leaves the aggregate tie unresolved. Complete the configured deciding procedure before saving the correction.", 409, "KNOCKOUT_DECISION_REQUIRED");
+      }
+    } else {
+      winner = this.calculateWinner(correctedMatch, season.matchRules, season.pointsRules);
+    }
     correctedMatch.winnerSeasonTeamRef = winner;
     const rules = await import("./seasonMatch.completionRules.js");
     const originalScore = rules.deriveMatchScore(existing),
@@ -1434,6 +1550,7 @@ export class SeasonMatchService implements ISeasonMatchService {
         reason,
       },
       eventAuditEntries,
+      tieWinnerUpdate,
     );
     if (!saved) throw new AppError("Match not found", 404, "MATCH_NOT_FOUND");
     const populated = await this._seasonMatchRepo.findPopulatedById(id);
@@ -1654,12 +1771,10 @@ export class SeasonMatchService implements ISeasonMatchService {
     if (season.groupStageEnabled !== false && season.isGroupStageCompleted !== true) {
       throw new AppError("The group stage must be finalized before creating or editing knockout fixtures.", 409, "GROUP_STAGE_NOT_COMPLETED");
     }
-    const [teams, groupMatches, roundOf16, quarterFinals, semiFinals] = await Promise.all([
+    const [teams, groupMatches, ...configuredStageFixtures] = await Promise.all([
       this._seasonMatchRepo.findSeasonTeams(seasonId),
       this._seasonMatchRepo.findByStage(seasonId, "group"),
-      this._seasonMatchRepo.findByStage(seasonId, "round_of_16"),
-      this._seasonMatchRepo.findByStage(seasonId, "quarter_final"),
-      this._seasonMatchRepo.findByStage(seasonId, "semi_final"),
+      ...knockoutStages.map(configuredStage => this._seasonMatchRepo.findByStage(seasonId, configuredStage)),
     ]);
     let firstStageParticipants = new Set<string>();
     if (season.groupStageEnabled !== false) {
@@ -1674,9 +1789,9 @@ export class SeasonMatchService implements ISeasonMatchService {
         .filter((team) => team.status === "registered" || team.status === "active")
         .map((team) => String(team._id)));
     }
-    const matchesByStage = new Map<SeasonMatchFields["stage"], SeasonMatchEntity[]>([
-      ["round_of_16", roundOf16], ["quarter_final", quarterFinals], ["semi_final", semiFinals],
-    ]);
+    const matchesByStage = new Map<SeasonMatchFields["stage"], SeasonMatchEntity[]>(
+      knockoutStages.map((configuredStage, index) => [configuredStage, configuredStageFixtures[index]]),
+    );
     const eligible = qualifiedTeamsForStage(stage, knockoutStages, firstStageParticipants, matchesByStage);
     if (!eligible.has(homeId) || !eligible.has(awayId)) {
       throw new AppError("Both teams must be eligible for this knockout stage based on the configured progression and resolved previous fixtures.", 422, "KNOCKOUT_QUALIFICATION_REQUIRED");
@@ -1689,12 +1804,14 @@ export class SeasonMatchService implements ISeasonMatchService {
     roundNumber: number,
     homeId: string,
     awayId: string,
-    homeAndAway: boolean,
+    twoLegs: boolean,
     excludeId?: string,
+    legNumber: 1 | 2 = 1,
+    tieRef: string | null = null,
   ): Promise<void> {
     if (stage !== "group") {
       const stageFixtures = await this._seasonMatchRepo.findByStage(seasonId, stage);
-      const conflictingTeamId = getKnockoutStageTeamAssignmentConflict(stageFixtures, stage, homeId, awayId, excludeId);
+      const conflictingTeamId = getKnockoutStageTeamAssignmentConflict(stageFixtures, stage, homeId, awayId, excludeId, tieRef);
       if (conflictingTeamId) {
         const field = conflictingTeamId === homeId ? "homeSeasonTeamRef" : "awaySeasonTeamRef";
         throw new AppError(
@@ -1717,8 +1834,9 @@ export class SeasonMatchService implements ISeasonMatchService {
       roundNumber,
       homeId,
       awayId,
-      homeAndAway,
+      twoLegs,
       excludeId,
+      legNumber,
     );
     if (issue === "DUPLICATE_PAIR_IN_ROUND")
       throw new AppError(
@@ -1742,6 +1860,8 @@ export class SeasonMatchService implements ISeasonMatchService {
         409,
         issue,
       );
+    if (issue === "DUPLICATE_LEG" || issue === "LEG_ORDER_INVALID" || issue === "LEG_ORIENTATION_INVALID") throw new AppError("Two-legged fixtures require a first leg followed by one reversed second leg in a different round.", 409, issue);
+    if (issue === "PAIR_FIXTURE_LIMIT") throw new AppError("A two-legged tie can contain only one first leg and one second leg.", 409, issue);
     if (issue === "DUPLICATE_HOME_AWAY_ORIENTATION")
       throw new AppError(
         "This home/away orientation already exists. The return fixture must reverse the home and away teams.",
@@ -2188,6 +2308,8 @@ export class SeasonMatchService implements ISeasonMatchService {
       seasonRef: String(m.seasonRef),
       matchNumber: m.matchNumber,
       roundNumber: m.roundNumber,
+      legNumber: m.legNumber ?? 1,
+      tieRef: m.tieRef ? String(m.tieRef) : null,
       stage: m.stage,
       groupRef: m.groupRef ? String(m.groupRef) : null,
       kickoffAt: m.kickoffAt.toISOString(),

@@ -40,6 +40,17 @@ const tieBreakers = z.array(z.enum(["points", "goalDifference", "goalsScored", "
   .refine((values) => new Set(values).size === values.length, "Tiebreakers must not contain duplicates");
 
 const knockoutStages = z.array(z.enum(["round_of_16", "quarter_final", "semi_final", "final"])).min(1).max(4);
+const fixtureFormats = z.object({
+  groupStage: z.enum(["single_leg", "two_leg"]),
+  knockoutStages: z.object({
+    round_of_16: z.enum(["single_leg", "two_leg"]).optional(),
+    quarter_final: z.enum(["single_leg", "two_leg"]).optional(),
+    semi_final: z.enum(["single_leg", "two_leg"]).optional(),
+    final: z.enum(["single_leg", "two_leg"]).optional(),
+  }).strict(),
+  thirdPlace: z.enum(["single_leg", "two_leg"]).default("single_leg"),
+}).strict();
+
 
 const dateValue = z.string()
   .regex(/^\d{4}-\d{2}-\d{2}$/, "Use YYYY-MM-DD date format")
@@ -69,6 +80,7 @@ export const seasonCreateSchema = z.object({
   knockoutStages: knockoutStages.default(DEFAULT_KNOCKOUT_STAGES),
   thirdPlaceMatchEnabled: z.boolean().default(DEFAULT_THIRD_PLACE_MATCH_ENABLED),
   homeAndAwayFixtures: z.boolean().default(false),
+  fixtureFormats: fixtureFormats.optional(),
   auctionSettings,
   pointsRules: pointsRules.default({ win: 3, draw: 1, loss: 0 }),
   standingsTieBreakers: tieBreakers.default(["points", "goalDifference", "goalsScored", "teamNameAsc"]),
@@ -96,6 +108,7 @@ export const seasonUpdateSchema = z.object({
   knockoutStages: knockoutStages.optional(),
   thirdPlaceMatchEnabled: z.boolean().optional(),
   homeAndAwayFixtures: z.boolean().optional(),
+  fixtureFormats: fixtureFormats.optional(),
   auctionSettings: auctionSettingsBase.partial().optional(),
   pointsRules: pointsRules.partial().optional(),
   standingsTieBreakers: tieBreakers.optional(),

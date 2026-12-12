@@ -32,6 +32,17 @@ const matchRulesSchema = new Schema({
   shootoutCountsForPlayerGoals: { type: Boolean, default: false, immutable: true },
 }, { _id: false });
 
+const fixtureFormatsSchema = new Schema({
+  groupStage: { type: String, enum: ["single_leg", "two_leg"], required: true },
+  knockoutStages: {
+    round_of_16: { type: String, enum: ["single_leg", "two_leg"] },
+    quarter_final: { type: String, enum: ["single_leg", "two_leg"] },
+    semi_final: { type: String, enum: ["single_leg", "two_leg"] },
+    final: { type: String, enum: ["single_leg", "two_leg"] },
+  },
+  thirdPlace: { type: String, enum: ["single_leg", "two_leg"], default: "single_leg" },
+}, { _id: false });
+
 const seasonSchema = new Schema<SeasonFields>({
   seasonNumber: { type: Number, required: true, min: 1, validate: { validator: Number.isInteger, message: "Season number must be a positive integer" } },
   name: { type: String, required: true, trim: true, minlength: 2, maxlength: 100 },
@@ -46,6 +57,7 @@ const seasonSchema = new Schema<SeasonFields>({
   knockoutStages: { type: [{ type: String, enum: ["round_of_16", "quarter_final", "semi_final", "final"] }], default: ["round_of_16", "quarter_final", "semi_final", "final"], required: true },
   thirdPlaceMatchEnabled: { type: Boolean, default: true, required: true },
   homeAndAwayFixtures: { type: Boolean, default: false, required: true },
+  fixtureFormats: { type: fixtureFormatsSchema, default: undefined },
   status: { type: String, enum: ["draft", "upcoming", "active", "completed", "archived"], default: "draft", required: true },
   historyCompleteness: { type: String, enum: ["not_applicable", "metadata_only", "partial", "full"], default: "not_applicable", required: true },
   auctionSettings: { type: auctionSettingsSchema, default: null },

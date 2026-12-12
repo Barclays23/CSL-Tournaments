@@ -1,6 +1,12 @@
 import type { Asset } from "@/types/api.types";
 
 export type SeasonKnockoutStage = "round_of_16" | "quarter_final" | "semi_final" | "final";
+export type SeasonFixtureLegFormat = "single_leg" | "two_leg";
+export interface SeasonFixtureFormats {
+  groupStage: SeasonFixtureLegFormat;
+  knockoutStages: Partial<Record<SeasonKnockoutStage, SeasonFixtureLegFormat>>;
+  thirdPlace: SeasonFixtureLegFormat;
+}
 export type SeasonStatus = "draft" | "upcoming" | "active" | "completed" | "archived";
 export type AuctionLifecycleStatus = "not_started" | "in_progress" | "completed";
 export type SeasonPlayerPosition = "goalkeeper" | "defender" | "midfielder" | "forward";
@@ -34,6 +40,7 @@ export interface Season {
   knockoutStages?: SeasonKnockoutStage[];
   thirdPlaceMatchEnabled?: boolean;
   homeAndAwayFixtures?: boolean;
+  fixtureFormats?: SeasonFixtureFormats;
   historyCompleteness?: "not_applicable" | "metadata_only" | "partial" | "full";
   pointsRules?: { win: number; draw: number; loss: number } | null;
   standingsTieBreakers?: Array<"points" | "goalDifference" | "goalsScored" | "teamNameAsc"> | null;
@@ -56,6 +63,7 @@ export interface SeasonWrite {
   knockoutStages?: SeasonKnockoutStage[];
   thirdPlaceMatchEnabled?: boolean;
   homeAndAwayFixtures?: boolean;
+  fixtureFormats?: SeasonFixtureFormats;
   auctionSettings: SeasonAuctionSettings;
   pointsRules?: { win: number; draw: number; loss: number };
   standingsTieBreakers?: Array<"points" | "goalDifference" | "goalsScored" | "teamNameAsc">;

@@ -10,8 +10,9 @@ export const seasonMatchFormSchema = z
     roundNumber: z.coerce
       .number()
       .int("Enter a whole round number")
-      .min(1, "Round number is requied")
-      .max(50, "Round number cannot exceed 50"),
+      .min(1, "Round number must be a positive integer"),
+    legNumber: z.coerce.number().int().min(1).max(2),
+    tieRef: z.union([objectId, z.literal("")]).transform(value => value || null),
     stage: z.enum(
       [
         "group",

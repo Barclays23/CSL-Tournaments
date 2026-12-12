@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { calculateMockKnockoutTieAggregate, getMockKnockoutTieWinner } from "./knockoutTieRules";
+import type { MockSeasonMatch } from "./seasonSeed";
 
 const leg = (legNumber: 1 | 2, home: string, away: string, goals: string[], status: "completed" | "scheduled" = "completed") => ({
   _id: String(legNumber), seasonRef: "s", matchNumber: legNumber, roundNumber: legNumber, legNumber, tieRef: "tie",
@@ -9,7 +10,7 @@ const leg = (legNumber: 1 | 2, home: string, away: string, goals: string[], stat
   actualStartedAt: null, phase: null, clock: { isRunning: false, clockStartedAt: null, periodElapsedSecondsByPeriod: { firstHalf: 0, secondHalf: 0, extraTimeFirstHalf: 0, extraTimeSecondHalf: 0 } },
   goals: goals.map((scoringSeasonTeamRef, index) => ({ _id: String(index), scoringSeasonTeamRef, scorerPlayerRef: null, playerSeasonTeamRef: null, goalType: "normal" as const, createdAt: "" })),
   penaltyShootout: null, winnerSeasonTeamRef: null, notes: null, createdAt: "", updatedAt: "",
-});
+} as unknown as MockSeasonMatch);
 
 describe("mock knockout tie aggregate", () => {
   it("sums reversed legs in first-leg team orientation", () => {

@@ -1,4 +1,4 @@
-import type { AuctionLifecycleStatus, SeasonAuctionSettings, SeasonMatchRules, SeasonPointsRules, SeasonStatus, SeasonTieBreaker, SeasonKnockoutStage } from "./season.types.js";
+import type { AuctionLifecycleStatus, SeasonAuctionSettings, SeasonMatchRules, SeasonPointsRules, SeasonStatus, SeasonTieBreaker, SeasonKnockoutStage, SeasonFixtureFormats } from "./season.types.js";
 
 export interface CreateSeasonDto {
   seasonNumber: number;
@@ -12,6 +12,7 @@ export interface CreateSeasonDto {
   knockoutStages?: SeasonKnockoutStage[];
   thirdPlaceMatchEnabled?: boolean;
   homeAndAwayFixtures?: boolean;
+  fixtureFormats?: SeasonFixtureFormats;
   auctionSettings: SeasonAuctionSettings;
   pointsRules?: SeasonPointsRules;
   standingsTieBreakers?: SeasonTieBreaker[];
@@ -57,6 +58,7 @@ export interface SeasonResponseDto {
   knockoutStages: SeasonKnockoutStage[];
   thirdPlaceMatchEnabled: boolean;
   homeAndAwayFixtures: boolean;
+  fixtureFormats: SeasonFixtureFormats;
   status: SeasonStatus;
   historyCompleteness: import("./season.types.js").SeasonHistoryCompleteness;
   auctionSettings: SeasonAuctionSettings | null;

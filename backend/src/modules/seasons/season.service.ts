@@ -7,6 +7,7 @@ import { SeasonTeamRepository } from "../seasonTeams/seasonTeam.repository.js";
 import type { SeasonTeamEntity } from "../seasonTeams/seasonTeam.types.js";
 import type { ISeasonRepository, ISeasonService } from "./season.interfaces.js";
 import type { CreateSeasonDto, UpdateSeasonDto, SeasonQueryDto, SeasonResponseDto, RegisterSeasonTeamsDto, SeasonLifecycleDto } from "./season.dto.js";
+import { getSeasonFixtureFormats } from "./season.types.js";
 import type { SeasonEntity, SeasonFields, SeasonStatus } from "./season.types.js";
 
 const dateOnly = (value: Date | null | undefined): string | null => value ? value.toISOString().slice(0, 10) : null;
@@ -32,6 +33,11 @@ export class SeasonService implements ISeasonService {
   async create(input: CreateSeasonDto): Promise<SeasonResponseDto> {
     const name = normalizeSeasonName(input.name);
     const createIssues = getKnockoutFormatIssues(input.knockoutStages ?? DEFAULT_KNOCKOUT_STAGES, input.thirdPlaceMatchEnabled ?? DEFAULT_THIRD_PLACE_MATCH_ENABLED);
+    const fixtureFormats = getSeasonFixtureFormats(input.fixtureFormats, input.homeAndAwayFixtures ?? false);
+    const enabledStages = input.knockoutStages ?? DEFAULT_KNOCKOUT_STAGES;
+    fixtureFormats.knockoutStages = Object.fromEntries(
+      Object.entries(fixtureFormats.knockoutStages).filter(([stage]) => enabledStages.includes(stage as (typeof enabledStages)[number])),
+    ) as typeof fixtureFormats.knockoutStages;
     if (createIssues.length) throw new AppError("Invalid knockout format: " + createIssues.join(" "), 422, "INVALID_KNOCKOUT_FORMAT", { knockoutStages: createIssues.join(" ") });
     if (await this.repo.findByNumber(input.seasonNumber)) {
       throw new AppError("Season number already exists", 409, "DUPLICATE_SEASON_NUMBER", { seasonNumber: "Choose a unique edition number" });
@@ -40,7 +46,7 @@ export class SeasonService implements ISeasonService {
       throw new AppError("A season with this name already exists", 409, "DUPLICATE_SEASON_NAME", { name: "Season name must be unique" });
     }
     try {
-      return this.map(await this.repo.createSeason(input, name));
+      return this.map(await this.repo.createSeason({ ...input, homeAndAwayFixtures: fixtureFormats.groupStage === "two_leg", fixtureFormats }, name));
     } catch (error) {
       if ((error as { code?: number }).code === 11000) this.throwDuplicateKey(error);
       throw error;
@@ -116,7 +122,7 @@ export class SeasonService implements ISeasonService {
     const formatIssues = getKnockoutFormatIssues(effectiveStages, effectiveThirdPlace);
     if (formatIssues.length) throw new AppError("Invalid knockout format: " + formatIssues.join(" "), 422, "INVALID_KNOCKOUT_FORMAT", { knockoutStages: formatIssues.join(" "), thirdPlaceMatchEnabled: formatIssues.join(" ") });
     const knockoutFormatChanged = (input.knockoutStages !== undefined && input.knockoutStages.join("|") !== (current.knockoutStages ?? DEFAULT_KNOCKOUT_STAGES).join("|")) || (input.thirdPlaceMatchEnabled !== undefined && input.thirdPlaceMatchEnabled !== (current.thirdPlaceMatchEnabled ?? DEFAULT_THIRD_PLACE_MATCH_ENABLED));
-    if ((input.pointsRules || input.standingsTieBreakers || input.matchRules || input.groupStageEnabled !== undefined || input.knockoutQualifiersPerGroup !== undefined || input.homeAndAwayFixtures !== undefined) && matchCount > 0) {
+    if ((input.pointsRules || input.standingsTieBreakers || input.matchRules || input.groupStageEnabled !== undefined || input.knockoutQualifiersPerGroup !== undefined || input.homeAndAwayFixtures !== undefined || input.fixtureFormats !== undefined) && matchCount > 0) {
       throw new AppError("Points, tiebreaker, match and group-stage rules are locked after the first fixture is created", 409, "SEASON_MATCH_RULES_LOCKED", {
         pointsRules: "Fixtures already exist",
         standingsTieBreakers: "Fixtures already exist",
@@ -124,6 +130,7 @@ export class SeasonService implements ISeasonService {
         groupStageEnabled: "Fixtures already exist",
         knockoutQualifiersPerGroup: "Fixtures already exist",
         homeAndAwayFixtures: "Fixtures already exist",
+        fixtureFormats: "Fixtures already exist",
       });
     }
 
@@ -176,6 +183,18 @@ export class SeasonService implements ISeasonService {
     if (input.knockoutStages !== undefined) update.knockoutStages = input.knockoutStages;
     if (input.thirdPlaceMatchEnabled !== undefined) update.thirdPlaceMatchEnabled = input.thirdPlaceMatchEnabled;
     if (input.homeAndAwayFixtures !== undefined) update.homeAndAwayFixtures = input.homeAndAwayFixtures;
+    if (input.fixtureFormats !== undefined) {
+      const formats = getSeasonFixtureFormats(input.fixtureFormats, input.homeAndAwayFixtures ?? current.homeAndAwayFixtures ?? false);
+      const enabled = input.knockoutStages ?? current.knockoutStages ?? DEFAULT_KNOCKOUT_STAGES;
+      formats.knockoutStages = Object.fromEntries(
+        Object.entries(formats.knockoutStages).filter(([stage]) => enabled.includes(stage as (typeof enabled)[number])),
+      ) as typeof formats.knockoutStages;
+      update.fixtureFormats = formats;
+      update.homeAndAwayFixtures = formats.groupStage === "two_leg";
+    } else if (input.homeAndAwayFixtures !== undefined) {
+      const formats = getSeasonFixtureFormats(current.fixtureFormats, current.homeAndAwayFixtures ?? false);
+      update.fixtureFormats = { ...formats, groupStage: input.homeAndAwayFixtures ? "two_leg" : "single_leg" };
+    }
     if (input.auctionSettings) update.auctionSettings = { ...current.auctionSettings!, ...input.auctionSettings };
     if (input.pointsRules) update.pointsRules = { ...current.pointsRules!, ...input.pointsRules };
     if (input.standingsTieBreakers) update.standingsTieBreakers = input.standingsTieBreakers;
@@ -197,7 +216,8 @@ export class SeasonService implements ISeasonService {
           || input.matchRules
           || input.groupStageEnabled !== undefined
           || input.knockoutQualifiersPerGroup !== undefined
-          || input.homeAndAwayFixtures !== undefined,
+          || input.homeAndAwayFixtures !== undefined
+          || input.fixtureFormats !== undefined,
         ),
         requireNoKnockoutFixtures: knockoutFormatChanged,
       });
@@ -435,6 +455,7 @@ export class SeasonService implements ISeasonService {
       knockoutStages: season.knockoutStages ?? DEFAULT_KNOCKOUT_STAGES,
       thirdPlaceMatchEnabled: season.thirdPlaceMatchEnabled ?? DEFAULT_THIRD_PLACE_MATCH_ENABLED,
       homeAndAwayFixtures: season.homeAndAwayFixtures ?? false,
+      fixtureFormats: getSeasonFixtureFormats(season.fixtureFormats, season.homeAndAwayFixtures ?? false),
       status: season.status,
       historyCompleteness: season.historyCompleteness ?? "not_applicable",
       auctionSettings: season.auctionSettings,

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { getKnockoutStageTeamAssignmentConflict, getLiveMatchConflictingTeamIds, getPairFixtureError, resolveFixtureTieBreakingRulesForStage, isActiveFixtureVenue } from "./seasonMatch.fixtureRules.js";
+import { getKnockoutStageTeamAssignmentConflict, getLiveMatchConflictingTeamIds, getPairFixtureError, resolveFixtureTieBreakingRulesForStage, isActiveFixtureVenue, isPositiveRoundNumber } from "./seasonMatch.fixtureRules.js";
 const fixture = (roundNumber:number, homeSeasonTeamRef:string, awaySeasonTeamRef:string, _id:string) => ({roundNumber,homeSeasonTeamRef,awaySeasonTeamRef,_id});
 test("blocks same pair in same round even when home and away are reversed", () => {
   assert.equal(getPairFixtureError([fixture(1,"A","B","1")],1,"B","A",true),"DUPLICATE_PAIR_IN_ROUND");
@@ -9,11 +9,11 @@ test("blocks second meeting when home and away is disabled", () => {
   assert.equal(getPairFixtureError([fixture(1,"A","B","1")],2,"B","A",false),"DUPLICATE_TEAM_PAIR");
 });
 test("allows only reversed home and away return fixture in another round", () => {
-  assert.equal(getPairFixtureError([fixture(1,"A","B","1")],2,"B","A",true),null);
-  assert.equal(getPairFixtureError([fixture(1,"A","B","1")],2,"A","B",true),"DUPLICATE_HOME_AWAY_ORIENTATION");
+  assert.equal(getPairFixtureError([{...fixture(1,"A","B","1"),legNumber:1}],2,"B","A",true,undefined,2),null);
+  assert.equal(getPairFixtureError([{...fixture(1,"A","B","1"),legNumber:1}],2,"A","B",true,undefined,2),"LEG_ORIENTATION_INVALID");
 });
 test("blocks a third meeting in a home and away season", () => {
-  assert.equal(getPairFixtureError([fixture(1,"A","B","1"),fixture(2,"B","A","2")],3,"A","B",true),"PAIR_FIXTURE_LIMIT");
+  assert.equal(getPairFixtureError([{...fixture(1,"A","B","1"),legNumber:1},{...fixture(2,"B","A","2"),legNumber:2}],3,"A","B",true,undefined,1),"PAIR_FIXTURE_LIMIT");
 });
 test("a voided fixture continues to reserve its original team pair and round", () => {
   const existingVoidedFixture = fixture(1, "A", "B", "voided-match-id");
@@ -109,4 +109,20 @@ test("knockout assignment checks do not block the same participant in another st
 test("group-stage fixtures are outside the knockout stage assignment rule", () => {
   const fixtures = [stageFixture("group", "A", "B", "group-1")];
   assert.equal(getKnockoutStageTeamAssignmentConflict(fixtures, "group", "A", "C"), null);
+});
+
+test("two-legged group and knockout pairs require a reversed second leg after the first", () => {
+  const first = { ...fixture(1, "A", "B", "one"), legNumber: 1 as const };
+  assert.equal(getPairFixtureError([first], 2, "A", "B", true, undefined, 2), "LEG_ORIENTATION_INVALID");
+  assert.equal(getPairFixtureError([first], 2, "B", "A", true, undefined, 2), null);
+  assert.equal(getPairFixtureError([first], 2, "B", "A", true, undefined, 1), "DUPLICATE_LEG");
+  assert.equal(getPairFixtureError([], 1, "A", "B", true, undefined, 2), "LEG_ORDER_INVALID");
+});
+
+test("round numbers are positive safe integers without an arbitrary upper limit", () => {
+  assert.equal(isPositiveRoundNumber(1), true);
+  assert.equal(isPositiveRoundNumber(5000), true);
+  assert.equal(isPositiveRoundNumber(0), false);
+  assert.equal(isPositiveRoundNumber(-1), false);
+  assert.equal(isPositiveRoundNumber(1.5), false);
 });

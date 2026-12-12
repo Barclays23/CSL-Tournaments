@@ -6,6 +6,15 @@ export type AuctionLifecycleStatus = "not_started" | "in_progress" | "completed"
 export type SeasonPlayerPosition = "goalkeeper" | "defender" | "midfielder" | "forward";
 export type SeasonTieBreaker = "points" | "goalDifference" | "goalsScored" | "teamNameAsc";
 export type SeasonKnockoutStage = "round_of_16" | "quarter_final" | "semi_final" | "final";
+export type SeasonFixtureLegFormat = "single_leg" | "two_leg";
+export interface SeasonFixtureFormats {
+  groupStage: SeasonFixtureLegFormat;
+  knockoutStages: Partial<Record<SeasonKnockoutStage, SeasonFixtureLegFormat>>;
+  thirdPlace: SeasonFixtureLegFormat;
+}
+export function getSeasonFixtureFormats(formats: SeasonFixtureFormats | null | undefined, legacyHomeAndAway = false): SeasonFixtureFormats {
+  return formats ?? { groupStage: legacyHomeAndAway ? "two_leg" : "single_leg", knockoutStages: {}, thirdPlace: "single_leg" };
+}
 
 export interface SeasonAuctionSettings {
   currency: "INR";
@@ -42,6 +51,7 @@ export interface SeasonFields {
   knockoutStages?: SeasonKnockoutStage[];
   thirdPlaceMatchEnabled?: boolean;
   homeAndAwayFixtures: boolean;
+  fixtureFormats?: SeasonFixtureFormats;
   status: SeasonStatus;
   historyCompleteness: SeasonHistoryCompleteness;
   auctionSettings: SeasonAuctionSettings | null;

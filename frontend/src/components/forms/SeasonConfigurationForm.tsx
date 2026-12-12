@@ -2,6 +2,7 @@ import type { ChangeEvent, FormEvent, ReactNode } from "react";
 import { ArrowDown, ArrowUp, CalendarDays, Coins, Flag, ShieldCheck, Trophy, type LucideIcon } from "lucide-react";
 import { Input } from "@/components/ui/Input";
 import { Button } from "@/components/ui/Button";
+import { Select } from "@/components/ui/Select";
 
 export type SeasonFormState = {
   seasonNumber: number;
@@ -14,6 +15,7 @@ export type SeasonFormState = {
   knockoutStages: Array<"round_of_16" | "quarter_final" | "semi_final" | "final">;
   thirdPlaceMatchEnabled: boolean;
   homeAndAwayFixtures: boolean;
+  fixtureFormats: import("@/types/season.types").SeasonFixtureFormats;
   budgetPerTeam: number;
   playersCount: number;
   seasonTeamCount: number;
@@ -191,8 +193,41 @@ export function SeasonConfigurationFields({
             {(!value.knockoutStages.includes("final") || (value.thirdPlaceMatchEnabled && !value.knockoutStages.includes("semi_final"))) ?
               <p className="mt-2 text-xs text-danger">Final must be selected. Third-place match requires Semi-Final.</p> : null}
           </div>
-          <ToggleField label="Home and away fixtures" description="Allow up to two meetings in the group stage, with the return fixture reversing home and away. Knockout stages always use single-leg fixtures." checked={value.homeAndAwayFixtures} disabled={matchDisabled}
-            onChange={(next) => onChange("homeAndAwayFixtures", next)} />
+          <div className="sm:col-span-2 rounded-xl border border-line p-3">
+            <p className="text-sm font-semibold text-fg">Fixture format by stage</p>
+            <p className="mt-1 text-xs text-muted">Choose one fixture or a two-legged tie independently for each enabled stage. Round Number remains the matchday/round grouping value, not the number of rounds configured for the season.</p>
+            <div className="mt-3 grid gap-3 sm:grid-cols-2">
+              {([
+                ["groupStage", "Group Stage", value.groupStageEnabled],
+                ["knockoutStages.round_of_16", "Round of 16", value.knockoutStages.includes("round_of_16")],
+                ["knockoutStages.quarter_final", "Quarter-Final", value.knockoutStages.includes("quarter_final")],
+                ["knockoutStages.semi_final", "Semi-Final", value.knockoutStages.includes("semi_final")],
+                ["knockoutStages.final", "Final", value.knockoutStages.includes("final")],
+                ["thirdPlace", "Third-Place Playoff", value.thirdPlaceMatchEnabled && value.knockoutStages.includes("semi_final")],
+              ] as const).filter(([, , enabled]) => enabled).map(([key, label]) => {
+                const current = key === "groupStage" ? value.fixtureFormats.groupStage
+                  : key === "thirdPlace" ? value.fixtureFormats.thirdPlace
+                  : value.fixtureFormats.knockoutStages[key.split(".")[1] as keyof typeof value.fixtureFormats.knockoutStages] ?? "single_leg";
+                return (
+                  <label key={key} className="block text-sm text-fg">
+                    {label}
+                    <Select className="mt-1.5" value={current} disabled={matchDisabled}
+                      onChange={(event) => {
+                        const next = { ...value.fixtureFormats, knockoutStages: { ...value.fixtureFormats.knockoutStages } };
+                        if (key === "groupStage") next.groupStage = event.target.value as "single_leg" | "two_leg";
+                        else if (key === "thirdPlace") next.thirdPlace = event.target.value as "single_leg" | "two_leg";
+                        else next.knockoutStages[key.split(".")[1] as keyof typeof next.knockoutStages] = event.target.value as "single_leg" | "two_leg";
+                        onChange("fixtureFormats", next);
+                        if (key === "groupStage") onChange("homeAndAwayFixtures", next.groupStage === "two_leg");
+                      }}>
+                      <option value="single_leg">Single-leg</option>
+                      <option value="two_leg">Two-legged (1st Leg / 2nd Leg)</option>
+                    </Select>
+                  </label>
+                );
+              })}
+            </div>
+          </div>
         </div>
         {mode === "edit" && matchRulesLocked ? <p className="mt-3 text-xs text-muted">Competition format is locked because fixtures already exist.</p> : null}
       </Section>

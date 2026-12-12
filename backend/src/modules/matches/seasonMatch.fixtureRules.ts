@@ -1,9 +1,10 @@
 import type { SeasonMatchStage } from "./seasonMatch.types.js";
 
-export interface PairFixtureRecord { _id?: unknown; roundNumber: number; homeSeasonTeamRef: unknown; awaySeasonTeamRef: unknown; }
+export interface PairFixtureRecord { _id?: unknown; roundNumber: number; legNumber?: 1 | 2; homeSeasonTeamRef: unknown; awaySeasonTeamRef: unknown; }
 
 export interface KnockoutStageFixtureRecord {
   _id?: unknown;
+  tieRef?: unknown;
   stage: SeasonMatchStage;
   homeSeasonTeamRef: unknown;
   awaySeasonTeamRef: unknown;
@@ -16,10 +17,12 @@ export function getKnockoutStageTeamAssignmentConflict(
   homeId: string,
   awayId: string,
   excludeId?: string,
+  tieRef?: string | null,
 ): string | null {
   if (stage === "group") return null;
   for (const fixture of fixtures) {
     if (fixture.stage !== stage) continue;
+    if (tieRef && String(fixture.tieRef ?? "") === tieRef) continue;
     if (excludeId !== undefined && String(fixture._id ?? "") === excludeId) continue;
     for (const participant of [fixture.homeSeasonTeamRef, fixture.awaySeasonTeamRef]) {
       const participantId = String(participant);
@@ -28,15 +31,28 @@ export function getKnockoutStageTeamAssignmentConflict(
   }
   return null;
 }
-export type PairFixtureError = "DUPLICATE_PAIR_IN_ROUND" | "DUPLICATE_TEAM_PAIR" | "PAIR_FIXTURE_LIMIT" | "DUPLICATE_HOME_AWAY_ORIENTATION";
-export function getPairFixtureError(fixtures: PairFixtureRecord[], roundNumber: number, homeId: string, awayId: string, homeAndAway: boolean, excludeId?: string): PairFixtureError | null {
+export type PairFixtureError = "DUPLICATE_PAIR_IN_ROUND" | "DUPLICATE_TEAM_PAIR" | "PAIR_FIXTURE_LIMIT" | "DUPLICATE_HOME_AWAY_ORIENTATION" | "DUPLICATE_LEG" | "LEG_ORDER_INVALID" | "LEG_ORIENTATION_INVALID";
+export function isPositiveRoundNumber(value: number): boolean {
+  return Number.isSafeInteger(value) && value > 0;
+}
+export function getPairFixtureError(
+  fixtures: PairFixtureRecord[],
+  roundNumber: number,
+  homeId: string,
+  awayId: string,
+  twoLegs: boolean,
+  excludeId?: string,
+  legNumber: 1 | 2 = 1,
+): PairFixtureError | null {
   const existing = fixtures.filter(match => String(match._id ?? "") !== (excludeId ?? ""));
+  if (!isPositiveRoundNumber(roundNumber)) return "LEG_ORDER_INVALID";
   if (existing.some(match => match.roundNumber === roundNumber)) return "DUPLICATE_PAIR_IN_ROUND";
-  if (!homeAndAway && existing.length) return "DUPLICATE_TEAM_PAIR";
-  if (homeAndAway) {
-    if (existing.length >= 2) return "PAIR_FIXTURE_LIMIT";
-    if (existing.some(match => String(match.homeSeasonTeamRef) === homeId && String(match.awaySeasonTeamRef) === awayId)) return "DUPLICATE_HOME_AWAY_ORIENTATION";
-  }
+  if (!twoLegs) return existing.length ? "DUPLICATE_TEAM_PAIR" : null;
+  if (existing.length >= 2) return "PAIR_FIXTURE_LIMIT";
+  if (existing.some(match => (match.legNumber ?? 1) === legNumber)) return "DUPLICATE_LEG";
+  if (legNumber === 1) return existing.length ? "LEG_ORDER_INVALID" : null;
+  if (existing.length !== 1 || (existing[0].legNumber ?? 1) !== 1) return "LEG_ORDER_INVALID";
+  if (String(existing[0].homeSeasonTeamRef) !== awayId || String(existing[0].awaySeasonTeamRef) !== homeId) return "LEG_ORIENTATION_INVALID";
   return null;
 }
 

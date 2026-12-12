@@ -592,7 +592,9 @@ const schema = new Schema<SeasonMatchFields>(
       immutable: true,
     },
     matchNumber: { type: Number, required: true, min: 1 },
-    roundNumber: { type: Number, required: true, min: 1, max: 50 },
+    roundNumber: { type: Number, required: true, min: 1, validate: { validator: Number.isSafeInteger, message: "Round number must be a positive integer" } },
+    legNumber: { type: Number, enum: [1, 2], default: 1, required: true },
+    tieRef: { type: Schema.Types.ObjectId, default: null },
     stage: {
       type: String,
       enum: [
@@ -698,6 +700,7 @@ const schema = new Schema<SeasonMatchFields>(
 schema.index({ seasonRef: 1, matchNumber: 1 }, { unique: true });
 schema.index({ seasonRef: 1, kickoffAt: 1 });
 schema.index({ seasonRef: 1, stage: 1, groupRef: 1, roundNumber: 1 });
+schema.index({ seasonRef: 1, tieRef: 1, legNumber: 1 }, { unique: true, partialFilterExpression: { tieRef: { $type: "objectId" } } });
 schema.index({
   seasonRef: 1,
   stage: 1,

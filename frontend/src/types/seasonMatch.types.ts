@@ -396,6 +396,8 @@ export interface SeasonMatch {
   seasonRef: string;
   matchNumber: number;
   roundNumber: number;
+  legNumber: 1 | 2;
+  tieRef: string | null;
   stage: SeasonMatchStage;
   groupRef: string | null;
   kickoffAt: string;
@@ -466,6 +468,8 @@ export interface SeasonMatchQuery {
 export interface SeasonMatchWrite {
   matchNumber: number;
   roundNumber: number;
+  legNumber?: 1 | 2;
+  tieRef?: string | null;
   stage: SeasonMatchStage;
   groupRef?: string | null;
   kickoffAt?: string;

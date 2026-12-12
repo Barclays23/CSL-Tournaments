@@ -1,8 +1,9 @@
 import type { SeasonPointsRules, SeasonTieBreaker } from "../seasons/season.types.js";
 import type { SeasonMatchStage } from "./seasonMatch.types.js";
+import { calculateKnockoutTieAggregate, getKnockoutTieDecidingWinner, type KnockoutTieLeg } from "./seasonMatch.knockoutTieRules.js";
 
 type QualificationTeam = { _id: unknown; displayName: string; groupRef: unknown; status: string };
-type QualificationMatch = { stage: SeasonMatchStage; status: string; homeSeasonTeamRef: unknown; awaySeasonTeamRef: unknown; goals: Array<{ scoringSeasonTeamRef: unknown }>; winnerSeasonTeamRef: unknown; resolution?: { decision?: string; officialResult?: { homeScore: number; awayScore: number } | null } | null };
+type QualificationMatch = KnockoutTieLeg & { winnerSeasonTeamRef: unknown };
 const id = (value: unknown) => String(value);
 
 export function groupStageQualifiers(teams: QualificationTeam[], matches: QualificationMatch[], points: SeasonPointsRules, tieBreakers: readonly SeasonTieBreaker[] = ["points", "goalDifference", "goalsScored", "teamNameAsc"], placesPerGroup = 1): Set<string> {
@@ -55,13 +56,22 @@ export function qualifiedTeamsForStage(
 ): Set<string> {
   const winners = (matches: readonly QualificationMatch[], losers = false) => {
     const result = new Set<string>();
+    const tieGroups = new Map<string, QualificationMatch[]>();
     for (const match of matches) {
-      if (match.status !== "completed" || !match.winnerSeasonTeamRef) continue;
-      const winner = id(match.winnerSeasonTeamRef);
-      const home = id(match.homeSeasonTeamRef);
-      const away = id(match.awaySeasonTeamRef);
-      if (winner !== home && winner !== away) continue;
-      result.add(losers ? (winner === home ? away : home) : winner);
+      if (match.tieRef) tieGroups.set(id(match.tieRef), [...(tieGroups.get(id(match.tieRef)) ?? []), match]);
+      else if (match.status === "completed" && match.winnerSeasonTeamRef) {
+        const winner = id(match.winnerSeasonTeamRef);
+        const home = id(match.homeSeasonTeamRef);
+        const away = id(match.awaySeasonTeamRef);
+        if (winner === home || winner === away) result.add(losers ? (winner === home ? away : home) : winner);
+      }
+    }
+    for (const legs of tieGroups.values()) {
+      const aggregate = calculateKnockoutTieAggregate(legs);
+      if (!aggregate) continue;
+      const winner = getKnockoutTieDecidingWinner(aggregate, legs.find(leg => leg.legNumber === 2) ?? legs[1]);
+      if (!winner) continue;
+      result.add(losers ? (winner === aggregate.homeTeamRef ? aggregate.awayTeamRef : aggregate.homeTeamRef) : winner);
     }
     return result;
   };
