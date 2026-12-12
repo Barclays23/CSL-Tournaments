@@ -202,6 +202,7 @@ export const seasonMatchQuerySchema = paginationSchema
     dateTo: z.coerce.date().optional(),
     seasonTeamRef: objectId.optional(),
     search: z.string().trim().max(100).optional(),
+    sortBy: z.enum(["matchNumber", "kickoffAt"]).optional(),
   })
   .strict();
 export const seasonGoalSchema = z
