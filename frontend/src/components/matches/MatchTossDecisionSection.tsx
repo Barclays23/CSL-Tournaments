@@ -12,6 +12,7 @@ interface MatchTossDecisionSectionProps {
   seasonId: string;
   match: SeasonMatch;
   isAdmin: boolean;
+  context: "match-play" | "committee";
   onMatchUpdated: (match: SeasonMatch) => void;
 }
 
@@ -19,6 +20,7 @@ export function MatchTossDecisionSection({
   seasonId,
   match,
   isAdmin,
+  context,
   onMatchUpdated,
 }: MatchTossDecisionSectionProps) {
   const [winnerSeasonTeamRef, setWinnerSeasonTeamRef] = useState("");
@@ -31,41 +33,18 @@ export function MatchTossDecisionSection({
   const away = readTeam(match.awaySeasonTeamRef, "Away");
   const homeId = refId(match.homeSeasonTeamRef);
   const awayId = refId(match.awaySeasonTeamRef);
-  const homeScore = match.goals.filter((goal) => refId(goal.scoringSeasonTeamRef) === homeId).length;
-  const awayScore = match.goals.filter((goal) => refId(goal.scoringSeasonTeamRef) === awayId).length;
-  if (!isAdmin) return null;
-  if (match.stage === "group") {
-    return (
-      <section className="mt-4 rounded-2xl border border-line bg-glass p-4 sm:p-5" aria-label="Toss decision">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <p className="text-sm font-bold text-fg">Toss decision</p>
-            <p className="mt-1 text-xs text-muted">Toss decisions are available only for eligible knockout matches. Group-stage fixtures cannot be decided by Toss.</p>
-          </div>
-          <Button type="button" variant="surface" disabled title="Toss decisions are not available for group-stage matches">Decide by Toss</Button>
-        </div>
-      </section>
-    );
-  }
-  const isTossCandidate = Boolean(match.actualStartedAt)
-    && (match.status === "live" || match.status === "abandoned")
-    && homeScore === awayScore
-    && !match.winnerSeasonTeamRef
-    && !match.tossDecision;
-  if (!isTossCandidate) return null;
+  if (!isAdmin || match.stage === "group") return null;
+  const pendingCommitteeResolution =
+    (match.status === "cancelled" || match.status === "abandoned")
+    && (!match.resolution || match.resolution.decision === "pending");
+  const showForMatchPlay = context === "match-play" && match.status === "live";
+  const showForCommittee = context === "committee" && pendingCommitteeResolution;
+  if (!showForMatchPlay && !showForCommittee) return null;
 
-  const tossEligibility = match.resolutionEligibility?.toss;
-  const tossEligible = tossEligibility?.eligible ?? match.tossEligible === true;
-  if (!tossEligible) {
-    const eligibilityMessage = tossEligibility?.reason
-      ?? "Toss eligibility details are not available. Refresh the match to retrieve the latest backend rules.";
-    return (
-      <section className="mt-4 rounded-2xl border border-gold/35 bg-gold/5 p-4 sm:p-5" aria-label="Toss decision">
-        <p className="text-sm font-bold text-fg">Toss decision not yet available</p>
-        <p className="mt-1 text-xs text-muted">{eligibilityMessage}</p>
-      </section>
-    );
-  }
+  // The backend is the single source of truth for both phase-based Toss and
+  // the committee override exposed from Match Resolution.
+  const tossEligible = match.resolutionEligibility?.toss?.eligible ?? match.tossEligible === true;
+  if (!tossEligible) return null;
   const winner = winnerSeasonTeamRef === refId(match.homeSeasonTeamRef)
     ? home
     : winnerSeasonTeamRef === refId(match.awaySeasonTeamRef)
@@ -109,11 +88,16 @@ export function MatchTossDecisionSection({
   };
 
   return (
-    <section className="mt-4 rounded-2xl border border-gold/35 bg-gold/5 p-4 sm:p-5" aria-label="Toss decision">
+    <section className="rounded-2xl border border-gold/35 bg-gold/5 p-4 sm:p-5" aria-label="Toss decision">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <p className="text-sm font-bold text-fg">Decide match by Toss</p>
-          <p className="mt-1 text-xs text-muted">All configured deciding phases are complete and the knockout score remains tied. Select the winner and record the reason.</p>
+          <p className="text-sm font-bold text-fg">{showForCommittee ? "Toss — Committee Resolution" : "Decide match by Toss"}</p>
+          <p className="mt-1 text-xs text-muted">
+            {showForCommittee
+              ? "The committee may resolve this pending knockout fixture by Toss. The recorded score, goals, cards and shootout record will be retained."
+              : "All configured deciding phases are complete. The match score and completed shootout score, when used, must both remain tied."}
+            {" "}Select the winner and record the reason.
+          </p>
         </div>
         <span className="rounded-full border border-gold/30 bg-gold/10 px-3 py-1 text-[10px] font-bold uppercase tracking-wide text-gold">Toss eligible</span>
       </div>
