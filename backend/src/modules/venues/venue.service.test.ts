@@ -3,6 +3,8 @@ import test from "node:test";
 import { Types } from "mongoose";
 import { VenueService } from "./venue.service.js";
 import type { VenueEntity, VenueStatus } from "./venue.types.js";
+import { venueCreateSchema, venueUpdateSchema } from "./venue.schema.js";
+import type { Asset } from "../../shared/types/common.types.js";
 import { requireAdmin } from "../../middlewares/authorizeAdmin.middleware.js";
 import type { Request, Response } from "express";
 
@@ -19,18 +21,19 @@ class MemoryVenueRepository {
   async findByNormalizedName(name: string, excludeId?: string): Promise<VenueEntity | null> {
     return this.rows.find((row) => row.normalizedName === name && String(row._id) !== excludeId) ?? null;
   }
-  async create(data: Pick<VenueEntity, "name" | "normalizedName" | "location" | "notes">): Promise<VenueEntity> {
+  async create(data: Pick<VenueEntity, "name" | "normalizedName" | "location" | "notes" | "image">): Promise<VenueEntity> {
     const date = new Date("2026-11-28T06:00:00.000Z");
-    const entity: VenueEntity = { ...data, _id: new Types.ObjectId(), status: "active", createdAt: date, updatedAt: date };
+    const entity: VenueEntity = { ...data, image: data.image ?? null, _id: new Types.ObjectId(), status: "active", createdAt: date, updatedAt: date };
     this.rows.push(entity);
     return entity;
   }
-  async update(id: string, data: Partial<Pick<VenueEntity, "name" | "normalizedName" | "location" | "notes" | "status">>): Promise<VenueEntity | null> {
+  async update(id: string, data: Partial<Pick<VenueEntity, "name" | "normalizedName" | "location" | "notes" | "image" | "status">>): Promise<VenueEntity | null> {
     const current = await this.findById(id);
     if (!current) return null;
     Object.assign(current, data, { updatedAt: new Date("2026-11-28T06:01:00.000Z") });
     return current;
   }
+  async hasImagePublicId(publicId: string, excludeId?: string): Promise<boolean> { return this.rows.some(row => row.image?.publicId === publicId && String(row._id) !== excludeId); }
   async countFixtureReferences(id: string): Promise<number> { return this.referencedIds.has(id) ? 1 : 0; }
   async delete(id: string): Promise<boolean> {
     const index = this.rows.findIndex((row) => String(row._id) === id);
@@ -42,7 +45,9 @@ class MemoryVenueRepository {
 
 function createService() {
   const repository = new MemoryVenueRepository();
-  return { repository, service: new VenueService(repository as never) };
+  const deletedPublicIds: string[] = [];
+  const uploadService = { deleteUploadedImage: async (publicId: string) => { deletedPublicIds.push(publicId); } };
+  return { repository, service: new VenueService(repository as never, uploadService), deletedPublicIds };
 }
 
 test("Venue create trims values, stores active status and returns a DTO", async () => {
@@ -52,6 +57,7 @@ test("Venue create trims values, stores active status and returns a DTO", async 
   assert.equal(created.location, "City");
   assert.equal(created.notes, "Primary venue");
   assert.equal(created.status, "active");
+  assert.equal(created.image, null);
   assert.equal(repository.rows.length, 1);
 });
 
@@ -131,4 +137,40 @@ test("Venue create, update and delete authorization rejects non-admin users", ()
     requireAdmin(adminRequest, {} as Response, (error) => { adminError = error; });
     assert.equal(adminError, undefined, `${operation} should permit an administrator`);
   }
+});
+
+
+test("Venue images can be added, replaced and removed with old Cloudinary assets cleaned safely", async () => {
+  const { service, deletedPublicIds } = createService();
+  const first: Asset = { url: "https://res.cloudinary.com/demo/image/upload/ground-a.jpg", publicId: "venues/ground-a" };
+  const second: Asset = { url: "https://res.cloudinary.com/demo/image/upload/ground-b.jpg", publicId: "venues/ground-b" };
+  const venue = await service.create({ name: "Photo Ground", image: first });
+  assert.deepEqual(venue.image, first);
+
+  const replaced = await service.update(venue._id, { image: second });
+  assert.deepEqual(replaced.image, second);
+  assert.deepEqual(deletedPublicIds, [first.publicId]);
+
+  const removed = await service.update(venue._id, { image: null });
+  assert.equal(removed.image, null);
+  assert.deepEqual(deletedPublicIds, [first.publicId, second.publicId]);
+});
+
+test("Venue image cleanup does not delete an asset still referenced by another Venue", async () => {
+  const { service, deletedPublicIds } = createService();
+  const shared: Asset = { url: "https://res.cloudinary.com/demo/image/upload/shared.jpg", publicId: "venues/shared" };
+  const first = await service.create({ name: "Ground One", image: shared });
+  await service.create({ name: "Ground Two", image: shared });
+
+  await service.update(first._id, { image: null });
+  assert.deepEqual(deletedPublicIds, []);
+});
+
+test("Venue API schemas accept optional images and validate image metadata", () => {
+  const validImage: Asset = { url: "https://res.cloudinary.com/demo/image/upload/ground.jpg", publicId: "venues/ground" };
+  assert.equal(venueCreateSchema.safeParse({ name: "Schema Ground" }).success, true);
+  assert.equal(venueCreateSchema.safeParse({ name: "Schema Ground", image: validImage }).success, true);
+  assert.equal(venueCreateSchema.safeParse({ name: "Schema Ground", image: { url: "not-a-url", publicId: "" } }).success, false);
+  assert.equal(venueUpdateSchema.safeParse({ image: null }).success, true);
+  assert.equal(venueUpdateSchema.safeParse({ image: { url: "bad", publicId: "venues/ground" } }).success, false);
 });
