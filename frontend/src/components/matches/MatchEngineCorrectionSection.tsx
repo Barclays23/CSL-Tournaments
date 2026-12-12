@@ -11,7 +11,13 @@ import {
   type Tone,
 } from "@/components/ui/Tones";
 import type { MatchPhase, SeasonMatch } from "@/types/seasonMatch.types";
-import { getLastPlayedPeriodIndex, getMinimumClockCorrectionSeconds } from "@/utils/matchTiming";
+import {
+  getLastCompletedPeriodIndex,
+  getLastPlayedPeriodIndex,
+  getLatestMatchEventElapsedSeconds,
+  getMinimumClockCorrectionSeconds,
+  getPeriodLengthMinutes,
+} from "@/utils/matchTiming";
 import { getMatchPhaseCorrectionOptions } from "@/utils/matchPhaseCorrection";
 import {
   correctSeasonMatchActualKickoff,
@@ -116,13 +122,20 @@ export function MatchEngineCorrectionSection({
   const invalidClock = Object.values(clockValues).some(
     (value) => !Number.isSafeInteger(value) || value < 0,
   );
-  const completedPeriodClockViolations = CLOCK_FIELDS.flatMap(([key, label, period]) => {
+  const clockCorrectionViolations = CLOCK_FIELDS.flatMap(([key, label, period], index) => {
     const minimumSeconds = getMinimumClockCorrectionSeconds(match, period);
-    return minimumSeconds > 0 && clockValues[key] < minimumSeconds
-      ? [{ label, minimumSeconds }]
-      : [];
+    if (minimumSeconds <= 0 || clockValues[key] >= minimumSeconds) return [];
+
+    const completedMinimumSeconds = index <= getLastCompletedPeriodIndex(match)
+      ? Math.ceil(getPeriodLengthMinutes(match, period) * 60)
+      : 0;
+    const latestEventSeconds = getLatestMatchEventElapsedSeconds(match, period);
+    const reason = latestEventSeconds > completedMinimumSeconds
+      ? `${label} has an event recorded at ${mmss(latestEventSeconds)}. The clock cannot be set earlier than that event.`
+      : `${label} has ended and must remain at or above ${mmss(completedMinimumSeconds)} (${completedMinimumSeconds} seconds).`;
+    return [{ label, minimumSeconds, reason }];
   });
-  const completedPeriodClockInvalid = completedPeriodClockViolations.length > 0;
+  const clockCorrectionInvalid = clockCorrectionViolations.length > 0;
   const clockChanged = (
     Object.keys(clockValues) as Array<keyof typeof clockValues>
   ).some(
@@ -169,7 +182,7 @@ export function MatchEngineCorrectionSection({
     if (
       !clockChanged ||
       invalidClock ||
-      completedPeriodClockInvalid ||
+      clockCorrectionInvalid ||
       clockReason.trim().length < 3 ||
       !clockStopped
     )
@@ -423,11 +436,9 @@ export function MatchEngineCorrectionSection({
                     seconds.
                   </p>
                 ) : null}
-                {completedPeriodClockInvalid ? (
+                {clockCorrectionInvalid ? (
                   <p role="alert" className="text-xs text-danger">
-                    {completedPeriodClockViolations.map(({ label, minimumSeconds }) =>
-                      `${label} has already ended and must remain at or above ${mmss(minimumSeconds)} (${minimumSeconds} seconds).`,
-                    ).join(" ")}
+                    {clockCorrectionViolations.map(({ reason }) => reason).join(" ")}
                   </p>
                 ) : null}
                 <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
@@ -443,7 +454,7 @@ export function MatchEngineCorrectionSection({
                       saving ||
                       !clockStopped ||
                       invalidClock ||
-                      completedPeriodClockInvalid ||
+                      clockCorrectionInvalid ||
                       !clockChanged ||
                       clockReason.trim().length < 3
                     }
@@ -458,13 +469,13 @@ export function MatchEngineCorrectionSection({
             {activeTab === "phase" ? (
               <>
                 <div className={`rounded-xl border p-3 text-xs leading-relaxed ${t.note}`}>
-                  <p className="font-semibold">Phase Correction is a rollback tool. Use it only to undo an incorrect or accidental phase advance.</p>
+                  <p className="font-semibold">Phase Correction undoes an incorrect or accidental phase advance.</p>
                   <ul className="mt-1 list-disc space-y-1 pl-4">
                     <li>Only phases earlier than the currently saved phase are offered. The current phase and all later phases are excluded.</li>
-                    <li>To move forward during a match, use the normal controls in <strong>Match Phases &amp; Clock</strong>. Do not use Phase Correction for normal match progression.</li>
-                    <li>Before rolling back, check the elapsed clocks and goals/cards. A rollback is rejected if it would place the phase before time or events already recorded in a later period.</li>
-                    <li>Phase Correction does not change clock values and leaves the clock stopped. If the corrected phase is a timed playing period, verify the displayed elapsed time and pause reason, then use <strong>Resume Clock</strong> when play is ready.</li>
-                    <li>At Half Time, Regular Full Time, Extra Time breaks/completion, or a shootout phase, use the normal next-phase controls when the match is ready to progress.</li>
+                    <li>A rollback is blocked while any goal or card remains recorded in a period after the selected phase. Delete or correct that event first.</li>
+                    <li>Later-period elapsed time by itself does not block a rollback. When the correction is saved, elapsed time for every period after the selected phase is reset to <strong>00:00</strong> automatically. Earlier and completed-period times are preserved.</li>
+                    <li>The clock remains stopped after the correction. Resume it when play is ready to continue in the corrected phase.</li>
+                    <li>To move forward during a match, use the normal controls in <strong>Match Phases &amp; Clock</strong>.</li>
                   </ul>
                 </div>
                 {phaseOptions.length === 0 ? (
