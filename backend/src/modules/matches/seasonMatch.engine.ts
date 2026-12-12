@@ -695,6 +695,26 @@ export function eventElapsedSeconds(
   return timing.minute === base + 1 ? 0 : (timing.minute - base) * 60;
 }
 
+/** Reject clock corrections that would put any recorded goal or card after its own period clock. */
+export function assertClockCorrectionDoesNotPrecedeRecordedEvents(
+  match: Pick<SeasonMatchEntity, "matchDurationMinutes" | "tieBreakingRules" | "goals" | "cards">,
+  nextElapsed: MatchClock["periodElapsedSecondsByPeriod"],
+): void {
+  const assertEventIsWithinClock = (event: MatchEventTimingInput, label: "goal" | "card") => {
+    if (!event.period) return;
+    const elapsed = eventElapsedSeconds(match, event);
+    if (elapsed !== null && elapsed > nextElapsed[MATCH_PERIOD_CLOCK_KEYS[event.period]]) {
+      throw new AppError(
+        `Clock correction would place an existing ${label} after the corrected clock. Correct the event explicitly first.`,
+        409,
+        "MATCH_CLOCK_BEFORE_EXISTING_EVENT",
+      );
+    }
+  };
+  for (const goal of match.goals) assertEventIsWithinClock(goal, "goal");
+  for (const card of match.cards ?? []) assertEventIsWithinClock(card, "card");
+}
+
 export function periodOrder(period: MatchTimedPeriod): number {
   return MATCH_PERIOD_INDEX[period];
 }
