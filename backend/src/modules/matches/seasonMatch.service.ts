@@ -2397,6 +2397,7 @@ export class SeasonMatchService implements ISeasonMatchService {
             _id: String(m.venueRef._id),
             name: m.venueRef.name,
             location: m.venueRef.location,
+            image: m.venueRef.image ?? null,
           }
         : String(m.venueRef);
     return {
