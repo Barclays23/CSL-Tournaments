@@ -117,3 +117,34 @@ test("threshold tracker resets when a clock correction changes its running ancho
   });
   assert.equal(tracker.evaluate(correctedAgain, start + 15 * 60_000)?.title, "Half Time");
 });
+
+
+test("pausing and resuming after an alarm does not repeat the same threshold notification", () => {
+  const tracker = new MatchClockThresholdTracker();
+  const atThreshold = match({
+    clock: {
+      isRunning: true,
+      clockStartedAt: new Date(start).toISOString(),
+      periodElapsedSecondsByPeriod: { firstHalf: 0, secondHalf: 0, extraTimeFirstHalf: 0, extraTimeSecondHalf: 0 },
+    },
+  });
+  assert.equal(tracker.evaluate(atThreshold, start + 15 * 60_000)?.title, "Half Time");
+
+  const paused = match({
+    clock: {
+      isRunning: false,
+      clockStartedAt: null,
+      periodElapsedSecondsByPeriod: { firstHalf: 900, secondHalf: 0, extraTimeFirstHalf: 0, extraTimeSecondHalf: 0 },
+    },
+  });
+  assert.equal(tracker.evaluate(paused, start + 16 * 60_000), null);
+
+  const resumed = match({
+    clock: {
+      isRunning: true,
+      clockStartedAt: new Date(start + 16 * 60_000).toISOString(),
+      periodElapsedSecondsByPeriod: { firstHalf: 900, secondHalf: 0, extraTimeFirstHalf: 0, extraTimeSecondHalf: 0 },
+    },
+  });
+  assert.equal(tracker.evaluate(resumed, start + 16 * 60_000), null);
+});
