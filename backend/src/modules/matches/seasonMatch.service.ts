@@ -23,7 +23,7 @@ import {
   calculateCompletedMatchWinner,
 } from "./seasonMatch.completionRules.js";
 import { assertMatchStatusTransition } from "./seasonMatch.statusRules.js";
-import { getTimedPeriodForPhase, getLastAvailablePeriodIndex, assertClockCorrectionDoesNotRegressCompletedPeriods, MATCH_TIMED_PERIODS, MATCH_PERIOD_CLOCK_KEYS, resolveMatchEventTiming, stopTimedPeriodClock, startTimedPeriodClock, eventElapsedSeconds, assertTimedPeriodMayEnd, assertPhaseCorrectionPeriodsComplete, assertPhaseCorrectionIsRollback, getClockElapsedSeconds, type MatchPhaseAction, type MatchEventTimingInput } from "./seasonMatch.engine.js";
+import { getTimedPeriodForPhase, getLastAvailablePeriodIndex, assertClockCorrectionDoesNotRegressCompletedPeriods, MATCH_TIMED_PERIODS, MATCH_PERIOD_CLOCK_KEYS, resolveMatchEventTiming, stopTimedPeriodClock, startTimedPeriodClock, eventElapsedSeconds, assertTimedPeriodMayEnd, assertPhaseCorrectionPeriodsComplete, assertPhaseCorrectionIsRollback, resetElapsedPeriodsAfterPhaseCorrection, getClockElapsedSeconds, type MatchPhaseAction, type MatchEventTimingInput } from "./seasonMatch.engine.js";
 import { assertPhaseTransitionAllowed, getRegularFullTimeOutcome, getExtraTimeOutcome } from "./seasonMatch.phaseRules.js";
 import { AppError } from "../../shared/errors/appError.js";
 import type { PaginatedResult } from "../../shared/types/common.types.js";
@@ -1042,13 +1042,9 @@ export class SeasonMatchService implements ISeasonMatchService {
       penalty_shootout_completed: match.tieBreakingRules.extraTime.isAllowed ? 3 : 1,
     };
     const targetIndex = indexByPhase[phase];
-    const elapsed = Object.values(match.clock.periodElapsedSecondsByPeriod);
-    if (elapsed.some((seconds, index) => index > targetIndex && seconds > 0)) {
-      throw new AppError("The corrected phase cannot precede already recorded elapsed time in a later period.", 409, "MATCH_PHASE_BEFORE_CLOCK");
-    }
     for (const event of [...match.goals, ...(match.cards ?? [])]) {
       if (event.period && MATCH_TIMED_PERIODS.indexOf(event.period) > targetIndex) {
-        throw new AppError("The corrected phase cannot precede existing Match events. Correct those events first.", 409, "MATCH_PHASE_BEFORE_EVENT");
+        throw new AppError("Phase correction is blocked because a goal or card is still recorded in a later period. Delete or correct that event first.", 409, "MATCH_PHASE_BEFORE_EVENT");
       }
     }
     if (phase.startsWith("extra_time_")) {
@@ -1072,7 +1068,17 @@ export class SeasonMatchService implements ISeasonMatchService {
     }
     const reason = input.reason.trim();
     if (reason.length < 3 || reason.length > 200) throw new AppError("A phase correction reason is required.", 422, "MATCH_AUDIT_REASON_REQUIRED");
-    return this.persistOperation(match, { phase, clock: { ...match.clock, isRunning: false, clockStartedAt: null } }, "phase_correction", actor, reason);
+    const correctedElapsed = resetElapsedPeriodsAfterPhaseCorrection(
+      match.clock.periodElapsedSecondsByPeriod,
+      targetIndex,
+    );
+    const clock: MatchClock = {
+      ...match.clock,
+      isRunning: false,
+      clockStartedAt: null,
+      periodElapsedSecondsByPeriod: correctedElapsed,
+    };
+    return this.persistOperation(match, { phase, clock }, "phase_correction", actor, reason);
   }
 
   async updateShootout(id: string, input: import("./seasonMatch.dto.js").UpdateMatchShootoutDto, actor?: string): Promise<SeasonMatchResponseDto> {
