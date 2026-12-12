@@ -159,12 +159,27 @@ export function MatchResolutionSection({ seasonId, match, isAdmin, onMatchUpdate
         reportError("Enter a valid kickoff date and time.", "schedule");
         return;
       }
-      payload = {
-        decision: decision as "reschedule" | "resume" | "replay",
-        ...(date ? { kickoffAt: date.toISOString() } : {}),
-        ...(venueRef ? { venueRef } : {}),
-        reason: normalizedReason,
-      };
+      if (decision === "reschedule") {
+        if (!date) {
+          reportError("Choose a new scheduled kickoff date and time.", "schedule");
+          return;
+        }
+        payload = {
+          decision: "reschedule",
+          kickoffAt: date.toISOString(),
+          ...(venueRef ? { venueRef } : {}),
+          reason: normalizedReason,
+        };
+      } else if (decision === "resume" || decision === "replay") {
+        payload = {
+          decision,
+          ...(date ? { kickoffAt: date.toISOString() } : {}),
+          ...(venueRef ? { venueRef } : {}),
+          reason: normalizedReason,
+        };
+      } else {
+        return;
+      }
     } else if (decision === "official_result") {
       if (!adjustmentValuesValid) {
         reportError("Enter non-negative whole numbers for both teams' additional goals.", "official_result");
