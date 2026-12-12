@@ -600,21 +600,53 @@ export function MatchScoreboard(props: MatchScoreboardProps) {
             </span>
             <span
               role="status"
-              aria-label={autoRefreshEnabled ? "Automatic scoreboard refresh is enabled" : "Automatic scoreboard refresh is disabled"}
-              title={autoRefreshEnabled
-                ? "The scoreboard refreshes automatically while the match clock is running."
-                : "Automatic refresh is inactive because the match is not in a live timed playing phase."}
-              className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[10px] font-semibold @sm:px-3 @sm:py-1 @sm:text-[11px] ${
+              aria-label={
                 autoRefreshEnabled
-                  ? "border-success/35 bg-success/10 text-success"
-                  : "border-line bg-surface/70 text-muted"
+                  ? "Automatic scoreboard refresh is enabled"
+                  : "Automatic scoreboard refresh is disabled"
+              }
+              title={
+                autoRefreshEnabled
+                  ? "The scoreboard refreshes automatically while the match clock is running."
+                  : "Automatic refresh is inactive because the match is not in a live timed playing phase."
+              }
+              className={`inline-flex items-center gap-2 rounded-full border py-0.5 pl-0.5 pr-1 text-[10px] font-semibold backdrop-blur-md transition-colors duration-300 @sm:text-[11px] ${
+                autoRefreshEnabled
+                  ? TONES.success.pill
+                  : "border-line bg-glass text-muted"
               }`}
             >
+              {/* icon chip: spins while auto refresh is on */}
               <span
-                aria-hidden="true"
-                className={`h-1.5 w-1.5 rounded-full ${autoRefreshEnabled ? "bg-success" : "bg-muted"}`}
-              />
-              Auto refresh {autoRefreshEnabled ? "On" : "Off"}
+                className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full @sm:h-6 @sm:w-6 ${
+                  autoRefreshEnabled ? TONES.success.chip : "bg-surface text-faint"
+                }`}
+              >
+                <span
+                  className={`flex ${
+                    autoRefreshEnabled
+                      ? "animate-spin [animation-duration:3s] motion-reduce:animate-none"
+                      : ""
+                  }`}
+                >
+                  <ToneIcon d={ICONS.REFRESH} />
+                </span>
+              </span>
+
+              <span className="text-[9px] font-bold uppercase tracking-wider opacity-80 @sm:text-[10px]">
+                Auto Refresh
+              </span>
+
+              {/* state badge */}
+              <span
+                className={`rounded-full px-2 py-0.5 text-[9px] font-bold uppercase tracking-wider @sm:text-[10px] ${
+                  autoRefreshEnabled
+                    ? "bg-success text-success-fg"
+                    : "border border-danger/40 bg-danger/15 text-danger"
+                }`}
+              >
+                {autoRefreshEnabled ? "On" : "Off"}
+              </span>
             </span>
           </div>
 

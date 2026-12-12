@@ -147,6 +147,7 @@ export const ICONS = {
   target: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 16a4 4 0 1 0 0-8 4 4 0 0 0 0 8z",
   trophy: "M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0zM7 6H4v2a3 3 0 0 0 3 3M17 6h3v2a3 3 0 0 1-3 3",
   note: "M5 4h14v16H5zM9 9h6M9 13h6",
+  REFRESH: "M20 12a8 8 0 1 1-2.3-5.7M20 4v5h-5",
 } as const;
 
 export function ToneSection({
