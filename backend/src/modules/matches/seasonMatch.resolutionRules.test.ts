@@ -35,12 +35,16 @@ test("all resolution actions are returned with their eligibility and reasons", (
   assert.equal(result.actions.every((item) => item.eligible || Boolean(item.reason)), true);
 });
 
-test("Cancelled fixtures can be rescheduled but cannot be resumed or replayed", () => {
-  const match = fixture({ status: "cancelled", actualStartedAt: null, phase: null });
+test("Cancelled fixtures can be rescheduled, and pending knockout cancellations can also choose Toss", () => {
+  const match = fixture({ status: "cancelled", stage: "quarter_final", actualStartedAt: null, phase: null });
   assert.equal(option(match, "reschedule").eligible, true);
   assert.equal(option(match, "resume").eligible, false);
   assert.equal(option(match, "replay").eligible, false);
   assert.equal(option(match, "official_result").eligible, true);
+  assert.deepEqual(getMatchResolutionEligibility(match, { homeScore: 0, awayScore: 2 }).toss, {
+    eligible: true,
+    reason: null,
+  });
 });
 
 test("Abandoned fixtures require a started match and a resumable saved phase for continuation", () => {
