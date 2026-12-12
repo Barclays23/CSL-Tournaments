@@ -28,6 +28,7 @@ export interface IPagination {
   limit: number;
   total: number;
   totalPages: number;
+  missingMatchNumbers?: number[];
 }
 export interface IPaginationQuery { page: number; limit: number; }
 export interface PaginatedResult<TEntity> { items: TEntity[]; pagination: IPagination; }
