@@ -61,17 +61,21 @@ export function getMockMatchResolutionEligibility(
 
   const homeScoreTied = score.homeScore === score.awayScore;
   let tossReason: string | null = null;
+  const pendingCommitteeResolution =
+    (match.status === "cancelled" || match.status === "abandoned")
+    && (!match.resolution || match.resolution.decision === "pending");
   if (match.stage === "group") tossReason = "Toss is available only for knockout matches.";
   else if (match.winnerSeasonTeamRef || match.tossDecision) tossReason = "This match already has a recorded winner or Toss decision.";
-  else if (match.status !== "live" && match.status !== "abandoned") tossReason = "Toss is available only for a started Live or unresolved Abandoned knockout match.";
-  else if (!match.actualStartedAt) tossReason = "The match must have an actual kickoff before Toss can be considered.";
-  else if (match.status === "abandoned" && match.resolution?.decision !== "pending") tossReason = "This abandoned match has already received a different resolution decision.";
-  else if (match.status === "live" && match.resolution && !["pending", "resume"].includes(match.resolution.decision)) tossReason = "This match already has a resolution decision that conflicts with Toss.";
   else if (match.clock.isRunning || match.clock.clockStartedAt) tossReason = "Stop the match clock completely before recording a Toss decision.";
-  else if (!homeScoreTied) tossReason = "Toss is only available when the on-field score is tied.";
+  else if (pendingCommitteeResolution) tossReason = null;
+  else if (match.status !== "live") tossReason = "Toss is available for a Live knockout match after its configured deciding phases, or as a pending committee resolution.";
+  else if (!match.actualStartedAt) tossReason = "The match must have an actual kickoff before Toss can be considered.";
+  else if (match.resolution && !["pending", "resume"].includes(match.resolution.decision)) tossReason = "This match already has a resolution decision that conflicts with Toss.";
+  else if (!homeScoreTied) tossReason = "Toss is only available when the knockout match score is tied.";
   else if (match.tieBreakingRules.extraTime.isAllowed && !["extra_time_completed", "penalty_shootout", "penalty_shootout_completed"].includes(match.phase ?? "")) tossReason = "Complete both Extra Time periods before using Toss.";
   else if (!match.tieBreakingRules.extraTime.isAllowed && !["regular_full_time", "penalty_shootout", "penalty_shootout_completed"].includes(match.phase ?? "")) tossReason = "Complete Regular Full Time before using Toss.";
   else if (match.tieBreakingRules.penaltyShootout.isAllowed && (match.phase !== "penalty_shootout_completed" || match.penaltyShootout?.status !== "completed")) tossReason = "Complete the configured Penalty Shootout and record its completed result before using Toss.";
+  else if (match.tieBreakingRules.penaltyShootout.isAllowed && match.penaltyShootout?.homeTeamScore !== match.penaltyShootout?.awayTeamScore) tossReason = "Toss is available only when the completed Penalty Shootout score is also tied.";
   else if (!match.tieBreakingRules.penaltyShootout.isAllowed && (match.phase === "penalty_shootout" || match.phase === "penalty_shootout_completed" || match.penaltyShootout?.status === "completed")) tossReason = "A Penalty Shootout is recorded or in progress even though it is not enabled for this fixture. Correct the deciding rules or shootout record first.";
 
   return { actions, toss: { eligible: tossReason === null, reason: tossReason } };

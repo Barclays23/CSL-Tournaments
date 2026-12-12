@@ -50,6 +50,15 @@ test("Toss is eligible after tied extra time when no shootout is configured", ()
   }), tied), true);
 });
 
+test("Toss is eligible after a tied completed shootout when extra time is disabled", () => {
+  const match = fixture({
+    phase: "penalty_shootout_completed",
+    tieBreakingRules: { extraTime: { isAllowed: false, durationMinutes: 10 }, penaltyShootout: { isAllowed: true } },
+    penaltyShootout: { status: "completed", homeTeamScore: 3, awayTeamScore: 3, kicks: [] } as never,
+  });
+  assert.equal(isTossDecisionEligible(match, tied), true);
+});
+
 test("Toss is rejected when extra time and shootout are both configured", () => {
   assert.equal(isTossDecisionEligible(fixture({
     phase: "extra_time_completed",
@@ -62,13 +71,34 @@ test("Toss is rejected for a non-tied score or an existing winner", () => {
   assert.equal(isTossDecisionEligible(fixture({ winnerSeasonTeamRef: "team-a" as never }), tied), false);
 });
 
-test("Toss is rejected before kickoff and for cancelled matches", () => {
+test("live Toss requires kickoff, while a pending cancelled knockout match can be resolved by committee Toss", () => {
   assert.equal(isTossDecisionEligible(fixture({ actualStartedAt: null }), tied), false);
-  assert.equal(isTossDecisionEligible(fixture({ status: "cancelled" }), tied), false);
+  assert.equal(isTossDecisionEligible(fixture({ status: "cancelled", actualStartedAt: null, phase: null }), tied), true);
 });
 
-test("Toss is rejected for abandoned matches without an explicit pending resolution", () => {
-  assert.equal(isTossDecisionEligible(fixture({ status: "abandoned", resolution: null }), tied), false);
+test("a pending abandoned knockout match can use Toss as a committee resolution before the deciding phases finish", () => {
+  assert.equal(isTossDecisionEligible(fixture({
+    status: "abandoned",
+    phase: "second_half",
+    resolution: { decision: "pending" } as never,
+  }), notTied), true);
+});
+
+test("cancelled and abandoned matches with an existing non-pending resolution cannot use committee Toss", () => {
+  assert.equal(isTossDecisionEligible(fixture({
+    status: "cancelled",
+    actualStartedAt: null,
+    phase: null,
+    resolution: { decision: "official_result" } as never,
+  }), tied), false);
+  assert.equal(isTossDecisionEligible(fixture({
+    status: "abandoned",
+    resolution: { decision: "resume" } as never,
+  }), tied), false);
+});
+
+test("a legacy abandoned knockout match without a resolution record remains eligible for committee Toss", () => {
+  assert.equal(isTossDecisionEligible(fixture({ status: "abandoned", resolution: null }), tied), true);
 });
 
 test("Toss is rejected for an abandoned match with a non-pending resolution", () => {
@@ -95,7 +125,7 @@ test("Toss is rejected for a completed shootout and for group matches", () => {
   assert.equal(isTossDecisionEligible(fixture({ stage: "group" }), tied), false);
 });
 
-test("Toss is eligible after a completed configured Penalty Shootout when no winner exists", () => {
+test("Toss is eligible after a completed configured Penalty Shootout only when both match and shootout scores are tied", () => {
   const match = fixture({
     phase: "penalty_shootout_completed",
     tieBreakingRules: { extraTime: { isAllowed: true, durationMinutes: 10 }, penaltyShootout: { isAllowed: true } },
@@ -103,6 +133,16 @@ test("Toss is eligible after a completed configured Penalty Shootout when no win
   });
   const eligibility = getTossDecisionEligibility(match, tied);
   assert.deepEqual(eligibility, { eligible: true, reason: null });
+
+  const unequalShootout = getTossDecisionEligibility({
+    ...match,
+    penaltyShootout: { status: "completed", homeTeamScore: 5, awayTeamScore: 4, kicks: [] },
+  }, tied);
+  assert.equal(unequalShootout.eligible, false);
+  assert.match(unequalShootout.reason ?? "", /completed Penalty Shootout score is also tied/);
+
+  const unequalMatch = getTossDecisionEligibility(match, notTied);
+  assert.equal(unequalMatch.eligible, false);
 });
 
 test("Toss provides a useful reason when a configured shootout is not fully completed", () => {
