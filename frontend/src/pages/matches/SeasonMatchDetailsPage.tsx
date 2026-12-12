@@ -286,6 +286,10 @@ export function SeasonMatchDetailsPage(props: {
     match.venueRef && typeof match.venueRef === "object"
       ? match.venueRef.name
       : match.venue || null;
+  const venueImage =
+    match.venueRef && typeof match.venueRef === "object"
+      ? match.venueRef.image ?? null
+      : null;
 
   const showEdit = canChangeFixtures && canEditSeasonMatch(match);
 
@@ -617,6 +621,7 @@ export function SeasonMatchDetailsPage(props: {
         serverClockNow={scoreboardSnapshot?.serverNow}
         groupName={groupName}
         venueName={venueName}
+        venueImage={venueImage}
         homeScore={homeScore}
         awayScore={awayScore}
         winnerId={winnerId}
