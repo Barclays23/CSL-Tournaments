@@ -155,7 +155,12 @@ test("an audited clock correction to the scheduled duration still requires resum
 });
 
 test("status operations audit actor, timestamp, previous/new values and required reason", async () => {
-  const harness = makeHarness();
+  const harness = makeHarness(createMatch({
+    auditHistory: [{
+      action: "pause_clock", actor: new Types.ObjectId(actorId), timestamp: new Date(),
+      previousValue: {}, newValue: {}, reason: "Player injury",
+    }],
+  }));
   const before = Date.now();
   const response = await harness.service.changeStatus(matchId, { action: "postpone", reason: "Severe rain" }, actorId);
   const entry = harness.writes[0]?.audit;
@@ -167,7 +172,8 @@ test("status operations audit actor, timestamp, previous/new values and required
   assert.equal(entry.newValue.status, "postponed");
   assert.ok(entry.timestamp.getTime() >= before);
   assert.equal(response.statusHistory.length, 1);
-  assert.equal(response.auditHistory.length, 1);
+  assert.equal(response.auditHistory.length, 2);
+  assert.equal(response.auditHistory.at(-1)?.action, "status_change");
 });
 
 test("postponing a running Live match is rejected until the clock is stopped", async () => {
@@ -216,25 +222,34 @@ test("a pre-kickoff Postponed fixture cannot resume as a Live match", async () =
   assert.equal(harness.writes.length, 0);
 });
 
-test("abandonment stops a running clock, preserves elapsed time and records a reason", async () => {
+test("abandonment is allowed during a genuine in-play pause and preserves elapsed time and reason", async () => {
   const harness = makeHarness(createMatch({
     clock: {
-      isRunning: true,
-      clockStartedAt: new Date(Date.now() - 30_000),
-      periodElapsedSecondsByPeriod: { firstHalf: 90, secondHalf: 0, extraTimeFirstHalf: 0, extraTimeSecondHalf: 0 },
+      isRunning: false,
+      clockStartedAt: null,
+      periodElapsedSecondsByPeriod: { firstHalf: 120, secondHalf: 0, extraTimeFirstHalf: 0, extraTimeSecondHalf: 0 },
     },
+    auditHistory: [{
+      action: "pause_clock", actor: new Types.ObjectId(actorId), timestamp: new Date(),
+      previousValue: {}, newValue: {}, reason: "Medical time-out",
+    }],
   }));
   const response = await harness.service.changeStatus(matchId, { action: "abandon", reason: "Unsafe playing surface" }, actorId);
   assert.equal(response.status, "abandoned");
   assert.equal(response.clock.isRunning, false);
   assert.equal(response.clock.clockStartedAt, null);
-  assert.ok(response.clock.periodElapsedSecondsByPeriod.firstHalf >= 120);
+  assert.equal(response.clock.periodElapsedSecondsByPeriod.firstHalf, 120);
   assert.equal(response.resolutionHistory.at(-1)?.reason, "Unsafe playing surface");
-  assert.equal(response.auditHistory[0].reason, "Unsafe playing surface");
+  assert.equal(response.auditHistory.at(-1)?.reason, "Unsafe playing surface");
 });
 
 test("missing reason and missing actor are rejected for controlled status changes", async () => {
-  const harness = makeHarness();
+  const harness = makeHarness(createMatch({
+    auditHistory: [{
+      action: "pause_clock", actor: new Types.ObjectId(actorId), timestamp: new Date(),
+      previousValue: {}, newValue: {}, reason: "Player injury",
+    }],
+  }));
   await assert.rejects(
     () => harness.service.changeStatus(matchId, { action: "postpone", reason: "" }, actorId),
     (error: unknown) => error instanceof AppError && error.errorCode === "MATCH_STATUS_REASON_REQUIRED",

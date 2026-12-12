@@ -12,6 +12,11 @@ function match(overrides: Record<string, unknown> = {}) {
     _id: "match-1",
     status: "completed",
     stage: "group",
+    matchDurationMinutes: 30,
+    tieBreakingRules: {
+      extraTime: { isAllowed: false, durationMinutes: 10 },
+      penaltyShootout: { isAllowed: false },
+    },
     kickoffAt: start,
     actualStartedAt: start,
     phase: "full_time",

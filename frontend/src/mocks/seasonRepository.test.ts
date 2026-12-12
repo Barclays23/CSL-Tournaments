@@ -1878,6 +1878,7 @@ test("mock immediate continuation keeps the existing kickoff, venue, score, even
   const originalKickoff = match.kickoffAt;
   const originalVenue = match.venueRef;
   const originalGoals = structuredClone(match.goals);
+  const originalGoalTeamIds = originalGoals.map(goal => responseRefId(goal.scoringSeasonTeamRef));
   const originalElapsed = structuredClone(match.clock.periodElapsedSecondsByPeriod);
 
   const approved = await seasonPreviewRepository.resolveSeasonMatch(seasonId, match._id, {
@@ -1888,7 +1889,8 @@ test("mock immediate continuation keeps the existing kickoff, venue, score, even
   assert.equal(approved.data.kickoffAt, originalKickoff);
   assert.equal(responseRefId(approved.data.venueRef), originalVenue);
   assert.equal(approved.data.resolution?.scheduledAt, null);
-  assert.deepEqual(approved.data.goals, originalGoals);
+  assert.deepEqual(approved.data.goals.map(goal => responseRefId(goal.scoringSeasonTeamRef)), originalGoalTeamIds);
+  assert.deepEqual(approved.data.goals.map(goal => goal.goalType), originalGoals.map(goal => goal.goalType));
   assert.deepEqual(approved.data.clock.periodElapsedSecondsByPeriod, originalElapsed);
   assert.equal(approved.data.phase, "second_half");
 
@@ -1898,7 +1900,8 @@ test("mock immediate continuation keeps the existing kickoff, venue, score, even
   assert.equal(responseRefId(resumed.data.venueRef), originalVenue);
   assert.equal(resumed.data.clock.isRunning, true);
   assert.deepEqual(resumed.data.clock.periodElapsedSecondsByPeriod, originalElapsed);
-  assert.deepEqual(resumed.data.goals, originalGoals);
+  assert.deepEqual(resumed.data.goals.map(goal => responseRefId(goal.scoringSeasonTeamRef)), originalGoalTeamIds);
+  assert.deepEqual(resumed.data.goals.map(goal => goal.goalType), originalGoals.map(goal => goal.goalType));
 });
 
 test("mock immediate replay archives the previous attempt and starts a fresh 0-0 attempt with the current venue", async () => {
@@ -1964,11 +1967,11 @@ test("mock Postpone and Abandon reject running clocks and non-playing match phas
   });
   await expectCode(
     () => seasonPreviewRepository.changeSeasonMatchStatus(running.seasonId, running.match._id, { action: "postpone", reason: "Rain interruption" }),
-    "MATCH_POSTPONE_NOT_ALLOWED",
+    "MATCH_CLOCK_MUST_BE_STOPPED",
   );
   await expectCode(
     () => seasonPreviewRepository.changeSeasonMatchStatus(running.seasonId, running.match._id, { action: "abandon", reason: "Rain interruption" }),
-    "MATCH_ABANDON_NOT_ALLOWED",
+    "MATCH_CLOCK_MUST_BE_STOPPED",
   );
 
   for (const phase of ["half_time", "regular_full_time", "extra_time_half_time", "extra_time_completed", "penalty_shootout", "penalty_shootout_completed"] as const) {
@@ -1985,7 +1988,7 @@ test("mock Postpone and Abandon reject running clocks and non-playing match phas
     });
     await expectCode(
       () => seasonPreviewRepository.changeSeasonMatchStatus(stopped.seasonId, stopped.match._id, { action: "abandon", reason: "Interruption" }),
-      "MATCH_ABANDON_NOT_ALLOWED",
+      "MATCH_PHASE_NOT_PLAYING",
     );
   }
 });

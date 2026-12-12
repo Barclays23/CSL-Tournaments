@@ -40,6 +40,7 @@ import type { SeasonAward, SeasonAwardInput } from "@/types/seasonAward.types";
 import { ApiError } from "../utils/errorHandler.js";
 import { getMockAuctionSetupBlockers } from "./auctionCompletionRules.js";
 import { getMockMatchResolutionEligibility } from "./matchResolutionEligibility.js";
+import { getMatchInterruptionActions } from "../utils/matchInterruptionRules.js";
 import { createMockObjectId } from "./objectId.js";
 import {
   assertMockPhaseCorrectionAllowed,
@@ -80,6 +81,30 @@ import {
 
 const newId = () => createMockObjectId();
 const now = () => new Date().toISOString();
+
+function assertMockMatchInterruptionAllowed(
+  match: MockSeasonMatch,
+  action: "postpone" | "abandon",
+): void {
+  const actions = getMatchInterruptionActions(match as unknown as SeasonMatch);
+  if (action === "postpone" ? actions.canPostpone : actions.canAbandon) return;
+
+  if (action === "postpone" && match.status !== "live" && !(match.status === "scheduled" && !match.actualStartedAt)) {
+    fail(409, "Only a not-started Scheduled match or a genuinely paused Live match can be postponed.", "MATCH_POSTPONE_NOT_ALLOWED");
+  }
+  if (action === "abandon" && ((match.status !== "live" && match.status !== "postponed") || !match.actualStartedAt)) {
+    fail(409, "A started Match may be abandoned only while Live or Postponed.", "MATCH_ABANDON_NOT_ALLOWED");
+  }
+  if (!["first_half", "second_half", "extra_time_first_half", "extra_time_second_half"].includes(match.phase ?? "")) {
+    fail(409, "Postpone and Abandon are available only during timed playing periods, not during breaks, full-time decisions or shootouts.", "MATCH_PHASE_NOT_PLAYING");
+  }
+  if (match.clock.isRunning || match.clock.clockStartedAt) {
+    fail(409, "Pause the running match clock before taking an interruption action.", "MATCH_CLOCK_MUST_BE_STOPPED");
+  }
+  fail(409, "The stopped clock is not a recorded in-play pause. Only a genuine in-play interruption can be postponed or abandoned.", "MATCH_IN_PLAY_PAUSE_REQUIRED");
+}
+
+
 const ok = <T>(message: string, data: T): ApiResponse<T> => ({
   success: true,
   message,
@@ -2118,21 +2143,7 @@ export const seasonPreviewRepository = {
         );
       match.status = "live";
     } else if (action.action === "postpone") {
-      if (match.status !== "scheduled" && match.status !== "live")
-        fail(
-          409,
-          "Only Scheduled or Live matches can be postponed.",
-          "MATCH_POSTPONE_NOT_ALLOWED",
-        );
-      if (
-        match.status === "live" &&
-        (match.clock.isRunning || match.clock.clockStartedAt)
-      )
-        fail(
-          409,
-          "Pause the Match clock before postponing a Live Match.",
-          "MATCH_CLOCK_MUST_BE_STOPPED",
-        );
+      assertMockMatchInterruptionAllowed(match, "postpone");
       match.status = "postponed";
     } else if (action.action === "cancel") {
       if (
@@ -2153,23 +2164,12 @@ export const seasonPreviewRepository = {
         decidedAt: timestamp,
       });
     } else {
-      if (
-        (match.status !== "live" && match.status !== "postponed") ||
-        !match.actualStartedAt
-      )
-        fail(
-          409,
-          "A started Match may be abandoned only while Live or Postponed.",
-          "MATCH_ABANDON_NOT_ALLOWED",
-        );
-      if (match.clock.isRunning)
-        match.clock = stopMockMatchClock(match, fail, new Date(timestamp));
-      else
-        match.clock = {
-          ...match.clock,
-          isRunning: false,
-          clockStartedAt: null,
-        };
+      assertMockMatchInterruptionAllowed(match, "abandon");
+      match.clock = {
+        ...match.clock,
+        isRunning: false,
+        clockStartedAt: null,
+      };
       match.status = "abandoned";
       match.resolution = { decision: "pending", reason: reason!, decidedAt: null, decidedBy: null, officialResult: null, scheduledAt: null };
       match.resolutionHistory ??= [];

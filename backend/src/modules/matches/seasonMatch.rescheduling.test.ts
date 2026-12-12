@@ -376,11 +376,25 @@ test("Scheduled matches can be postponed with a reason and preserve the original
   );
 });
 
-test("Live matches can be postponed with a reason and preserve the scheduled kickoff", async () => {
+test("genuinely paused Live matches can be postponed with a reason and preserve the scheduled kickoff", async () => {
   const harness = makeHarness(
     createMatch({
       status: "live",
       actualStartedAt: new Date("2026-12-10T14:00:00.000Z"),
+      phase: "first_half",
+      clock: {
+        isRunning: false,
+        clockStartedAt: null,
+        periodElapsedSecondsByPeriod: { firstHalf: 300, secondHalf: 0, extraTimeFirstHalf: 0, extraTimeSecondHalf: 0 },
+      },
+      auditHistory: [{
+        action: "pause_clock",
+        actor: new Types.ObjectId(actorId),
+        timestamp: new Date("2026-12-10T14:05:00.000Z"),
+        previousValue: {},
+        newValue: {},
+        reason: "Unsafe weather conditions",
+      }],
     }),
   );
 
