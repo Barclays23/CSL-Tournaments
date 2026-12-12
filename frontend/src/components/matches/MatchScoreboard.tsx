@@ -437,14 +437,12 @@ export function MatchScoreboard(props: MatchScoreboardProps) {
         : undefined,
     ) ?? null;
     if (!nextAlert) return;
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- notify when the authoritative match clock reaches a phase boundary
     setClockAlert(nextAlert);
     if (soundEnabled && audioContextRef.current) playClockAlertTone(audioContextRef.current);
   }, [adminClockAlerts, match, now, playClockAlertTone, serverClockElapsedSeconds, serverClockNow, soundEnabled]);
 
   useEffect(() => {
     if (!clockRunning) return;
-    setNow(Date.now());
     const id = window.setInterval(() => setNow(Date.now()), 1000);
     return () => window.clearInterval(id);
   }, [clockRunning]);
