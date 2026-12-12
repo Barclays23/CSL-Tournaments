@@ -2020,3 +2020,34 @@ test("mock scheduled fixtures and genuinely paused in-play matches retain their 
   assert.equal(abandoned.data.phase, "second_half");
   assert.equal(abandoned.data.clock.isRunning, false);
 });
+
+
+test("mock Venue images can be created, replaced and removed with a clean missing-image fallback", async () => {
+  const firstImage = {
+    url: "data:image/png;base64,Zmlyc3Q=",
+    publicId: "venue-photo-first",
+  };
+  const secondImage = {
+    url: "data:image/png;base64,c2Vjb25k",
+    publicId: "venue-photo-second",
+  };
+
+  const created = await seasonPreviewRepository.createVenue({
+    name: "Preview Photo Ground",
+    image: firstImage,
+  });
+  assert.deepEqual(created.data.image, firstImage);
+
+  const replaced = await seasonPreviewRepository.updateVenue(created.data._id, {
+    image: secondImage,
+  });
+  assert.deepEqual(replaced.data.image, secondImage);
+
+  const removed = await seasonPreviewRepository.updateVenue(created.data._id, {
+    image: null,
+  });
+  assert.equal(removed.data.image, null);
+
+  const venues = await seasonPreviewRepository.getVenues("all");
+  assert.equal(venues.data.find(venue => venue._id === created.data._id)?.image ?? null, null);
+});
