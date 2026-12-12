@@ -2495,7 +2495,11 @@ export const seasonPreviewRepository = {
       else if (match.tieRef && match.legNumber === 1) winner = null;
       else if (match.tieRef) {
         const legs = db.matches.filter(leg => leg.tieRef === match.tieRef).map(leg => leg._id === match._id
-          ? { ...leg, status: "completed" as const, resolution: { decision: "official_result" as const, officialResult } }
+          ? { ...leg, status: "completed" as const, resolution: {
+              ...(leg.resolution ?? { decision: "pending" as const, reason: "", decidedAt: null, decidedBy: null, officialResult: null, scheduledAt: null }),
+              decision: "official_result" as const,
+              officialResult,
+            } }
           : leg);
         const aggregate = calculateMockKnockoutTieAggregate(legs);
         winner = aggregate?.winnerSeasonTeamRef ?? null;
