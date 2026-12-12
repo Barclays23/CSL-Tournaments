@@ -56,17 +56,22 @@ export function getMatchClockThresholdAlert(
 export class MatchClockThresholdTracker {
   private context: string | null = null;
   private previousStoredElapsed: number | null = null;
+  private previousClockStartedAt: string | null = null;
+  private previousWasRunning = false;
   private notified = false;
 
   evaluate(match: ThresholdMatch, now = Date.now(), serverClock?: ServerClockAnchor): MatchClockThresholdAlert | null {
     const phase = match.phase;
     const period = isTimedPlayingMatchPhase(phase) ? phase as MatchTimedPeriod : null;
-    const context = `${match._id}:${phase ?? "not-started"}:${match.status}:${match.matchDurationMinutes}:${match.tieBreakingRules.extraTime.durationMinutes}:${match.clock.isRunning}:${match.clock.clockStartedAt ?? ""}:${match.actualStartedAt ?? ""}`;
+    const context = `${match._id}:${phase ?? "not-started"}:${match.status}:${match.matchDurationMinutes}:${match.tieBreakingRules.extraTime.durationMinutes}:${match.actualStartedAt ?? ""}`;
+    const runningAnchorCorrected = this.previousWasRunning
+      && match.clock.isRunning
+      && this.previousClockStartedAt !== match.clock.clockStartedAt;
     const storedElapsed = period
       ? match.clock.periodElapsedSecondsByPeriod[CLOCK_KEYS[period]] ?? 0
       : null;
 
-    if (context !== this.context || (
+    if (context !== this.context || runningAnchorCorrected || (
       storedElapsed !== null
       && this.previousStoredElapsed !== null
       && storedElapsed < this.previousStoredElapsed
@@ -75,6 +80,8 @@ export class MatchClockThresholdTracker {
     }
     this.context = context;
     this.previousStoredElapsed = storedElapsed;
+    this.previousClockStartedAt = match.clock.clockStartedAt;
+    this.previousWasRunning = match.clock.isRunning;
 
     const alert = getMatchClockThresholdAlert(match, now, serverClock);
     if (!alert || alert.elapsedSeconds < alert.thresholdSeconds || this.notified) return null;
@@ -85,6 +92,8 @@ export class MatchClockThresholdTracker {
   reset(): void {
     this.context = null;
     this.previousStoredElapsed = null;
+    this.previousClockStartedAt = null;
+    this.previousWasRunning = false;
     this.notified = false;
   }
 }
