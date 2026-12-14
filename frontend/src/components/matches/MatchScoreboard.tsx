@@ -8,16 +8,14 @@ import {
   type MatchEventKind,
 } from "@/components/matches/MatchEventIcon";
 import type { SeasonMatch } from "@/types/seasonMatch.types";
-import type { Asset } from "@/types/api.types";
 import type { MatchEvent, MatchTeamDetails } from "@/utils/matchDetails";
-import { formatDate, formatTime } from "@/utils/formatDate";
 import {
   formatMatchClock,
   formatMatchEventTime,
   isTimedPlayingMatchPhase,
 } from "@/utils/matchTiming";
 import { refId } from "@/utils/refs";
-import { STATUS_LABEL, STATUS_TONE, STAGE_LABEL } from "@/utils/matchDetails";
+import { STATUS_LABEL, STATUS_TONE } from "@/utils/matchDetails";
 import { MatchStatusNotice } from "@/components/matches/MatchStatusNotice";
 import { getOfficialMatchDecisionSummary } from "@/utils/officialScoreAdjustment";
 import { getAdminMatchClockThresholdAlert, MatchClockThresholdTracker } from "@/utils/matchClockAlerts";
@@ -78,19 +76,6 @@ type TimelineRow =
   | { type: "event"; event: MatchEvent }
   | { type: "marker"; key: string; label: string; score: string; tone: Tone };
 
-/* ---------- Icons ---------- */
-const CalendarIcon = () => (
-  <svg viewBox="0 0 24 24" className="h-3.5 w-3.5 shrink-0" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-    <rect x="3.5" y="5" width="17" height="15.5" rx="3" />
-    <path d="M8 3v4M16 3v4M3.5 10h17" />
-  </svg>
-);
-const PinIcon = () => (
-  <svg viewBox="0 0 24 24" className="h-3.5 w-3.5 shrink-0" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-    <path d="M12 21s7-6.2 7-11.5A7 7 0 0 0 5 9.5C5 14.8 12 21 12 21z" />
-    <circle cx="12" cy="9.5" r="2.5" />
-  </svg>
-);
 const PencilIcon = () => (
   <svg viewBox="0 0 24 24" className="h-3 w-3 @md:h-3.5 @md:w-3.5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
     <path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16z" />
@@ -307,9 +292,6 @@ interface MatchScoreboardProps {
   adminClockAlerts?: boolean;
   serverClockElapsedSeconds?: number;
   serverClockNow?: string;
-  groupName: string | null;
-  venueName: string | null;
-  venueImage: Asset | null;
   homeScore: number;
   awayScore: number;
   winnerId: string | null;
@@ -339,9 +321,6 @@ export function MatchScoreboard(props: MatchScoreboardProps) {
     adminClockAlerts = false,
     serverClockElapsedSeconds,
     serverClockNow,
-    groupName,
-    venueName,
-    venueImage,
     homeScore,
     awayScore,
     winnerId,
@@ -563,43 +542,8 @@ export function MatchScoreboard(props: MatchScoreboardProps) {
         <div aria-hidden="true" className="pitch-lines pointer-events-none absolute inset-0 opacity-15" />
 
         <div className="relative p-2.5 @sm:p-4 @md:p-5 @3xl:p-8">
-          {/* Match Header Section */}
-          <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
-            <div className="min-w-0">
-              <p className="font-display text-sm text-fg @sm:text-base @3xl:text-lg">
-                Match {match.matchNumber} <span className="text-faint">·</span> Round {match.roundNumber}
-              </p>
-              <p className="text-[11px] text-muted @sm:text-xs">
-                {STAGE_LABEL[match.stage]}
-                {groupName ? <span className="text-faint"> · {groupName}</span> : null}
-              </p>
-            </div>
-            <div className="flex min-w-0 flex-col gap-0.5 text-[11px] text-muted @sm:text-xs @md:items-end">
-              <span className="inline-flex items-center gap-1.5">
-                <CalendarIcon />
-                {formatDate(match.kickoffAt)} · {formatTime(match.kickoffAt)}
-              </span>
-              {venueName ? (
-                <span className="inline-flex min-w-0 items-center gap-1.5">
-                  <PinIcon />
-                  <span className="min-w-0 wrap-break-word">{venueName}</span>
-                </span>
-              ) : null}
-            </div>
-          </div>
-          {venueImage ? (
-            <div className="ml-auto mt-2 w-32 overflow-hidden rounded-xl border border-line bg-surface @sm:w-44">
-              <img
-                src={venueImage.url}
-                alt={venueName ? `${venueName} ground` : "Match venue"}
-                className="aspect-video w-full object-cover"
-              />
-            </div>
-          ) : null}
-          <div aria-hidden="true" className="mt-3 h-px bg-linear-to-r from-transparent via-line to-transparent @sm:mt-4" />
-
           {/* TOP RIGHT: Auto Refresh + Alarm Sound pills */}
-          <div className="mt-3 flex flex-col items-end gap-1.5 @sm:mt-4">
+          <div className="mt-0 flex flex-col items-end gap-1.5">
             <div className="flex flex-wrap items-center justify-end gap-2">
               <span
                 role="status"
