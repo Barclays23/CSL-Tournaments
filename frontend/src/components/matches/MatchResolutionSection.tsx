@@ -60,6 +60,7 @@ export function MatchResolutionSection({ seasonId, match, isAdmin, onMatchUpdate
   onMatchUpdated: (match: SeasonMatch) => void;
 }) {
   const [decisionState, setDecision] = useState<Decision>(match.resolutionEligibility?.actions.find(item => item.eligible)?.decision ?? (match.status === "cancelled" ? "reschedule" : "resume"));
+  const [tossSelected, setTossSelected] = useState(false);
   const [reason, setReason] = useState("");
   const [adjustmentInputState, setAdjustmentInputState] = useState<{ key: string; home: string; away: string } | null>(null);
   const [kickoffAt, setKickoffAt] = useState("");
@@ -110,6 +111,10 @@ export function MatchResolutionSection({ seasonId, match, isAdmin, onMatchUpdate
   const isInterrupted = match.status === "cancelled" || match.status === "abandoned";
   const canDecide = isAdmin && isInterrupted && (!resolution || resolution.decision === "pending");
   const canResume = isAdmin && match.status === "abandoned" && resolution?.decision === "resume";
+  const canShowTossOption = isAdmin && match.stage !== "group" && (
+    canDecide
+    || (match.status === "live" && (!resolution || resolution.decision === "resume" || resolution.decision === "pending"))
+  );
 
   useEffect(() => {
     if (!canDecide) return;
@@ -134,6 +139,10 @@ export function MatchResolutionSection({ seasonId, match, isAdmin, onMatchUpdate
     ? fallbackDecision ?? decisionState
     : decisionState;
   const isScheduleDecision = decision === "reschedule" || decision === "resume" || decision === "replay";
+  const tossEligibility = match.resolutionEligibility?.toss;
+  const tossEligibilityDescription = tossEligibility?.eligible
+    ? "All configured deciding stages are complete and the knockout result remains tied. Open the Toss Decision modal to record the winner."
+    : tossEligibility?.reason ?? "Refresh the match to retrieve the latest Toss eligibility details.";
 
   if (!isAdmin && !resolution) return null;
 
@@ -291,7 +300,8 @@ export function MatchResolutionSection({ seasonId, match, isAdmin, onMatchUpdate
   const sharedErrorBox = errorScope === "reason" || errorScope === "general" ? errorBox : null;
 
   const changeDecision = (nextDecision: Decision) => {
-    if (nextDecision === decision || !availableDecisions.find(item => item.decision === nextDecision)?.eligible) return;
+    if ((nextDecision === decision && !tossSelected) || !availableDecisions.find(item => item.decision === nextDecision)?.eligible) return;
+    setTossSelected(false);
     if (shouldClearResolutionError(errorScope, decision, nextDecision)) {
       setError("");
       setErrorScope("general");
@@ -318,23 +328,6 @@ export function MatchResolutionSection({ seasonId, match, isAdmin, onMatchUpdate
       }
     >
       <div className="grid gap-5">
-        {isAdmin && !canDecide ? (
-          <>
-            <MatchTossDecisionSection
-              seasonId={seasonId}
-              match={match}
-              isAdmin={isAdmin}
-              presentation="resolution-option"
-              onMatchUpdated={onMatchUpdated}
-            />
-            {!isInterrupted && !resolution ? (
-              <p className="text-xs text-muted">
-                No committee resolution is pending. Toss can be selected here when the current match state meets the eligibility rules.
-              </p>
-            ) : null}
-          </>
-        ) : null}
-
         {/* ── Recorded decision: ruling card ────────────────────────── */}
         {resolution ? (
           <article
@@ -538,15 +531,15 @@ export function MatchResolutionSection({ seasonId, match, isAdmin, onMatchUpdate
         ) : null}
 
         {/* ── Decision picker: selectable tone cards ────────────────── */}
-        {canDecide ? (
+        {canDecide || canShowTossOption ? (
           <>
             <div className="grid gap-3">
               <p className="text-xs font-semibold uppercase tracking-[0.16em] text-muted">1 · Choose a match decision</p>
-              <div role="group" aria-label="Match decision options" className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
-                {availableDecisions.map(option => {
+              <div role="radiogroup" aria-label="Match decision options" className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
+                {canDecide ? availableDecisions.map(option => {
                   const m = DECISION_META[option.decision];
                   const tone = TONES[m.tone];
-                  const selected = option.decision === decision;
+                  const selected = option.decision === decision && !tossSelected;
                   return (
                     <button
                       key={option.decision}
@@ -584,19 +577,50 @@ export function MatchResolutionSection({ seasonId, match, isAdmin, onMatchUpdate
                       ) : null}
                     </button>
                   );
-                })}
-                <MatchTossDecisionSection
-                  seasonId={seasonId}
-                  match={match}
-                  isAdmin={isAdmin}
-                  presentation="resolution-option"
-                  onMatchUpdated={onMatchUpdated}
-                />
+                }) : null}
+                {canShowTossOption ? (
+                  <MatchTossDecisionSection
+                    seasonId={seasonId}
+                    match={match}
+                    isAdmin={isAdmin}
+                    presentation="resolution-option"
+                    selected={tossSelected}
+                    onSelect={() => {
+                      setTossSelected(true);
+                      setError("");
+                      setErrorScope("general");
+                    }}
+                    onMatchUpdated={onMatchUpdated}
+                  />
+                ) : null}
               </div>
             </div>
 
-            {/* ── Detail panel: whole panel takes the chosen tone ────── */}
-            <div className="grid gap-3">
+            {tossSelected ? (
+              <div className={glassBase + TONES.gold.glass + " grid gap-4"}>
+                <Glow tone="gold" />
+                <div className="relative grid gap-3">
+                  <ToneHeader
+                    tone="gold"
+                    icon={<ToneIcon d={ICONS.trophy} />}
+                    title="Toss Decision"
+                    description="Use the Toss only after the configured deciding stages are complete, or when the committee is resolving a pending interrupted knockout fixture."
+                  />
+                  <p className="rounded-xl border border-gold/25 bg-gold/5 p-3 text-sm leading-relaxed text-muted">
+                    {tossEligibilityDescription}
+                  </p>
+                  <MatchTossDecisionSection
+                    seasonId={seasonId}
+                    match={match}
+                    isAdmin={isAdmin}
+                    presentation="resolution-action"
+                    onMatchUpdated={onMatchUpdated}
+                  />
+                </div>
+              </div>
+            ) : canDecide ? (
+              /* ── Detail panel: whole panel takes the chosen tone ────── */
+              <div className="grid gap-3">
               <p className="text-xs font-semibold uppercase tracking-[0.16em] text-muted">2 · Fill in the details</p>
               <div className={glassBase + t.glass + " " + t.labels + " grid gap-4"}>
                 <Glow tone={meta.tone} />
@@ -736,6 +760,7 @@ export function MatchResolutionSection({ seasonId, match, isAdmin, onMatchUpdate
                 </div>
               </div>
             </div>
+            ) : null}
           </>
         ) : null}
 

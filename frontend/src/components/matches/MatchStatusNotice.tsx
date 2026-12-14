@@ -53,11 +53,106 @@ function matchScoreLabel(match: SeasonMatch): string {
   return `${homeScore}–${awayScore}`;
 }
 
+function getKnockoutNextStepNotice(match: SeasonMatch): MatchStatusNoticeData | null {
+  const phase = match.phase;
+  const regularFullTime = phase === "regular_full_time" || phase === "full_time";
+  const firstLegCompleted = Boolean(
+    match.tieRef
+    && match.legNumber === 1
+    && regularFullTime
+    && match.status === "completed",
+  );
+
+  if (match.winnerSeasonTeamRef || match.tossDecision) return null;
+  if (firstLegCompleted) {
+    return {
+      title: "Next Step · Second Leg",
+      message: "The first leg is complete. The tie remains open and the aggregate winner will be determined after the second leg.",
+      reason: null,
+      kind: "next_step",
+    };
+  }
+  if (match.status !== "live" || match.stage === "group") return null;
+
+  const extraTimeComplete = phase === "extra_time_completed";
+  const shootoutComplete = phase === "penalty_shootout_completed";
+  if (!regularFullTime && !extraTimeComplete && !shootoutComplete) return null;
+
+  if (match.tieRef && match.legNumber === 1 && regularFullTime) {
+    return {
+      title: "Next Step · Second Leg",
+      message: "The first leg is complete. The tie remains open and the aggregate winner will be determined after the second leg.",
+      reason: null,
+      kind: "next_step",
+    };
+  }
+
+  const homeId = referenceId(match.homeSeasonTeamRef);
+  const awayId = referenceId(match.awaySeasonTeamRef);
+  const homeScore = match.goals.filter(goal => referenceId(goal.scoringSeasonTeamRef) === homeId).length;
+  const awayScore = match.goals.filter(goal => referenceId(goal.scoringSeasonTeamRef) === awayId).length;
+  const eligibilityReason = match.resolutionEligibility?.toss?.reason ?? "";
+  const tossEligible = match.resolutionEligibility?.toss?.eligible ?? match.tossEligible === true;
+  const aggregateTieIsPending = Boolean(
+    match.tieRef
+    && match.legNumber === 2
+    && (tossEligible || eligibilityReason.startsWith("Complete ")),
+  );
+  if (homeScore !== awayScore && !aggregateTieIsPending) return null;
+
+  if (regularFullTime && match.tieBreakingRules.extraTime.isAllowed) {
+    const totalMinutes = match.tieBreakingRules.extraTime.durationMinutes;
+    const periodMinutes = totalMinutes / 2;
+    const periodLabel = Number.isInteger(periodMinutes) ? String(periodMinutes) : periodMinutes.toFixed(1);
+    return {
+      title: "Next Step · Extra Time",
+      message: `The score is level after Regular Full Time. Next, both teams will play ${totalMinutes} minutes of Extra Time in two ${periodLabel}-minute periods to decide the winner.`,
+      reason: null,
+      kind: "next_step",
+    };
+  }
+
+  if (regularFullTime && match.tieBreakingRules.penaltyShootout.isAllowed) {
+    return {
+      title: "Next Step · Penalty Shootout",
+      message: "The score is level after Regular Full Time. The winner will be decided by a Penalty Shootout.",
+      reason: null,
+      kind: "next_step",
+    };
+  }
+
+  if (extraTimeComplete && match.tieBreakingRules.penaltyShootout.isAllowed) {
+    return {
+      title: "Next Step · Penalty Shootout",
+      message: "Extra Time is complete and the result remains level. The winner will now be decided by a Penalty Shootout.",
+      reason: null,
+      kind: "next_step",
+    };
+  }
+
+  if (
+    (regularFullTime && !match.tieBreakingRules.extraTime.isAllowed && !match.tieBreakingRules.penaltyShootout.isAllowed)
+    || (extraTimeComplete && !match.tieBreakingRules.penaltyShootout.isAllowed)
+    || shootoutComplete
+  ) {
+    if (tossEligible) {
+      return {
+        title: "Next Step · Toss Decision",
+        message: "All configured playing phases are complete and the result remains tied. The match winner can now be decided by Toss.",
+        reason: null,
+        kind: "next_step",
+      };
+    }
+  }
+
+  return null;
+}
+
 export interface MatchStatusNoticeData {
   title: string;
   message: string;
   reason: string | null;
-  kind: "toss" | "official" | "interruption" | "void" | "schedule" | "paused" | "shootout";
+  kind: "toss" | "official" | "interruption" | "void" | "schedule" | "paused" | "shootout" | "next_step";
   winner?: string;
 }
 
@@ -188,7 +283,7 @@ export function getMatchStatusNoticeData(
     };
   }
 
-  return null;
+  return getKnockoutNextStepNotice(match);
 }
 
 export function MatchStatusNotice({
@@ -204,7 +299,9 @@ export function MatchStatusNotice({
     ? "border-warning/30 bg-warning/10 text-warning"
     : notice.kind === "paused"
       ? "border-info/30 bg-info/10 text-info"
-      : "border-gold/35 bg-gold/10 text-gold";
+      : notice.kind === "next_step"
+        ? "border-accent/35 bg-accent/10 text-accent"
+        : "border-gold/35 bg-gold/10 text-gold";
 
   return (
     <aside className={`mt-4 rounded-xl border px-4 py-3 text-center ${tone}`} aria-label="Match status notice">

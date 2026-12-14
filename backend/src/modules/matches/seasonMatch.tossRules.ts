@@ -68,33 +68,49 @@ export function getTossDecisionEligibility(
   }
 
   const rules = match.tieBreakingRules;
-  if (rules.extraTime.isAllowed) {
-    if (
-      match.phase !== "extra_time_completed"
-      && match.phase !== "penalty_shootout"
-      && match.phase !== "penalty_shootout_completed"
-    ) {
-      return unavailable("Complete both Extra Time periods before using Toss.");
-    }
-  } else if (
-    match.phase !== "regular_full_time"
-    && match.phase !== "full_time"
-    && match.phase !== "penalty_shootout"
-    && match.phase !== "penalty_shootout_completed"
-  ) {
-    return unavailable("Complete Regular Full Time before using Toss.");
+  const phase = match.phase;
+  const regularTimeComplete = [
+    "regular_full_time",
+    "full_time",
+    "extra_time_first_half",
+    "extra_time_half_time",
+    "extra_time_second_half",
+    "extra_time_completed",
+    "penalty_shootout",
+    "penalty_shootout_completed",
+  ].includes(phase ?? "");
+  const extraTimeComplete = !rules.extraTime.isAllowed || [
+    "extra_time_completed",
+    "penalty_shootout",
+    "penalty_shootout_completed",
+  ].includes(phase ?? "");
+  const shootoutComplete = !rules.penaltyShootout.isAllowed
+    || (phase === "penalty_shootout_completed" && match.penaltyShootout?.status === "completed");
+
+  const pendingStages: string[] = [];
+  if (!regularTimeComplete) pendingStages.push("Regular Full Time");
+  if (rules.extraTime.isAllowed && !extraTimeComplete) pendingStages.push("both Extra Time periods");
+  if (rules.penaltyShootout.isAllowed && !shootoutComplete) pendingStages.push("the Penalty Shootout");
+  if (pendingStages.length) {
+    return unavailable(`Complete ${pendingStages.join(" and ")} before using Toss.`);
+  }
+
+  if (!rules.extraTime.isAllowed && [
+    "extra_time_first_half",
+    "extra_time_half_time",
+    "extra_time_second_half",
+    "extra_time_completed",
+  ].includes(phase ?? "")) {
+    return unavailable("Extra Time is recorded or in progress even though it is not enabled for this fixture. Correct the deciding rules or match phase first.");
   }
 
   if (rules.penaltyShootout.isAllowed) {
-    if (match.phase !== "penalty_shootout_completed" || match.penaltyShootout?.status !== "completed") {
-      return unavailable("Complete the configured Penalty Shootout and record its completed result before using Toss.");
-    }
-    if (match.penaltyShootout.homeTeamScore !== match.penaltyShootout.awayTeamScore) {
+    if (match.penaltyShootout?.homeTeamScore !== match.penaltyShootout?.awayTeamScore) {
       return unavailable("Toss is available only when the completed Penalty Shootout score is also tied.");
     }
   } else if (
-    match.phase === "penalty_shootout"
-    || match.phase === "penalty_shootout_completed"
+    phase === "penalty_shootout"
+    || phase === "penalty_shootout_completed"
     || match.penaltyShootout?.status === "completed"
   ) {
     return unavailable("A Penalty Shootout is recorded or in progress even though it is not enabled for this fixture. Correct the deciding rules or shootout record first.");
