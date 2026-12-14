@@ -50,8 +50,8 @@ test("knockout scoreboard guidance identifies Extra Time and its configured dura
       penaltyShootout: { isAllowed: true },
     },
   }));
-  assert.equal(notice?.title, "Next Step · Extra Time");
-  assert.match(notice?.message ?? "", /10 minutes of Extra Time in two 5-minute periods/);
+  assert.equal(notice?.title, "Extra Time");
+  assert.equal(notice?.message, "10 minutes of extra time will be played.");
 });
 
 test("knockout scoreboard guidance identifies a shootout when Extra Time is disabled", () => {
@@ -65,8 +65,8 @@ test("knockout scoreboard guidance identifies a shootout when Extra Time is disa
       penaltyShootout: { isAllowed: true },
     },
   }));
-  assert.equal(notice?.title, "Next Step · Penalty Shootout");
-  assert.match(notice?.message ?? "", /winner will be decided by a Penalty Shootout/);
+  assert.equal(notice?.title, "Penalty Shoot-out");
+  assert.equal(notice?.message, "The match will be decided by a penalty shoot-out.");
 });
 
 test("after Extra Time, scoreboard guidance advances to the enabled shootout", () => {
@@ -80,7 +80,7 @@ test("after Extra Time, scoreboard guidance advances to the enabled shootout", (
       penaltyShootout: { isAllowed: true },
     },
   }));
-  assert.equal(notice?.title, "Next Step · Penalty Shootout");
+  assert.equal(notice?.title, "Penalty Shoot-out");
 });
 
 test("after every enabled phase, scoreboard guidance points spectators to Toss when it is eligible", () => {
@@ -96,9 +96,8 @@ test("after every enabled phase, scoreboard guidance points spectators to Toss w
     penaltyShootout: { status: "completed", homeTeamScore: 4, awayTeamScore: 4, kicks: [] },
     resolutionEligibility: { actions: [], toss: { eligible: true, reason: null } },
   }));
-  assert.equal(notice?.kind, "toss_pending");
-  assert.equal(notice?.title, "TOSS");
-  assert.equal(notice?.message, "Winner to be decided by toss.");
+  assert.equal(notice?.title, "Toss");
+  assert.match(notice?.message ?? "", /The match will be decided by a toss./);
 });
 
 test("first-leg scoreboard guidance points spectators to the second leg", () => {
@@ -110,26 +109,26 @@ test("first-leg scoreboard guidance points spectators to the second leg", () => 
     legNumber: 1,
     goals: [{ scoringSeasonTeamRef: "team-a" }],
   }));
-  assert.equal(notice?.title, "Next Step · Second Leg");
-  assert.match(notice?.message ?? "", /aggregate winner will be determined after the second leg/);
+  assert.equal(notice?.title, "Second Leg");
+  assert.equal(notice?.message, "The tie will be decided in the second leg.");
 });
 
 test("official home win, away win and draw notices include named teams and declared scores", () => {
   const homeWin = getMatchStatusNoticeData(match({
     resolution: { ...decision("official_result"), officialResult: { homeScore: 2, awayScore: 1 } },
   }));
-  assert.equal(homeWin?.message, "Home Team was declared the winner (2–1).");
+  assert.equal(homeWin?.message, "Home Team win (2–1).");
   assert.equal(homeWin?.reason, "Committee decision");
 
   const awayWin = getMatchStatusNoticeData(match({
     resolution: { ...decision("official_result"), officialResult: { homeScore: 0, awayScore: 3 } },
   }));
-  assert.equal(awayWin?.message, "Away Team was declared the winner (0–3).");
+  assert.equal(awayWin?.message, "Away Team win (0–3).");
 
   const draw = getMatchStatusNoticeData(match({
     resolution: { ...decision("official_result"), officialResult: { homeScore: 1, awayScore: 1 } },
   }));
-  assert.equal(draw?.message, "The match was declared a draw (1–1).");
+  assert.equal(draw?.message, "Draw (1–1).");
   assert.equal(draw?.winner, undefined);
 });
 
@@ -139,18 +138,18 @@ test("toss notice identifies the awarded team and keeps the administrator reason
     tossDecision: { decision: "toss", winnerSeasonTeamRef: "team-b", reason: "The shootout remained tied", decidedAt: start, decidedBy: "admin-1" },
   }));
   assert.equal(notice?.title, "Decided by Toss");
-  assert.equal(notice?.message, "Away Team was awarded the match by Toss.");
+  assert.equal(notice?.message, "Away Team won the match by toss.");
   assert.equal(notice?.winner, "Away Team");
   assert.equal(notice?.reason, "The shootout remained tied");
 });
 
-test("void notice explains that the fixture does not count towards standings or points", () => {
+test("void notice explains that the fixture This fixture has been voided.", () => {
   const notice = getMatchStatusNoticeData(match({
     status: "abandoned",
     resolution: decision("void", "Committee voided the fixture"),
   }));
   assert.equal(notice?.kind, "void");
-  assert.match(notice?.message ?? "", /does not count towards standings or points/);
+  assert.match(notice?.message ?? "", /This fixture has been voided./);
   assert.equal(notice?.reason, "Committee voided the fixture");
 });
 
@@ -160,14 +159,14 @@ test("rescheduled fixtures show the saved schedule and tolerate missing optional
     resolution: decision("reschedule", "Venue unavailable", "2026-12-05T15:30:00.000Z"),
   }));
   assert.equal(scheduled?.title, "Match Rescheduled");
-  assert.match(scheduled?.message ?? "", /rescheduled for/);
+  assert.match(scheduled?.message ?? "", /New kickoff:/);
 
   const withoutSchedule = getMatchStatusNoticeData(match({
     status: "scheduled",
     kickoffAt: "",
     resolution: decision("reschedule", "Venue unavailable", null),
   }));
-  assert.match(withoutSchedule?.message ?? "", /new kickoff time has not been recorded/);
+  assert.match(withoutSchedule?.message ?? "", /New kickoff time to be confirmed./);
 });
 
 test("approved abandoned-match continuation shows the preserved score and proposed minute", () => {
@@ -190,11 +189,11 @@ test("approved abandoned-match continuation shows the preserved score and propos
     status: "abandoned",
     resolution: decision("resume", "Weather has cleared", null),
   }));
-  assert.equal(immediate?.title, "Continuation Approved");
-  assert.match(immediate?.message ?? "", /score at 2–1/);
-  assert.match(immediate?.message ?? "", /continuing from the 22nd minute of the Second Half/);
-  assert.match(immediate?.message ?? "", /resume immediately/);
-  assert.match(immediate?.message ?? "", /recorded events will be preserved/i);
+  assert.equal(immediate?.title, "Match Resumption");
+  assert.match(immediate?.message ?? "", /resume at 2–1/);
+  assert.match(immediate?.message ?? "", /from the 22nd minute of the Second Half/);
+  assert.doesNotMatch(immediate?.message ?? "", /immediately/);
+  assert.doesNotMatch(immediate?.message ?? "", /recorded events/i);
   assert.equal(immediate?.reason, "Weather has cleared");
 
   const planned = getMatchStatusNoticeData(match({
@@ -202,8 +201,8 @@ test("approved abandoned-match continuation shows the preserved score and propos
     status: "abandoned",
     resolution: decision("resume", "Referee requested a delay", "2026-12-06T12:00:00.000Z"),
   }));
-  assert.match(planned?.message ?? "", /score at 2–1/);
-  assert.match(planned?.message ?? "", /continuing from the 22nd minute of the Second Half/);
+  assert.match(planned?.message ?? "", /resume at 2–1/);
+  assert.match(planned?.message ?? "", /from the 22nd minute of the Second Half/);
   assert.match(planned?.message ?? "", /on /);
 });
 
@@ -220,7 +219,7 @@ test("abandoned-match notice identifies the incident minute and match period", (
   }));
   assert.equal(
     notice?.message,
-    "This match was abandoned at the 22nd minute of the Second Half and is awaiting a committee / official resolution.",
+    "Abandoned at the 22nd minute of the Second Half. Awaiting an official decision.",
   );
   assert.equal(notice?.reason, "Floodlights failed");
 });
@@ -244,14 +243,14 @@ test("scheduled replay notices describe the archived attempt and fresh 0-0 start
     status: "scheduled",
     resolution: decision("replay", "Replay ordered", null),
   }));
-  assert.equal(now?.title, "Replay Ready");
-  assert.match(now?.message ?? "", /ready to start at 0–0/);
+  assert.equal(now?.title, "Replay");
+  assert.match(now?.message ?? "", /Replay to start at 0–0./);
 
   const future = getMatchStatusNoticeData(match({
     status: "scheduled",
     resolution: decision("replay", "Replay ordered", "2026-12-07T12:00:00.000Z"),
   }));
-  assert.match(future?.message ?? "", /replay is scheduled for/);
+  assert.match(future?.message ?? "", /Replay scheduled:/);
 
   const started = getMatchStatusNoticeData(match({
     status: "live",
@@ -274,8 +273,8 @@ test("a genuine in-play pause notice displays the current match minute and reaso
       previousValue: {}, newValue: {}, reason: "Player injury",
     }],
   }));
-  assert.equal(notice?.title, "Match Stopped Temporarily");
-  assert.match(notice?.message ?? "", /stopped at the 22nd minute of the Second Half/);
+  assert.equal(notice?.title, "Play Suspended");
+  assert.match(notice?.message ?? "", /suspended at the 22nd minute of the Second Half/);
   assert.equal(notice?.reason, "Player injury");
 });
 
@@ -321,7 +320,7 @@ test("withdrawn Official Result and reopened Void decisions do not leave stale n
   assert.equal(getMatchStatusNoticeData(match({
     status: "abandoned",
     resolution: decision("resume", "Continuation approved"),
-  }))?.title, "Continuation Approved");
+  }))?.title, "Match Resumption");
 });
 
 
@@ -332,7 +331,7 @@ test("a completed penalty shootout winner is shown in the consolidated status no
     penaltyShootout: { homeTeamScore: 4, awayTeamScore: 3, status: "completed" },
   }), "Home Team");
   assert.equal(notice?.title, "Penalty Shootout Result");
-  assert.equal(notice?.message, "Home Team won on penalty shootout.");
+  assert.equal(notice?.message, "Home Team win on penalties.");
 });
 
 test("paused notices require a fully stopped clock, not merely a non-running flag", () => {
