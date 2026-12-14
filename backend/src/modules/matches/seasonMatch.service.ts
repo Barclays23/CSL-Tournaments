@@ -310,6 +310,8 @@ export class SeasonMatchService implements ISeasonMatchService {
       } : null,
       score: match.resolution?.decision === "official_result" && match.resolution.officialResult ? { homeScore: match.resolution.officialResult.homeScore, awayScore: match.resolution.officialResult.awayScore } : this.score(match),
       officialResult: match.resolution?.decision === "official_result" ? match.resolution.officialResult : null,
+      resolution: match.resolution ? { ...match.resolution } : null,
+      tossDecision: match.tossDecision ? { ...match.tossDecision } : null,
     };
   }
 
@@ -708,6 +710,98 @@ export class SeasonMatchService implements ISeasonMatchService {
       winnerSeasonTeamRef: new Types.ObjectId(input.winnerSeasonTeamRef),
       tossDecision: { decision: "toss", winnerSeasonTeamRef: new Types.ObjectId(input.winnerSeasonTeamRef), reason, decidedAt: new Date(), decidedBy: actorRef },
     }, "toss_decision", actor, reason, false, false, undefined, changes);
+  }
+
+  async withdrawTossDecision(
+    id: string,
+    input: import("./seasonMatch.dto.js").WithdrawTossDecisionDto,
+    actor?: string,
+  ): Promise<SeasonMatchResponseDto> {
+    this.id(id, "match");
+    const match = await this.getExisting(id);
+    await this.requireWritableSeason(match);
+    const reason = input.reason.trim();
+    if (reason.length < 3 || reason.length > 200) {
+      throw new AppError("Enter a Toss withdrawal reason between 3 and 200 characters.", 422, "TOSS_WITHDRAW_REASON_REQUIRED");
+    }
+    const decision = match.tossDecision;
+    const lastAudit = match.auditHistory?.at(-1);
+    const previousSnapshot = lastAudit?.previousValue;
+    const decidedSnapshot = lastAudit?.newValue;
+    if (
+      match.status !== "completed"
+      || match.stage === "group"
+      || !decision
+      || !lastAudit
+      || lastAudit.action !== "toss_decision"
+      || lastAudit.reason !== decision.reason
+      || previousSnapshot?.status === undefined
+      || !["live", "cancelled", "abandoned"].includes(previousSnapshot.status)
+      || previousSnapshot.phase === undefined
+      || previousSnapshot.actualStartedAt === undefined
+      || !previousSnapshot.clock
+      || decidedSnapshot?.status !== "completed"
+      || decidedSnapshot.phase !== "full_time"
+      || String(decidedSnapshot.winnerSeasonTeamRef ?? "") !== String(decision.winnerSeasonTeamRef)
+      || (match.winnerSeasonTeamRef ? String(match.winnerSeasonTeamRef) : null) !== String(decision.winnerSeasonTeamRef)
+      || match.phase !== "full_time"
+      || match.resolution !== null
+      || (match.eventAuditHistory ?? []).some(entry => entry.timestamp.getTime() > lastAudit.timestamp.getTime())
+      || (match.correctionHistory ?? []).some(entry => entry.correctedAt.getTime() > lastAudit.timestamp.getTime())
+    ) {
+      throw new AppError("Only the latest, unchanged Toss decision can be withdrawn. The saved match history does not support a safe rollback.", 409, "TOSS_WITHDRAW_NOT_ALLOWED");
+    }
+    const actorRef = this.requireActor(actor);
+    let restoredResolution = previousSnapshot.resolution;
+    if (restoredResolution === undefined) {
+      if (previousSnapshot.status === "cancelled" || previousSnapshot.status === "abandoned") {
+        const interruption = match.resolutionHistory?.at(-1);
+        if (!interruption || interruption.status !== previousSnapshot.status) {
+          throw new AppError("The original committee resolution cannot be reconstructed from the match history. Withdrawal was blocked.", 409, "TOSS_WITHDRAW_HISTORY_MISSING");
+        }
+        restoredResolution = {
+          decision: "pending",
+          reason: interruption.reason,
+          decidedAt: null,
+          decidedBy: null,
+          officialResult: null,
+          scheduledAt: null,
+        };
+      } else {
+        restoredResolution = null;
+      }
+    }
+    const withdrawnAt = new Date();
+    const restoredMatch = {
+      ...match,
+      status: previousSnapshot.status,
+      phase: previousSnapshot.phase,
+      actualStartedAt: previousSnapshot.actualStartedAt,
+      clock: previousSnapshot.clock,
+      resolution: restoredResolution,
+      winnerSeasonTeamRef: null,
+      tossDecision: null,
+    };
+    const auditEntry: MatchAuditHistoryEntry = {
+      action: "toss_decision_withdrawn",
+      actor: actorRef,
+      timestamp: withdrawnAt,
+      previousValue: this.auditSnapshot(match),
+      newValue: this.auditSnapshot(restoredMatch),
+      reason,
+    };
+    const saved = await this._seasonMatchRepo.withdrawTossDecision(
+      id,
+      match.updatedAt,
+      reason,
+      actorRef,
+      withdrawnAt,
+      auditEntry,
+    );
+    if (!saved) throw new AppError("Match not found.", 404, "MATCH_NOT_FOUND");
+    const populated = await this._seasonMatchRepo.findPopulatedById(id);
+    if (!populated) throw new AppError("Updated Match could not be retrieved.", 500, "MATCH_UPDATE_FAILED");
+    return this.map(populated);
   }
 
   async reopenOfficialResult(
@@ -2430,6 +2524,8 @@ export class SeasonMatchService implements ISeasonMatchService {
       } : {}),
       ...(snapshot.score ? { score: { ...snapshot.score } } : {}),
       ...(snapshot.officialResult !== undefined ? { officialResult: snapshot.officialResult ? { ...snapshot.officialResult } : null } : {}),
+      ...(snapshot.resolution !== undefined ? { resolution: snapshot.resolution ? { decision: snapshot.resolution.decision, reason: snapshot.resolution.reason, decidedAt: snapshot.resolution.decidedAt?.toISOString() ?? null, decidedBy: snapshot.resolution.decidedBy ? String(snapshot.resolution.decidedBy) : null, officialResult: snapshot.resolution.officialResult ? { ...snapshot.resolution.officialResult } : null, scheduledAt: snapshot.resolution.scheduledAt?.toISOString() ?? null } : null } : {}),
+      ...(snapshot.tossDecision !== undefined ? { tossDecision: snapshot.tossDecision ? { decision: "toss", winnerSeasonTeamRef: String(snapshot.tossDecision.winnerSeasonTeamRef), reason: snapshot.tossDecision.reason, decidedAt: snapshot.tossDecision.decidedAt.toISOString(), decidedBy: String(snapshot.tossDecision.decidedBy) } : null } : {}),
     };
   }
 
@@ -2473,6 +2569,12 @@ export class SeasonMatchService implements ISeasonMatchService {
       officialResultReopenHistory: (m.officialResultReopenHistory ?? []).map((entry) => ({ previousDecision: { reason: entry.previousDecision.reason, decidedAt: entry.previousDecision.decidedAt.toISOString(), decidedBy: String(entry.previousDecision.decidedBy), officialResult: { ...entry.previousDecision.officialResult } }, reason: entry.reason, reopenedAt: entry.reopenedAt.toISOString(), reopenedBy: String(entry.reopenedBy) })),
       voidReopenHistory: (m.voidReopenHistory ?? []).map((entry) => ({ previousDecision: { reason: entry.previousDecision.reason, decidedAt: entry.previousDecision.decidedAt.toISOString(), decidedBy: String(entry.previousDecision.decidedBy) }, reason: entry.reason, reopenedAt: entry.reopenedAt.toISOString(), reopenedBy: String(entry.reopenedBy) })),
       tossDecision: m.tossDecision ? { decision: "toss", winnerSeasonTeamRef: String(m.tossDecision.winnerSeasonTeamRef), reason: m.tossDecision.reason, decidedAt: m.tossDecision.decidedAt.toISOString(), decidedBy: String(m.tossDecision.decidedBy) } : null,
+      tossDecisionReopenHistory: (m.tossDecisionReopenHistory ?? []).map(entry => ({
+        previousDecision: { decision: "toss" as const, winnerSeasonTeamRef: String(entry.previousDecision.winnerSeasonTeamRef), reason: entry.previousDecision.reason, decidedAt: entry.previousDecision.decidedAt.toISOString(), decidedBy: String(entry.previousDecision.decidedBy) },
+        reason: entry.reason,
+        withdrawnAt: entry.withdrawnAt.toISOString(),
+        withdrawnBy: String(entry.withdrawnBy),
+      })),
       tossEligible: getTossDecisionEligibility(m, this.score(m)).eligible,
       resolutionEligibility: getMatchResolutionEligibility(m, this.score(m)),
       replayHistory: (m.replayHistory ?? []).map((attempt) => ({

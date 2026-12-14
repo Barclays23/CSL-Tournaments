@@ -231,6 +231,7 @@ export const decideMatchByTossSchema = z.object({ winnerSeasonTeamRef: objectId,
 
 export const reopenOfficialResultSchema = z.object({ reason: z.string().trim().min(3).max(200) }).strict();
 export const reopenVoidedMatchSchema = reopenOfficialResultSchema;
+export const withdrawTossDecisionSchema = reopenOfficialResultSchema;
 
 export const resolveSeasonMatchSchema = z.discriminatedUnion("decision", [
   z.object({ decision: z.literal("reschedule"), kickoffAt: z.coerce.date(), venueRef: objectId.optional(), reason: z.string().trim().min(3).max(200) }).strict(),

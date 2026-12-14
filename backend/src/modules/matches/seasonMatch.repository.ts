@@ -530,6 +530,219 @@ export class SeasonMatchRepository {
     }, false, options.requireAuctionCompleted ?? false);
   }
 
+  async withdrawTossDecision(
+    id: string,
+    expectedUpdatedAt: Date,
+    reason: string,
+    actor: Types.ObjectId,
+    withdrawnAt: Date,
+    auditEntry: MatchAuditHistoryEntry,
+  ): Promise<SeasonMatchEntity | null> {
+    const existing = await SeasonMatchModel.findById(id).select("seasonRef").lean<{ seasonRef: Types.ObjectId }>().exec();
+    if (!existing) return null;
+    return this.withSeasonWriteLock(String(existing.seasonRef), async (session) => {
+      const current = await SeasonMatchModel.findOne({
+        _id: new Types.ObjectId(id),
+        seasonRef: existing.seasonRef,
+        status: "completed",
+        updatedAt: expectedUpdatedAt,
+        "tossDecision.decision": "toss",
+      }).session(session).lean<SeasonMatchEntity>().exec();
+      if (!current) {
+        const latest = await SeasonMatchModel.findById(id).session(session).select("status tossDecision updatedAt").lean().exec();
+        if (!latest) return null;
+        throw new AppError("This Toss decision changed while withdrawal was being prepared. Refresh and try again.", 409, "TOSS_WITHDRAW_CONFLICT");
+      }
+
+      const decision = current.tossDecision;
+      const lastAudit = current.auditHistory?.at(-1);
+      const previousSnapshot = lastAudit?.previousValue;
+      const decidedSnapshot = lastAudit?.newValue;
+      const sameClock = (
+        left: MatchAuditHistoryEntry["previousValue"]["clock"],
+        right: MatchAuditHistoryEntry["newValue"]["clock"],
+      ): boolean => Boolean(
+        left && right
+        && left.isRunning === right.isRunning
+        && (left.clockStartedAt?.getTime() ?? null) === (right.clockStartedAt?.getTime() ?? null)
+        && left.periodElapsedSecondsByPeriod.firstHalf === right.periodElapsedSecondsByPeriod.firstHalf
+        && left.periodElapsedSecondsByPeriod.secondHalf === right.periodElapsedSecondsByPeriod.secondHalf
+        && left.periodElapsedSecondsByPeriod.extraTimeFirstHalf === right.periodElapsedSecondsByPeriod.extraTimeFirstHalf
+        && left.periodElapsedSecondsByPeriod.extraTimeSecondHalf === right.periodElapsedSecondsByPeriod.extraTimeSecondHalf,
+      );
+      if (
+        !decision
+        || current.stage === "group"
+        || lastAudit?.action !== "toss_decision"
+        || lastAudit.reason !== decision.reason
+        || previousSnapshot?.status === undefined
+        || !["live", "cancelled", "abandoned"].includes(previousSnapshot.status)
+        || previousSnapshot.phase === undefined
+        || previousSnapshot.actualStartedAt === undefined
+        || !previousSnapshot.clock
+        || decidedSnapshot?.status !== "completed"
+        || decidedSnapshot.phase !== "full_time"
+        || String(decidedSnapshot.winnerSeasonTeamRef ?? "") !== String(decision.winnerSeasonTeamRef)
+        || String(current.winnerSeasonTeamRef ?? "") !== String(decision.winnerSeasonTeamRef)
+        || current.phase !== "full_time"
+        || current.resolution !== null
+        || !sameClock(current.clock, decidedSnapshot.clock)
+        || (current.actualStartedAt?.getTime() ?? null) !== (decidedSnapshot.actualStartedAt?.getTime() ?? null)
+        || (decidedSnapshot.tossDecision && (
+          String(decidedSnapshot.tossDecision.winnerSeasonTeamRef) !== String(decision.winnerSeasonTeamRef)
+          || decidedSnapshot.tossDecision.reason !== decision.reason
+        ))
+      ) {
+        throw new AppError("The saved Toss decision or its original match state cannot be verified from the latest audit entry. Withdrawal was blocked.", 409, "TOSS_WITHDRAW_HISTORY_MISSING");
+      }
+      const laterEvent = current.eventAuditHistory?.some(entry => entry.timestamp.getTime() > lastAudit.timestamp.getTime());
+      const laterCorrection = current.correctionHistory?.some(entry => entry.correctedAt.getTime() > lastAudit.timestamp.getTime());
+      const laterStatusChange = current.statusHistory?.some(entry => entry.changedAt.getTime() > lastAudit.timestamp.getTime());
+      if (laterEvent || laterCorrection || laterStatusChange) {
+        throw new AppError("Match events, corrections or status changes were recorded after the Toss decision. Review the audit history before withdrawing it.", 409, "TOSS_WITHDRAW_MATCH_CHANGED_AFTER_DECISION");
+      }
+
+      const participantIds = [current.homeSeasonTeamRef, current.awaySeasonTeamRef];
+      const seasonFormat = await SeasonModel.findById(existing.seasonRef)
+        .select("knockoutStages thirdPlaceMatchEnabled")
+        .session(session)
+        .lean<{ knockoutStages?: SeasonMatchEntity["stage"][]; thirdPlaceMatchEnabled?: boolean } | null>()
+        .exec();
+      if (!seasonFormat) throw new AppError("Season not found.", 404, "SEASON_NOT_FOUND");
+      const stageSequence: SeasonMatchEntity["stage"][] = [...(seasonFormat.knockoutStages ?? ["round_of_16", "quarter_final", "semi_final", "final"])];
+      if (seasonFormat.thirdPlaceMatchEnabled && stageSequence.includes("semi_final") && !stageSequence.includes("third_place")) {
+        stageSequence.splice(stageSequence.indexOf("semi_final") + 1, 0, "third_place");
+      }
+      const currentStageIndex = stageSequence.indexOf(current.stage);
+      const downstreamStages = currentStageIndex >= 0 ? stageSequence.slice(currentStageIndex + 1) : [];
+      if (downstreamStages.length) {
+        const dependent = await SeasonMatchModel.findOne({
+          seasonRef: existing.seasonRef,
+          _id: { $ne: current._id },
+          stage: { $in: downstreamStages },
+          $or: [
+            { homeSeasonTeamRef: { $in: participantIds } },
+            { awaySeasonTeamRef: { $in: participantIds } },
+          ],
+        }).select("_id matchNumber stage").session(session)
+          .lean<{ _id: Types.ObjectId; matchNumber: number; stage: string } | null>().exec();
+        if (dependent) {
+          throw new AppError("A later knockout fixture already depends on one of this match's teams. Resolve the dependent fixture first before withdrawing the Toss decision.", 409, "TOSS_WITHDRAW_AFFECTS_DOWNSTREAM_FIXTURES");
+        }
+      }
+      if (current.stage === "final") {
+        const awards = await SeasonAwardModel.countDocuments({
+          seasonRef: existing.seasonRef,
+          awardType: { $in: ["champions", "runner_up"] },
+          "recipients.seasonTeamRef": { $in: participantIds },
+        }).session(session).exec();
+        if (awards > 0) {
+          throw new AppError("Reassign Champion or Runner-up awards before withdrawing the Final Toss decision.", 409, "TOSS_WITHDRAW_AWARD_CONFLICT");
+        }
+      }
+
+      const loserId = getKnockoutLoserToEliminate(current.stage, current.homeSeasonTeamRef, current.awaySeasonTeamRef, decision.winnerSeasonTeamRef);
+      let restoreLoser: { _id: Types.ObjectId; status: "registered" | "active"; eliminationReason: string } | null = null;
+      if (loserId) {
+        const eliminationReason = knockoutEliminationReason(current.stage, current.matchNumber) + " Decision: Toss.";
+        const loser = await SeasonTeamModel.findOne({ _id: new Types.ObjectId(loserId), seasonRef: existing.seasonRef })
+          .session(session).lean<SeasonTeamEntity | null>().exec();
+        const lastParticipation = loser?.participationHistory?.at(-1);
+        if (
+          !loser
+          || loser.status !== "eliminated"
+          || lastParticipation?.toStatus !== "eliminated"
+          || lastParticipation.reason !== eliminationReason
+          || (lastParticipation.fromStatus !== "registered" && lastParticipation.fromStatus !== "active")
+        ) {
+          throw new AppError("The losing SeasonTeam's elimination history has changed. The Toss cannot be safely withdrawn.", 409, "TOSS_WITHDRAW_ELIMINATION_CONFLICT");
+        }
+        restoreLoser = { _id: loser._id, status: lastParticipation.fromStatus, eliminationReason };
+      }
+
+      const seasonLock = await SeasonModel.updateOne(
+        { _id: existing.seasonRef, status: "active" },
+        { $inc: { matchOperationRevision: 1 } },
+        { session },
+      ).exec();
+      if (seasonLock.matchedCount !== 1) {
+        throw new AppError("The Season is no longer Active. Toss decisions can only be withdrawn while the Season is Active.", 409, "SEASON_WRITE_LOCKED");
+      }
+
+      let restoredResolution = previousSnapshot.resolution;
+      if (restoredResolution === undefined) {
+        if (previousSnapshot.status === "cancelled" || previousSnapshot.status === "abandoned") {
+          const interruption = current.resolutionHistory?.at(-1);
+          if (!interruption || interruption.status !== previousSnapshot.status) {
+            throw new AppError("The original committee resolution cannot be reconstructed from the match history. Withdrawal was blocked.", 409, "TOSS_WITHDRAW_HISTORY_MISSING");
+          }
+          restoredResolution = {
+            decision: "pending",
+            reason: interruption.reason,
+            decidedAt: null,
+            decidedBy: null,
+            officialResult: null,
+            scheduledAt: null,
+          };
+        } else {
+          restoredResolution = null;
+        }
+      }
+
+      const push: {
+        auditHistory: MatchAuditHistoryEntry;
+        tossDecisionReopenHistory: { previousDecision: NonNullable<SeasonMatchEntity["tossDecision"]>; reason: string; withdrawnAt: Date; withdrawnBy: Types.ObjectId };
+        statusHistory?: SeasonMatchStatusHistoryEntry;
+      } = {
+        auditHistory: auditEntry,
+        tossDecisionReopenHistory: { previousDecision: decision, reason, withdrawnAt, withdrawnBy: actor },
+      };
+      if (previousSnapshot.status !== current.status) {
+        push.statusHistory = {
+          fromStatus: current.status,
+          toStatus: previousSnapshot.status,
+          reason,
+          changedBy: actor,
+          changedAt: withdrawnAt,
+          fromKickoffAt: current.kickoffAt,
+          toKickoffAt: current.kickoffAt,
+        };
+      }
+      const saved = await SeasonMatchModel.findOneAndUpdate(
+        { _id: current._id, seasonRef: existing.seasonRef, status: "completed", updatedAt: expectedUpdatedAt, "tossDecision.winnerSeasonTeamRef": decision.winnerSeasonTeamRef },
+        {
+          $set: {
+            status: previousSnapshot.status,
+            phase: previousSnapshot.phase,
+            actualStartedAt: previousSnapshot.actualStartedAt,
+            clock: previousSnapshot.clock,
+            resolution: restoredResolution,
+            winnerSeasonTeamRef: null,
+            tossDecision: null,
+          },
+          $push: push,
+        },
+        { session, returnDocument: "after", runValidators: true },
+      ).lean<SeasonMatchEntity>().exec();
+      if (!saved) throw new AppError("This Toss decision changed while the withdrawal was being saved. Refresh and try again.", 409, "TOSS_WITHDRAW_CONFLICT");
+
+      if (restoreLoser) {
+        const restored = await SeasonTeamModel.updateOne(
+          { _id: restoreLoser._id, seasonRef: existing.seasonRef, status: "eliminated", "participationHistory.reason": restoreLoser.eliminationReason, "participationHistory.toStatus": "eliminated" },
+          { $set: { status: restoreLoser.status }, $push: { participationHistory: {
+            fromStatus: "eliminated",
+            toStatus: restoreLoser.status,
+            reason: "Toss decision withdrawn: reversed " + restoreLoser.eliminationReason,
+            changedAt: withdrawnAt,
+          } } },
+          { session, runValidators: true },
+        ).exec();
+        if (restored.matchedCount !== 1) throw new AppError("The losing SeasonTeam changed while the Toss decision was being withdrawn.", 409, "TOSS_WITHDRAW_ELIMINATION_CONFLICT");
+      }
+      return saved;
+    }, false, false);
+  }
+
   async reopenOfficialResult(
     id: string,
     expectedUpdatedAt: Date,

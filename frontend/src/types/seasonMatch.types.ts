@@ -215,6 +215,7 @@ export type MatchAuditAction =
   | "shootout_update"
   | "completed_match_correction"
   | "toss_decision"
+  | "toss_decision_withdrawn"
   | "official_result_reopened"
   | "void_reopened";
 
@@ -229,6 +230,8 @@ export interface MatchAuditSnapshot {
   penaltyShootout?: SeasonMatch["penaltyShootout"] | null;
   score?: { homeScore: number; awayScore: number };
   officialResult?: SeasonMatchResolution["officialResult"];
+  resolution?: SeasonMatchResolution | null;
+  tossDecision?: SeasonMatchTossDecision | null;
 }
 
 export interface MatchAuditHistoryEntry {
@@ -371,8 +374,15 @@ export interface SeasonMatchTossDecision {
   decidedAt: string;
   decidedBy: string;
 }
+export interface SeasonMatchTossDecisionReopenHistoryEntry {
+  previousDecision: SeasonMatchTossDecision;
+  reason: string;
+  withdrawnAt: string;
+  withdrawnBy: string;
+}
 export interface ReopenOfficialResultWrite { reason: string; }
 export type ReopenVoidedMatchWrite = ReopenOfficialResultWrite;
+export interface WithdrawTossDecisionWrite { reason: string; }
 export interface DecideMatchByTossWrite {
   winnerSeasonTeamRef: string;
   reason: string;
@@ -420,6 +430,7 @@ export interface SeasonMatch {
   officialResultReopenHistory?: SeasonMatchOfficialResultReopenHistoryEntry[];
   voidReopenHistory?: SeasonMatchVoidReopenHistoryEntry[];
   tossDecision?: SeasonMatchTossDecision | null;
+  tossDecisionReopenHistory?: SeasonMatchTossDecisionReopenHistoryEntry[];
   tossEligible?: boolean;
   aggregateScore?: { homeScore: number; awayScore: number } | null;
   resolutionEligibility?: SeasonMatchResolutionEligibility;

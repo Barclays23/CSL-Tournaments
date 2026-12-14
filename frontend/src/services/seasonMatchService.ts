@@ -117,6 +117,12 @@ export function decideSeasonMatchByToss(seasonId: string, matchId: string, data:
     : api.post<ApiResponse<SeasonMatch>>(`/seasons/${seasonId}/matches/${matchId}/toss`, data).then((response) => response.data));
 }
 
+export function withdrawSeasonMatchTossDecision(seasonId: string, matchId: string, data: import("@/types/seasonMatch.types").WithdrawTossDecisionWrite) {
+  return run(() => USE_MOCK_API
+    ? seasonPreviewRepository.withdrawSeasonMatchTossDecision(seasonId, matchId, data)
+    : api.post<ApiResponse<SeasonMatch>>(`/seasons/${seasonId}/matches/${matchId}/toss/withdraw`, data).then((response) => response.data));
+}
+
 export function resolveSeasonMatch(seasonId: string, matchId: string, data: import("@/types/seasonMatch.types").ResolveSeasonMatchWrite) {
   return run(() => USE_MOCK_API
     ? seasonPreviewRepository.resolveSeasonMatch(seasonId, matchId, data)

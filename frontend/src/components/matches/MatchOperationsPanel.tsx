@@ -116,7 +116,7 @@ export function MatchOperationsPanel({
       {isAdmin && match.status === "completed" && match.tossDecision ? (
         <aside className="mt-3 rounded-xl border border-gold/30 bg-gold/5 px-4 py-3 text-sm text-fg" role="status">
           <p className="font-semibold">Toss-decided result is protected</p>
-          <p className="mt-1 text-muted">This match was decided by Toss. Ordinary score and goal-event correction is disabled so the recorded Toss winner cannot become inconsistent. A separate audited Toss-correction workflow is not currently available.</p>
+          <p className="mt-1 text-muted">This match was decided by Toss. Use the Withdraw Toss Decision action in Status &amp; Clock to correct an incorrect decision. Withdrawal is blocked when later knockout fixtures or Final awards already depend on the result.</p>
         </aside>
       ) : null}
 

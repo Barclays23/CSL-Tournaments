@@ -280,6 +280,7 @@ const officialResultReopenHistorySchema = new Schema(
   },
   { _id: false, timestamps: false },
 );
+const tossDecisionReopenHistorySchema = new Schema({ previousDecision: { type: tossDecisionSchema, required: true }, reason: { type: String, required: true, trim: true, minlength: 3, maxlength: 200 }, withdrawnAt: { type: Date, required: true }, withdrawnBy: { type: Schema.Types.ObjectId, ref: "User", required: true } }, { _id: false, timestamps: false });
 const voidReopenHistorySchema = new Schema(
   {
     previousDecision: {
@@ -426,6 +427,8 @@ const auditSnapshotSchema = new Schema(
       default: undefined,
     },
     officialResult: { type: officialResultSchema, default: undefined },
+    resolution: { type: matchResolutionSchema, default: undefined },
+    tossDecision: { type: tossDecisionSchema, default: undefined },
   },
   { _id: false, strict: true },
 );
@@ -448,6 +451,7 @@ const auditHistorySchema = new Schema(
         "shootout_update",
         "completed_match_correction",
         "toss_decision",
+        "toss_decision_withdrawn",
         "official_result_reopened",
         "void_reopened",
       ],
@@ -687,6 +691,7 @@ const schema = new Schema<SeasonMatchFields>(
     officialResultReopenHistory: { type: [officialResultReopenHistorySchema], default: [] },
     voidReopenHistory: { type: [voidReopenHistorySchema], default: [] },
     tossDecision: { type: tossDecisionSchema, default: null },
+    tossDecisionReopenHistory: { type: [tossDecisionReopenHistorySchema], default: [] },
     replayHistory: { type: [replayAttemptSchema], default: [] },
     statusHistory: { type: [statusHistorySchema], default: [] },
     correctionHistory: { type: [correctionHistorySchema], default: [] },
