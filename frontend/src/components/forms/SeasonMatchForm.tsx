@@ -556,7 +556,7 @@ function SwitchRow({
         }`}
       >
         <span
-          className={`absolute left-0.5 h-[18px] w-[18px] rounded-full shadow-sm transition-transform duration-200 ${
+          className={`absolute left-0.5 h-4.5 w-4.5 rounded-full shadow-sm transition-transform duration-200 ${
             checked ? "translate-x-5 bg-white" : "translate-x-0 bg-muted"
           }`}
         />
@@ -771,7 +771,7 @@ function CalendarPanel({
   const todayKey = dayKey(new Date());
 
   return (
-    <div className="mx-auto grid w-full max-w-[15rem] gap-1.5">
+    <div className="mx-auto grid w-full max-w-60 gap-1.5">
       <div className="flex items-center justify-between gap-1">
         <div className="flex gap-1">
           <button type="button" aria-label="Previous year" disabled={disabled} onClick={() => go(-12)} className={navBtn(t)}>
@@ -937,7 +937,7 @@ function ClockPanel({
     phase === "hour" ? "Select the hour" : phase === "minute" ? "Select the minute" : "Select AM or PM";
 
   return (
-    <div className="mx-auto grid w-full max-w-[13rem] gap-1.5">
+    <div className="mx-auto grid w-full max-w-52 gap-1.5">
       <div className={`flex items-center justify-center ${isSet ? "" : "opacity-60"}`}>
         <button type="button" disabled={disabled} onClick={() => setPhase("hour")} className={seg(phase === "hour")} aria-label="Set hour">
           {pad(hour12)}
@@ -986,7 +986,7 @@ function ClockPanel({
           role="slider"
           aria-label={phase === "hour" ? "Hour" : "Minute"}
           aria-valuenow={phase === "hour" ? hour12 : mi}
-          className={`mx-auto h-auto w-full max-w-[160px] touch-none select-none ${disabled ? "opacity-50" : "cursor-pointer"}`}
+          className={`mx-auto h-auto w-full max-w-40 touch-none select-none ${disabled ? "opacity-50" : "cursor-pointer"}`}
           onPointerDown={(event) => {
             if (disabled) return;
             event.preventDefault();
@@ -1131,7 +1131,7 @@ function VenueBanner({ venue }: { venue: Venue }) {
   return (
     <div className="relative h-36 overflow-hidden rounded-2xl border border-gold/40 shadow-glass">
       <img src={src} alt={`${venue.name} photo`} loading="lazy" onError={() => setFailed(true)} className="h-full w-full object-cover" />
-      <div aria-hidden="true" className="absolute inset-0 bg-gradient-to-t from-black/70 via-black/10 to-transparent" />
+      <div aria-hidden="true" className="absolute inset-0 bg-linear-to-t from-black/70 via-black/10 to-transparent" />
       <div className="absolute inset-x-0 bottom-0 flex items-center gap-2 p-3 text-white">
         <MapPin className="h-4 w-4 shrink-0" aria-hidden="true" />
         <p className="min-w-0 truncate font-display text-sm">
@@ -1166,7 +1166,7 @@ function TeamSlot({
       <div
         aria-hidden="true"
         className={`pointer-events-none absolute inset-0 from-primary/25 via-transparent to-transparent ${
-          side === "home" ? "bg-gradient-to-br" : "bg-gradient-to-bl"
+          side === "home" ? "bg-linear-to-br" : "bg-linear-to-bl"
         }`}
       />
       <div className="relative grid gap-3">
