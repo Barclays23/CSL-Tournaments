@@ -93,6 +93,11 @@ function getKnockoutNextStepNotice(match: SeasonMatch): MatchStatusNoticeData | 
   const shootoutComplete = phase === "penalty_shootout_completed";
   if (!regularFullTime && !extraTimeComplete && !shootoutComplete) return null;
 
+  const homeId = referenceId(match.homeSeasonTeamRef);
+  const awayId = referenceId(match.awaySeasonTeamRef);
+  const homeScore = match.goals.filter(goal => referenceId(goal.scoringSeasonTeamRef) === homeId).length;
+  const awayScore = match.goals.filter(goal => referenceId(goal.scoringSeasonTeamRef) === awayId).length;
+
   if (match.tieRef && match.legNumber === 1 && regularFullTime) {
     const aggregate = match.aggregateScore ?? { homeScore, awayScore };
     return {
@@ -102,11 +107,6 @@ function getKnockoutNextStepNotice(match: SeasonMatch): MatchStatusNoticeData | 
       kind: "next_step",
     };
   }
-
-  const homeId = referenceId(match.homeSeasonTeamRef);
-  const awayId = referenceId(match.awaySeasonTeamRef);
-  const homeScore = match.goals.filter(goal => referenceId(goal.scoringSeasonTeamRef) === homeId).length;
-  const awayScore = match.goals.filter(goal => referenceId(goal.scoringSeasonTeamRef) === awayId).length;
   const aggregateTieIsPending = Boolean(
     match.tieRef
     && match.legNumber === 2
