@@ -51,7 +51,7 @@ test("knockout scoreboard guidance identifies Extra Time and its configured dura
     },
   }));
   assert.equal(notice?.title, "Extra Time");
-  assert.match(notice?.message ?? "", /10 minutes of extra time will be played./);
+  assert.equal(notice?.message, "10 minutes of extra time will be played.");
 });
 
 test("knockout scoreboard guidance identifies a shootout when Extra Time is disabled", () => {
@@ -66,7 +66,7 @@ test("knockout scoreboard guidance identifies a shootout when Extra Time is disa
     },
   }));
   assert.equal(notice?.title, "Penalty Shoot-out");
-  assert.match(notice?.message ?? "", /The match will be decided by a penalty shoot-out./);
+  assert.equal(notice?.message, "The match will be decided by a penalty shoot-out.");
 });
 
 test("after Extra Time, scoreboard guidance advances to the enabled shootout", () => {
@@ -110,7 +110,7 @@ test("first-leg scoreboard guidance points spectators to the second leg", () => 
     goals: [{ scoringSeasonTeamRef: "team-a" }],
   }));
   assert.equal(notice?.title, "Second Leg");
-  assert.match(notice?.message ?? "", /The tie will be decided in the second leg./);
+  assert.equal(notice?.message, "The tie will be decided in the second leg.");
 });
 
 test("official home win, away win and draw notices include named teams and declared scores", () => {

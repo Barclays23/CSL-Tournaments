@@ -66,8 +66,8 @@ function getKnockoutNextStepNotice(match: SeasonMatch): MatchStatusNoticeData | 
   if (match.winnerSeasonTeamRef || match.tossDecision) return null;
   if (firstLegCompleted) {
     return {
-      title: "Next Step · Second Leg",
-      message: "The first leg is complete. The tie remains open and the aggregate winner will be determined after the second leg.",
+      title: "Second Leg",
+      message: "The tie will be decided in the second leg.",
       reason: null,
       kind: "next_step",
     };
@@ -80,8 +80,8 @@ function getKnockoutNextStepNotice(match: SeasonMatch): MatchStatusNoticeData | 
 
   if (match.tieRef && match.legNumber === 1 && regularFullTime) {
     return {
-      title: "Next Step · Second Leg",
-      message: "The first leg is complete. The tie remains open and the aggregate winner will be determined after the second leg.",
+      title: "Second Leg",
+      message: "The tie will be decided in the second leg.",
       reason: null,
       kind: "next_step",
     };
@@ -103,8 +103,8 @@ function getKnockoutNextStepNotice(match: SeasonMatch): MatchStatusNoticeData | 
   if (regularFullTime && match.tieBreakingRules.extraTime.isAllowed) {
     const totalMinutes = match.tieBreakingRules.extraTime.durationMinutes;
     return {
-      title: "Next Step · Extra Time",
-      message: `The score is level after Regular Full Time. Next, both teams will play ${totalMinutes} minutes of Extra Time in two ${periodLabel}-minute periods to decide the winner.`,
+      title: "Extra Time",
+      message: `${totalMinutes} minutes of extra time will be played.`,
       reason: null,
       kind: "next_step",
     };
@@ -112,8 +112,8 @@ function getKnockoutNextStepNotice(match: SeasonMatch): MatchStatusNoticeData | 
 
   if (regularFullTime && match.tieBreakingRules.penaltyShootout.isAllowed) {
     return {
-      title: "Next Step · Penalty Shootout",
-      message: "The score is level after Regular Full Time. The winner will be decided by a Penalty Shootout.",
+      title: "Penalty Shoot-out",
+      message: "The match will be decided by a penalty shoot-out.",
       reason: null,
       kind: "next_step",
     };
@@ -121,8 +121,8 @@ function getKnockoutNextStepNotice(match: SeasonMatch): MatchStatusNoticeData | 
 
   if (extraTimeComplete && match.tieBreakingRules.penaltyShootout.isAllowed) {
     return {
-      title: "Next Step · Penalty Shootout",
-      message: "Extra Time is complete and the result remains level. The winner will now be decided by a Penalty Shootout.",
+      title: "Penalty Shoot-out",
+      message: "The match will be decided by a penalty shoot-out.",
       reason: null,
       kind: "next_step",
     };
@@ -135,8 +135,8 @@ function getKnockoutNextStepNotice(match: SeasonMatch): MatchStatusNoticeData | 
   ) {
     if (tossEligible) {
       return {
-        title: "Next Step · Toss Decision",
-        message: "All configured playing phases are complete and the result remains tied. The match winner can now be decided by Toss.",
+        title: "Toss",
+        message: "The match will be decided by a toss.",
         reason: null,
         kind: "next_step",
       };
@@ -169,7 +169,7 @@ export function getMatchStatusNoticeData(
     const winner = teamName(winnerRef);
     return {
       title: "Decided by Toss",
-      message: `${winner} was awarded the match by Toss.`,
+      message: `${winner} won the match by toss.`,
       reason: match.tossDecision.reason?.trim() || null,
       kind: "toss",
       winner,
@@ -179,12 +179,12 @@ export function getMatchStatusNoticeData(
   if (match.status === "completed" && match.resolution?.decision === "official_result" && match.resolution.officialResult) {
     const { homeScore, awayScore } = match.resolution.officialResult;
     const outcome = homeScore === awayScore
-      ? `The match was declared a draw (${homeScore}–${awayScore}).`
+      ? `Draw (${homeScore}–${awayScore}).`
       : homeScore > awayScore
-        ? `${home} was declared the winner (${homeScore}–${awayScore}).`
-        : `${away} was declared the winner (${homeScore}–${awayScore}).`;
+        ? `${home} win (${homeScore}–${awayScore}).`
+        : `${away} win (${homeScore}–${awayScore}).`;
     return {
-      title: "Official Result Declared",
+      title: "Official Result",
       message: outcome,
       reason: match.resolution.reason?.trim() || null,
       kind: "official",
@@ -195,7 +195,7 @@ export function getMatchStatusNoticeData(
   if ((match.status === "cancelled" || match.status === "abandoned") && match.resolution?.decision === "void") {
     return {
       title: "Match Voided",
-      message: "This fixture has been voided and does not count towards standings or points.",
+      message: "This fixture has been voided.",
       reason: match.resolution.reason?.trim() || null,
       kind: "void",
     };
@@ -207,10 +207,10 @@ export function getMatchStatusNoticeData(
   if (pause) {
     const position = matchIncidentPosition(match);
     return {
-      title: "Match Stopped Temporarily",
+      title: "Play Suspended",
       message: position
-        ? `Play was stopped ${position}.`
-        : "Play has been stopped temporarily during the match.",
+        ? `Play suspended ${position}.`
+        : "Play has been suspended.",
       reason: pause.reason,
       kind: "paused",
     };
@@ -220,7 +220,7 @@ export function getMatchStatusNoticeData(
     const when = formattedDate(match.resolution.scheduledAt) ?? formattedDate(match.kickoffAt);
     return {
       title: "Match Rescheduled",
-      message: when ? `The fixture has been rescheduled for ${when}.` : "The fixture has been rescheduled. The new kickoff time has not been recorded.",
+      message: when ? `New kickoff: ${when}.` : "New kickoff time to be confirmed.",
       reason: match.resolution.reason?.trim() || null,
       kind: "schedule",
     };
@@ -231,10 +231,10 @@ export function getMatchStatusNoticeData(
     const score = matchScoreLabel(match);
     const position = matchContinuationPosition(match);
     return {
-      title: "Continuation Approved",
+      title: "Match Resumption",
       message: when
-        ? `The abandoned match is approved to resume with the score at ${score}, continuing from ${position}, on ${when}. Recorded events will be preserved.`
-        : `The abandoned match is approved to resume immediately with the score at ${score}, continuing from ${position}. Recorded events will be preserved.`,
+        ? `The match will resume at ${score}, from ${position}, on ${when}.`
+        : `The match will resume at ${score}, from ${position}.`,
       reason: match.resolution.reason?.trim() || null,
       kind: "schedule",
     };
@@ -243,10 +243,10 @@ export function getMatchStatusNoticeData(
   if (match.resolution?.decision === "replay" && match.status === "scheduled") {
     const when = formattedDate(match.resolution.scheduledAt);
     return {
-      title: "Replay Ready",
+      title: "Replay",
       message: when
-        ? `The previous attempt has been archived. The replay is scheduled for ${when} and starts at 0–0.`
-        : "The previous attempt has been archived. The replay is ready to start at 0–0.",
+        ? `Replay scheduled: ${when}.`
+        : "Replay to start at 0–0.",
       reason: match.resolution.reason?.trim() || null,
       kind: "schedule",
     };
@@ -259,10 +259,10 @@ export function getMatchStatusNoticeData(
     return {
       title: match.status === "cancelled" ? "Match Cancelled" : "Match Abandoned",
       message: match.status === "cancelled"
-        ? "This fixture has been cancelled and is awaiting a committee / official resolution."
+        ? "Awaiting an official decision."
         : position
-          ? `This match was abandoned ${position} and is awaiting a committee / official resolution.`
-          : "This match was abandoned and is awaiting a committee / official resolution.",
+          ? `Abandoned ${position}. Awaiting an official decision.`
+          : "Awaiting an official decision.",
       reason: (match.resolution?.reason ?? latest?.reason ?? "").trim() || null,
       kind: "interruption",
     };
@@ -273,8 +273,8 @@ export function getMatchStatusNoticeData(
   // resolution notice for those states.
   if (match.status === "completed" && match.penaltyShootout && shootoutWinnerName) {
     return {
-      title: "Penalty Shootout Result",
-      message: `${shootoutWinnerName} won on penalty shootout.`,
+      title: "Penalty Shoot-out",
+      message: `${shootoutWinnerName} win on penalties.`,
       reason: null,
       kind: "shootout",
       winner: shootoutWinnerName,
