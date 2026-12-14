@@ -512,6 +512,7 @@ test("withdrawing a Toss decision restores the pre-Toss match state and reverses
   };
   const originalClock = { ...initial.clock, periodElapsedSecondsByPeriod: { ...initial.clock.periodElapsedSecondsByPeriod } };
   const originalStartedAt = initial.actualStartedAt;
+  assert.ok(originalStartedAt);
   const h = harness(initial);
   const decided = await h.service.decideByToss(id.match, {
     winnerSeasonTeamRef: id.home,
@@ -537,6 +538,38 @@ test("withdrawing a Toss decision restores the pre-Toss match state and reverses
   assert.equal(withdrawn.tossDecisionReopenHistory?.[0]?.previousDecision.winnerSeasonTeamRef, id.home);
   assert.equal(withdrawn.tossDecisionReopenHistory?.[0]?.reason, "The Toss winner was entered incorrectly and must be withdrawn.");
   assert.equal(withdrawn.auditHistory.at(-1)?.action, "toss_decision_withdrawn");
+});
+
+test("withdrawing a committee Toss restores a cancelled pre-kickoff fixture", async () => {
+  const initial = {
+    ...interruptedMatch("final"),
+    status: "cancelled" as const,
+    phase: null,
+    actualStartedAt: null,
+    clock: {
+      isRunning: false,
+      clockStartedAt: null,
+      periodElapsedSecondsByPeriod: { firstHalf: 0, secondHalf: 0, extraTimeFirstHalf: 0, extraTimeSecondHalf: 0 },
+    },
+  };
+  const h = harness(initial);
+  await h.service.decideByToss(id.match, {
+    winnerSeasonTeamRef: id.home,
+    reason: "The committee selected a Toss to resolve the cancelled knockout fixture.",
+  }, id.admin);
+
+  const withdrawn = await h.service.withdrawTossDecision(id.match, {
+    reason: "The committee recorded the wrong Toss winner.",
+  }, id.admin);
+
+  assert.equal(withdrawn.status, "cancelled");
+  assert.equal(withdrawn.phase, null);
+  assert.equal(withdrawn.actualStartedAt, null);
+  assert.deepEqual(withdrawn.clock, initial.clock);
+  assert.equal(withdrawn.winnerSeasonTeamRef, null);
+  assert.equal(withdrawn.tossDecision, null);
+  assert.equal(withdrawn.resolution?.decision, "pending");
+  assert.equal(h.teams.get(id.away)?.status, "active");
 });
 
 test("Toss withdrawal requires a mandatory reason", async () => {
