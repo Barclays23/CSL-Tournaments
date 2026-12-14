@@ -441,6 +441,8 @@ function mockMatchAuditSnapshot(match: MockSeasonMatch): MatchAuditSnapshot {
       : null,
     score: { homeScore: mockNormalScore(match).home, awayScore: mockNormalScore(match).away },
     officialResult: match.resolution?.decision === "official_result" ? { ...match.resolution.officialResult! } : null,
+    resolution: match.resolution ? { ...match.resolution } : null,
+    tossDecision: match.tossDecision ? { ...match.tossDecision } : null,
   };
 }
 
@@ -2248,6 +2250,117 @@ export const seasonPreviewRepository = {
     match.updatedAt = timestamp;
     commitSeasonDb(db);
     return ok("Match decided by Toss", populatedSeasonMatch(db, match));
+  },
+
+  async withdrawSeasonMatchTossDecision(
+    seasonId: string,
+    matchId: string,
+    input: import("@/types/seasonMatch.types").WithdrawTossDecisionWrite,
+  ) {
+    requireAdmin();
+    const db = readSeasonDb();
+    const season = seasonById(db, seasonId);
+    assertActiveSeasonForMatchOperations(season, "Toss decision withdrawal");
+    const match = db.matches.find(item => item._id === matchId && item.seasonRef === seasonId);
+    if (!match) return fail(404, "Season fixture not found", "MATCH_NOT_FOUND");
+    const decision = match.tossDecision;
+    const lastAudit = match.auditHistory?.at(-1);
+    const previousSnapshot = lastAudit?.previousValue;
+    const decidedSnapshot = lastAudit?.newValue;
+    const reason = input.reason.trim();
+    if (reason.length < 3 || reason.length > 200) fail(422, "Enter a Toss withdrawal reason between 3 and 200 characters.", "TOSS_WITHDRAW_REASON_REQUIRED");
+    if (
+      match.status !== "completed"
+      || match.stage === "group"
+      || !decision
+      || lastAudit?.action !== "toss_decision"
+      || lastAudit.reason !== decision.reason
+      || previousSnapshot?.status === undefined
+      || !["live", "cancelled", "abandoned"].includes(previousSnapshot.status)
+      || previousSnapshot.phase === undefined
+      || previousSnapshot.actualStartedAt === undefined
+      || !previousSnapshot.clock
+      || decidedSnapshot?.status !== "completed"
+      || decidedSnapshot.phase !== "full_time"
+      || decidedSnapshot.winnerSeasonTeamRef !== decision.winnerSeasonTeamRef
+      || match.winnerSeasonTeamRef !== decision.winnerSeasonTeamRef
+      || match.phase !== "full_time"
+      || match.resolution !== null
+      || (match.eventAuditHistory ?? []).some(entry => new Date(entry.timestamp).getTime() > new Date(lastAudit.timestamp).getTime())
+      || (match.correctionHistory ?? []).some(entry => new Date(entry.correctedAt).getTime() > new Date(lastAudit.timestamp).getTime())
+    ) fail(409, "Only the latest, unchanged Toss decision can be withdrawn. The saved match history does not support a safe rollback.", "TOSS_WITHDRAW_NOT_ALLOWED");
+
+    const participantIds = [match.homeSeasonTeamRef, match.awaySeasonTeamRef];
+    const stageSequence: MockSeasonMatch["stage"][] = [...(season.knockoutStages ?? ["round_of_16", "quarter_final", "semi_final", "final"])];
+    if ((season.thirdPlaceMatchEnabled ?? true) && stageSequence.includes("semi_final") && !stageSequence.includes("third_place")) {
+      stageSequence.splice(stageSequence.indexOf("semi_final") + 1, 0, "third_place");
+    }
+    const stageIndex = stageSequence.indexOf(match.stage);
+    const downstreamStages = stageIndex >= 0 ? stageSequence.slice(stageIndex + 1) : [];
+    const dependent = db.matches.find(item =>
+      item.seasonRef === seasonId
+      && item._id !== match._id
+      && downstreamStages.includes(item.stage)
+      && [item.homeSeasonTeamRef, item.awaySeasonTeamRef].some(id => participantIds.includes(id)),
+    );
+    if (dependent) fail(409, "A later knockout fixture already depends on one of this match's teams. Resolve the dependent fixture first.", "TOSS_WITHDRAW_AFFECTS_DOWNSTREAM_FIXTURES");
+    if (match.stage === "final" && db.awards.some(award =>
+      award.seasonRef === seasonId
+      && ["champions", "runner_up"].includes(award.awardType)
+      && (award.recipients ?? []).some(recipient => participantIds.includes(recipient.seasonTeamRef)),
+    )) fail(409, "Reassign Champion or Runner-up awards before withdrawing the Final Toss decision.", "TOSS_WITHDRAW_AWARD_CONFLICT");
+
+    const loserId = mockKnockoutLoser(match, decision.winnerSeasonTeamRef);
+    let restoreLoser: { team: (typeof db.seasonTeams)[number]; status: "registered" | "active"; eliminationReason: string } | null = null;
+    if (loserId) {
+      const eliminationReason = mockKnockoutEliminationReason(match) + " Decision: Toss.";
+      const loser = db.seasonTeams.find(team => team._id === loserId && team.seasonRef === seasonId);
+      const lastHistory = loser?.participationHistory?.at(-1);
+      if (!loser || loser.status !== "eliminated" || lastHistory?.toStatus !== "eliminated" || lastHistory.reason !== eliminationReason || (lastHistory.fromStatus !== "registered" && lastHistory.fromStatus !== "active")) {
+        fail(409, "The losing SeasonTeam's elimination history has changed. The Toss cannot be safely withdrawn.", "TOSS_WITHDRAW_ELIMINATION_CONFLICT");
+      }
+      restoreLoser = { team: loser, status: lastHistory.fromStatus, eliminationReason };
+    }
+
+    let restoredResolution = previousSnapshot.resolution;
+    if (restoredResolution === undefined) {
+      if (previousSnapshot.status === "cancelled" || previousSnapshot.status === "abandoned") {
+        const interruption = match.resolutionHistory?.at(-1);
+        if (!interruption || interruption.status !== previousSnapshot.status) fail(409, "The original committee resolution cannot be reconstructed from the match history.", "TOSS_WITHDRAW_HISTORY_MISSING");
+        restoredResolution = { decision: "pending", reason: interruption.reason, decidedAt: null, decidedBy: null, officialResult: null, scheduledAt: null };
+      } else restoredResolution = null;
+    }
+
+    const previous = mockMatchAuditSnapshot(match);
+    const timestamp = now();
+    const fromStatus = match.status;
+    const actor = readSession()?._id;
+    if (!actor) fail(401, "An authenticated administrator is required.", "UNAUTHENTICATED");
+    match.status = previousSnapshot.status;
+    match.phase = previousSnapshot.phase;
+    match.actualStartedAt = previousSnapshot.actualStartedAt;
+    match.clock = { ...previousSnapshot.clock, periodElapsedSecondsByPeriod: { ...previousSnapshot.clock.periodElapsedSecondsByPeriod } };
+    match.resolution = restoredResolution;
+    match.winnerSeasonTeamRef = null;
+    match.tossDecision = null;
+    match.tossDecisionReopenHistory ??= [];
+    match.tossDecisionReopenHistory.push({ previousDecision: { ...decision }, reason, withdrawnAt: timestamp, withdrawnBy: actor });
+    if (restoreLoser) {
+      restoreLoser.team.status = restoreLoser.status;
+      restoreLoser.team.participationHistory ??= [];
+      restoreLoser.team.participationHistory.push({
+        fromStatus: "eliminated",
+        toStatus: restoreLoser.status,
+        reason: "Toss decision withdrawn: reversed " + restoreLoser.eliminationReason,
+        changedAt: timestamp,
+      });
+      restoreLoser.team.updatedAt = timestamp;
+    }
+    appendMockStatusHistory(match, fromStatus, match.status, reason, timestamp);
+    appendMockMatchAudit(match, "toss_decision_withdrawn", previous, reason, timestamp);
+    match.updatedAt = timestamp;
+    commitSeasonDb(db);
+    return ok("Toss decision withdrawn", populatedSeasonMatch(db, match));
   },
 
   async reopenOfficialResult(

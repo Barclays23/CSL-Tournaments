@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Button } from "@/components/ui/Button";
 import type { SeasonMatch } from "@/types/seasonMatch.types";
 import { TossDecisionModal } from "@/components/matches/TossDecisionModal";
+import { TossDecisionWithdrawalModal } from "@/components/matches/TossDecisionWithdrawalModal";
 
 interface MatchTossDecisionSectionProps {
   seasonId: string;
@@ -23,6 +24,7 @@ export function MatchTossDecisionSection({
   onMatchUpdated,
 }: MatchTossDecisionSectionProps) {
   const [modalOpen, setModalOpen] = useState(false);
+  const [withdrawModalOpen, setWithdrawModalOpen] = useState(false);
   if (!isAdmin) return null;
 
   const pendingCommitteeResolution =
@@ -69,6 +71,35 @@ export function MatchTossDecisionSection({
         <span className="text-sm font-semibold text-fg">Decide by Toss</span>
         <span className="text-xs leading-5 text-muted">{eligibilityDescription}</span>
       </button>
+    );
+  }
+
+  if (presentation === "status-clock" && match.status === "completed" && match.tossDecision) {
+    const homeId = refId(match.homeSeasonTeamRef);
+    const winner = match.tossDecision.winnerSeasonTeamRef === homeId
+      ? readTeam(match.homeSeasonTeamRef, "Home").name
+      : readTeam(match.awaySeasonTeamRef, "Away").name;
+    return (
+      <>
+        <section className="grid gap-3 rounded-xl border border-gold/30 bg-gold/5 p-3 sm:p-4" aria-label="Toss decision withdrawal">
+          <div className="min-w-0">
+            <p className="text-sm font-bold text-fg">Match decided by Toss</p>
+            <p className="mt-1 text-xs text-muted">Recorded winner: {winner}. An administrator can withdraw an incorrect Toss decision and return the match to its saved pre-Toss state.</p>
+          </div>
+          <div className="flex justify-end">
+            <Button type="button" variant="danger" onClick={() => setWithdrawModalOpen(true)}>
+              Withdraw Toss Decision
+            </Button>
+          </div>
+        </section>
+        <TossDecisionWithdrawalModal
+          seasonId={seasonId}
+          match={match}
+          open={withdrawModalOpen}
+          onClose={() => setWithdrawModalOpen(false)}
+          onMatchUpdated={onMatchUpdated}
+        />
+      </>
     );
   }
 
