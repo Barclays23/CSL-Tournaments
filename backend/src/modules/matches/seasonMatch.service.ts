@@ -1249,7 +1249,8 @@ export class SeasonMatchService implements ISeasonMatchService {
       season,
     );
     const matchDurationMinutes=input.matchDurationMinutes??season.matchRules.defaultMatchDurationMinutes;
-    const tieBreakingRules=input.stage==="group"?{
+    const firstLegOfTwoLegTie = fixtureFormat === "two_leg" && input.stage !== "group" && legNumber === 1;
+    const tieBreakingRules=input.stage==="group" || firstLegOfTwoLegTie?{
       extraTime:{isAllowed:false,durationMinutes:season.matchRules.extraTime.defaultDurationMinutes},
       penaltyShootout:{isAllowed:false},
     }:{

@@ -1374,8 +1374,8 @@ export function SeasonMatchForm({
         matchDurationMinutes: values.matchDurationMinutes,
         ...(!match ? {
           tieBreakingRules: {
-            extraTime: { isAllowed: values.stage === "group" ? false : values.extraTimeIsAllowed, durationMinutes: values.extraTimeDurationMinutes },
-            penaltyShootout: { isAllowed: values.stage === "group" ? false : values.penaltyShootoutIsAllowed },
+            extraTime: { isAllowed: values.stage === "group" || (usesTwoLegs && values.legNumber === 1) ? false : values.extraTimeIsAllowed, durationMinutes: values.extraTimeDurationMinutes },
+            penaltyShootout: { isAllowed: values.stage === "group" || (usesTwoLegs && values.legNumber === 1) ? false : values.penaltyShootoutIsAllowed },
           },
         } : {}),
       });
@@ -1799,9 +1799,11 @@ export function SeasonMatchForm({
             description="Season defaults are copied into this fixture. Change them later from Match Details."
             className={SECTION_BASE}
           >
-            {stage === "group" ? (
+            {stage === "group" || (usesTwoLegs && legNumber === 1) ? (
               <p className={"rounded-xl border p-3 text-xs leading-relaxed " + TONES.accent.note}>
-                Group Stage fixtures always have Extra Time and Penalty Shootout disabled. Both settings are saved as false.
+                {stage === "group"
+                  ? "Group Stage fixtures always have Extra Time and Penalty Shootout disabled. Both settings are saved as false."
+                  : "The first leg of a two-legged knockout tie always finishes after Regular Full Time. Extra Time and Penalty Shootout are available only after the second leg."}
               </p>
             ) : (
               <div className="grid min-w-0 items-start gap-3">

@@ -345,15 +345,17 @@ export function MatchStatusManager({
   };
 
   const primaryPhaseAction = PHASE_ACTION[match.phase ?? "full_time"];
-  const regularOutcome = !tied
+  const regularOutcome = match.tieRef && match.legNumber === 1
     ? "complete"
-    : match.stage === "group"
+    : !tied
       ? "complete"
-      : match.tieBreakingRules.extraTime.isAllowed
-        ? "extra_time"
-        : match.tieBreakingRules.penaltyShootout.isAllowed
-          ? "penalty_shootout"
-          : "complete";
+      : match.stage === "group"
+        ? "complete"
+        : match.tieBreakingRules.extraTime.isAllowed
+          ? "extra_time"
+          : match.tieBreakingRules.penaltyShootout.isAllowed
+            ? "penalty_shootout"
+            : "complete";
   const extraTimeOutcome = !tied
     ? "complete"
     : match.tieBreakingRules.penaltyShootout.isAllowed
