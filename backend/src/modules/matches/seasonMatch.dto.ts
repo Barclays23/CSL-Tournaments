@@ -62,6 +62,7 @@ export interface SeasonMatchReplayAttemptDto {
 export interface DecideMatchByTossDto { winnerSeasonTeamRef: string; reason: string; }
 export interface ReopenOfficialResultDto { reason: string; }
 export type ReopenVoidedMatchDto = ReopenOfficialResultDto;
+export type WithdrawTossDecisionDto = ReopenOfficialResultDto;
 export type ResolveSeasonMatchDto =
   | { decision: "reschedule"; kickoffAt: Date; venueRef?: string; reason: string }
   | { decision: "resume" | "replay"; kickoffAt?: Date; venueRef?: string; reason: string }
@@ -241,6 +242,8 @@ export interface MatchAuditSnapshotDto {
   penaltyShootout?: SeasonMatchCorrectionShootoutDto | null;
   score?: { homeScore: number; awayScore: number };
   officialResult?: SeasonMatchResolutionDto["officialResult"];
+  resolution?: SeasonMatchResolutionDto | null;
+  tossDecision?: SeasonMatchTossDecisionDto | null;
 }
 export interface MatchAuditHistoryDto {
   action: MatchAuditHistoryEntry["action"];
@@ -406,6 +409,7 @@ export interface SeasonMatchResponseDto {
   officialResultReopenHistory: SeasonMatchOfficialResultReopenHistoryDto[];
   voidReopenHistory: SeasonMatchVoidReopenHistoryDto[];
   tossDecision: SeasonMatchTossDecisionDto | null;
+  tossDecisionReopenHistory: Array<{ previousDecision: SeasonMatchTossDecisionDto; reason: string; withdrawnAt: string; withdrawnBy: string }>;
   tossEligible: boolean;
   aggregateScore?: { homeScore: number; awayScore: number } | null;
   resolutionEligibility: SeasonMatchResolutionEligibility;

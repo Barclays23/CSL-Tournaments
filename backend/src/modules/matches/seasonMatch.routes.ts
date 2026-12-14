@@ -25,6 +25,7 @@ seasonMatchRouter.post("/:matchId/resolution", authenticate, requireAdmin, seaso
 seasonMatchRouter.post("/:matchId/resolution/reopen", authenticate, requireAdmin, seasonMatchController.reopenOfficialResult);
 seasonMatchRouter.post("/:matchId/resolution/reopen-void", authenticate, requireAdmin, seasonMatchController.reopenVoidedMatch);
 seasonMatchRouter.post("/:matchId/toss", authenticate, requireAdmin, seasonMatchController.decideByToss);
+seasonMatchRouter.post("/:matchId/toss/withdraw", authenticate, requireAdmin, seasonMatchController.withdrawTossDecision);
 seasonMatchRouter.post("/:matchId/resolution/resume", authenticate, requireAdmin, seasonMatchController.resumeResolved);
 seasonMatchRouter.post("/:matchId/status", authenticate, requireAdmin, seasonMatchController.changeStatus);
 seasonMatchRouter.patch("/:matchId/timing/actual-kickoff", authenticate, requireAdmin, seasonMatchController.correctActualKickoff);

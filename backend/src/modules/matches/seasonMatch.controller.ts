@@ -7,7 +7,7 @@ import {
   tieBreakingRulesUpdateSchema, matchStatusActionSchema, actualKickoffCorrectionSchema,
   matchClockCorrectionSchema, matchShootoutUpdateSchema, matchPhaseTransitionSchema,
   matchPhaseCorrectionSchema,
-  matchEventDeleteSchema, pauseMatchClockSchema, undoAccidentalStartSchema, resolveSeasonMatchSchema, decideMatchByTossSchema, reopenOfficialResultSchema, reopenVoidedMatchSchema,
+  matchEventDeleteSchema, pauseMatchClockSchema, undoAccidentalStartSchema, resolveSeasonMatchSchema, decideMatchByTossSchema, reopenOfficialResultSchema, reopenVoidedMatchSchema, withdrawTossDecisionSchema,
 } from "./seasonMatch.schema.js";
 import type { ISeasonMatchService } from "./seasonMatch.interfaces.js";
 
@@ -94,6 +94,10 @@ export class SeasonMatchController {
   };
   decideByToss = async (req: Request, res: Response, next: NextFunction) => {
     try { const input = decideMatchByTossSchema.parse(req.body); res.status(200).json(ApiResponse.success("Match decided by Toss", await this.service.decideByToss(this.matchId(req), input, this.actor(req)))); }
+    catch (error) { next(error); }
+  };
+  withdrawTossDecision = async (req: Request, res: Response, next: NextFunction) => {
+    try { const input = withdrawTossDecisionSchema.parse(req.body); res.status(200).json(ApiResponse.success("Toss decision withdrawn", await this.service.withdrawTossDecision(this.matchId(req), input, this.actor(req)))); }
     catch (error) { next(error); }
   };
   reopenOfficialResult = async (req: Request, res: Response, next: NextFunction) => {
