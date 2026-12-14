@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { Avatar } from "@/components/ui/Avatar";
 import { GlassCard } from "@/components/ui/GlassCard";
-import { ICONS, TONES, ToneIcon, type Tone } from "@/components/ui/Tones";
+import { ICONS, TONES, ToneGlassSection, ToneIcon, pillClass, type Tone } from "@/components/ui/Tones";
 import {
   MatchEventIcon,
   type MatchEventKind,
@@ -101,6 +101,10 @@ const TrashIcon = () => (
     <path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3" />
   </svg>
 );
+
+/* Speaker icon paths for the alarm-sound pill */
+const SOUND_ON = "M11 5L6 9H2v6h4l5 4V5zM15.5 8.5a5 5 0 0 1 0 7M19 5a9 9 0 0 1 0 14";
+const SOUND_OFF = "M11 5L6 9H2v6h4l5 4V5zM22 9l-6 6M16 9l6 6";
 
 /* Compact 28px buttons; icons are slightly smaller on small cards. */
 const iconBtnBase =
@@ -469,6 +473,7 @@ export function MatchScoreboard(props: MatchScoreboardProps) {
     ? clockAlert
     : null;
   const phaseLabel = match.actualStartedAt && phaseKey ? (PHASE_LABEL[phaseKey] ?? humanize(phaseKey)) : null;
+  const showSoundControl = adminClockAlerts && clockVisible;
 
   /* ----- Timeline rows with HT / FT / AET / Pen score dividers ----- */
   const goalsIn = (stages: Stage[]): string => {
@@ -593,67 +598,93 @@ export function MatchScoreboard(props: MatchScoreboardProps) {
           ) : null}
           <div aria-hidden="true" className="mt-3 h-px bg-linear-to-r from-transparent via-line to-transparent @sm:mt-4" />
 
-          {/* Match status is intentionally above the score, independent of clock status. */}
-          <div className="mt-3 flex flex-wrap items-center justify-center gap-2 @sm:mt-4">
-            <span className={`inline-flex items-center gap-1.5 rounded-full px-3 py-0.5 text-[11px] font-bold @sm:px-4 @sm:py-1 @sm:text-xs ${STATUS_TONE[match.status]}`}>
-              {STATUS_LABEL[match.status]}
-            </span>
-            <span
-              role="status"
-              aria-label={
-                autoRefreshEnabled
-                  ? "Automatic scoreboard refresh is enabled"
-                  : "Automatic scoreboard refresh is disabled"
-              }
-              title={
-                autoRefreshEnabled
-                  ? "The scoreboard refreshes automatically while the match clock is running."
-                  : "Automatic refresh is inactive because the match is not in a live timed playing phase."
-              }
-              className={`inline-flex items-center gap-2 rounded-full border py-0.5 pl-0.5 pr-1 text-[10px] font-semibold backdrop-blur-md transition-colors duration-300 @sm:text-[11px] ${
-                autoRefreshEnabled
-                  ? TONES.success.pill
-                  : "border-line bg-glass text-muted"
-              }`}
-            >
-              {/* icon chip: spins while auto refresh is on */}
+          {/* TOP RIGHT: Auto Refresh + Alarm Sound pills */}
+          <div className="mt-3 flex flex-col items-end gap-1.5 @sm:mt-4">
+            <div className="flex flex-wrap items-center justify-end gap-2">
               <span
-                className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full @sm:h-6 @sm:w-6 ${
-                  autoRefreshEnabled ? TONES.success.chip : "bg-surface text-faint"
+                role="status"
+                aria-label={
+                  autoRefreshEnabled
+                    ? "Automatic scoreboard refresh is enabled"
+                    : "Automatic scoreboard refresh is disabled"
+                }
+                title={
+                  autoRefreshEnabled
+                    ? "The scoreboard refreshes automatically while the match clock is running."
+                    : "Automatic refresh is inactive because the match is not in a live timed playing phase."
+                }
+                className={`inline-flex items-center gap-2 rounded-full border py-0.5 pl-0.5 pr-1 text-[10px] font-semibold backdrop-blur-md transition-colors duration-300 @sm:text-[11px] ${
+                  autoRefreshEnabled ? TONES.success.pill : "border-line bg-glass text-muted"
                 }`}
               >
+                {/* icon chip: spins while auto refresh is on */}
                 <span
-                  className={`flex ${
-                    autoRefreshEnabled
-                      ? "animate-spin [animation-duration:3s] motion-reduce:animate-none"
-                      : ""
+                  className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full @sm:h-6 @sm:w-6 ${
+                    autoRefreshEnabled ? TONES.success.chip : "bg-surface text-faint"
                   }`}
                 >
-                  <ToneIcon d={ICONS.REFRESH} />
+                  <span
+                    className={`flex ${
+                      autoRefreshEnabled ? "animate-spin [animation-duration:3s] motion-reduce:animate-none" : ""
+                    }`}
+                  >
+                    <ToneIcon d={ICONS.REFRESH} />
+                  </span>
+                </span>
+
+                <span className="text-[9px] font-bold uppercase tracking-wider opacity-80 @sm:text-[10px]">
+                  Auto Refresh
+                </span>
+
+                {/* state badge */}
+                <span
+                  className={`rounded-full px-2 py-0.5 text-[9px] font-bold uppercase tracking-wider @sm:text-[10px] ${
+                    autoRefreshEnabled
+                      ? "bg-success text-success-fg"
+                      : "border border-danger/40 bg-danger/15 text-danger"
+                  }`}
+                >
+                  {autoRefreshEnabled ? "On" : "Off"}
                 </span>
               </span>
 
-              <span className="text-[9px] font-bold uppercase tracking-wider opacity-80 @sm:text-[10px]">
-                Auto Refresh
-              </span>
+              {/* Alarm sound · gold when off, success when on */}
+              {showSoundControl ? (
+                <button
+                  type="button"
+                  aria-pressed={soundEnabled}
+                  onClick={() => void enableClockAlertSound()}
+                  className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[10px] font-semibold backdrop-blur-md transition-all active:scale-95 @sm:text-[11px] ${
+                    soundEnabled
+                      ? `${TONES.success.pill} hover:bg-success/20`
+                      : `${TONES.gold.pill} hover:bg-gold/20`
+                  }`}
+                >
+                  <ToneIcon d={soundEnabled ? SOUND_ON : SOUND_OFF} />
+                  {soundEnabled ? "Sound alerts enabled" : "Enable clock alert sound"}
+                </button>
+              ) : null}
+            </div>
 
-              {/* state badge */}
-              <span
-                className={`rounded-full px-2 py-0.5 text-[9px] font-bold uppercase tracking-wider @sm:text-[10px] ${
-                  autoRefreshEnabled
-                    ? "bg-success text-success-fg"
-                    : "border border-danger/40 bg-danger/15 text-danger"
-                }`}
-              >
-                {autoRefreshEnabled ? "On" : "Off"}
-              </span>
+            {showSoundControl && soundUnavailable ? (
+              <p role="status" className={`max-w-xs rounded-2xl border px-3 py-1.5 text-right text-[11px] font-semibold backdrop-blur-md ${TONES.gold.note}`}>
+                Sound is unavailable or blocked. Click Enable clock alert sound again.
+              </p>
+            ) : null}
+          </div>
+
+          {/* Match status: centred, below the pills and above the score.
+              Independent of clock status. */}
+          <div className="mt-2 flex justify-center @sm:mt-3">
+            <span className={`inline-flex items-center gap-1.5 rounded-full px-3 py-0.5 text-[11px] font-bold @sm:px-4 @sm:py-1 @sm:text-xs ${STATUS_TONE[match.status]}`}>
+              {STATUS_LABEL[match.status]}
             </span>
           </div>
 
           {/* Teams + Score Row
               minmax(0,1fr) lets the team columns shrink properly so names never get
               squeezed into one-letter-per-line. */}
-          <div className="mt-2 grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-start gap-1 @sm:gap-3 @3xl:items-center @3xl:gap-6">
+          <div className="mt-0.5 grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-start gap-1 @sm:gap-3 @3xl:items-center @3xl:gap-6">
             <TeamSide team={home} side="home" adminMode={adminMode} />
 
             {/* Score box has the same height as the logo, so the score sits level with the logo (not the name) */}
@@ -680,38 +711,60 @@ export function MatchScoreboard(props: MatchScoreboardProps) {
             <TeamSide team={away} side="away" adminMode={adminMode} />
           </div>
 
-          {/* Match phase and clock stay directly below the score. */}
-          <div className="mt-1 flex flex-col items-center gap-1.5 text-center">
-            {phaseLabel ? <span className="text-[12px] font-extrabold text-muted @sm:text-[15px]">{phaseLabel}</span> : null}
-
-            {clockText ? (
-              <span
-                role="timer"
-                className={`inline-flex items-center gap-2 rounded-full border px-3 py-0.5 font-display text-lg tabular-nums @sm:px-4 @sm:py-1 @sm:text-xl @3xl:text-2xl ${clockRunning ? "border-success/40 bg-success/10 text-success" : "border-line bg-surface text-fg"}`}
-              >
-                {clockRunning ? <span className="h-2 w-2 animate-pulse rounded-full bg-success" aria-hidden="true" /> : null}
-                {clockText}
+          {/* Match phase and clock stay directly below the score (no sound control here). */}
+          <div className="mt-0.5 flex w-full flex-col items-center gap-1.5 text-center">
+            {/* Phase · accent */}
+            {phaseLabel ? (
+              <span className="inline-flex items-center rounded-full border border-accent/35 bg-accent/10 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-[0.12em] text-accent backdrop-blur-md @sm:text-[11px]">
+                {phaseLabel}
               </span>
             ) : null}
 
-            {adminClockAlerts && clockVisible ? (
-              <div className="flex flex-wrap items-center justify-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => void enableClockAlertSound()}
-                  className="rounded-full border border-line bg-surface/80 px-3 py-1 text-[10px] font-semibold text-muted transition hover:border-info/50 hover:text-fg @sm:text-[11px]"
+            {/* Clock · success while running, info while stopped */}
+            {clockText ? (
+              <div
+                role="timer"
+                className={`relative inline-flex items-center gap-2 overflow-hidden rounded-full border px-3 py-0.5 transition-all duration-300 @sm:px-4 @sm:py-1 ${
+                  clockRunning ? TONES.success.glass : TONES.info.glass
+                }`}
+              >
+                <span
+                  aria-hidden="true"
+                  className={`pointer-events-none absolute inset-0 ${clockRunning ? TONES.success.glow : TONES.info.glow}`}
+                />
+                {clockRunning ? (
+                  <span className="relative flex h-1.5 w-1.5" aria-hidden="true">
+                    <span className={`absolute inline-flex h-full w-full animate-ping rounded-full opacity-70 ${TONES.success.dot}`} />
+                    <span className={`relative inline-flex h-1.5 w-1.5 rounded-full ${TONES.success.dot}`} />
+                  </span>
+                ) : null}
+                <span
+                  className={`relative font-display text-base tabular-nums @sm:text-lg @3xl:text-xl ${
+                    clockRunning ? TONES.success.text : "text-fg"
+                  }`}
                 >
-                  {soundEnabled ? "Sound alerts enabled" : "Enable clock alert sound"}
-                </button>
-                {soundUnavailable ? <span className="text-[10px] text-warning" role="status">Sound is unavailable or blocked. Click Enable clock alert sound again.</span> : null}
+                  {clockText}
+                </span>
               </div>
             ) : null}
 
+            {/* Threshold alert · gold glass section */}
             {visibleClockAlert ? (
-              <aside role="alert" aria-live="assertive" className="mt-1 w-full max-w-lg rounded-xl border border-warning/50 bg-warning/10 px-4 py-3 text-center text-warning">
-                <p className="text-xs font-extrabold uppercase tracking-wide">{visibleClockAlert.title} threshold reached</p>
-                <p className="mt-1 text-xs font-semibold text-fg">Next action: {visibleClockAlert.nextAction}</p>
-              </aside>
+              <div role="alert" aria-live="assertive" className="w-full max-w-lg text-left">
+                <ToneGlassSection
+                  tone="gold"
+                  icon={<ToneIcon d={ICONS.alert} />}
+                  title={`${visibleClockAlert.title} threshold reached`}
+                  description={`Next action: ${visibleClockAlert.nextAction}`}
+                  aside={
+                    <span className={pillClass("gold")}>
+                      <span className={`h-2 w-2 animate-pulse rounded-full ${TONES.gold.dot}`} aria-hidden="true" />
+                      Alert
+                    </span>
+                  }
+                  className="[&_h3]:text-gold [&_p]:text-sm"
+                />
+              </div>
             ) : null}
           </div>
 

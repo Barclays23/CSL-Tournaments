@@ -349,7 +349,7 @@ export function MatchesPage({
     try {
       if (isFinalized) await reopenSeasonGroupStage(selectedSeason._id);
       else await finalizeSeasonGroupStage(selectedSeason._id);
-      toast.success(isFinalized ? "Group stage reopened" : "Group stage finalized");
+      toast.success(isFinalized ? "Group Stage Reopened" : "Group Stage Finalized");
       seasons.reload();
       seasonTeams.reload();
       matches.reload();

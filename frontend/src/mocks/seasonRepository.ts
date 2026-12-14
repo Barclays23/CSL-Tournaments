@@ -4446,7 +4446,7 @@ export const seasonPreviewRepository = {
     season.updatedAt = changedAt;
     season.auctionRevision += 1;
     commitSeasonDb(db);
-    return ok("Group stage finalized", season as unknown as Season);
+    return ok("Group Stage Finalized", season as unknown as Season);
   },
   async reopenGroupStage(id: string) {
     requireAdmin();
@@ -4470,7 +4470,7 @@ export const seasonPreviewRepository = {
     season.updatedAt = changedAt;
     season.auctionRevision += 1;
     commitSeasonDb(db);
-    return ok("Group stage reopened", season as unknown as Season);
+    return ok("Group Stage Reopened", season as unknown as Season);
   },
   async createSeason(input: SeasonWrite) {
     requireAdmin();
