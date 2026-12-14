@@ -96,8 +96,9 @@ test("after every enabled phase, scoreboard guidance points spectators to Toss w
     penaltyShootout: { status: "completed", homeTeamScore: 4, awayTeamScore: 4, kicks: [] },
     resolutionEligibility: { actions: [], toss: { eligible: true, reason: null } },
   }));
-  assert.equal(notice?.title, "Next Step · Toss Decision");
-  assert.match(notice?.message ?? "", /decided by Toss/);
+  assert.equal(notice?.kind, "toss_pending");
+  assert.equal(notice?.title, "TOSS");
+  assert.equal(notice?.message, "Winner to be decided by toss.");
 });
 
 test("first-leg scoreboard guidance points spectators to the second leg", () => {
