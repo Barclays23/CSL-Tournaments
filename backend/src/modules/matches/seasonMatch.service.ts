@@ -801,7 +801,31 @@ export class SeasonMatchService implements ISeasonMatchService {
     if (!saved) throw new AppError("Match not found.", 404, "MATCH_NOT_FOUND");
     const populated = await this._seasonMatchRepo.findPopulatedById(id);
     if (!populated) throw new AppError("Updated Match could not be retrieved.", 500, "MATCH_UPDATE_FAILED");
-    return this.map(populated);
+
+    // Return the same freshly evaluated Toss eligibility as the normal Match GET.
+    // The basic mapper only sees the current fixture's score; two-legged ties need
+    // their aggregate score evaluated after the withdrawal has restored the match.
+    const response = this.map(populated);
+    const resolutionEligibility = await this.getResolutionEligibility(id);
+    let aggregateScore: { homeScore: number; awayScore: number } | null = null;
+    if (populated.tieRef && populated.legNumber === 2) {
+      const legs = await this._seasonMatchRepo.findByTieRef(String(populated.seasonRef), String(populated.tieRef));
+      const aggregate = calculateKnockoutTieAggregate(legs.map(leg =>
+        String(leg._id) === String(populated._id) ? { ...leg, status: "completed" } : leg,
+      ));
+      if (aggregate) aggregateScore = { homeScore: aggregate.homeScore, awayScore: aggregate.awayScore };
+    } else if (populated.tieRef && populated.legNumber === 1 && populated.status === "completed") {
+      const legs = await this._seasonMatchRepo.findByTieRef(String(populated.seasonRef), String(populated.tieRef));
+      const aggregate = calculateKnockoutTieAggregate(legs);
+      if (aggregate) aggregateScore = { homeScore: aggregate.homeScore, awayScore: aggregate.awayScore };
+    }
+
+    return {
+      ...response,
+      tossEligible: resolutionEligibility.toss.eligible,
+      aggregateScore,
+      resolutionEligibility,
+    };
   }
 
   async reopenOfficialResult(
