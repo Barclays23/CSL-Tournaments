@@ -616,7 +616,13 @@ export class SeasonMatchService implements ISeasonMatchService {
       throw new AppError("Enter a tie-breaking-rules reason between 3 and 200 characters.", 422, "MATCH_AUDIT_REASON_REQUIRED");
     }
     if (match.actualStartedAt && !reason) throw new AppError("A reason is required when tie-breaking rules are changed after kick-off.", 422, "MATCH_AUDIT_REASON_REQUIRED");
-    return this.persistOperation(match, { tieBreakingRules: requested }, "tie_breaking_rules_change", actor, reason);
+    const updated = await this.persistOperation(match, { tieBreakingRules: requested }, "tie_breaking_rules_change", actor, reason);
+    const resolutionEligibility = await this.getResolutionEligibility(id);
+    return {
+      ...updated,
+      tossEligible: resolutionEligibility.toss.eligible,
+      resolutionEligibility,
+    };
   }
 
   async changeStatus(id: string, input: import("./seasonMatch.dto.js").MatchStatusActionDto, actor?: string): Promise<SeasonMatchResponseDto> {
