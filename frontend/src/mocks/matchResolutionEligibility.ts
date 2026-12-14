@@ -74,7 +74,7 @@ export function getMockMatchResolutionEligibility(
   else if (!homeScoreTied) tossReason = "Toss is only available when the knockout match score is tied.";
   else {
     const phase = match.phase;
-    const regularTimeComplete = ["regular_full_time", "full_time", "extra_time_completed", "penalty_shootout", "penalty_shootout_completed"].includes(phase ?? "");
+    const regularTimeComplete = ["regular_full_time", "full_time", "extra_time_first_half", "extra_time_half_time", "extra_time_second_half", "extra_time_completed", "penalty_shootout", "penalty_shootout_completed"].includes(phase ?? "");
     const extraTimeComplete = !match.tieBreakingRules.extraTime.isAllowed
       || ["extra_time_completed", "penalty_shootout", "penalty_shootout_completed"].includes(phase ?? "");
     const shootoutComplete = !match.tieBreakingRules.penaltyShootout.isAllowed

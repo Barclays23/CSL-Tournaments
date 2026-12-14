@@ -72,6 +72,15 @@ test("Toss explains that both Extra Time and the Penalty Shootout must be comple
   assert.equal(eligibility.reason, "Complete both Extra Time periods and the Penalty Shootout before using Toss.");
 });
 
+test("Toss does not ask for Regular Full Time again once Extra Time has started", () => {
+  const eligibility = getTossDecisionEligibility(fixture({
+    phase: "extra_time_first_half",
+    tieBreakingRules: { extraTime: { isAllowed: true, durationMinutes: 10 }, penaltyShootout: { isAllowed: true } },
+  }), tied);
+  assert.equal(eligibility.eligible, false);
+  assert.equal(eligibility.reason, "Complete both Extra Time periods and the Penalty Shootout before using Toss.");
+});
+
 test("Toss explains only the remaining configured stage after Extra Time is complete", () => {
   const eligibility = getTossDecisionEligibility(fixture({
     phase: "extra_time_completed",

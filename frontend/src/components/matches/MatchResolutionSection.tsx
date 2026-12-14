@@ -111,7 +111,7 @@ export function MatchResolutionSection({ seasonId, match, isAdmin, onMatchUpdate
   const isInterrupted = match.status === "cancelled" || match.status === "abandoned";
   const canDecide = isAdmin && isInterrupted && (!resolution || resolution.decision === "pending");
   const canResume = isAdmin && match.status === "abandoned" && resolution?.decision === "resume";
-  const canShowTossOption = isAdmin && (
+  const canShowTossOption = isAdmin && match.stage !== "group" && (
     canDecide
     || (match.status === "live" && (!resolution || resolution.decision === "resume" || resolution.decision === "pending"))
   );

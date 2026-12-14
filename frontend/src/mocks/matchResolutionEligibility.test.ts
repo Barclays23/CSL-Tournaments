@@ -62,6 +62,15 @@ test("mock Toss lists both required deciding stages when both are enabled", () =
   assert.equal(result.toss.reason, "Complete both Extra Time periods and the Penalty Shootout before using Toss.");
 });
 
+test("mock Toss does not ask for Regular Full Time again once Extra Time has started", () => {
+  const result = getMockMatchResolutionEligibility(fixture({
+    status: "live",
+    phase: "extra_time_first_half",
+    tieBreakingRules: { extraTime: { isAllowed: true, durationMinutes: 10 }, penaltyShootout: { isAllowed: true } },
+  }), score);
+  assert.equal(result.toss.reason, "Complete both Extra Time periods and the Penalty Shootout before using Toss.");
+});
+
 test("mock Toss lists only the shootout when Extra Time is disabled or already complete", () => {
   const onlyShootout = getMockMatchResolutionEligibility(fixture({
     status: "live",

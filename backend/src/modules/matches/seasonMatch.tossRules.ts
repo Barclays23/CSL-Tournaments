@@ -72,6 +72,9 @@ export function getTossDecisionEligibility(
   const regularTimeComplete = [
     "regular_full_time",
     "full_time",
+    "extra_time_first_half",
+    "extra_time_half_time",
+    "extra_time_second_half",
     "extra_time_completed",
     "penalty_shootout",
     "penalty_shootout_completed",
