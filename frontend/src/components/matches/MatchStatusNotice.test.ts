@@ -51,7 +51,7 @@ test("knockout scoreboard guidance identifies Extra Time and its configured dura
     },
   }));
   assert.equal(notice?.title, "Extra Time");
-  assert.equal(notice?.message, "10 minutes of extra time will be played.");
+  assert.equal(notice?.message, "The final score remains level at the end of Regular Full Time. The match will proceed to 10 minutes of Added Extra Time.");
 });
 
 test("knockout scoreboard guidance identifies a shootout when Extra Time is disabled", () => {
@@ -66,7 +66,7 @@ test("knockout scoreboard guidance identifies a shootout when Extra Time is disa
     },
   }));
   assert.equal(notice?.title, "Penalty Shoot-out");
-  assert.equal(notice?.message, "The match will be decided by a penalty shoot-out.");
+  assert.equal(notice?.message, "The final score remains level after Regular Full Time. The winner will be decided by a Penalty Shoot-out.");
 });
 
 test("after Extra Time, scoreboard guidance advances to the enabled shootout", () => {
@@ -81,6 +81,7 @@ test("after Extra Time, scoreboard guidance advances to the enabled shootout", (
     },
   }));
   assert.equal(notice?.title, "Penalty Shoot-out");
+  assert.equal(notice?.message, "The final score remains level after Extra Time. The winner will be decided by a Penalty Shoot-out.");
 });
 
 test("after every enabled phase, scoreboard guidance points spectators to Toss when it is eligible", () => {
@@ -97,7 +98,7 @@ test("after every enabled phase, scoreboard guidance points spectators to Toss w
     resolutionEligibility: { actions: [], toss: { eligible: true, reason: null } },
   }));
   assert.equal(notice?.title, "Toss");
-  assert.match(notice?.message ?? "", /The match will be decided by a toss./);
+  assert.equal(notice?.message, "The final score remains level after Penalty Shoot-out. The winner will be decided by a toss.");
 });
 
 test("first-leg scoreboard guidance points spectators to the second leg", () => {
@@ -108,9 +109,57 @@ test("first-leg scoreboard guidance points spectators to the second leg", () => 
     tieRef: "tie-1",
     legNumber: 1,
     goals: [{ scoringSeasonTeamRef: "team-a" }],
+    aggregateScore: { homeScore: 1, awayScore: 0 },
   }));
   assert.equal(notice?.title, "Second Leg");
-  assert.equal(notice?.message, "The tie will be decided in the second leg.");
+  assert.equal(notice?.message, "The Semi-Final will be played over two legs. Aggregate score: 1–0. The second leg will follow.");
+});
+
+test("two-legged knockout next-step notices use aggregate score and the stage name", () => {
+  const extraTime = getMatchStatusNoticeData(match({
+    status: "live",
+    stage: "semi_final",
+    phase: "regular_full_time",
+    tieRef: "tie-2",
+    legNumber: 2,
+    goals: [{ scoringSeasonTeamRef: "team-a" }],
+    aggregateScore: { homeScore: 2, awayScore: 2 },
+    tieBreakingRules: {
+      extraTime: { isAllowed: true, durationMinutes: 20 },
+      penaltyShootout: { isAllowed: true },
+    },
+  }));
+  assert.equal(extraTime?.message, "The aggregate score remains level at the end of Regular Full Time. The match will proceed to 20 minutes of Added Extra Time.");
+
+  const toss = getMatchStatusNoticeData(match({
+    status: "live",
+    stage: "semi_final",
+    phase: "extra_time_completed",
+    tieRef: "tie-2",
+    legNumber: 2,
+    aggregateScore: { homeScore: 3, awayScore: 3 },
+    tieBreakingRules: {
+      extraTime: { isAllowed: true, durationMinutes: 20 },
+      penaltyShootout: { isAllowed: false },
+    },
+    resolutionEligibility: { actions: [], toss: { eligible: true, reason: null } },
+  }));
+  assert.equal(toss?.message, "The aggregate score remains level after Extra Time. The winner will be decided by a toss.");
+});
+
+test("toss after Regular Full Time names the completed phase", () => {
+  const notice = getMatchStatusNoticeData(match({
+    status: "live",
+    stage: "final",
+    phase: "regular_full_time",
+    goals: [{ scoringSeasonTeamRef: "team-a" }, { scoringSeasonTeamRef: "team-b" }],
+    tieBreakingRules: {
+      extraTime: { isAllowed: false, durationMinutes: 10 },
+      penaltyShootout: { isAllowed: false },
+    },
+    resolutionEligibility: { actions: [], toss: { eligible: true, reason: null } },
+  }));
+  assert.equal(notice?.message, "The final score remains level after Regular Full Time. The winner will be decided by a toss.");
 });
 
 test("official home win, away win and draw notices include named teams and declared scores", () => {

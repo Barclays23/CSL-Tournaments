@@ -421,6 +421,7 @@ export interface SeasonMatch {
   voidReopenHistory?: SeasonMatchVoidReopenHistoryEntry[];
   tossDecision?: SeasonMatchTossDecision | null;
   tossEligible?: boolean;
+  aggregateScore?: { homeScore: number; awayScore: number } | null;
   resolutionEligibility?: SeasonMatchResolutionEligibility;
   replayHistory: SeasonMatchReplayAttempt[];
   correctionHistory: SeasonMatchCorrectionHistory[];
