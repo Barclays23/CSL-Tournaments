@@ -138,7 +138,7 @@ function getKnockoutNextStepNotice(match: SeasonMatch): MatchStatusNoticeData | 
         title: "Toss",
         message: "The match will be decided by a toss.",
         reason: null,
-        kind: "next_step",
+        kind: "toss_pending",
       };
     }
   }
@@ -150,7 +150,7 @@ export interface MatchStatusNoticeData {
   title: string;
   message: string;
   reason: string | null;
-  kind: "toss" | "official" | "interruption" | "void" | "schedule" | "paused" | "shootout" | "next_step";
+  kind: "toss" | "official" | "interruption" | "void" | "schedule" | "paused" | "shootout" | "next_step" | "toss_pending";
   winner?: string;
 }
 
@@ -293,6 +293,22 @@ export function MatchStatusNotice({
 }) {
   const notice = getMatchStatusNoticeData(match, shootoutWinnerName);
   if (!notice) return null;
+  if (notice.kind === "toss_pending") {
+    return (
+      <aside
+        className="mt-4 flex items-center justify-center gap-2 rounded-lg border border-gold/35 bg-gold/8 px-3 py-2.5 text-center"
+        aria-label="Match status notice"
+      >
+        <span className="inline-flex shrink-0 items-center rounded-md bg-gold px-2 py-1 text-[9px] font-extrabold tracking-[0.16em] text-bg">
+          TOSS
+        </span>
+        <p className="text-xs font-bold uppercase tracking-[0.08em] text-fg sm:text-sm">
+          Winner to be decided by toss
+        </p>
+      </aside>
+    );
+  }
+
   const tone = notice.kind === "interruption" || notice.kind === "void"
     ? "border-warning/30 bg-warning/10 text-warning"
     : notice.kind === "paused"
