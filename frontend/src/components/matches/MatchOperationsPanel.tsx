@@ -4,7 +4,6 @@ import { MatchAuditHistory } from "@/components/matches/MatchAuditHistory";
 import { MatchResultCorrectionSection } from "@/components/matches/MatchResultCorrectionSection";
 import { MatchTieBreakingRulesSection } from "@/components/matches/MatchTieBreakingRulesSection";
 import { MatchEngineCorrectionSection } from "@/components/matches/MatchEngineCorrectionSection";
-import { MatchFixtureBanner } from "@/components/matches/MatchFixtureBanner";
 import { MatchResolutionHistory } from "@/components/matches/MatchResolutionHistory";
 import { MatchStatusManager } from "@/components/matches/MatchStatusManager";
 import { MatchResolutionSection } from "@/components/matches/MatchResolutionSection";
@@ -112,7 +111,6 @@ export function MatchOperationsPanel({
 
   return (
     <>
-      <MatchFixtureBanner match={match} className="mt-4" />
       {isAdmin && match.status === "completed" && match.tossDecision ? (
         <aside className="mt-3 rounded-xl border border-gold/30 bg-gold/5 px-4 py-3 text-sm text-fg" role="status">
           <p className="font-semibold">Toss-decided result is protected</p>
