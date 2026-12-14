@@ -39,6 +39,80 @@ function decision(decisionName: string, reason = "Committee decision", scheduled
   return { decision: decisionName, reason, scheduledAt, decidedAt: start, decidedBy: "admin-1", officialResult: null };
 }
 
+test("knockout scoreboard guidance identifies Extra Time and its configured duration", () => {
+  const notice = getMatchStatusNoticeData(match({
+    status: "live",
+    stage: "semi_final",
+    phase: "regular_full_time",
+    goals: [{ scoringSeasonTeamRef: "team-a" }, { scoringSeasonTeamRef: "team-b" }],
+    tieBreakingRules: {
+      extraTime: { isAllowed: true, durationMinutes: 10 },
+      penaltyShootout: { isAllowed: true },
+    },
+  }));
+  assert.equal(notice?.title, "Next Step · Extra Time");
+  assert.match(notice?.message ?? "", /10 minutes of Extra Time in two 5-minute periods/);
+});
+
+test("knockout scoreboard guidance identifies a shootout when Extra Time is disabled", () => {
+  const notice = getMatchStatusNoticeData(match({
+    status: "live",
+    stage: "semi_final",
+    phase: "regular_full_time",
+    goals: [{ scoringSeasonTeamRef: "team-a" }, { scoringSeasonTeamRef: "team-b" }],
+    tieBreakingRules: {
+      extraTime: { isAllowed: false, durationMinutes: 10 },
+      penaltyShootout: { isAllowed: true },
+    },
+  }));
+  assert.equal(notice?.title, "Next Step · Penalty Shootout");
+  assert.match(notice?.message ?? "", /winner will be decided by a Penalty Shootout/);
+});
+
+test("after Extra Time, scoreboard guidance advances to the enabled shootout", () => {
+  const notice = getMatchStatusNoticeData(match({
+    status: "live",
+    stage: "semi_final",
+    phase: "extra_time_completed",
+    goals: [{ scoringSeasonTeamRef: "team-a" }, { scoringSeasonTeamRef: "team-b" }],
+    tieBreakingRules: {
+      extraTime: { isAllowed: true, durationMinutes: 10 },
+      penaltyShootout: { isAllowed: true },
+    },
+  }));
+  assert.equal(notice?.title, "Next Step · Penalty Shootout");
+});
+
+test("after every enabled phase, scoreboard guidance points spectators to Toss when it is eligible", () => {
+  const notice = getMatchStatusNoticeData(match({
+    status: "live",
+    stage: "final",
+    phase: "penalty_shootout_completed",
+    goals: [{ scoringSeasonTeamRef: "team-a" }, { scoringSeasonTeamRef: "team-b" }],
+    tieBreakingRules: {
+      extraTime: { isAllowed: true, durationMinutes: 10 },
+      penaltyShootout: { isAllowed: true },
+    },
+    penaltyShootout: { status: "completed", homeTeamScore: 4, awayTeamScore: 4, kicks: [] },
+    resolutionEligibility: { actions: [], toss: { eligible: true, reason: null } },
+  }));
+  assert.equal(notice?.title, "Next Step · Toss Decision");
+  assert.match(notice?.message ?? "", /decided by Toss/);
+});
+
+test("first-leg scoreboard guidance points spectators to the second leg", () => {
+  const notice = getMatchStatusNoticeData(match({
+    status: "completed",
+    stage: "semi_final",
+    phase: "full_time",
+    tieRef: "tie-1",
+    legNumber: 1,
+    goals: [{ scoringSeasonTeamRef: "team-a" }],
+  }));
+  assert.equal(notice?.title, "Next Step · Second Leg");
+  assert.match(notice?.message ?? "", /aggregate winner will be determined after the second leg/);
+});
+
 test("official home win, away win and draw notices include named teams and declared scores", () => {
   const homeWin = getMatchStatusNoticeData(match({
     resolution: { ...decision("official_result"), officialResult: { homeScore: 2, awayScore: 1 } },

@@ -1011,8 +1011,7 @@ export function MatchStatusManager({
                   ) : null}
                   {!phaseAction && !canComplete && !timedPhase ? (
                     <p className="text-xs text-muted">
-                      No phase transition is currently available. Check the
-                      tie-breaking rules and shootout status.
+                      No further phase transition is currently available. Review the Tie-Breaking Rules and confirm that every enabled deciding stage has been completed. When a knockout result remains tied, use the Toss Decision section below (or the Toss option in Match Resolution) to record the winner once Toss becomes eligible.
                     </p>
                   ) : null}
                 </div>

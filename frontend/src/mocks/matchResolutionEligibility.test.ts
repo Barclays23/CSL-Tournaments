@@ -52,6 +52,32 @@ test("mock Toss remains eligible in Full Time after deciding methods have been d
   assert.equal(result.toss.eligible, true);
 });
 
+test("mock Toss lists both required deciding stages when both are enabled", () => {
+  const result = getMockMatchResolutionEligibility(fixture({
+    status: "live",
+    phase: "regular_full_time",
+    tieBreakingRules: { extraTime: { isAllowed: true, durationMinutes: 10 }, penaltyShootout: { isAllowed: true } },
+  }), score);
+  assert.equal(result.toss.eligible, false);
+  assert.equal(result.toss.reason, "Complete both Extra Time periods and the Penalty Shootout before using Toss.");
+});
+
+test("mock Toss lists only the shootout when Extra Time is disabled or already complete", () => {
+  const onlyShootout = getMockMatchResolutionEligibility(fixture({
+    status: "live",
+    phase: "regular_full_time",
+    tieBreakingRules: { extraTime: { isAllowed: false, durationMinutes: 10 }, penaltyShootout: { isAllowed: true } },
+  }), score);
+  assert.equal(onlyShootout.toss.reason, "Complete the Penalty Shootout before using Toss.");
+
+  const afterExtraTime = getMockMatchResolutionEligibility(fixture({
+    status: "live",
+    phase: "extra_time_completed",
+    tieBreakingRules: { extraTime: { isAllowed: true, durationMinutes: 10 }, penaltyShootout: { isAllowed: true } },
+  }), score);
+  assert.equal(afterExtraTime.toss.reason, "Complete the Penalty Shootout before using Toss.");
+});
+
 test("mock Toss is allowed after every configured deciding procedure, including a completed shootout", () => {
   const result = getMockMatchResolutionEligibility(fixture({
     status: "live",
@@ -105,7 +131,7 @@ test("mock Toss remains blocked until enabled shootout is complete", () => {
     penaltyShootout: { status: "pending", homeTeamScore: 2, awayTeamScore: 2, kicks: [] },
   }), score);
   assert.equal(result.toss.eligible, false);
-  assert.match(result.toss.reason ?? "", /Complete the configured Penalty Shootout/);
+  assert.match(result.toss.reason ?? "", /Complete the Penalty Shootout/);
 });
 
 test("mock does not allow a second Void decision after the same fixture has been reopened", () => {

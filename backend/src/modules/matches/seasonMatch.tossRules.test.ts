@@ -63,11 +63,38 @@ test("Toss is eligible after a tied completed shootout when extra time is disabl
   assert.equal(isTossDecisionEligible(match, tied), true);
 });
 
-test("Toss is rejected when extra time and shootout are both configured", () => {
-  assert.equal(isTossDecisionEligible(fixture({
+test("Toss explains that both Extra Time and the Penalty Shootout must be completed", () => {
+  const eligibility = getTossDecisionEligibility(fixture({
+    phase: "regular_full_time",
+    tieBreakingRules: { extraTime: { isAllowed: true, durationMinutes: 10 }, penaltyShootout: { isAllowed: true } },
+  }), tied);
+  assert.equal(eligibility.eligible, false);
+  assert.equal(eligibility.reason, "Complete both Extra Time periods and the Penalty Shootout before using Toss.");
+});
+
+test("Toss explains only the remaining configured stage after Extra Time is complete", () => {
+  const eligibility = getTossDecisionEligibility(fixture({
     phase: "extra_time_completed",
     tieBreakingRules: { extraTime: { isAllowed: true, durationMinutes: 10 }, penaltyShootout: { isAllowed: true } },
-  }), tied), false);
+  }), tied);
+  assert.equal(eligibility.eligible, false);
+  assert.equal(eligibility.reason, "Complete the Penalty Shootout before using Toss.");
+});
+
+test("Toss explains when only the configured Penalty Shootout remains", () => {
+  const eligibility = getTossDecisionEligibility(fixture({
+    phase: "regular_full_time",
+    tieBreakingRules: { extraTime: { isAllowed: false, durationMinutes: 10 }, penaltyShootout: { isAllowed: true } },
+  }), tied);
+  assert.equal(eligibility.reason, "Complete the Penalty Shootout before using Toss.");
+});
+
+test("Toss explains when only the configured Extra Time remains", () => {
+  const eligibility = getTossDecisionEligibility(fixture({
+    phase: "regular_full_time",
+    tieBreakingRules: { extraTime: { isAllowed: true, durationMinutes: 10 }, penaltyShootout: { isAllowed: false } },
+  }), tied);
+  assert.equal(eligibility.reason, "Complete both Extra Time periods before using Toss.");
 });
 
 test("Toss is rejected for a non-tied score or an existing winner", () => {
@@ -156,5 +183,5 @@ test("Toss provides a useful reason when a configured shootout is not fully comp
     penaltyShootout: { status: "pending", homeTeamScore: 2, awayTeamScore: 2, kicks: [] } as never,
   }), tied);
   assert.equal(eligibility.eligible, false);
-  assert.match(eligibility.reason ?? "", /Complete the configured Penalty Shootout/);
+  assert.match(eligibility.reason ?? "", /Complete the Penalty Shootout/);
 });
