@@ -155,7 +155,13 @@ export class SeasonMatchService implements ISeasonMatchService {
     this.id(id, "match");
     const m = await this._seasonMatchRepo.findPopulatedById(id);
     if (!m) throw new AppError("Match not found", 404, "MATCH_NOT_FOUND");
-    return this.map(m);
+    const response = this.map(m);
+    const resolutionEligibility = await this.getResolutionEligibility(id);
+    return {
+      ...response,
+      tossEligible: resolutionEligibility.toss.eligible,
+      resolutionEligibility,
+    };
   }
   async getScoreboard(id: string): Promise<SeasonMatchScoreboardDto> {
     this.id(id, "match");
@@ -238,7 +244,29 @@ export class SeasonMatchService implements ISeasonMatchService {
   async getResolutionEligibility(id: string): Promise<import("./seasonMatch.resolutionRules.js").SeasonMatchResolutionEligibility> {
     this.id(id, "match");
     const match = await this.getExisting(id);
-    return getMatchResolutionEligibility(match, this.score(match));
+    let score = this.score(match);
+    let tossBlockReason: string | null = null;
+
+    if (match.tieRef) {
+      if (match.legNumber !== 2) {
+        tossBlockReason = "Toss is available only after the second leg of a two-legged knockout tie.";
+      } else {
+        const legs = await this._seasonMatchRepo.findByTieRef(String(match.seasonRef), String(match.tieRef));
+        const aggregate = calculateKnockoutTieAggregate(legs.map(leg =>
+          String(leg._id) === String(match._id) ? { ...leg, status: "completed" } : leg,
+        ));
+        if (!aggregate?.isComplete) {
+          tossBlockReason = "Complete both legs of this knockout tie before using Toss.";
+        } else {
+          score = { homeScore: aggregate.homeScore, awayScore: aggregate.awayScore };
+        }
+      }
+    }
+
+    const eligibility = getMatchResolutionEligibility(match, score);
+    return tossBlockReason
+      ? { ...eligibility, toss: { eligible: false, reason: tossBlockReason } }
+      : eligibility;
   }
   private requireActor(actor?: string): Types.ObjectId {
     if (!actor || !Types.ObjectId.isValid(actor)) {
@@ -568,7 +596,9 @@ export class SeasonMatchService implements ISeasonMatchService {
         && ["extra_time_first_half", "extra_time_half_time", "extra_time_second_half", "extra_time_completed"].includes(entry.newValue.phase ?? ""),
       );
     const shootoutStarted = ["penalty_shootout", "penalty_shootout_completed"].includes(match.phase ?? "")
-      || Boolean(match.penaltyShootout)
+      || Boolean(match.penaltyShootout && (
+        match.penaltyShootout.status === "completed" || match.penaltyShootout.kicks.length > 0
+      ))
       || (match.auditHistory ?? []).some(entry =>
         ["phase_transition", "phase_correction"].includes(entry.action)
         && ["penalty_shootout", "penalty_shootout_completed"].includes(entry.newValue.phase ?? ""),
