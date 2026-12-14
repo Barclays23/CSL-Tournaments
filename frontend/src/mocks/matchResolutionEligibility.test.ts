@@ -44,6 +44,14 @@ test("mock resolution eligibility returns all five choices and matches backend a
   assert.equal(result.actions.find((item) => item.decision === "official_result")?.eligible, true);
 });
 
+test("mock Toss remains eligible in Full Time after deciding methods have been disabled", () => {
+  const result = getMockMatchResolutionEligibility(fixture({
+    status: "live", phase: "full_time",
+    tieBreakingRules: { extraTime: { isAllowed: false, durationMinutes: 10 }, penaltyShootout: { isAllowed: false } },
+  }), score);
+  assert.equal(result.toss.eligible, true);
+});
+
 test("mock Toss is allowed after every configured deciding procedure, including a completed shootout", () => {
   const result = getMockMatchResolutionEligibility(fixture({
     status: "live",

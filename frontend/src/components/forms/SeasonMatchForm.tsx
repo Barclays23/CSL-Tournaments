@@ -178,25 +178,17 @@ function cloudinaryUrl(src: string | null | undefined, transform: string): strin
   return `https://res.cloudinary.com/${CLOUD_NAME}/image/upload/${transform}/${value.replace(/^\/+/, "")}`;
 }
 
-const asStr = (value: unknown) => (typeof value === "string" && value.trim() ? value : undefined);
-const asRecord = (value: unknown) =>
-  value && typeof value === "object" ? (value as Record<string, unknown>) : undefined;
-
-/** Team logo from a SeasonTeam. Adjust the keys here if your type names it differently. */
+/** Read the uploaded Asset URL from the season-team logo snapshot first, then its source team. */
 function teamLogoOf(team?: SeasonTeam | null): string | undefined {
   if (!team) return undefined;
-  const record = asRecord(team);
-  const nested = asRecord(record?.teamRef);
-  const raw =
-    asStr(record?.logo) ?? asStr(record?.logoUrl) ?? asStr(record?.image) ??
-    asStr(nested?.logo) ?? asStr(nested?.logoUrl) ?? asStr(nested?.image);
+  const raw = team.logoSnapshot?.url ?? team.team?.logo?.url;
   return cloudinaryUrl(raw, "c_fit,w_160,h_160,f_auto,q_auto");
 }
 
 const venueThumbOf = (venue?: Venue | null) =>
-  cloudinaryUrl(venue?.image as string | undefined, "c_fill,w_96,h_96,f_auto,q_auto");
+  cloudinaryUrl(venue?.image?.url, "c_fill,w_96,h_96,f_auto,q_auto");
 const venueBannerOf = (venue?: Venue | null) =>
-  cloudinaryUrl(venue?.image as string | undefined, "c_fill,w_900,h_360,f_auto,q_auto");
+  cloudinaryUrl(venue?.image?.url, "c_fill,w_900,h_360,f_auto,q_auto");
 
 /** Round / square image with an initials fallback when the image is missing or fails to load. */
 function MediaThumb({
@@ -1382,8 +1374,8 @@ export function SeasonMatchForm({
         matchDurationMinutes: values.matchDurationMinutes,
         ...(!match ? {
           tieBreakingRules: {
-            extraTime: { isAllowed: values.stage === "group" ? false : values.extraTimeIsAllowed, durationMinutes: values.extraTimeDurationMinutes },
-            penaltyShootout: { isAllowed: values.stage === "group" ? false : values.penaltyShootoutIsAllowed },
+            extraTime: { isAllowed: values.stage === "group" || (usesTwoLegs && values.legNumber === 1) ? false : values.extraTimeIsAllowed, durationMinutes: values.extraTimeDurationMinutes },
+            penaltyShootout: { isAllowed: values.stage === "group" || (usesTwoLegs && values.legNumber === 1) ? false : values.penaltyShootoutIsAllowed },
           },
         } : {}),
       });
@@ -1807,9 +1799,11 @@ export function SeasonMatchForm({
             description="Season defaults are copied into this fixture. Change them later from Match Details."
             className={SECTION_BASE}
           >
-            {stage === "group" ? (
+            {stage === "group" || (usesTwoLegs && legNumber === 1) ? (
               <p className={"rounded-xl border p-3 text-xs leading-relaxed " + TONES.accent.note}>
-                Group Stage fixtures always have Extra Time and Penalty Shootout disabled. Both settings are saved as false.
+                {stage === "group"
+                  ? "Group Stage fixtures always have Extra Time and Penalty Shootout disabled. Both settings are saved as false."
+                  : "The first leg of a two-legged knockout tie always finishes after Regular Full Time. Extra Time and Penalty Shootout are available only after the second leg."}
               </p>
             ) : (
               <div className="grid min-w-0 items-start gap-3">

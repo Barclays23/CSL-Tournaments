@@ -345,15 +345,17 @@ export function MatchStatusManager({
   };
 
   const primaryPhaseAction = PHASE_ACTION[match.phase ?? "full_time"];
-  const regularOutcome = !tied
+  const regularOutcome = match.tieRef && match.legNumber === 1
     ? "complete"
-    : match.stage === "group"
+    : !tied
       ? "complete"
-      : match.tieBreakingRules.extraTime.isAllowed
-        ? "extra_time"
-        : match.tieBreakingRules.penaltyShootout.isAllowed
-          ? "penalty_shootout"
-          : "complete";
+      : match.stage === "group"
+        ? "complete"
+        : match.tieBreakingRules.extraTime.isAllowed
+          ? "extra_time"
+          : match.tieBreakingRules.penaltyShootout.isAllowed
+            ? "penalty_shootout"
+            : "complete";
   const extraTimeOutcome = !tied
     ? "complete"
     : match.tieBreakingRules.penaltyShootout.isAllowed
@@ -388,9 +390,12 @@ export function MatchStatusManager({
     !match.clock.clockStartedAt &&
     (match.phase === "regular_full_time"
       ? regularOutcome === "complete"
-      : match.phase === "extra_time_completed"
-        ? extraTimeOutcome === "complete"
-        : match.phase === "penalty_shootout_completed");
+      : match.phase === "full_time"
+        ? regularOutcome === "complete"
+        : match.phase === "extra_time_completed"
+          ? extraTimeOutcome === "complete"
+          : match.phase === "penalty_shootout_completed") &&
+    !(match.resolutionEligibility?.toss?.eligible ?? false);
   const canPostpone = interruptionActions.canPostpone;
   const canCancel =
     (match.status === "scheduled" || match.status === "postponed") &&

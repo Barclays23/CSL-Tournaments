@@ -9,6 +9,7 @@ import { GlassCard } from "@/components/ui/GlassCard";
 import { Modal } from "@/components/ui/Modal";
 import { SeasonConfigurationForm, type SeasonFormState } from "@/components/forms/SeasonConfigurationForm";
 import type { Season, SeasonPatch, SeasonWrite } from "@/types/season.types";
+import type { SeasonMatch, SeasonMatchStage } from "@/types/seasonMatch.types";
 import { archiveSeason, completeSeason, completeSeasonAuction, deleteSeason, reopenSeasonAuction, transitionSeason, updateSeason } from "@/services/seasonService";
 import { errorMessage } from "@/utils/errorHandler";
 import {
@@ -41,6 +42,7 @@ interface SeasonOverviewSectionProps {
   completionReadinessBlockers: string[];
   onCompletionBlockersChange: (blockers: string[]) => void;
   fixtureCount: number;
+  seasonFixtures: SeasonMatch[];
   registeredTeamCount: number;
   seasonGroupCount: number;
   auctionLotCount: number;
@@ -120,7 +122,7 @@ export function SeasonOverviewSection({
   hasAuctionHistory, hasFixtures, dependenciesExist, activationReadinessBlockers,
   upcomingReadinessBlockers, completionReadinessBlockers,
   onCompletionBlockersChange, fixtureCount, registeredTeamCount, seasonGroupCount,
-  auctionLotCount, onRefresh,
+  auctionLotCount, seasonFixtures, onRefresh,
 }: SeasonOverviewSectionProps) {
   const confirm = useConfirm();
   const navigate = useNavigate();
@@ -163,7 +165,8 @@ export function SeasonOverviewSection({
         knockoutQualifiersPerGroup: editForm.knockoutQualifiersPerGroup,
         knockoutStages: editForm.knockoutStages,
         thirdPlaceMatchEnabled: editForm.thirdPlaceMatchEnabled,
-        homeAndAwayFixtures: editForm.homeAndAwayFixtures,
+        homeAndAwayFixtures: editForm.fixtureFormats.groupStage === "two_leg",
+        fixtureFormats: editForm.fixtureFormats,
       } : {}),
       ...(!auctionRulesLocked ? { auctionSettings: formPayload.auctionSettings } : {}),
       ...(!matchRulesLocked ? {
@@ -180,6 +183,22 @@ export function SeasonOverviewSection({
     } catch (error) { toast.error(errorMessage(error)); }
     finally { setSaving(false); }
   };
+
+  const stageLabels: Record<SeasonMatchStage, string> = {
+    group: "Group Stage", round_of_16: "Round of 16", quarter_final: "Quarter-Final",
+    semi_final: "Semi-Final", third_place: "Third-Place Playoff", final: "Final",
+  };
+  const stageLegFormat = (stage: SeasonMatchStage): "single_leg" | "two_leg" => {
+    const saved = stage === "group" ? selected.fixtureFormats?.groupStage
+      : stage === "third_place" ? selected.fixtureFormats?.thirdPlace
+      : selected.fixtureFormats?.knockoutStages?.[stage as Exclude<SeasonMatchStage, "group" | "third_place">];
+    if (saved) return saved;
+    const hasSecondLeg = seasonFixtures.some(fixture => fixture.stage === stage && (fixture.legNumber === 2 || Boolean(fixture.tieRef)));
+    if (hasSecondLeg) return "two_leg";
+    return stage === "group" && selected.homeAndAwayFixtures ? "two_leg" : "single_leg";
+  };
+  const legFormatLabel = (stage: SeasonMatchStage) =>
+    stageLegFormat(stage) === "two_leg" ? "Two-legged (1st Leg / 2nd Leg)" : "Single-leg (one fixture)";
 
   const runLifecycle = async (action: SeasonLifecycleAction) => {
     const labels: Record<SeasonLifecycleAction, string> = {
@@ -534,22 +553,15 @@ export function SeasonOverviewSection({
                           : "Enabled"
                       }
                     />
-                    <SeasonConfigurationRow
-                      label="Fixture pairing"
-                      value={
-                        selected.homeAndAwayFixtures
-                          ? "Home and away"
-                          : "One fixture per pair"
-                      }
-                    />
-                    <SeasonConfigurationRow
-                      label="Maximum meetings per pair"
-                      value={
-                        selected.homeAndAwayFixtures
-                          ? "2 (reverse home/away)"
-                          : "1"
-                      }
-                    />
+{selected.groupStageEnabled !== false ? (
+                      <SeasonConfigurationRow label="Group Stage legs" value={legFormatLabel("group")} />
+                    ) : null}
+                    {(selected.knockoutStages ?? ["round_of_16", "quarter_final", "semi_final", "final"]).map(stage => (
+                      <SeasonConfigurationRow key={stage} label={stageLabels[stage] + " legs"} value={legFormatLabel(stage)} />
+                    ))}
+                    {selected.thirdPlaceMatchEnabled ? (
+                      <SeasonConfigurationRow label="Third-Place legs" value={legFormatLabel("third_place")} />
+                    ) : null}
                   </SeasonConfigurationCard>
 
                   <SeasonConfigurationCard icon={ShieldCheck} title="Auction settings">

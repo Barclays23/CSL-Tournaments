@@ -324,6 +324,7 @@ function SeasonDetailsBody({ seasonId }: { seasonId: string }) {
               completionReadinessBlockers={completionReadinessBlockers}
               onCompletionBlockersChange={setCompletionBlockers}
               fixtureCount={fixtureCount}
+              seasonFixtures={seasonFixtures}
               registeredTeamCount={registeredTeams.length}
               seasonGroupCount={seasonGroups.length}
               auctionLotCount={seasonLots.length}
