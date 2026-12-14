@@ -102,8 +102,6 @@ function getKnockoutNextStepNotice(match: SeasonMatch): MatchStatusNoticeData | 
 
   if (regularFullTime && match.tieBreakingRules.extraTime.isAllowed) {
     const totalMinutes = match.tieBreakingRules.extraTime.durationMinutes;
-    const periodMinutes = totalMinutes / 2;
-    const periodLabel = Number.isInteger(periodMinutes) ? String(periodMinutes) : periodMinutes.toFixed(1);
     return {
       title: "Next Step · Extra Time",
       message: `The score is level after Regular Full Time. Next, both teams will play ${totalMinutes} minutes of Extra Time in two ${periodLabel}-minute periods to decide the winner.`,
