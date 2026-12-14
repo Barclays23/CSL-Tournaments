@@ -407,6 +407,7 @@ export interface SeasonMatchResponseDto {
   voidReopenHistory: SeasonMatchVoidReopenHistoryDto[];
   tossDecision: SeasonMatchTossDecisionDto | null;
   tossEligible: boolean;
+  aggregateScore?: { homeScore: number; awayScore: number } | null;
   resolutionEligibility: SeasonMatchResolutionEligibility;
   replayHistory: SeasonMatchReplayAttemptDto[];
   statusHistory: SeasonMatchStatusHistoryDto[];

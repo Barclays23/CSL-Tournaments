@@ -53,6 +53,17 @@ function matchScoreLabel(match: SeasonMatch): string {
   return `${homeScore}–${awayScore}`;
 }
 
+function getStageLabel(stage: SeasonMatch["stage"]): string {
+  switch (stage) {
+    case "round_of_16": return "Round of 16";
+    case "quarter_final": return "Quarter-Final";
+    case "semi_final": return "Semi-Final";
+    case "third_place": return "Third-Place Play-off";
+    case "final": return "Final";
+    default: return "Knockout";
+  }
+}
+
 function getKnockoutNextStepNotice(match: SeasonMatch): MatchStatusNoticeData | null {
   const phase = match.phase;
   const regularFullTime = phase === "regular_full_time" || phase === "full_time";
@@ -65,9 +76,13 @@ function getKnockoutNextStepNotice(match: SeasonMatch): MatchStatusNoticeData | 
 
   if (match.winnerSeasonTeamRef || match.tossDecision) return null;
   if (firstLegCompleted) {
+    const aggregate = match.aggregateScore ?? {
+      homeScore: match.goals.filter(goal => referenceId(goal.scoringSeasonTeamRef) === referenceId(match.homeSeasonTeamRef)).length,
+      awayScore: match.goals.filter(goal => referenceId(goal.scoringSeasonTeamRef) === referenceId(match.awaySeasonTeamRef)).length,
+    };
     return {
       title: "Second Leg",
-      message: "The tie will be decided in the second leg.",
+      message: `The ${getStageLabel(match.stage)} will be played over two legs. Aggregate score: ${aggregate.homeScore}–${aggregate.awayScore}. The second leg will follow.`,
       reason: null,
       kind: "next_step",
     };
@@ -79,9 +94,10 @@ function getKnockoutNextStepNotice(match: SeasonMatch): MatchStatusNoticeData | 
   if (!regularFullTime && !extraTimeComplete && !shootoutComplete) return null;
 
   if (match.tieRef && match.legNumber === 1 && regularFullTime) {
+    const aggregate = match.aggregateScore ?? { homeScore, awayScore };
     return {
       title: "Second Leg",
-      message: "The tie will be decided in the second leg.",
+      message: `The ${getStageLabel(match.stage)} will be played over two legs. Aggregate score: ${aggregate.homeScore}–${aggregate.awayScore}. The second leg will follow.`,
       reason: null,
       kind: "next_step",
     };
@@ -91,29 +107,39 @@ function getKnockoutNextStepNotice(match: SeasonMatch): MatchStatusNoticeData | 
   const awayId = referenceId(match.awaySeasonTeamRef);
   const homeScore = match.goals.filter(goal => referenceId(goal.scoringSeasonTeamRef) === homeId).length;
   const awayScore = match.goals.filter(goal => referenceId(goal.scoringSeasonTeamRef) === awayId).length;
-  const eligibilityReason = match.resolutionEligibility?.toss?.reason ?? "";
-  const tossEligible = match.resolutionEligibility?.toss?.eligible ?? match.tossEligible === true;
   const aggregateTieIsPending = Boolean(
     match.tieRef
     && match.legNumber === 2
-    && (tossEligible || eligibilityReason.startsWith("Complete ")),
+    && match.aggregateScore
+    && match.aggregateScore.homeScore === match.aggregateScore.awayScore,
   );
-  if (homeScore !== awayScore && !aggregateTieIsPending) return null;
+  const isAggregateTie = Boolean(match.tieRef && match.legNumber === 2);
+  const scoreIsLevel = isAggregateTie
+    ? aggregateTieIsPending
+    : homeScore === awayScore;
+  if (!scoreIsLevel) return null;
+
+  const scoreLabel = isAggregateTie ? "aggregate score" : "final score";
+  const completedPhase = regularFullTime
+    ? "Regular Full Time"
+    : extraTimeComplete
+      ? "Extra Time"
+      : "Penalty Shoot-out";
 
   if (regularFullTime && match.tieBreakingRules.extraTime.isAllowed) {
     const totalMinutes = match.tieBreakingRules.extraTime.durationMinutes;
     return {
       title: "Extra Time",
-      message: `${totalMinutes} minutes of extra time will be played.`,
+      message: `The ${scoreLabel} remains level at the end of Regular Full Time. The match will proceed to ${totalMinutes} minutes of Added Extra Time.`,
       reason: null,
       kind: "next_step",
     };
   }
 
-  if (regularFullTime && match.tieBreakingRules.penaltyShootout.isAllowed) {
+  if (regularFullTime && match.tieBreakingRules.penaltyShootout.isAllowed && !match.tieBreakingRules.extraTime.isAllowed) {
     return {
       title: "Penalty Shoot-out",
-      message: "The match will be decided by a penalty shoot-out.",
+      message: `The ${scoreLabel} remains level after ${completedPhase}. The winner will be decided by a Penalty Shoot-out.`,
       reason: null,
       kind: "next_step",
     };
@@ -122,7 +148,7 @@ function getKnockoutNextStepNotice(match: SeasonMatch): MatchStatusNoticeData | 
   if (extraTimeComplete && match.tieBreakingRules.penaltyShootout.isAllowed) {
     return {
       title: "Penalty Shoot-out",
-      message: "The match will be decided by a penalty shoot-out.",
+      message: `The ${scoreLabel} remains level after ${completedPhase}. The winner will be decided by a Penalty Shoot-out.`,
       reason: null,
       kind: "next_step",
     };
@@ -133,10 +159,11 @@ function getKnockoutNextStepNotice(match: SeasonMatch): MatchStatusNoticeData | 
     || (extraTimeComplete && !match.tieBreakingRules.penaltyShootout.isAllowed)
     || shootoutComplete
   ) {
+    const tossEligible = match.resolutionEligibility?.toss?.eligible ?? match.tossEligible === true;
     if (tossEligible) {
       return {
         title: "Toss",
-        message: "The match will be decided by a toss.",
+        message: `The ${scoreLabel} remains level after ${completedPhase}. The winner will be decided by a toss.`,
         reason: null,
         kind: "toss_pending",
       };
@@ -145,7 +172,6 @@ function getKnockoutNextStepNotice(match: SeasonMatch): MatchStatusNoticeData | 
 
   return null;
 }
-
 export interface MatchStatusNoticeData {
   title: string;
   message: string;

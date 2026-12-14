@@ -157,9 +157,22 @@ export class SeasonMatchService implements ISeasonMatchService {
     if (!m) throw new AppError("Match not found", 404, "MATCH_NOT_FOUND");
     const response = this.map(m);
     const resolutionEligibility = await this.getResolutionEligibility(id);
+    let aggregateScore: { homeScore: number; awayScore: number } | null = null;
+    if (m.tieRef && m.legNumber === 2) {
+      const legs = await this._seasonMatchRepo.findByTieRef(String(m.seasonRef), String(m.tieRef));
+      const aggregate = calculateKnockoutTieAggregate(legs.map(leg =>
+        String(leg._id) === String(m._id) ? { ...leg, status: "completed" } : leg,
+      ));
+      if (aggregate) aggregateScore = { homeScore: aggregate.homeScore, awayScore: aggregate.awayScore };
+    } else if (m.tieRef && m.legNumber === 1 && m.status === "completed") {
+      const legs = await this._seasonMatchRepo.findByTieRef(String(m.seasonRef), String(m.tieRef));
+      const aggregate = calculateKnockoutTieAggregate(legs);
+      if (aggregate) aggregateScore = { homeScore: aggregate.homeScore, awayScore: aggregate.awayScore };
+    }
     return {
       ...response,
       tossEligible: resolutionEligibility.toss.eligible,
+      aggregateScore,
       resolutionEligibility,
     };
   }
