@@ -590,6 +590,7 @@ export function SeasonMatchDetailsPage(props: {
   return (
     <PageContainer>
       <MatchDetailsHeader
+        match={match}
         season={selectedSeason}
         seasonId={seasonId}
         adminMode={adminMode}
