@@ -540,46 +540,38 @@ export function MatchStatusManager({
         className="mt-4"
         meta={
           <>
-{/* Status pill */}
-<span className={`${pillClass(statusTone)} uppercase tracking-wide`}>
-  <span
-    aria-hidden="true"
-    className={`h-1.5 w-1.5 rounded-full ${TONES[statusTone].dot} ${
-      match.status === "live" ? "animate-pulse" : ""
-    }`}
-  />
-  {statusLabel(match.status)}
-</span>
+            {/* Status pill */}
+            <span className={`${pillClass(statusTone)} uppercase tracking-wide`}>
+              <span
+                aria-hidden="true"
+                className={`h-1.5 w-1.5 rounded-full ${TONES[statusTone].dot} ${
+                  match.status === "live" ? "animate-pulse" : ""
+                }`}
+              />
+              {statusLabel(match.status)}
+            </span>
 
-{/* Clock / phase pill */}
-<span
-  title={isClock ? "Current Match Clock" : "Current Match Phase"}
-  role={isClock && running ? "timer" : undefined}
-  className={`inline-flex items-center gap-2 rounded-full border px-3 py-1 backdrop-blur-md ${tMeta.pill}`}
->
-  <span className="text-[10px] font-bold uppercase tracking-wider opacity-70">
-    {isClock ? "Clock" : "Phase"}
-  </span>
-  <span
-    className={`font-display text-sm font-bold text-fg ${
-      isClock ? "tabular-nums" : ""
-    }`}
-  >
-    {metaDisplayLabel}
-  </span>
-</span>
+            {/* Clock / phase pill */}
+            <span
+              title={isClock ? "Current Match Clock" : "Current Match Phase"}
+              role={isClock && running ? "timer" : undefined}
+              className={`inline-flex items-center gap-2 rounded-full border px-3 py-1 backdrop-blur-md ${tMeta.pill}`}
+            >
+              <span className="text-[10px] font-bold uppercase tracking-wider opacity-70">
+                {isClock ? "Clock" : "Phase"}
+              </span>
+              <span
+                className={`font-display text-sm font-bold text-fg ${
+                  isClock ? "tabular-nums" : ""
+                }`}
+              >
+                {metaDisplayLabel}
+              </span>
+            </span>
           </>
         }
       >
         <div className="grid gap-4">
-          <MatchTossDecisionSection
-            seasonId={seasonId}
-            match={match}
-            isAdmin={isAdmin}
-            presentation="status-clock"
-            onMatchUpdated={onMatchUpdated}
-          />
-
           {/* ── Hero: status + live clock ───────────────────────────── */}
           <section
             className={`relative overflow-hidden rounded-2xl border p-4 sm:p-6 ${heroTone.glass}`}
@@ -1043,6 +1035,14 @@ export function MatchStatusManager({
               {phaseError}
             </p>
           ) : null}
+
+          <MatchTossDecisionSection
+            seasonId={seasonId}
+            match={match}
+            isAdmin={isAdmin}
+            presentation="status-clock"
+            onMatchUpdated={onMatchUpdated}
+          />
 
           {/* ── Guidance (collapsed by default) ─────────────────────── */}
           <details

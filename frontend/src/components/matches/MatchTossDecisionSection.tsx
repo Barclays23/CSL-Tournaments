@@ -240,6 +240,7 @@ export function MatchTossDecisionSection({
         </div>
         <Button
           type="button"
+          variant="accent"
           disabled={!tossEligible}
           title={unavailableReason ?? "Open the Toss decision form"}
           onClick={openForm}
