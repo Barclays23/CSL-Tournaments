@@ -78,6 +78,7 @@ export function getTossDecisionEligibility(
     }
   } else if (
     match.phase !== "regular_full_time"
+    && match.phase !== "full_time"
     && match.phase !== "penalty_shootout"
     && match.phase !== "penalty_shootout_completed"
   ) {

@@ -555,19 +555,19 @@ export class SeasonMatchService implements ISeasonMatchService {
 
   async updateTieBreakingRules(id: string, input: import("./seasonMatch.dto.js").UpdateMatchTieBreakingRulesDto, actor?: string): Promise<SeasonMatchResponseDto> {
     const match = await this.requireMatchAndActiveSeason(id);
-    if (match.status === "completed" || match.phase === "full_time") throw new AppError("Completed Match tie-breaking rules are read-only.", 409, "MATCH_TIE_BREAKING_RULES_LOCKED");
+    if (match.status === "completed") throw new AppError("Completed Match tie-breaking rules are read-only.", 409, "MATCH_TIE_BREAKING_RULES_LOCKED");
     const requested = input.tieBreakingRules;
     if (match.stage === "group" && (requested.extraTime.isAllowed || requested.penaltyShootout.isAllowed)) {
       throw new AppError("Group-stage fixtures must always have Extra Time and Penalty Shootout disabled.", 422, "GROUP_TIE_BREAKING_RULES");
     }
-    const extraTimeStarted = ["extra_time_first_half", "extra_time_half_time", "extra_time_second_half", "extra_time_completed", "penalty_shootout", "penalty_shootout_completed", "full_time"].includes(match.phase ?? "")
+    const extraTimeStarted = ["extra_time_first_half", "extra_time_half_time", "extra_time_second_half", "extra_time_completed", "penalty_shootout", "penalty_shootout_completed"].includes(match.phase ?? "")
       || match.clock.periodElapsedSecondsByPeriod.extraTimeFirstHalf > 0
       || match.clock.periodElapsedSecondsByPeriod.extraTimeSecondHalf > 0
       || (match.auditHistory ?? []).some(entry =>
         ["phase_transition", "phase_correction"].includes(entry.action)
         && ["extra_time_first_half", "extra_time_half_time", "extra_time_second_half", "extra_time_completed"].includes(entry.newValue.phase ?? ""),
       );
-    const shootoutStarted = ["penalty_shootout", "penalty_shootout_completed", "full_time"].includes(match.phase ?? "")
+    const shootoutStarted = ["penalty_shootout", "penalty_shootout_completed"].includes(match.phase ?? "")
       || Boolean(match.penaltyShootout)
       || (match.auditHistory ?? []).some(entry =>
         ["phase_transition", "phase_correction"].includes(entry.action)

@@ -31,6 +31,10 @@ test("Toss is eligible after tied regular full-time when no deciding methods are
   assert.equal(isTossDecisionEligible(fixture(), tied), true);
 });
 
+test("Toss remains eligible in terminal Full Time when both deciding methods are disabled", () => {
+  assert.equal(isTossDecisionEligible(fixture({ phase: "full_time" }), tied), true);
+});
+
 test("Toss is rejected when extra time is configured but not completed", () => {
   assert.equal(isTossDecisionEligible(fixture({
     tieBreakingRules: { extraTime: { isAllowed: true, durationMinutes: 10 }, penaltyShootout: { isAllowed: false } },

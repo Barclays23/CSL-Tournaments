@@ -388,9 +388,12 @@ export function MatchStatusManager({
     !match.clock.clockStartedAt &&
     (match.phase === "regular_full_time"
       ? regularOutcome === "complete"
-      : match.phase === "extra_time_completed"
-        ? extraTimeOutcome === "complete"
-        : match.phase === "penalty_shootout_completed");
+      : match.phase === "full_time"
+        ? regularOutcome === "complete"
+        : match.phase === "extra_time_completed"
+          ? extraTimeOutcome === "complete"
+          : match.phase === "penalty_shootout_completed") &&
+    !(match.resolutionEligibility?.toss?.eligible ?? false);
   const canPostpone = interruptionActions.canPostpone;
   const canCancel =
     (match.status === "scheduled" || match.status === "postponed") &&
