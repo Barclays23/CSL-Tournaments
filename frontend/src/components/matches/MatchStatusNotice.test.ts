@@ -379,7 +379,7 @@ test("a completed penalty shootout winner is shown in the consolidated status no
     phase: "full_time",
     penaltyShootout: { homeTeamScore: 4, awayTeamScore: 3, status: "completed" },
   }), "Home Team");
-  assert.equal(notice?.title, "Penalty Shootout Result");
+  assert.equal(notice?.title, "Penalty Shoot-out");
   assert.equal(notice?.message, "Home Team win on penalties.");
 });
 
