@@ -3,10 +3,18 @@ import { ICONS, TONES } from "@/components/ui/Tones";
 import type { SeasonMatch } from "@/types/seasonMatch.types";
 import { formatDate } from "@/utils/formatDate";
 import { getEventAuditSummary } from "@/utils/matchDetails";
+import { readTeam } from "@/components/matches/MatchTeamBadge";
+import { refId } from "@/utils/refs";
 
 export function MatchAuditHistory({ match }: { match: SeasonMatch }) {
   const eventEntries = match.eventAuditHistory ?? [];
   const correctionEntries = match.correctionHistory ?? [];
+  const tossWithdrawals = match.tossDecisionReopenHistory ?? [];
+  const teamName = (teamId: string) => teamId === refId(match.homeSeasonTeamRef)
+    ? readTeam(match.homeSeasonTeamRef, "Home").name
+    : teamId === refId(match.awaySeasonTeamRef)
+      ? readTeam(match.awaySeasonTeamRef, "Away").name
+      : "Unknown team";
 
   return (
     <>
@@ -99,6 +107,45 @@ export function MatchAuditHistory({ match }: { match: SeasonMatch }) {
                   {entry.correctedResult.homeScore} -{" "}
                   {entry.correctedResult.awayScore} · Admin: {entry.correctedBy}
                 </p>
+              </li>
+            ))}
+          </ul>
+        </CollapsibleSection>
+      ) : null}
+
+      {tossWithdrawals.length > 0 ? (
+        <CollapsibleSection
+          title="Toss Decision Withdrawal History"
+          description="Withdrawn Toss winners, the correction reason and the responsible administrator."
+          icon={ICONS.shield}
+          tone="gold"
+          className="mt-3"
+          meta={
+            <span className={`rounded-full border px-2.5 py-0.5 text-xs font-semibold ${TONES.gold.pill}`}>
+              {tossWithdrawals.length} {tossWithdrawals.length === 1 ? "record" : "records"}
+            </span>
+          }
+        >
+          <ul className="space-y-3">
+            {[...tossWithdrawals].reverse().map((entry, index) => (
+              <li
+                key={`${entry.withdrawnAt}:${index}`}
+                className={`rounded-xl border p-3 text-sm backdrop-blur-md ${TONES.gold.cardOff}`}
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <strong className={TONES.gold.text}>Toss decision withdrawn</strong>
+                  <span className="text-xs text-muted">
+                    {formatDate(entry.withdrawnAt)} ·{" "}
+                    {new Date(entry.withdrawnAt).toLocaleTimeString("en-IN", {
+                      hour: "numeric",
+                      minute: "2-digit",
+                    })}
+                  </span>
+                </div>
+                <p className="mt-1 text-xs text-muted">
+                  Previous Toss winner: {teamName(entry.previousDecision.winnerSeasonTeamRef)} · Admin: {entry.withdrawnBy}
+                </p>
+                <p className="mt-2 text-xs text-fg">Reason: {entry.reason}</p>
               </li>
             ))}
           </ul>
