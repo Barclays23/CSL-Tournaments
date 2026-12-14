@@ -168,6 +168,60 @@ function harness(initial = interruptedMatch(), groupStageEnabled = true, groupSt
       };
       return document;
     },
+    withdrawTossDecision: async (
+      matchId: string,
+      expectedUpdatedAt: Date,
+      reason: string,
+      actor: Types.ObjectId,
+      withdrawnAt: Date,
+      audit: unknown,
+    ) => {
+      if (matchId !== id.match || document.updatedAt.getTime() !== expectedUpdatedAt.getTime()) {
+        throw new AppError("Toss decision changed.", 409, "TOSS_WITHDRAW_CONFLICT");
+      }
+      const decision = document.tossDecision!;
+      const previousSnapshot = document.auditHistory!.at(-1)!.previousValue;
+      const fromStatus = document.status;
+      const auditEntry = audit as import("./seasonMatch.types.js").MatchAuditHistoryEntry;
+      document = {
+        ...document,
+        status: previousSnapshot.status!,
+        phase: previousSnapshot.phase ?? null,
+        actualStartedAt: previousSnapshot.actualStartedAt ?? null,
+        clock: previousSnapshot.clock!,
+        resolution: previousSnapshot.resolution ?? null,
+        winnerSeasonTeamRef: null,
+        tossDecision: null,
+        tossDecisionReopenHistory: [...(document.tossDecisionReopenHistory ?? []), {
+          previousDecision: decision,
+          reason,
+          withdrawnAt,
+          withdrawnBy: actor,
+        }],
+        statusHistory: [
+          ...(document.statusHistory ?? []),
+          {
+            fromStatus,
+            toStatus: previousSnapshot.status!,
+            reason,
+            changedBy: actor,
+            changedAt: withdrawnAt,
+            fromKickoffAt: document.kickoffAt,
+            toKickoffAt: document.kickoffAt,
+          },
+        ],
+        auditHistory: [...(document.auditHistory ?? []), auditEntry],
+        updatedAt: new Date(document.updatedAt.getTime() + 1),
+      };
+      const loserId = String(decision.winnerSeasonTeamRef) === id.home ? id.away : id.home;
+      const loser = teams.get(loserId);
+      if (loser?.status === "eliminated") {
+        const last = loser.history.at(-1) as { fromStatus?: string } | undefined;
+        loser.status = last?.fromStatus ?? "active";
+        loser.history.push({ fromStatus: "eliminated", toStatus: loser.status, reason: "Toss decision withdrawn", changedAt: withdrawnAt });
+      }
+      return document;
+    },
     applyOperationalUpdate: async (
       matchId: string,
       expectedUpdatedAt: Date,
@@ -206,8 +260,9 @@ function harness(initial = interruptedMatch(), groupStageEnabled = true, groupSt
         const team = teams.get(change.seasonTeamId);
         if (!team) throw new AppError("The losing SeasonTeam does not belong to this Season.", 409, "SEASON_TEAM_NOT_FOUND");
         if (team.status === "registered" || team.status === "active") {
+          const fromStatus = team.status;
           team.status = "eliminated";
-          team.history.push({ fromStatus: prior.status, toStatus: "eliminated", reason: change.reason });
+          team.history.push({ fromStatus, toStatus: "eliminated", reason: change.reason });
         }
       }
       writes.push({ set, options, audit });
@@ -441,6 +496,80 @@ test("Toss completes a tied knockout match, preserves its score/events and elimi
     seasonTeamId: id.away,
     reason: "Knockout result: eliminated after Match 12 (quarter_final). Decision: Toss.",
   }]);
+});
+
+test("withdrawing a Toss decision restores the pre-Toss match state and reverses the losing team's elimination", async () => {
+  const initial = {
+    ...interruptedMatch("quarter_final"),
+    status: "live" as const,
+    phase: "regular_full_time" as const,
+    tieBreakingRules: {
+      extraTime: { isAllowed: false, durationMinutes: 10 },
+      penaltyShootout: { isAllowed: false },
+    },
+    goals: goalsForScore(1, 1),
+    clock: { isRunning: false, clockStartedAt: null, periodElapsedSecondsByPeriod: { firstHalf: 900, secondHalf: 900, extraTimeFirstHalf: 0, extraTimeSecondHalf: 0 } },
+  };
+  const originalClock = structuredClone(initial.clock);
+  const originalStartedAt = initial.actualStartedAt;
+  const h = harness(initial);
+  const decided = await h.service.decideByToss(id.match, {
+    winnerSeasonTeamRef: id.home,
+    reason: "The competition committee resolved the tied knockout match by Toss.",
+  }, id.admin);
+  assert.equal(decided.status, "completed");
+  assert.equal(h.teams.get(id.away)?.status, "eliminated");
+
+  const withdrawn = await h.service.withdrawTossDecision(id.match, {
+    reason: "The Toss winner was entered incorrectly and must be withdrawn.",
+  }, id.admin);
+
+  assert.equal(withdrawn.status, "live");
+  assert.equal(withdrawn.phase, "regular_full_time");
+  assert.equal(withdrawn.actualStartedAt, originalStartedAt.toISOString());
+  assert.deepEqual(withdrawn.clock, originalClock);
+  assert.equal(withdrawn.winnerSeasonTeamRef, null);
+  assert.equal(withdrawn.tossDecision, null);
+  assert.equal(withdrawn.resolution?.decision, "pending", "the pre-Toss pending committee state must be restored");
+  assert.equal(withdrawn.goals.length, 2, "recorded goals must be retained");
+  assert.equal(h.teams.get(id.away)?.status, "active", "the Toss-eliminated team must be restored");
+  assert.equal(withdrawn.tossDecisionReopenHistory?.length, 1);
+  assert.equal(withdrawn.tossDecisionReopenHistory?.[0]?.previousDecision.winnerSeasonTeamRef, id.home);
+  assert.equal(withdrawn.tossDecisionReopenHistory?.[0]?.reason, "The Toss winner was entered incorrectly and must be withdrawn.");
+  assert.equal(withdrawn.auditHistory.at(-1)?.action, "toss_decision_withdrawn");
+});
+
+test("Toss withdrawal rejects a missing reason and a match changed after the Toss decision", async () => {
+  const initial = {
+    ...interruptedMatch("quarter_final"),
+    status: "live" as const,
+    phase: "regular_full_time" as const,
+    tieBreakingRules: {
+      extraTime: { isAllowed: false, durationMinutes: 10 },
+      penaltyShootout: { isAllowed: false },
+    },
+  };
+  const missingReason = harness(initial);
+  await missingReason.service.decideByToss(id.match, { winnerSeasonTeamRef: id.home, reason: "Initial Toss decision" }, id.admin);
+  await expectError(() => missingReason.service.withdrawTossDecision(id.match, { reason: " " }, id.admin), "TOSS_WITHDRAW_REASON_REQUIRED");
+
+  const changed = harness({ ...initial });
+  await changed.service.decideByToss(id.match, { winnerSeasonTeamRef: id.home, reason: "Initial Toss decision" }, id.admin);
+  const current = changed.document();
+  changed.document = () => ({
+    ...current,
+    auditHistory: [...(current.auditHistory ?? []), {
+      action: "status_change",
+      actor: new Types.ObjectId(id.admin),
+      timestamp: new Date(Date.now() + 1000),
+      previousValue: current.auditHistory!.at(-1)!.newValue,
+      newValue: current.auditHistory!.at(-1)!.newValue,
+      reason: "A later administrative change",
+    }],
+  } as SeasonMatchEntity);
+  await expectError(() => changed.service.withdrawTossDecision(id.match, {
+    reason: "Withdraw the outdated Toss result.",
+  }, id.admin), "TOSS_WITHDRAW_NOT_ALLOWED");
 });
 
 test("live Toss is blocked until every configured deciding phase is complete", async () => {
