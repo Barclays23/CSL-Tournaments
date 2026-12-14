@@ -328,6 +328,16 @@ export function MatchResolutionSection({ seasonId, match, isAdmin, onMatchUpdate
       }
     >
       <div className="grid gap-5">
+        {isAdmin && match.status === "completed" && match.tossDecision ? (
+          <MatchTossDecisionSection
+            seasonId={seasonId}
+            match={match}
+            isAdmin={isAdmin}
+            presentation="status-clock"
+            onMatchUpdated={onMatchUpdated}
+          />
+        ) : null}
+
         {/* ── Recorded decision: ruling card ────────────────────────── */}
         {resolution ? (
           <article

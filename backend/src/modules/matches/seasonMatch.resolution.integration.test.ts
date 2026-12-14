@@ -531,6 +531,8 @@ test("withdrawing a Toss decision restores the pre-Toss match state and reverses
   assert.deepEqual(withdrawn.clock, originalClock);
   assert.equal(withdrawn.winnerSeasonTeamRef, null);
   assert.equal(withdrawn.tossDecision, null);
+  assert.equal(withdrawn.tossEligible, true, "a restored tied knockout match must be immediately eligible for another Toss");
+  assert.deepEqual(withdrawn.resolutionEligibility?.toss, { eligible: true, reason: null });
   assert.equal(withdrawn.resolution?.decision, "pending", "the pre-Toss pending committee state must be restored");
   assert.equal(withdrawn.goals.length, 2, "recorded goals must be retained");
   assert.equal(h.teams.get(id.away)?.status, "active", "the Toss-eliminated team must be restored");
