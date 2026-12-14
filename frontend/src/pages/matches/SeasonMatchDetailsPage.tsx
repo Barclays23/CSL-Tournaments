@@ -590,6 +590,10 @@ export function SeasonMatchDetailsPage(props: {
   return (
     <PageContainer>
       <MatchDetailsHeader
+        match={match}
+        groupName={groupName}
+        venueName={venueName}
+        venueImage={venueImage}
         season={selectedSeason}
         seasonId={seasonId}
         adminMode={adminMode}
@@ -620,9 +624,6 @@ export function SeasonMatchDetailsPage(props: {
         adminClockAlerts={canAccessAdminTools}
         serverClockElapsedSeconds={scoreboardSnapshot?.elapsedSeconds}
         serverClockNow={scoreboardSnapshot?.serverNow}
-        groupName={groupName}
-        venueName={venueName}
-        venueImage={venueImage}
         homeScore={homeScore}
         awayScore={awayScore}
         winnerId={winnerId}
