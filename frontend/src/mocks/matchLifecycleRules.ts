@@ -49,7 +49,7 @@ type Shootout = {
   status: "pending" | "completed";
   homeTeamScore: number;
   awayTeamScore: number;
-  kicks: Array<{ seasonTeamRef: string; playerRef: string | null; result: "scored" | "missed" | "saved" }>;
+  kicks: Array<{ _id: string; sequence: number; seasonTeamRef: string; playerRef: string | null; result: "scored" | "missed" | "saved" }>;
 };
 type CompletionMatch = {
   tieBreakingRules?:{extraTime:{isAllowed:boolean;durationMinutes:number};penaltyShootout:{isAllowed:boolean}};
