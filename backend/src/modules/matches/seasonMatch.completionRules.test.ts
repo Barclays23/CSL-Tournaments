@@ -380,7 +380,7 @@ test("a tied shootout requires equal kick counts, but a decisive score does not"
         _id: new Types.ObjectId(), sequence: index * 2 + 2, seasonTeamRef: away,
         playerRef: player, result: "scored" as const,
       })),
-    ],
+    ].sort((left, right) => left.sequence - right.sequence),
   });
   getErrorCode(
     () => assertPenaltyShootoutCanBeCompleted(
