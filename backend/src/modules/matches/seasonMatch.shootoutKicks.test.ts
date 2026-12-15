@@ -583,9 +583,9 @@ test("a Live completed shootout can be reopened from either shootout phase and i
     assert.equal(added.penaltyShootout?.kicks.length, 3);
     const deleted = await h.service.deleteShootoutKick(
       matchId,
-      String(kicks[1]!._id),
+      String(kicks[0]!._id),
       actorId,
-      "Remove the incorrectly recorded second kick",
+      "Remove the incorrectly recorded first kick",
     );
     assert.equal(deleted.penaltyShootout?.kicks.length, 2);
   }
