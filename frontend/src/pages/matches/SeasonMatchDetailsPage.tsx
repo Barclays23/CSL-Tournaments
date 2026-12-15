@@ -232,7 +232,7 @@ export function SeasonMatchDetailsPage(props: {
       : scoringTeamId === home.id
         ? away.id
         : home.id;
-  const eligibleGoalPlayers = (lotsQuery.data?.data ?? []).filter(
+  const eligibleGoalPlayers = soldLots.filter(
     (lot) => lotTeamId(lot) === playerTeamId && lotPlayer(lot),
   );
   const canCorrectInterruptedAttempt = match.status === "abandoned"
@@ -255,6 +255,7 @@ export function SeasonMatchDetailsPage(props: {
     match.phase === "penalty_shootout" &&
     match.tieBreakingRules.penaltyShootout.isAllowed &&
     match.penaltyShootout?.status !== "completed";
+  const soldLots = soldLots.filter((lot) => lot.auctionStatus === "sold");
   const showScore =
     scoreboardMatch?.status === "live" ||
     scoreboardMatch?.status === "completed" ||
@@ -269,10 +270,10 @@ export function SeasonMatchDetailsPage(props: {
   const cardStoppageTimeAllowed = Boolean(
     cardPeriod && cardMinute === getPeriodBoundaryMinute(match, cardPeriod),
   );
-  const eligibleCardPlayers = (lotsQuery.data?.data ?? []).filter(
+  const eligibleCardPlayers = soldLots.filter(
     (lot) => lotTeamId(lot) === (cardTeamId || home.id) && lotPlayer(lot),
   );
-  const shootoutPlayers = (lotsQuery.data?.data ?? []).flatMap((lot) => {
+  const shootoutPlayers = soldLots.flatMap((lot) => {
     const player = lotPlayer(lot);
     return player
       ? [{
@@ -758,7 +759,6 @@ export function SeasonMatchDetailsPage(props: {
         onDeleteCard={(cardId) => void removeCard(cardId)}
         onAddGoal={openGoalDrawer}
         onAddCard={openCardDrawer}
-        onOpenShootout={() => setShootoutOpen(true)}
       />
 
       {/* For Match Events Manipulation (Add/Edit Goal, Card) */}
@@ -923,7 +923,7 @@ export function SeasonMatchDetailsPage(props: {
                   match,
                   home: { id: home.id, name: home.name },
                   away: { id: away.id, name: away.name },
-                  players: (lotsQuery.data?.data ?? []).flatMap((lot) => {
+                  players: soldLots.flatMap((lot) => {
                     const player = lotPlayer(lot);
                     return player
                       ? [
