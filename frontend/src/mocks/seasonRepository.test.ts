@@ -2246,11 +2246,11 @@ test("mock shootout reordering moves the selected team's kicks to matching odd/e
     { sequence: 1, reason: "Correct the recorded kick order" },
   );
   assert.deepEqual(response.data.penaltyShootout?.kicks.map((kick) => kick._id), [
-    kickIds[1], kickIds[0], kickIds[3], kickIds[2],
+    kickIds[1], kickIds[0], kickIds[3], kickIds[2], kickIds[4],
   ]);
-  assert.deepEqual(response.data.penaltyShootout?.kicks.map((kick) => kick.sequence), [1, 2, 3, 4]);
+  assert.deepEqual(response.data.penaltyShootout?.kicks.map((kick) => kick.sequence), [1, 2, 3, 4, 5]);
   assert.deepEqual(response.data.penaltyShootout?.kicks.map((kick) => kick.seasonTeamRef), [
-    homeLot.seasonTeamRef, awayLot.seasonTeamRef, homeLot.seasonTeamRef, awayLot.seasonTeamRef,
+    homeLot.seasonTeamRef, awayLot.seasonTeamRef, homeLot.seasonTeamRef, awayLot.seasonTeamRef, homeLot.seasonTeamRef,
   ]);
   const audit = response.data.eventAuditHistory ?? [];
   assert.equal(audit.filter((entry) =>
