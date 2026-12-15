@@ -235,9 +235,10 @@ export const shootoutKickUpdateSchema = z.object({
   seasonTeamRef: objectId.optional(),
   playerRef: objectId.optional(),
   result: z.enum(["scored", "missed", "saved"]).optional(),
+  sequence: z.number().int().positive().optional(),
   reason: z.string().trim().min(3).max(200).optional(),
 }).strict().refine(
-  (value) => value.seasonTeamRef !== undefined || value.playerRef !== undefined || value.result !== undefined,
+  (value) => value.seasonTeamRef !== undefined || value.playerRef !== undefined || value.result !== undefined || value.sequence !== undefined,
   "At least one kick field is required",
 );
 
