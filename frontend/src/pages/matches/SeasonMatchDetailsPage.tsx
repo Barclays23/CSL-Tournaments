@@ -911,6 +911,7 @@ export function SeasonMatchDetailsPage(props: {
             reason: shootoutReason,
             onReasonChange: setShootoutReason,
             players: shootoutPlayers,
+            playersLoading: lotsQuery.loading,
             saving: savingShootout,
             error: shootoutError || lotsQuery.error,
             onSubmit: saveShootoutKick,
