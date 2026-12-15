@@ -1407,8 +1407,8 @@ export class SeasonMatchRepository {
             { session, runValidators: true },
           ).exec();
           if (changed.matchedCount !== 1) throw new AppError("The eliminated SeasonTeam changed during shootout reopening. Refresh and retry.", 409, "SEASON_TEAM_STATUS_CONFLICT");
-        } else if (team.status === "eliminated") {
-          throw new AppError("The knockout loser has since been eliminated for another reason. The completed shootout cannot be safely reopened.", 409, "SHOOTOUT_REOPEN_PROGRESSION_CONFLICT");
+        } else if (team.status !== "registered" && team.status !== "active") {
+          throw new AppError("The knockout loser has since changed participation state. The completed shootout cannot be safely reopened without changing that later decision.", 409, "SHOOTOUT_REOPEN_PROGRESSION_CONFLICT");
         }
       }
       const saved = await SeasonMatchModel.findOneAndUpdate(
