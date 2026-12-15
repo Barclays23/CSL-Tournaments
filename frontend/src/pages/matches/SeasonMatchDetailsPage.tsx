@@ -23,13 +23,15 @@ import {
   getSeasonGroups,
   updateSeasonMatch,
   updateSeasonMatchGoal,
-  updateSeasonMatchShootout,
+  addSeasonMatchShootoutKick,
+  updateSeasonMatchShootoutKick,
+  deleteSeasonMatchShootoutKick,
   updateSeasonMatchCard,
 } from "@/services/seasonMatchService";
 import {
   getSeasonById,
   getSeasonTeams,
-  getAuctionLots,
+  getAllAuctionLots,
 } from "@/services/seasonService";
 import { getVenues } from "@/services/venueService";
 import type {
@@ -38,7 +40,8 @@ import type {
   SeasonMatchWrite,
   SeasonMatchCorrectionWrite,
   MatchTimedPeriod,
-  MatchShootoutWrite,
+  SeasonShootoutKickWrite,
+  SeasonShootoutKickUpdateWrite,
 } from "@/types/seasonMatch.types";
 import { refId } from "@/utils/refs";
 import { canEditSeasonMatch } from "@/utils/seasonMatchPermissions";
@@ -54,6 +57,8 @@ import {
   getPeriodBoundaryMinute,
   isEventTimeAheadOfClock,
 } from "@/utils/matchTiming";
+
+const getCurrentMatchTimestamp = (): number => Date.now();
 
 export function SeasonMatchDetailsPage(props: {
   seasonId: string;
@@ -88,7 +93,13 @@ export function SeasonMatchDetailsPage(props: {
   const [editingCardId, setEditingCardId] = useState<string | null>(null);
   const [savingCard, setSavingCard] = useState(false);
   const [shootoutOpen, setShootoutOpen] = useState(false);
+  const [editingShootoutKickId, setEditingShootoutKickId] = useState<string | null>(null);
+  const [shootoutTeamId, setShootoutTeamId] = useState("");
+  const [shootoutPlayerId, setShootoutPlayerId] = useState("");
+  const [shootoutResult, setShootoutResult] = useState<"scored" | "missed" | "saved">("scored");
+  const [shootoutReason, setShootoutReason] = useState("");
   const [savingShootout, setSavingShootout] = useState(false);
+  const [shootoutError, setShootoutError] = useState<string | null>(null);
   const [correctionOpen, setCorrectionOpen] = useState(false);
   const [savingCorrection, setSavingCorrection] = useState(false);
 
@@ -112,9 +123,9 @@ export function SeasonMatchDetailsPage(props: {
   );
   const venuesQuery = useServiceQuery(() => getVenues("all"), [], canAccessAdminTools);
   const lotsQuery = useServiceQuery(
-    () => getAuctionLots({ seasonId, auctionStatus: "sold" }),
+    () => getAllAuctionLots(seasonId),
     [seasonId],
-    canAccessAdminTools,
+    canAccessAdminTools || Boolean(matchQuery.data?.data?.penaltyShootout?.kicks.length),
   );
   const match = matchQuery.data?.data;
   const scoreboardSnapshot = useLiveScoreboardRefresh(
@@ -144,7 +155,9 @@ export function SeasonMatchDetailsPage(props: {
     clock: scoreboardSnapshot.clock,
     goals: scoreboardSnapshot.goals,
     cards: scoreboardSnapshot.cards,
-    penaltyShootout: scoreboardSnapshot.penaltyShootout,
+    // Individual kick mutations update the full match query immediately. Do not
+    // let an older clock-only poll snapshot overwrite that newer shootout.
+    penaltyShootout: match.penaltyShootout,
     winnerSeasonTeamRef: scoreboardSnapshot.winnerSeasonTeamRef,
     resolution: scoreboardSnapshot.resolution,
     tossDecision: scoreboardSnapshot.tossDecision,
@@ -214,6 +227,7 @@ export function SeasonMatchDetailsPage(props: {
         : match.goals.filter((goal) => refId(goal.scoringSeasonTeamRef) === away.id).length
   );
   const winnerId = refId(scoreboardMatch?.winnerSeasonTeamRef ?? match.winnerSeasonTeamRef);
+  const soldLots = (lotsQuery.data?.data ?? []).filter((lot) => lot.auctionStatus === "sold");
   const scoringTeamId = goalTeamId || home.id;
   const playerTeamId =
     goalType === "normal"
@@ -221,7 +235,7 @@ export function SeasonMatchDetailsPage(props: {
       : scoringTeamId === home.id
         ? away.id
         : home.id;
-  const eligibleGoalPlayers = (lotsQuery.data?.data ?? []).filter(
+  const eligibleGoalPlayers = soldLots.filter(
     (lot) => lotTeamId(lot) === playerTeamId && lotPlayer(lot),
   );
   const canCorrectInterruptedAttempt = match.status === "abandoned"
@@ -241,7 +255,9 @@ export function SeasonMatchDetailsPage(props: {
     canManageActiveSeason &&
     match.stage !== "group" &&
     match.status === "live" &&
-    match.phase === "penalty_shootout";
+    match.phase === "penalty_shootout" &&
+    match.tieBreakingRules.penaltyShootout.isAllowed &&
+    match.penaltyShootout?.status !== "completed";
   const showScore =
     scoreboardMatch?.status === "live" ||
     scoreboardMatch?.status === "completed" ||
@@ -256,13 +272,19 @@ export function SeasonMatchDetailsPage(props: {
   const cardStoppageTimeAllowed = Boolean(
     cardPeriod && cardMinute === getPeriodBoundaryMinute(match, cardPeriod),
   );
-  const eligibleCardPlayers = (lotsQuery.data?.data ?? []).filter(
+  const eligibleCardPlayers = soldLots.filter(
     (lot) => lotTeamId(lot) === (cardTeamId || home.id) && lotPlayer(lot),
   );
-  const shootoutPlayers = (lotsQuery.data?.data ?? []).flatMap((lot) => {
+  const shootoutPlayers = soldLots.flatMap((lot) => {
     const player = lotPlayer(lot);
     return player
-      ? [{ id: player._id, name: player.name, seasonTeamId: lotTeamId(lot) }]
+      ? [{
+          id: player._id,
+          name: player.name,
+          seasonTeamId: lotTeamId(lot),
+          profilePic: player.profilePic ?? null,
+          jerseyNo: lot.jerseyNo ?? null,
+        }]
       : [];
   });
 
@@ -312,7 +334,7 @@ export function SeasonMatchDetailsPage(props: {
       if (
         !goalPeriod
         || goalMinute < 1
-        || isEventTimeAheadOfClock(match, goalPeriod, goalMinute, goalAddedMinutes, Date.now())
+        || isEventTimeAheadOfClock(match, goalPeriod, goalMinute, goalAddedMinutes, getCurrentMatchTimestamp())
       ) {
         toast.error("Choose a valid event period and minute that are not ahead of the Match clock.");
         return;
@@ -413,7 +435,7 @@ export function SeasonMatchDetailsPage(props: {
           cardPeriod,
           cardMinute,
           cardAddedMinutes,
-          Date.now(),
+          getCurrentMatchTimestamp(),
         )
       ) {
         toast.error(
@@ -491,26 +513,120 @@ export function SeasonMatchDetailsPage(props: {
     }
   };
 
-  const saveShootout = async (value: MatchShootoutWrite) => {
+  const closeShootoutDrawer = () => {
+    if (savingShootout) return;
+    setShootoutOpen(false);
+    setEditingShootoutKickId(null);
+    setShootoutTeamId("");
+    setShootoutPlayerId("");
+    setShootoutResult("scored");
+    setShootoutReason("");
+    setShootoutError(null);
+  };
+
+  const openAddShootoutKick = () => {
     if (!canManageShootout) return;
+    setEditingShootoutKickId(null);
+    setShootoutTeamId(home.id);
+    setShootoutPlayerId("");
+    setShootoutResult("scored");
+    setShootoutReason("");
+    setShootoutError(null);
+    setShootoutOpen(true);
+  };
+
+  const beginShootoutKickEdit = (kickId: string) => {
+    if (!canManageShootout) return;
+    const kick = match.penaltyShootout?.kicks.find((item) => item._id === kickId);
+    if (!kick) return;
+    setEditingShootoutKickId(kick._id);
+    setShootoutTeamId(refId(kick.seasonTeamRef) ?? home.id);
+    setShootoutPlayerId(refId(kick.playerRef) ?? "");
+    setShootoutResult(kick.result);
+    setShootoutReason("");
+    setShootoutError(null);
+    setShootoutOpen(true);
+  };
+
+  const saveShootoutKick = async () => {
+    if (!canManageShootout) return;
+    const eligiblePlayer = shootoutPlayers.some(
+      (player) => player.id === shootoutPlayerId && player.seasonTeamId === shootoutTeamId,
+    );
+    if (!eligiblePlayer) {
+      setShootoutError("Choose an active player belonging to the selected kicking team.");
+      return;
+    }
+    if (editingShootoutKickId && shootoutReason.trim().length < 3) {
+      setShootoutError("Enter a correction reason of at least 3 characters.");
+      return;
+    }
+
+    setSavingShootout(true);
+    setShootoutError(null);
+    try {
+      const payload: SeasonShootoutKickWrite | SeasonShootoutKickUpdateWrite = {
+        seasonTeamRef: shootoutTeamId,
+        playerRef: shootoutPlayerId,
+        result: shootoutResult,
+        ...(editingShootoutKickId ? { reason: shootoutReason.trim() } : {}),
+      };
+      const response = editingShootoutKickId
+        ? await updateSeasonMatchShootoutKick(
+            seasonId,
+            matchId,
+            editingShootoutKickId,
+            payload as SeasonShootoutKickUpdateWrite,
+          )
+        : await addSeasonMatchShootoutKick(
+            seasonId,
+            matchId,
+            payload as SeasonShootoutKickWrite,
+          );
+      matchQuery.setData((current) => current ? { ...current, data: response.data } : current);
+      toast.success(editingShootoutKickId ? "Penalty kick updated" : "Penalty kick recorded");
+      setShootoutOpen(false);
+      setEditingShootoutKickId(null);
+      setShootoutReason("");
+      setShootoutError(null);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "Unable to save penalty kick";
+      setShootoutError(message);
+      toast.error(message);
+    } finally {
+      setSavingShootout(false);
+    }
+  };
+
+  const removeShootoutKick = async (kickId: string) => {
+    if (!canManageShootout || savingShootout) return;
+    const reason = await confirm.withInput({
+      title: "Delete this penalty kick?",
+      description: "Only this kick will be removed. The remaining kick sequence is preserved and both shootout scores are recalculated.",
+      confirmLabel: "Delete kick",
+      danger: true,
+      inputLabel: "Reason for deleting this kick",
+      inputPlaceholder: "Explain why this kick is being removed",
+      minLength: 3,
+      maxLength: 200,
+    });
+    if (reason === null) return;
     setSavingShootout(true);
     try {
-      const response = await updateSeasonMatchShootout(
-        seasonId,
-        matchId,
-        value,
-      );
-      matchQuery.setData((current) =>
-        current ? { ...current, data: response.data } : current,
-      );
-      toast.success("Penalty shootout kicks saved");
-      setShootoutOpen(false);
+      const response = await deleteSeasonMatchShootoutKick(seasonId, matchId, kickId, reason);
+      matchQuery.setData((current) => current ? { ...current, data: response.data } : current);
+      toast.success("Penalty kick deleted");
+      if (editingShootoutKickId === kickId) {
+        setShootoutOpen(false);
+        setEditingShootoutKickId(null);
+        setShootoutTeamId("");
+        setShootoutPlayerId("");
+        setShootoutResult("scored");
+        setShootoutReason("");
+        setShootoutError(null);
+      }
     } catch (error) {
-      toast.error(
-        error instanceof Error
-          ? error.message
-          : "Unable to save penalty shootout",
-      );
+      toast.error(error instanceof Error ? error.message : "Unable to delete penalty kick");
     } finally {
       setSavingShootout(false);
     }
@@ -523,7 +639,7 @@ export function SeasonMatchDetailsPage(props: {
     const initialGoalType = "normal" as const;
     setGoalType(initialGoalType);
     setGoalPlayerId("");
-    const timing = getDefaultEventTiming(match, Date.now());
+    const timing = getDefaultEventTiming(match, getCurrentMatchTimestamp());
     setGoalPeriod(timing.period);
     setGoalMinute(timing.minute);
     setGoalAddedMinutes(0);
@@ -535,7 +651,7 @@ export function SeasonMatchDetailsPage(props: {
     setCardTeamId(home.id);
     setCardPlayerId("");
     setCardType("yellow_card");
-    const timing = getDefaultEventTiming(match, Date.now());
+    const timing = getDefaultEventTiming(match, getCurrentMatchTimestamp());
     setCardPeriod(timing.period);
     setCardMinute(timing.minute);
     setCardAddedMinutes(timing.addedMinutes);
@@ -634,13 +750,17 @@ export function SeasonMatchDetailsPage(props: {
         canAddGoals={canAddGoals}
         canManageCards={canManageCards}
         canManageShootout={canManageShootout}
+        shootoutPlayers={shootoutPlayers}
+        savingShootoutKick={savingShootout}
+        onAddShootoutKick={openAddShootoutKick}
+        onEditShootoutKick={beginShootoutKickEdit}
+        onDeleteShootoutKick={(kickId) => void removeShootoutKick(kickId)}
         onEditGoal={beginGoalEdit}
         onDeleteGoal={(goalId) => void removeGoal(goalId)}
         onEditCard={beginCardEdit}
         onDeleteCard={(cardId) => void removeCard(cardId)}
         onAddGoal={openGoalDrawer}
         onAddCard={openCardDrawer}
-        onOpenShootout={() => setShootoutOpen(true)}
       />
 
       {/* For Match Events Manipulation (Add/Edit Goal, Card) */}
@@ -671,7 +791,7 @@ export function SeasonMatchDetailsPage(props: {
               setGoalType(type);
               setGoalPlayerId("");
               if (!goalPeriod) {
-                const timing = getDefaultEventTiming(match, Date.now());
+                const timing = getDefaultEventTiming(match, getCurrentMatchTimestamp());
                 setGoalPeriod(timing.period);
                 setGoalMinute(timing.minute);
               }
@@ -681,7 +801,7 @@ export function SeasonMatchDetailsPage(props: {
             period: goalPeriod,
             periodOptions: availableEventPeriods,
             onPeriodChange: (value) => {
-              const timing = getDefaultEventTiming(match, Date.now());
+              const timing = getDefaultEventTiming(match, getCurrentMatchTimestamp());
               setGoalPeriod(value);
               setGoalMinute(value ? (value === timing.period ? timing.minute : getPeriodBoundaryMinute(match, value)) : 1);
               setGoalAddedMinutes(0);
@@ -740,7 +860,7 @@ export function SeasonMatchDetailsPage(props: {
             period: cardPeriod,
             periodOptions: availableEventPeriods,
             onPeriodChange: (value) => {
-              const timing = getDefaultEventTiming(match, Date.now());
+              const timing = getDefaultEventTiming(match, getCurrentMatchTimestamp());
               setCardPeriod(value);
               setCardMinute(
                 value === timing.period
@@ -776,13 +896,27 @@ export function SeasonMatchDetailsPage(props: {
           }}
           shootoutProps={{
             open: shootoutOpen,
-            onClose: () => setShootoutOpen(false),
-            home: { id: home.id, name: home.name },
-            away: { id: away.id, name: away.name },
-            shootout: match.penaltyShootout,
+            onClose: closeShootoutDrawer,
+            editing: editingShootoutKickId !== null,
+            home,
+            away,
+            teamId: shootoutTeamId || home.id,
+            onTeamChange: (id) => {
+              setShootoutTeamId(id);
+              setShootoutPlayerId("");
+              setShootoutError(null);
+            },
+            playerId: shootoutPlayerId,
+            onPlayerChange: setShootoutPlayerId,
+            result: shootoutResult,
+            onResultChange: setShootoutResult,
+            reason: shootoutReason,
+            onReasonChange: setShootoutReason,
             players: shootoutPlayers,
+            playersLoading: lotsQuery.loading,
             saving: savingShootout,
-            onSubmit: (value) => void saveShootout(value),
+            error: shootoutError || lotsQuery.error,
+            onSubmit: saveShootoutKick,
           }}
           correctionProps={
             correctionOpen
@@ -792,7 +926,7 @@ export function SeasonMatchDetailsPage(props: {
                   match,
                   home: { id: home.id, name: home.name },
                   away: { id: away.id, name: away.name },
-                  players: (lotsQuery.data?.data ?? []).flatMap((lot) => {
+                  players: soldLots.flatMap((lot) => {
                     const player = lotPlayer(lot);
                     return player
                       ? [

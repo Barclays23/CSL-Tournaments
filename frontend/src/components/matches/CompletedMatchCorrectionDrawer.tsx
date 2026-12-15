@@ -8,6 +8,7 @@ type Team = { id: string; name: string };
 type Player = { id: string; name: string; seasonTeamId: string };
 type EditableGoal = { scoringSeasonTeamRef: string; scorerPlayerRef: string | null; goalType: "normal" | "own_goal"; period: MatchTimedPeriod | null; minute: number | null; addedMinutes: number };
 type EditableCard = { _id?: string; seasonTeamRef: string; playerRef: string; cardType: "yellow_card" | "red_card" | "second_yellow"; period: MatchTimedPeriod | null; minute: number | null; addedMinutes: number };
+type EditableShootoutKick = NonNullable<SeasonMatchCorrectionWrite["penaltyShootout"]>["kicks"][number];
 
 function refId(value: string | { _id: string } | null | undefined): string {
   return typeof value === "string" ? value : value?._id ?? "";
@@ -55,7 +56,40 @@ export function CompletedMatchCorrectionDrawer({
   const [newCardPeriod, setNewCardPeriod] = useState<MatchTimedPeriod | "">("");
   const [newCardMinute, setNewCardMinute] = useState("");
   const [newCardAddedMinutes, setNewCardAddedMinutes] = useState("0");
-  const [shootout, setShootout] = useState<SeasonMatch["penaltyShootout"]>(() => match.penaltyShootout ? { ...match.penaltyShootout, kicks: match.penaltyShootout.kicks.map((kick) => ({ ...kick })) } : null);
+  const [shootout, setShootout] = useState<SeasonMatchCorrectionWrite["penaltyShootout"]>(() => match.penaltyShootout ? { ...match.penaltyShootout, kicks: match.penaltyShootout.kicks.map((kick) => ({ ...kick })) } : null);
+  const [newKickTeamId, setNewKickTeamId] = useState(home.id);
+  const [newKickPlayerId, setNewKickPlayerId] = useState("");
+  const [newKickResult, setNewKickResult] = useState<"scored" | "missed" | "saved">("scored");
+  const eligibleNewKickPlayers = useMemo(
+    () => players.filter((player) => player.seasonTeamId === newKickTeamId),
+    [players, newKickTeamId],
+  );
+  const addShootoutKick = () => {
+    if (!shootout || !eligibleNewKickPlayers.some((player) => player.id === newKickPlayerId)) return;
+    const sequence = Math.max(0, ...shootout.kicks.map((kick, index) => kick.sequence ?? index + 1)) + 1;
+    setShootout({
+      ...shootout,
+      kicks: [...shootout.kicks, {
+        sequence,
+        seasonTeamRef: newKickTeamId,
+        playerRef: newKickPlayerId,
+        result: newKickResult,
+      }],
+    });
+    setNewKickPlayerId("");
+    setNewKickResult("scored");
+  };
+  const updateShootoutKick = (index: number, patch: Partial<EditableShootoutKick>) => {
+    if (!shootout) return;
+    setShootout({
+      ...shootout,
+      kicks: shootout.kicks.map((kick, itemIndex) => itemIndex === index ? { ...kick, ...patch } : kick),
+    });
+  };
+  const removeShootoutKick = (index: number) => {
+    if (!shootout) return;
+    setShootout({ ...shootout, kicks: shootout.kicks.filter((_, itemIndex) => itemIndex !== index) });
+  };
 
   const playerTeamId = goalType === "normal" ? teamId : teamId === home.id ? away.id : home.id;
   const eligibleCardPlayers = useMemo(() => players.filter((player) => player.seasonTeamId === newCardTeamId), [players, newCardTeamId]);
@@ -228,16 +262,87 @@ export function CompletedMatchCorrectionDrawer({
             </div>
             {shootout ? (
               <>
-                <p className="text-xs text-muted">Shootout scores are validated against the competition rules. Existing kick details are retained unless cleared.</p>
+                <p className="text-xs text-muted">Shootout totals are calculated from the individual recorded kicks. This completed-match correction preserves those kick records; normal pending kick edits are available only during the Live Penalty Shootout.</p>
                 <div className="grid grid-cols-2 gap-3">
-                  <label className="grid gap-1 text-xs">{home.name} shootout score
-                    <input type="number" min="0" step="1" className={fieldClass("accent")} value={shootout.homeTeamScore} onChange={(event) => setShootout({ ...shootout, homeTeamScore: Number(event.target.value) })} />
-                  </label>
-                  <label className="grid gap-1 text-xs">{away.name} shootout score
-                    <input type="number" min="0" step="1" className={fieldClass("accent")} value={shootout.awayTeamScore} onChange={(event) => setShootout({ ...shootout, awayTeamScore: Number(event.target.value) })} />
-                  </label>
+                  <div className="rounded-xl border border-line bg-surface/50 p-3">
+                    <p className="text-xs text-muted">{home.name} penalty score</p>
+                    <p className="mt-1 font-display text-2xl font-bold tabular-nums text-fg">
+                      {shootout.kicks.filter((kick) => kick.seasonTeamRef === home.id && kick.result === "scored").length}
+                    </p>
+                  </div>
+                  <div className="rounded-xl border border-line bg-surface/50 p-3">
+                    <p className="text-xs text-muted">{away.name} penalty score</p>
+                    <p className="mt-1 font-display text-2xl font-bold tabular-nums text-fg">
+                      {shootout.kicks.filter((kick) => kick.seasonTeamRef === away.id && kick.result === "scored").length}
+                    </p>
+                  </div>
                 </div>
-                {shootout.kicks.length ? <button type="button" className="text-left text-xs font-semibold text-warning" onClick={() => setShootout({ ...shootout, kicks: [] })}>Clear kick-by-kick details and use score-only shootout record</button> : null}
+                {shootout.kicks.length ? (
+                  <ol className="grid gap-2">
+                    {[...shootout.kicks].sort((a, b) => (a.sequence ?? 0) - (b.sequence ?? 0)).map((kick, index) => {
+                      const teamId = kick.seasonTeamRef;
+                      const eligibleKickPlayers = players.filter((player) => player.seasonTeamId === teamId || player.id === kick.playerRef);
+                      return (
+                        <li key={kick._id ?? `kick-${kick.sequence ?? index}`} className="grid gap-2 rounded-lg border border-line bg-surface/40 p-3 text-xs">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="font-semibold text-muted">Kick {kick.sequence ?? index + 1}</span>
+                            <button type="button" className="font-semibold text-danger" onClick={() => removeShootoutKick(index)}>Remove</button>
+                          </div>
+                          <div className="grid gap-2 sm:grid-cols-3">
+                            <label className="grid gap-1">Kicking team
+                              <select className={fieldClass("accent")} value={kick.seasonTeamRef} onChange={(event) => updateShootoutKick(index, { seasonTeamRef: event.target.value, playerRef: "" })}>
+                                <option value={home.id}>{home.name}</option>
+                                <option value={away.id}>{away.name}</option>
+                              </select>
+                            </label>
+                            <label className="grid gap-1">Player
+                              <select className={fieldClass("accent")} value={kick.playerRef} onChange={(event) => updateShootoutKick(index, { playerRef: event.target.value })}>
+                                <option value="">Select player</option>
+                                {eligibleKickPlayers.map((player) => <option key={player.id} value={player.id}>{player.name}</option>)}
+                              </select>
+                            </label>
+                            <label className="grid gap-1">Result
+                              <select className={fieldClass("accent")} value={kick.result} onChange={(event) => updateShootoutKick(index, { result: event.target.value as "scored" | "missed" | "saved" })}>
+                                <option value="scored">Scored</option>
+                                <option value="missed">Missed</option>
+                                <option value="saved">Saved</option>
+                              </select>
+                            </label>
+                          </div>
+                        </li>
+                      );
+                    })}
+                  </ol>
+                ) : (
+                  <p className="rounded-lg border border-dashed border-line p-3 text-center text-xs text-muted">No individual kicks are recorded. Add kicks below; completed shootout totals are derived from these results.</p>
+                )}
+                <div className="grid gap-2 rounded-xl border border-line/70 bg-surface/40 p-3">
+                  <p className="text-xs font-semibold text-fg">Add a corrected kick</p>
+                  <div className="grid gap-2 sm:grid-cols-3">
+                    <label className="grid gap-1 text-xs">Kicking team
+                      <select className={fieldClass("accent")} value={newKickTeamId} onChange={(event) => { setNewKickTeamId(event.target.value); setNewKickPlayerId(""); }}>
+                        <option value={home.id}>{home.name}</option>
+                        <option value={away.id}>{away.name}</option>
+                      </select>
+                    </label>
+                    <label className="grid gap-1 text-xs">Player
+                      <select className={fieldClass("accent")} value={newKickPlayerId} onChange={(event) => setNewKickPlayerId(event.target.value)}>
+                        <option value="">Select player</option>
+                        {eligibleNewKickPlayers.map((player) => <option key={player.id} value={player.id}>{player.name}</option>)}
+                      </select>
+                    </label>
+                    <label className="grid gap-1 text-xs">Result
+                      <select className={fieldClass("accent")} value={newKickResult} onChange={(event) => setNewKickResult(event.target.value as "scored" | "missed" | "saved")}>
+                        <option value="scored">Scored</option>
+                        <option value="missed">Missed</option>
+                        <option value="saved">Saved</option>
+                      </select>
+                    </label>
+                  </div>
+                  <Button type="button" variant="surface" onClick={addShootoutKick} disabled={!newKickPlayerId || !eligibleNewKickPlayers.some((player) => player.id === newKickPlayerId)}>
+                    Add corrected kick
+                  </Button>
+                </div>
               </>
             ) : <p className="text-xs text-muted">No penalty shootout will be recorded. If the corrected knockout score is tied and the season requires a shootout, validation will reject the correction.</p>}
           </section>

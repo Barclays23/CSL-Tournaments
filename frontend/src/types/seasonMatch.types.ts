@@ -186,6 +186,18 @@ export interface SeasonMatchCorrectionCardWrite {
   minute?: number | null;
   addedMinutes?: number;
 }
+export interface SeasonMatchCorrectionShootoutWrite {
+  status: "pending" | "completed";
+  homeTeamScore?: number;
+  awayTeamScore?: number;
+  kicks: Array<{
+    _id?: string;
+    sequence?: number;
+    seasonTeamRef: string;
+    playerRef: string;
+    result: "scored" | "missed" | "saved";
+  }>;
+}
 export interface SeasonMatchCorrectionWrite {
   reason: string;
   goals: Array<{
@@ -197,7 +209,7 @@ export interface SeasonMatchCorrectionWrite {
     addedMinutes?: number;
   }>;
   cards?: SeasonMatchCorrectionCardWrite[];
-  penaltyShootout: SeasonMatch["penaltyShootout"];
+  penaltyShootout: SeasonMatchCorrectionShootoutWrite | null;
 }
 
 export type MatchAuditAction =
@@ -267,12 +279,22 @@ export interface CardEventAuditValue {
   addedMinutes: number;
   createdAt: string | null;
 }
+export interface ShootoutKickEventAuditValue {
+  eventId: string;
+  sequence: number;
+  seasonTeamRef: string;
+  playerRef: string;
+  result: "scored" | "missed" | "saved";
+  createdAt: string | null;
+  updatedAt: string | null;
+}
 export type MatchEventAuditValue =
   | ({ eventType: "goal" } & GoalEventAuditValue)
-  | ({ eventType: "card" } & CardEventAuditValue);
+  | ({ eventType: "card" } & CardEventAuditValue)
+  | ({ eventType: "shootout_kick" } & ShootoutKickEventAuditValue);
 export interface MatchEventAuditHistoryEntry {
   eventId: string;
-  eventType: "goal" | "card";
+  eventType: "goal" | "card" | "shootout_kick";
   operation: "created" | "updated" | "deleted";
   actor: string;
   timestamp: string;
@@ -454,9 +476,13 @@ export interface SeasonMatch {
     homeTeamScore: number;
     awayTeamScore: number;
     kicks: Array<{
+      _id: string;
+      sequence: number;
       seasonTeamRef: string;
-      playerRef: string | null;
+      playerRef: string;
       result: "scored" | "missed" | "saved";
+      createdAt: string;
+      updatedAt: string;
     }>;
   } | null;
   winnerSeasonTeamRef: SeasonMatchTeamRef | null;
@@ -540,8 +566,13 @@ export interface MatchEventTimingWrite {
   minute?: number | null;
   addedMinutes?: number | null;
 }
-export interface MatchShootoutWrite {
-  homeTeamScore: number;
-  awayTeamScore: number;
-  kicks: NonNullable<SeasonMatch["penaltyShootout"]>["kicks"];
+export interface SeasonShootoutKickWrite {
+  seasonTeamRef: string;
+  playerRef: string;
+  result: "scored" | "missed" | "saved";
+  reason?: string;
 }
+
+export type SeasonShootoutKickUpdateWrite = Partial<Omit<SeasonShootoutKickWrite, "reason">> & {
+  reason: string;
+};

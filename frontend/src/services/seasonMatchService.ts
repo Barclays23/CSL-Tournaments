@@ -343,10 +343,28 @@ export function updateSeasonTieBreakingRules(
     : api.patch<ApiResponse<SeasonMatch>>(`/seasons/${seasonId}/matches/${matchId}/tie-breaking-rules`, { tieBreakingRules, ...(reason ? { reason } : {}) }).then((response) => response.data));
 }
 
-export function updateSeasonMatchShootout(seasonId: string, matchId: string, value: import("@/types/seasonMatch.types").MatchShootoutWrite) {
+export type SeasonShootoutKickWrite = import("@/types/seasonMatch.types").SeasonShootoutKickWrite;
+export type SeasonShootoutKickUpdateWrite = import("@/types/seasonMatch.types").SeasonShootoutKickUpdateWrite;
+
+export function addSeasonMatchShootoutKick(seasonId: string, matchId: string, value: SeasonShootoutKickWrite) {
   return run(() => USE_MOCK_API
-    ? seasonPreviewRepository.updateSeasonMatchShootout(seasonId, matchId, value)
-    : api.patch<ApiResponse<SeasonMatch>>(`/seasons/${seasonId}/matches/${matchId}/shootout`, value).then((response) => response.data));
+    ? seasonPreviewRepository.addSeasonMatchShootoutKick(seasonId, matchId, value)
+    : api.post<ApiResponse<SeasonMatch>>(`/seasons/${seasonId}/matches/${matchId}/shootout/kicks`, value).then((response) => response.data));
+}
+
+export function updateSeasonMatchShootoutKick(seasonId: string, matchId: string, kickId: string, value: SeasonShootoutKickUpdateWrite) {
+  return run(() => USE_MOCK_API
+    ? seasonPreviewRepository.updateSeasonMatchShootoutKick(seasonId, matchId, kickId, value)
+    : api.patch<ApiResponse<SeasonMatch>>(`/seasons/${seasonId}/matches/${matchId}/shootout/kicks/${kickId}`, value).then((response) => response.data));
+}
+
+export function deleteSeasonMatchShootoutKick(seasonId: string, matchId: string, kickId: string, reason: string) {
+  return run(() => USE_MOCK_API
+    ? seasonPreviewRepository.deleteSeasonMatchShootoutKick(seasonId, matchId, kickId, reason)
+    : api.delete<ApiResponse<SeasonMatch>>(
+        `/seasons/${seasonId}/matches/${matchId}/shootout/kicks/${kickId}`,
+        { data: { reason } },
+      ).then((response) => response.data));
 }
 
 
