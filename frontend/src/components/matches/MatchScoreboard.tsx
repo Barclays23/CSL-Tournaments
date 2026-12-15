@@ -814,7 +814,6 @@ export function MatchScoreboard(props: MatchScoreboardProps) {
               match={match}
               home={home}
               away={away}
-              winnerId={winnerId}
               canManageShootout={canManageShootout}
               canReopenShootout={canReopenShootout}
               onReopenShootout={onReopenShootout}

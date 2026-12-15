@@ -2,7 +2,10 @@ import { Avatar } from "@/components/ui/Avatar";
 import { TONES } from "@/components/ui/Tones";
 import type { SeasonMatch } from "@/types/seasonMatch.types";
 import type { MatchTeamDetails } from "@/utils/matchDetails";
-import { groupPenaltyShootoutKicks } from "@/utils/penaltyShootout";
+import {
+  getPenaltyShootoutWinnerTeamId,
+  groupPenaltyShootoutKicks,
+} from "@/utils/penaltyShootout";
 import type { IconType } from "react-icons";
 import { MdBackHand, MdClose, MdSportsSoccer } from "react-icons/md";
 
@@ -307,7 +310,6 @@ interface PenaltyShootoutSectionProps {
   match: SeasonMatch;
   home: MatchTeamDetails;
   away: MatchTeamDetails;
-  winnerId: string | null;
   canManageShootout: boolean;
   canReopenShootout: boolean;
   onReopenShootout: () => void;
@@ -322,7 +324,6 @@ export function PenaltyShootoutSection({
   match,
   home,
   away,
-  winnerId,
   canManageShootout,
   canReopenShootout,
   onReopenShootout,
@@ -340,6 +341,20 @@ export function PenaltyShootoutSection({
   );
   const homeKicks = [...shootoutKicksByTeam.home].sort((x, y) => x.sequence - y.sequence);
   const awayKicks = [...shootoutKicksByTeam.away].sort((x, y) => x.sequence - y.sequence);
+  const shootoutWinnerId = getPenaltyShootoutWinnerTeamId(
+    match.penaltyShootout,
+    home.id,
+    away.id,
+  );
+  const finalWinnerLabel = shootoutWinnerId === home.id
+    ? home.name
+    : shootoutWinnerId === away.id
+      ? away.name
+      : match.penaltyShootout?.homeTeamScore === match.penaltyShootout?.awayTeamScore
+        ? match.tossDecision
+          ? "Tied · winner decided by Toss"
+          : "Tied · awaiting Toss"
+        : "Winner unavailable";
   let runningHome = 0;
   let runningAway = 0;
   const shootoutItems: ShootoutItem[] = [
@@ -410,7 +425,7 @@ export function PenaltyShootoutSection({
                 </div>
 
                 {match.penaltyShootout?.status === "completed" ? (
-                  <p className="mb-3 text-xs font-semibold text-fg">Final penalty score · Winner: {winnerId === home.id ? home.name : winnerId === away.id ? away.name : "Winner unavailable"}</p>
+                  <p className="mb-3 text-xs font-semibold text-fg">Final penalty score · Winner: {finalWinnerLabel}</p>
                 ) : null}
 
                 {/* Summary: numbered result dots + penalty score */}

@@ -1,5 +1,6 @@
 import type { SeasonMatch } from "@/types/seasonMatch.types";
 import { getMatchPhaseLabel, getMatchPauseDetails, getMatchStoppedMinuteLabel } from "../../utils/matchTiming.js";
+import { getPenaltyShootoutWinnerTeamId } from "../../utils/penaltyShootout.js";
 
 function referenceId(value: unknown): string | null {
   if (typeof value === "string") return value;
@@ -294,16 +295,38 @@ export function getMatchStatusNoticeData(
     };
   }
 
-  // A live resumed match or a live replay is simply in progress; the running
-  // clock and current phase already communicate that. Do not show a stale
-  // resolution notice for those states.
-  if (match.status === "completed" && match.penaltyShootout && shootoutWinnerName) {
+  // A completed shootout already has a decisive result, even though the Match
+  // itself remains Live until the administrator presses Complete Match.
+  const homeId = referenceId(match.homeSeasonTeamRef) ?? "";
+  const awayId = referenceId(match.awaySeasonTeamRef) ?? "";
+  const shootoutWinnerId = getPenaltyShootoutWinnerTeamId(
+    match.penaltyShootout,
+    homeId,
+    awayId,
+  );
+  const shootoutWinnerRef = shootoutWinnerId
+    ? [match.homeSeasonTeamRef, match.awaySeasonTeamRef]
+      .find((team) => referenceId(team) === shootoutWinnerId)
+    : null;
+  const scoreWinnerName = shootoutWinnerRef ? teamName(shootoutWinnerRef) : null;
+  const shootoutIsTied = match.penaltyShootout?.status === "completed"
+    && match.penaltyShootout.homeTeamScore === match.penaltyShootout.awayTeamScore;
+  const resolvedShootoutWinnerName = scoreWinnerName
+    ?? (shootoutIsTied ? null : shootoutWinnerName);
+  const canShowShootoutResult = match.status === "completed"
+    || (match.status === "live" && match.phase === "penalty_shootout_completed");
+
+  if (
+    match.penaltyShootout?.status === "completed"
+    && canShowShootoutResult
+    && resolvedShootoutWinnerName
+  ) {
     return {
       title: "Penalty Shoot-out",
-      message: `${shootoutWinnerName} win on penalties.`,
+      message: `${resolvedShootoutWinnerName} win on penalties.`,
       reason: null,
       kind: "shootout",
-      winner: shootoutWinnerName,
+      winner: resolvedShootoutWinnerName,
     };
   }
 
