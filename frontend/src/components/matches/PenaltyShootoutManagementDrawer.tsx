@@ -85,6 +85,39 @@ export function PenaltyShootoutManagementDrawer({
     editingKickId,
     sequence,
   });
+  const editingKick = editing ? kickOrder.find((kick) => kick.id === editingKickId) : undefined;
+  const hasOrderChange = Boolean(
+    editingKick && (editingKick.sequence !== sequence || editingKick.seasonTeamId !== teamId),
+  );
+  const orderPreview = (() => {
+    if (!editingKick || !editingKickId || !hasOrderChange || orderError) return null;
+    const ordered = [...kickOrder].sort((a, b) => a.sequence - b.sequence);
+    const remaining = ordered.filter((kick) => kick.id !== editingKickId);
+    const selectedTeamKicks = remaining.filter((kick) => kick.seasonTeamId === teamId);
+    const otherTeamId = teamId === home.id ? away.id : home.id;
+    const otherTeamKicks = remaining.filter((kick) => kick.seasonTeamId === otherTeamId);
+    selectedTeamKicks.splice(Math.ceil(sequence / 2) - 1, 0, {
+      ...editingKick,
+      seasonTeamId: teamId,
+      sequence,
+    });
+    return Array.from({ length: ordered.length }, (_, index) => {
+      const overallNumber = index + 1;
+      const matchingParity = overallNumber % 2 === sequence % 2;
+      const teamKicks = matchingParity ? selectedTeamKicks : otherTeamKicks;
+      const kick = teamKicks[Math.floor(index / 2)];
+      return kick ? { ...kick, sequence: overallNumber } : null;
+    }).filter((kick): kick is ShootoutKickOrderItem => kick !== null);
+  })();
+  const editedPreviewIndex = orderPreview?.findIndex((kick) => kick.id === editingKickId) ?? -1;
+  const editedTeamKickNumber = orderPreview && editedPreviewIndex >= 0
+    ? orderPreview.slice(0, editedPreviewIndex + 1).filter((kick) => kick.seasonTeamId === teamId).length
+    : null;
+  const ordinalLabel = (value: number) => {
+    const lastTwo = value % 100;
+    const suffix = lastTwo >= 11 && lastTwo <= 13 ? "th" : value % 10 === 1 ? "st" : value % 10 === 2 ? "nd" : value % 10 === 3 ? "rd" : "th";
+    return `${value}${suffix}`;
+  };
   const canSave = !validationError && !orderError && !saving && !playersLoading;
 
   return (
@@ -182,7 +215,7 @@ export function PenaltyShootoutManagementDrawer({
         {editing ? (
           <section className={`grid gap-3 rounded-2xl border p-3 backdrop-blur-xl ${TONES.gold.section} ${TONES.gold.labels}`}>
             <label className="grid gap-1 text-sm">
-              Kick number
+              Overall Kick Number
               <input
                 type="number"
                 className={fieldClass("gold")}
@@ -192,8 +225,34 @@ export function PenaltyShootoutManagementDrawer({
                 value={Number.isSafeInteger(sequence) ? sequence : ""}
                 onChange={(event) => onSequenceChange(event.target.value === "" ? Number.NaN : event.target.valueAsNumber)}
               />
-              <span className="text-xs text-muted">Changing this number reassigns both teams' kicks to alternating odd/even positions while preserving each team's internal order.</span>
+              <span className="text-xs text-muted">This is the chronological position across both teams, not the selected team's own attempt count. The selected team takes positions with the same odd/even parity as this number; the other team fills the remaining positions. Each team's kick order is preserved.</span>
             </label>
+            {orderPreview && editedTeamKickNumber !== null ? (
+              <div className="rounded-xl border border-line/70 bg-surface/50 p-3">
+                <div className="mb-2">
+                  <p className="text-xs font-semibold text-fg">Preview of the corrected order</p>
+                  <p className="mt-1 text-xs text-muted">
+                    This becomes {selectedTeam.name}'s {ordinalLabel(editedTeamKickNumber)} kick in the team's order.
+                  </p>
+                </div>
+                <ol className="grid grid-cols-1 gap-1 @sm:grid-cols-2">
+                  {orderPreview.map((kick) => {
+                    const kickTeam = kick.seasonTeamId === home.id ? home : away;
+                    const isEditedKick = kick.id === editingKickId;
+                    return (
+                      <li
+                        key={kick.id}
+                        className={`flex min-w-0 items-center gap-2 rounded-lg border px-2 py-1.5 text-xs ${isEditedKick ? "border-accent/50 bg-accent/10 text-fg" : "border-line/60 bg-surface/40 text-muted"}`}
+                      >
+                        <span className="shrink-0 font-semibold tabular">#{kick.sequence}</span>
+                        <span className="min-w-0 flex-1 truncate">{kickTeam.name}</span>
+                        {isEditedKick ? <span className="shrink-0 text-[10px] font-semibold text-accent">Edited</span> : null}
+                      </li>
+                    );
+                  })}
+                </ol>
+              </div>
+            ) : null}
             <label className="grid gap-1 text-sm">
               Correction reason
               <textarea

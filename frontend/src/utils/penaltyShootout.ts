@@ -67,7 +67,7 @@ export function getShootoutKickOrderError(input: {
     const editedKick = ordered[currentIndex];
     if (!editedKick) return "The selected penalty kick could not be found. Refresh and try again.";
 
-    if (input.sequence !== currentIndex + 1) {
+    if (input.sequence !== currentIndex + 1 || editedKick.seasonTeamId !== input.teamId) {
       const remaining = ordered.filter((kick) => kick.id !== input.editingKickId);
       const selectedTeamKicks = remaining.filter((kick) => kick.seasonTeamId === input.teamId);
       const otherTeamId = input.teamId === input.homeTeamId ? input.awayTeamId : input.homeTeamId;
@@ -122,6 +122,32 @@ export function getShootoutKickOrderError(input: {
     }
   }
   return null;
+}
+
+export function getShootoutKickDeleteError(input: {
+  kicks: readonly ShootoutKickOrderItem[];
+  kickId: string;
+  homeTeamId: string;
+  awayTeamId: string;
+  homeTeamName?: string;
+  awayTeamName?: string;
+}): string | null {
+  const ordered = [...input.kicks].sort((a, b) => a.sequence - b.sequence);
+  if (!ordered.some((kick) => kick.id === input.kickId)) {
+    return "The selected penalty kick could not be found. Refresh and try again.";
+  }
+
+  const remaining = ordered.filter((kick) => kick.id !== input.kickId);
+  const homeCount = remaining.filter((kick) => kick.seasonTeamId === input.homeTeamId).length;
+  const awayCount = remaining.filter((kick) => kick.seasonTeamId === input.awayTeamId).length;
+  if (homeCount + awayCount !== remaining.length) {
+    return "The recorded kick list contains a team that does not belong to this match. Refresh the match before deleting a kick.";
+  }
+  if (Math.abs(homeCount - awayCount) <= 1) return null;
+
+  const homeName = input.homeTeamName ?? "the home team";
+  const awayName = input.awayTeamName ?? "the away team";
+  return `Cannot delete this kick and keep a valid alternating order. After deletion, ${homeName} would have ${homeCount} kick${homeCount === 1 ? "" : "s"} and ${awayName} would have ${awayCount} kick${awayCount === 1 ? "" : "s"}. The counts must be equal or differ by one. Correct a kick's team/number first, or delete a kick from the team with the extra recorded attempt.`;
 }
 
 export function getShootoutKickFormError(
