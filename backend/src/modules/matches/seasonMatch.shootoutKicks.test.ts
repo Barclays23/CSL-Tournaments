@@ -199,7 +199,7 @@ test("reordering a kick shifts the intervening kicks and recalculates its sequen
   assert.deepEqual(response.penaltyShootout?.kicks.map((item) => item._id), [ids[0], ids[1], ids[4], ids[2], ids[3]]);
   assert.deepEqual(response.penaltyShootout?.kicks.map((item) => item.sequence), [1, 2, 3, 4, 5]);
   assert.deepEqual(response.penaltyShootout?.kicks.map((item) => String(item.seasonTeamRef)), [homeId, awayId, homeId, awayId, homeId]);
-  const audit = h.document().eventAuditHistory?.at(-1);
+  const audit = h.document().eventAuditHistory?.find((entry) => entry.eventId.toString() === ids[4]);
   assert.equal(audit?.previousValue?.eventType, "shootout_kick");
   assert.equal(audit?.newValue?.eventType, "shootout_kick");
   if (audit?.previousValue?.eventType === "shootout_kick" && audit.newValue?.eventType === "shootout_kick") {
