@@ -2134,13 +2134,13 @@ test("mock individual shootout kick APIs keep backend parity for add, edit, dele
     result: "scored",
   });
   const second = await seasonPreviewRepository.addSeasonMatchShootoutKick(seeded.seasonId, seeded.match._id, {
-    seasonTeamRef: homeLot.seasonTeamRef,
-    playerRef: homeLot.playerRef,
+    seasonTeamRef: awayLot.seasonTeamRef,
+    playerRef: awayLot.playerRef,
     result: "missed",
   });
   const third = await seasonPreviewRepository.addSeasonMatchShootoutKick(seeded.seasonId, seeded.match._id, {
-    seasonTeamRef: awayLot.seasonTeamRef,
-    playerRef: awayLot.playerRef,
+    seasonTeamRef: homeLot.seasonTeamRef,
+    playerRef: homeLot.playerRef,
     result: "saved",
   });
 
@@ -2156,8 +2156,8 @@ test("mock individual shootout kick APIs keep backend parity for add, edit, dele
     result: "scored",
     reason: "Referee confirmed the kick crossed the line",
   });
-  assert.equal(updated.data.penaltyShootout?.homeTeamScore, 2);
-  assert.equal(updated.data.penaltyShootout?.awayTeamScore, 0);
+  assert.equal(updated.data.penaltyShootout?.homeTeamScore, 1);
+  assert.equal(updated.data.penaltyShootout?.awayTeamScore, 1);
   assert.equal(updated.data.penaltyShootout?.kicks[1]?._id, secondKickId);
   assert.equal(updated.data.penaltyShootout?.kicks[1]?.sequence, 2);
 
@@ -2167,8 +2167,8 @@ test("mock individual shootout kick APIs keep backend parity for add, edit, dele
     first.data.penaltyShootout!.kicks[0]!._id,
     "Kick was entered for the wrong attempt",
   );
-  assert.equal(deleted.data.penaltyShootout?.homeTeamScore, 1);
-  assert.equal(deleted.data.penaltyShootout?.awayTeamScore, 0);
+  assert.equal(deleted.data.penaltyShootout?.homeTeamScore, 0);
+  assert.equal(deleted.data.penaltyShootout?.awayTeamScore, 1);
   assert.deepEqual(deleted.data.penaltyShootout?.kicks.map((kick) => kick.sequence), [2, 3]);
   assert.equal(deleted.data.goals.length, 0);
   assert.deepEqual(
