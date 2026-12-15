@@ -151,7 +151,7 @@ export class SeasonMatchController {
   reopenPenaltyShootout = async (req: Request, res: Response, next: NextFunction) => {
     try {
       const input = reopenOfficialResultSchema.parse(req.body);
-      res.status(200).json(ApiResponse.success("Penalty Shootout reopened", await this.service.reopenPenaltyShootout(this.matchId(req), input, this.actor(req))));
+      res.status(200).json(ApiResponse.success("Penalty Shootout Reopened", await this.service.reopenPenaltyShootout(this.matchId(req), input, this.actor(req))));
     } catch (error) { next(error); }
   };
   deleteShootoutKick = async (req: Request, res: Response, next: NextFunction) => {

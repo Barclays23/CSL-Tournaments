@@ -1473,7 +1473,7 @@ export class SeasonMatchRepository {
               { _id: team._id, seasonRef: existing.seasonRef, status: "eliminated" },
               { $set: { status: last.fromStatus }, $push: { participationHistory: {
                 fromStatus: "eliminated", toStatus: last.fromStatus,
-                reason: "Penalty Shootout reopened: " + (auditEntry.reason ?? "correction"),
+                reason: "Penalty Shootout Reopened: " + (auditEntry.reason ?? "correction"),
                 changedAt: auditEntry.timestamp,
               } } },
               { session, runValidators: true },

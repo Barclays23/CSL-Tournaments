@@ -159,7 +159,7 @@ export function MatchAuditHistory({ match }: { match: SeasonMatch }) {
               return (
                 <li key={`${entry.timestamp}:${index}`} className={`rounded-xl border p-3 text-sm backdrop-blur-md ${TONES.gold.cardOff}`}>
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <strong className={TONES.gold.text}>Penalty Shootout reopened</strong>
+                    <strong className={TONES.gold.text}>Penalty Shootout Reopened</strong>
                     <span className="text-xs text-muted">{formatDate(entry.timestamp)}</span>
                   </div>
                   <p className="mt-1 text-xs text-muted">

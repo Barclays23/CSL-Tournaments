@@ -3329,7 +3329,7 @@ export const seasonPreviewRepository = {
       restoreLoser.team.participationHistory.push({
         fromStatus: "eliminated",
         toStatus: restoreLoser.status,
-        reason: "Penalty Shootout reopened: " + reason,
+        reason: "Penalty Shootout Reopened: " + reason,
         changedAt: timestamp,
       });
       restoreLoser.team.status = restoreLoser.status;
@@ -3343,7 +3343,7 @@ export const seasonPreviewRepository = {
     appendMockStatusHistory(match, "completed", "live", reason, timestamp);
     match.updatedAt = timestamp;
     commitSeasonDb(db);
-    return ok("Penalty Shootout reopened", populatedSeasonMatch(db, match));
+    return ok("Penalty Shootout Reopened", populatedSeasonMatch(db, match));
   },
 
   async updateSeasonMatchStatus(

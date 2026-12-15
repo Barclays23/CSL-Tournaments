@@ -703,7 +703,7 @@ export function SeasonMatchDetailsPage(props: {
     try {
       const response = await reopenSeasonMatchShootout(seasonId, matchId, reason);
       matchQuery.setData((current) => current ? { ...current, data: response.data } : current);
-      toast.success("Penalty Shootout reopened");
+      toast.success("Penalty Shootout Reopened");
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Unable to reopen Penalty Shootout");
     } finally {

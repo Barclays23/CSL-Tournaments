@@ -424,10 +424,6 @@ export function PenaltyShootoutSection({
                   ) : null}
                 </div>
 
-                {match.penaltyShootout?.status === "completed" ? (
-                  <p className="mb-3 text-xs font-semibold text-fg">Final penalty score · Winner: {finalWinnerLabel}</p>
-                ) : null}
-
                 {/* Summary: numbered result dots + penalty score */}
                 <ShootoutSummary
                   home={home}
