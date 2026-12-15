@@ -49,8 +49,7 @@ export function getTossDecisionEligibility(
   const shootoutHasStarted = Boolean(match.penaltyShootout)
     || match.phase === "penalty_shootout"
     || match.phase === "penalty_shootout_completed";
-  const shootoutDecisionConfigured = match.tieBreakingRules.penaltyShootout.isAllowed;
-  if ((shootoutHasStarted || shootoutDecisionConfigured) && score.homeScore !== score.awayScore) {
+  if (shootoutHasStarted && score.homeScore !== score.awayScore) {
     return unavailable(
       "The on-field score or two-leg aggregate must remain tied before using Toss after a Penalty Shootout.",
     );

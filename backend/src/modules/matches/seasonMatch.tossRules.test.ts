@@ -199,15 +199,14 @@ test("Toss after a shootout is blocked when the on-field score is unequal, inclu
   assert.equal(unequalCommittee.eligible, false);
   assert.match(unequalCommittee.reason ?? "", /on-field score or two-leg aggregate must remain tied/i);
 
-  const configuredShootoutOnly = getTossDecisionEligibility({
+  const committeeBeforeShootout = getTossDecisionEligibility({
     ...completedShootout,
     status: "abandoned",
     phase: "regular_full_time",
     penaltyShootout: null,
     resolution: { decision: "pending" } as never,
   }, { homeScore: 2, awayScore: 1 });
-  assert.equal(configuredShootoutOnly.eligible, false);
-  assert.match(configuredShootoutOnly.reason ?? "", /on-field score or two-leg aggregate must remain tied/i);
+  assert.deepEqual(committeeBeforeShootout, { eligible: true, reason: null });
 });
 
 test("Toss is rejected for a completed shootout and for group matches", () => {

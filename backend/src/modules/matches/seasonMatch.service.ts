@@ -749,11 +749,11 @@ export class SeasonMatchService implements ISeasonMatchService {
     const shootoutHasStarted = Boolean(match.penaltyShootout)
       || match.phase === "penalty_shootout"
       || match.phase === "penalty_shootout_completed";
-    if (shootoutHasStarted || match.tieBreakingRules.penaltyShootout.isAllowed) {
+    if (shootoutHasStarted) {
       this.assertShootoutOnFieldScoreIsTied(
         tossScore,
         Boolean(match.tieRef && match.legNumber === 2),
-        "use Toss while Penalty Shootout is enabled or recorded",
+        "use Toss after a Penalty Shootout has started",
       );
     }
     const tossEligibility = getTossDecisionEligibility(match, tossScore);
