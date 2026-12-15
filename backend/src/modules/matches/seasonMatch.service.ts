@@ -1312,7 +1312,6 @@ export class SeasonMatchService implements ISeasonMatchService {
     this.assertShootoutKickManagementAllowed(match);
     const actorRef = this.requireEventActor(actor);
     const currentKicks = this.orderedShootoutKicks(match);
-    if (currentKicks.length >= 30) throw new AppError("A penalty shootout cannot contain more than 30 recorded kicks.", 422, "SHOOTOUT_KICK_LIMIT_REACHED");
     const sequence = currentKicks.length ? currentKicks[currentKicks.length - 1]!.sequence + 1 : 1;
     const kick = await this.buildShootoutKick(match, sequence, input);
     const shootout = this.createPendingShootout(match, [...currentKicks, kick]);

@@ -134,6 +134,16 @@ test("individual kick creation calculates the score from scored, missed and save
   ]);
 });
 
+test("sudden-death shootouts can record more than 30 kicks", async () => {
+  const h = makeHarness();
+  for (let index = 0; index < 31; index += 1) {
+    const teamId = index % 2 === 0 ? homeId : awayId;
+    const playerId = index % 2 === 0 ? homePlayer : awayPlayer;
+    await h.service.addShootoutKick(matchId, kick(teamId, playerId, index % 3 === 0 ? "scored" : "missed"), actorId);
+  }
+  assert.equal(h.document().penaltyShootout?.kicks.length, 31);
+});
+
 test("updating a kick preserves identity and sequence, recalculates scores and audits both values", async () => {
   const h = makeHarness();
   await h.service.addShootoutKick(matchId, kick(homeId, homePlayer, "scored"), actorId);

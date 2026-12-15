@@ -18,7 +18,8 @@
     "migrate:season-fixture-venues": "tsx src/scripts/migrateSeasonFixtureVenues.ts",
     "migrate:match-engine-fields": "tsx src/scripts/migrateMatchEngineFields.ts",
     "migrate:match-engine-fields:apply": "tsx src/scripts/migrateMatchEngineFields.ts --apply",
-    "test:integration": "node --import tsx --test src/modules/matches/seasonMatch.repository.mongo.integration.test.ts"
+    "test:integration": "node --import tsx --test src/modules/matches/seasonMatch.repository.mongo.integration.test.ts",
+    "test:frontend": "node --import tsx --test ../frontend/src/mocks/seasonFixtureRules.test.ts ../frontend/src/mocks/seasonFixtureRules.parity.test.ts ../frontend/src/mocks/auctionCompletionRules.test.ts ../frontend/src/utils/seasonTeamPermissions.test.ts ../frontend/src/mocks/matchLifecycleRules.test.ts ../frontend/src/mocks/matchOperations.test.ts ../frontend/src/mocks/seasonRepository.test.ts ../frontend/src/mocks/seasonMatchListing.test.ts ../frontend/src/mocks/matchResolutionEligibility.test.ts ../frontend/src/utils/officialScoreAdjustment.test.ts ../frontend/src/utils/matchInterruptionRules.test.ts ../frontend/src/utils/scoreboardPolling.test.ts ../frontend/src/utils/matchClockAlerts.test.ts ../frontend/src/components/matches/MatchStatusNotice.test.ts ../frontend/src/utils/penaltyShootout.test.ts"
   },
   "dependencies": {
     "bcryptjs": "^3.0.3",

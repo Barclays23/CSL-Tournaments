@@ -46,6 +46,8 @@ import {
   type Tone,
 } from "@/components/ui/Tones";
 
+const EMPTY_STAGE_FIXTURES: SeasonMatch[] = [];
+
 const STAGES: Array<{ value: SeasonMatchStage; label: string }> = [
   { value: "group", label: "Group Stage" },
   { value: "round_of_16", label: "Round of 16" },
@@ -204,8 +206,8 @@ function MediaThumb({
   className?: string;
   placeholder?: ReactNode;
 }) {
-  const [failed, setFailed] = useState(false);
-  useEffect(() => setFailed(false), [src]);
+  const [failedSrc, setFailedSrc] = useState<string | null>(null);
+  const failed = Boolean(src && failedSrc === src);
   const round = shape === "circle";
   return (
     <span
@@ -218,7 +220,7 @@ function MediaThumb({
           src={src}
           alt={name ? `${name} ${round ? "logo" : "photo"}` : ""}
           loading="lazy"
-          onError={() => setFailed(true)}
+          onError={() => setFailedSrc(src ?? null)}
           className={round ? "h-full w-full object-contain p-1" : "h-full w-full object-cover"}
         />
       ) : (
@@ -606,9 +608,10 @@ function RichPicker({
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
   const selected = options.find((option) => option.value === value);
+  const menuOpen = open && !disabled;
 
   useEffect(() => {
-    if (!open) return;
+    if (!menuOpen) return;
     const onDown = (event: MouseEvent) => {
       if (!rootRef.current?.contains(event.target as Node)) {
         setOpen(false);
@@ -624,11 +627,7 @@ function RichPicker({
       document.removeEventListener("mousedown", onDown);
       document.removeEventListener("keydown", onKey);
     };
-  }, [open, onBlur]);
-
-  useEffect(() => {
-    if (disabled) setOpen(false);
-  }, [disabled]);
+  }, [menuOpen, onBlur]);
 
   return (
     <div ref={rootRef} onClick={(event) => event.preventDefault()} className="grid min-w-0 gap-2">
@@ -636,7 +635,7 @@ function RichPicker({
         id={id}
         type="button"
         aria-haspopup="listbox"
-        aria-expanded={open}
+        aria-expanded={menuOpen}
         aria-invalid={invalid || undefined}
         disabled={disabled}
         onClick={() => setOpen((current) => !current)}
@@ -656,7 +655,7 @@ function RichPicker({
         />
       </button>
 
-      {open ? (
+      {menuOpen ? (
         <div
           role="listbox"
           className={`grid max-h-64 gap-1 overflow-y-auto rounded-2xl border bg-glass-strong p-1.5 shadow-glass backdrop-blur-xl ${t.divider}`}
@@ -754,20 +753,18 @@ function CalendarPanel({
     return { y: now.getFullYear(), m: now.getMonth() };
   });
 
-  useEffect(() => {
-    if (!selectedKey) return;
-    const [y, m] = selectedKey.split("-").map(Number);
-    setView((prev) => (prev.y === y && prev.m === m - 1 ? prev : { y, m: m - 1 }));
-  }, [selectedKey]);
+  const displayView = selectedKey
+    ? (() => { const [y, m] = selectedKey.split("-").map(Number); return { y, m: m - 1 }; })()
+    : view;
 
   const go = (months: number) => {
-    const next = new Date(view.y, view.m + months, 1);
+    const next = new Date(displayView.y, displayView.m + months, 1);
     setView({ y: next.getFullYear(), m: next.getMonth() });
   };
 
-  const lead = new Date(view.y, view.m, 1).getDay();
-  const rows = Math.ceil((lead + new Date(view.y, view.m + 1, 0).getDate()) / 7);
-  const cells = Array.from({ length: rows * 7 }, (_, i) => new Date(view.y, view.m, 1 - lead + i));
+  const lead = new Date(displayView.y, displayView.m, 1).getDay();
+  const rows = Math.ceil((lead + new Date(displayView.y, displayView.m + 1, 0).getDate()) / 7);
+  const cells = Array.from({ length: rows * 7 }, (_, i) => new Date(displayView.y, displayView.m, 1 - lead + i));
   const todayKey = dayKey(new Date());
 
   return (
@@ -884,28 +881,30 @@ function ClockPanel({
   const setPeriod = (pm: boolean) => onChange((h24 % 12) + (pm ? 12 : 0), mi);
   const armed = useRef(false); // true only after a fresh press on an AM/PM button
 
-  // Re-created on every render so it always sees the current step and time.
-  latest.current = {
-    read: (clientX, clientY) => {
-      const rect = svgRef.current?.getBoundingClientRect();
-      if (!rect) return;
-      const x = clientX - (rect.left + rect.width / 2);
-      const y = clientY - (rect.top + rect.height / 2);
-      let angle = (Math.atan2(x, -y) * 180) / Math.PI;
-      if (angle < 0) angle += 360;
-      if (phase === "hour") {
-        const pos = Math.round(angle / 30) % 12;
-        onChange(((pos === 0 ? 12 : pos) % 12) + (isPM ? 12 : 0), mi);
-      } else if (phase === "minute") {
-        onChange(h24, Math.round(angle / 6) % 60);
-      }
-    },
-    finish: () => {
-      if (!dragging.current) return;
-      dragging.current = false;
-      setPhase(phase === "hour" ? "minute" : "period");
-    },
-  };
+  // Keep the latest pointer handlers in a ref without reading or writing refs during render.
+  useEffect(() => {
+    latest.current = {
+      read: (clientX, clientY) => {
+        const rect = svgRef.current?.getBoundingClientRect();
+        if (!rect) return;
+        const x = clientX - (rect.left + rect.width / 2);
+        const y = clientY - (rect.top + rect.height / 2);
+        let angle = (Math.atan2(x, -y) * 180) / Math.PI;
+        if (angle < 0) angle += 360;
+        if (phase === "hour") {
+          const pos = Math.round(angle / 30) % 12;
+          onChange(((pos === 0 ? 12 : pos) % 12) + (isPM ? 12 : 0), mi);
+        } else if (phase === "minute") {
+          onChange(h24, Math.round(angle / 6) % 60);
+        }
+      },
+      finish: () => {
+        if (!dragging.current) return;
+        dragging.current = false;
+        setPhase(phase === "hour" ? "minute" : "period");
+      },
+    };
+  }, [h24, isPM, mi, onChange, phase, setPhase]);
 
   // Window-level listeners: the step always advances on release, wherever the pointer ends up.
   useEffect(() => {
@@ -1125,12 +1124,12 @@ function KickoffPicker({
 /** Wide venue photo shown under the venue picker. */
 function VenueBanner({ venue }: { venue: Venue }) {
   const src = venueBannerOf(venue);
-  const [failed, setFailed] = useState(false);
-  useEffect(() => setFailed(false), [src]);
+  const [failedSrc, setFailedSrc] = useState<string | null>(null);
+  const failed = Boolean(src && failedSrc === src);
   if (!src || failed) return null;
   return (
     <div className="relative h-36 overflow-hidden rounded-2xl border border-gold/40 shadow-glass">
-      <img src={src} alt={`${venue.name} photo`} loading="lazy" onError={() => setFailed(true)} className="h-full w-full object-cover" />
+      <img src={src} alt={`${venue.name} photo`} loading="lazy" onError={() => setFailedSrc(src)} className="h-full w-full object-cover" />
       <div aria-hidden="true" className="absolute inset-0 bg-linear-to-t from-black/70 via-black/10 to-transparent" />
       <div className="absolute inset-x-0 bottom-0 flex items-center gap-2 p-3 text-white">
         <MapPin className="h-4 w-4 shrink-0" aria-hidden="true" />
@@ -1245,8 +1244,10 @@ export function SeasonMatchForm({
   const matchNumberValue = useWatch({ control, name: "matchNumber" });
   const roundNumberValue = useWatch({ control, name: "roundNumber" });
   const durationValue = useWatch({ control, name: "matchDurationMinutes" });
-  const extraAllowed = Boolean(useWatch({ control, name: "extraTimeIsAllowed" }));
-  const penaltyAllowed = Boolean(useWatch({ control, name: "penaltyShootoutIsAllowed" }));
+  const extraTimeValue = useWatch({ control, name: "extraTimeIsAllowed" });
+  const penaltyShootoutValue = useWatch({ control, name: "penaltyShootoutIsAllowed" });
+  const extraAllowed = stage !== "group" && Boolean(extraTimeValue);
+  const penaltyAllowed = stage !== "group" && Boolean(penaltyShootoutValue);
   const notesValue = String(useWatch({ control, name: "notes" }) ?? "");
   const fixtureFormat = stage === "group"
     ? season?.fixtureFormats?.groupStage ?? (season?.homeAndAwayFixtures ? "two_leg" : "single_leg")
@@ -1256,23 +1257,12 @@ export function SeasonMatchForm({
 
   // Kick-off picker step: date → hour → minute → period → closed. Lives here so it survives picker re-renders.
   const [kickoffPhase, setKickoffPhase] = useState<KickoffPhase>(() => (match?.kickoffAt ? "closed" : "date"));
-  useEffect(() => {
-    if (!kickoffValue) setKickoffPhase("date");
-  }, [kickoffValue]);
-
   const stageFixturesQuery = useServiceQuery(
     () => getSeasonMatches(season!._id, { page: 1, limit: 60, stage: stage as SeasonMatchStage }),
     [season?._id, stage],
     Boolean(season?._id && stage && stage !== "group"),
   );
-  const stageFixtures = stageFixturesQuery.data?.data ?? [];
-
-  useEffect(() => {
-    if (stage === "group") {
-      setValue("extraTimeIsAllowed", false, { shouldValidate: true });
-      setValue("penaltyShootoutIsAllowed", false, { shouldValidate: true });
-    }
-  }, [stage, setValue]);
+  const stageFixtures = stageFixturesQuery.data?.data ?? EMPTY_STAGE_FIXTURES;
 
   const eligibleTeams = useMemo(
     () => seasonTeams.filter((team) => ["registered", "active"].includes(team.status)),
@@ -1309,7 +1299,7 @@ export function SeasonMatchForm({
     [selectableTeams, homeTeamRef],
   );
 
-  const venueOptions = useMemo<PickerOption[]>(() => {
+  const venueOptions: PickerOption[] = (() => {
     const list: PickerOption[] = venues
       .filter((venue) => venue.status === "active")
       .map((venue) => ({
@@ -1328,19 +1318,17 @@ export function SeasonMatchForm({
       });
     }
     return list;
-  }, [match?.venueRef, venueValue, venues]);
+  })();
   const selectedVenue = venues.find((venue) => venue._id === venueValue);
 
   /** Stages the Season allows (same rules as the original dropdown). */
-  const availableStages = useMemo(() => {
-    const knockout = season?.knockoutStages ?? ["round_of_16", "quarter_final", "semi_final", "final"];
-    return STAGES.filter((item) =>
-      item.value === "group" || item.value === "third_place"
-        ? item.value === "group" ||
-          ((season?.thirdPlaceMatchEnabled ?? true) && knockout.includes("semi_final"))
-        : knockout.includes(item.value) || item.value === stage,
-    );
-  }, [season?.knockoutStages, season?.thirdPlaceMatchEnabled, stage]);
+  const knockoutStages = season?.knockoutStages ?? ["round_of_16", "quarter_final", "semi_final", "final"];
+  const availableStages = STAGES.filter((item) =>
+    item.value === "group" || item.value === "third_place"
+      ? item.value === "group" ||
+        ((season?.thirdPlaceMatchEnabled ?? true) && knockoutStages.includes("semi_final"))
+      : knockoutStages.includes(item.value) || item.value === stage,
+  );
 
   const changeGroup = (nextGroup: string) => {
     const allowed = new Set(
@@ -1726,7 +1714,7 @@ export function SeasonMatchForm({
                   tone="gold"
                   value={field.value ?? ""}
                   onChange={field.onChange}
-                  phase={kickoffPhase}
+                  phase={kickoffValue ? kickoffPhase : "date"}
                   setPhase={setKickoffPhase}
                   disabled={fixtureLocked || match?.status === "postponed"}
                   invalid={Boolean(errors.kickoffAt)}

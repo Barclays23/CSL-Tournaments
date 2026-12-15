@@ -2155,6 +2155,26 @@ export const seasonPreviewRepository = {
         "MATCH_PHASE_INCOMPLETE",
       );
     }
+    if (match.phase === "penalty_shootout_completed") {
+      const participants = [match.homeSeasonTeamRef, match.awaySeasonTeamRef];
+      const configuredStages = [...(season.knockoutStages ?? ["round_of_16", "quarter_final", "semi_final", "final"])];
+      if (season.thirdPlaceMatchEnabled && configuredStages.includes("semi_final") && !configuredStages.includes("third_place" as never)) {
+        configuredStages.splice(configuredStages.indexOf("semi_final") + 1, 0, "third_place" as never);
+      }
+      const stageIndex = configuredStages.indexOf(match.stage as typeof configuredStages[number]);
+      const downstreamStages = stageIndex >= 0 ? configuredStages.slice(stageIndex + 1) : [];
+      const dependent = db.matches.some((fixture) =>
+        fixture._id !== match._id && downstreamStages.includes(fixture.stage as typeof downstreamStages[number])
+        && participants.some((teamId) => fixture.homeSeasonTeamRef === teamId || fixture.awaySeasonTeamRef === teamId),
+      );
+      if (dependent) fail(409, "The reopened shootout cannot be completed because a later configured knockout fixture already references one of its teams.", "SHOOTOUT_COMPLETION_AFFECTS_DOWNSTREAM_FIXTURES");
+      const teams = db.seasonTeams.filter((team) => team.seasonRef === seasonId && participants.includes(team._id));
+      if (teams.length !== 2 || teams.some((team) => team.status !== "registered" && team.status !== "active")) fail(409, "Both teams must remain eligible participants before the reopened shootout can be completed.", "SHOOTOUT_COMPLETION_PARTICIPATION_CONFLICT");
+      if (stage === "final" && db.awards.some((award) =>
+        ["champions", "runner_up"].includes(award.awardType)
+        && award.recipients.some((recipient) => participants.includes(recipient.seasonTeamRef)),
+      )) fail(409, "The Final cannot be re-completed while Champion or Runner-up awards are assigned to either finalist. Reassign those awards first.", "SHOOTOUT_COMPLETION_AWARD_CONFLICT");
+    }
     const previous = mockMatchAuditSnapshot(match);
     const timestamp = now();
     const resultMatch = {
@@ -3010,7 +3030,6 @@ export const seasonPreviewRepository = {
     assertMockShootoutKickManagementAllowed(match);
     const reason = mockAuditReason(input.reason);
     const currentKicks = orderedMockShootoutKicks(match);
-    if (currentKicks.length >= 30) fail(422, "A penalty shootout cannot contain more than 30 recorded kicks.", "SHOOTOUT_KICK_LIMIT_REACHED");
     const sequence = currentKicks.length ? currentKicks[currentKicks.length - 1]!.sequence + 1 : 1;
     const kick = buildMockShootoutKick(db, match, input, sequence);
     const shootout = createMockPendingShootout(match, [...currentKicks, kick]);
@@ -3131,23 +3150,36 @@ export const seasonPreviewRepository = {
     assertMockShootoutScore(match, pending, fail);
     const loserId = mockKnockoutLoser(match, match.winnerSeasonTeamRef);
     let restoreLoser: { team: MockSeasonTeam; status: "registered" | "active"; eliminationReason: string } | null = null;
-    if (loserId) {
-      const stageOrder: Record<string, number> = { round_of_16: 1, quarter_final: 2, semi_final: 3, third_place: 4, final: 5 };
-      const downstreamStages = Object.entries(stageOrder).filter(([, order]) => order > (stageOrder[match.stage] ?? 0)).map(([stage]) => stage);
-      const hasDependentFixture = db.matches.some((fixture) =>
-        fixture._id !== match._id && downstreamStages.includes(fixture.stage)
-        && (fixture.homeSeasonTeamRef === loserId || fixture.awaySeasonTeamRef === loserId),
-      );
-      if (hasDependentFixture) fail(409, "A later knockout fixture already references the team affected by this shootout. Remove or safely resolve the dependent fixture before reopening.", "SHOOTOUT_REOPEN_PROGRESSION_CONFLICT");
-      const team = db.seasonTeams.find((item) => item._id === loserId && item.seasonRef === seasonId);
-      if (!team) fail(409, "The knockout loser no longer belongs to this Season. The completed shootout cannot be safely reopened.", "SHOOTOUT_REOPEN_PROGRESSION_CONFLICT");
-      const last = team.participationHistory?.at(-1);
-      const eliminationReason = mockKnockoutEliminationReason(match);
-      if (team.status === "eliminated" && last?.toStatus === "eliminated" && last.reason === eliminationReason
-        && (last.fromStatus === "registered" || last.fromStatus === "active")) {
-        restoreLoser = { team, status: last.fromStatus, eliminationReason };
+    const participants = [match.homeSeasonTeamRef, match.awaySeasonTeamRef];
+    const configuredStages = [...(season.knockoutStages ?? ["round_of_16", "quarter_final", "semi_final", "final"])];
+    if (season.thirdPlaceMatchEnabled && configuredStages.includes("semi_final") && !configuredStages.includes("third_place" as never)) {
+      configuredStages.splice(configuredStages.indexOf("semi_final") + 1, 0, "third_place" as never);
+    }
+    const stageIndex = configuredStages.indexOf(match.stage as typeof configuredStages[number]);
+    const downstreamStages = stageIndex >= 0 ? configuredStages.slice(stageIndex + 1) : [];
+    const hasDependentFixture = db.matches.some((fixture) =>
+      fixture._id !== match._id && downstreamStages.includes(fixture.stage as typeof downstreamStages[number])
+      && participants.some((teamId) => fixture.homeSeasonTeamRef === teamId || fixture.awaySeasonTeamRef === teamId),
+    );
+    if (hasDependentFixture) fail(409, "A later configured knockout fixture already references one of this match's teams. Resolve the dependent fixture before reopening.", "SHOOTOUT_REOPEN_PROGRESSION_CONFLICT");
+    const participantTeams = db.seasonTeams.filter((team) => team.seasonRef === seasonId && participants.includes(team._id));
+    if (participantTeams.length !== 2) fail(409, "Both participating SeasonTeams must still belong to this Season.", "SHOOTOUT_REOPEN_PROGRESSION_CONFLICT");
+    if (match.stage === "final" && db.awards.some((award) =>
+      ["champions", "runner_up"].includes(award.awardType)
+      && award.recipients.some((recipient) => participants.includes(recipient.seasonTeamRef)),
+    )) fail(409, "The completed Final cannot be reopened while Champion or Runner-up awards are assigned to either finalist. Reassign those awards first.", "SHOOTOUT_REOPEN_AWARD_CONFLICT");
+    const eliminationReason = mockKnockoutEliminationReason(match);
+    for (const team of participantTeams) {
+      if (team._id === loserId) {
+        const last = team.participationHistory?.at(-1);
+        if (team.status === "eliminated" && last?.toStatus === "eliminated" && last.reason === eliminationReason
+          && (last.fromStatus === "registered" || last.fromStatus === "active")) {
+          restoreLoser = { team, status: last.fromStatus, eliminationReason };
+        } else if (team.status !== "registered" && team.status !== "active") {
+          fail(409, "The previously eliminated team has since changed participation state. The completed shootout cannot be safely reopened.", "SHOOTOUT_REOPEN_PROGRESSION_CONFLICT");
+        }
       } else if (team.status !== "registered" && team.status !== "active") {
-        fail(409, "The knockout loser has since changed participation state. The completed shootout cannot be safely reopened without changing that later decision.", "SHOOTOUT_REOPEN_PROGRESSION_CONFLICT");
+        fail(409, "The other participating team has since changed participation state. The completed shootout cannot be safely reopened.", "SHOOTOUT_REOPEN_PROGRESSION_CONFLICT");
       }
     }
     assertNoOtherLiveMatch(db, seasonId, match.homeSeasonTeamRef, match.awaySeasonTeamRef, matchId);
