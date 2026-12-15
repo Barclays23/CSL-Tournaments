@@ -666,6 +666,8 @@ test("a tied shootout can be completed after three kicks per team and unlocks To
   assert.equal(completed.penaltyShootout?.status, "completed");
   assert.equal(completed.penaltyShootout?.homeTeamScore, 0);
   assert.equal(completed.penaltyShootout?.awayTeamScore, 0);
+  assert.equal(completed.tossEligible, true);
+  assert.deepEqual(completed.resolutionEligibility.toss, { eligible: true, reason: null });
 
   const eligibility = await h.service.getResolutionEligibility(matchId);
   assert.deepEqual(eligibility.toss, { eligible: true, reason: null });

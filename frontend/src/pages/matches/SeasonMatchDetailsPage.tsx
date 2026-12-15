@@ -805,6 +805,9 @@ export function SeasonMatchDetailsPage(props: {
           season={selectedSeason}
           match={match}
           isAdmin={Boolean(canManageActiveSeason)}
+          canReopenShootout={canReopenShootout}
+          onReopenShootout={() => void reopenShootout()}
+          savingShootout={savingShootout}
           onMatchUpdated={updateMatchData}
           onCorrectCompletedResult={() => setCorrectionOpen(true)}
         />

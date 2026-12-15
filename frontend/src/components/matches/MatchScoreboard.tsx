@@ -19,6 +19,7 @@ import { STATUS_LABEL, STATUS_TONE } from "@/utils/matchDetails";
 import { MatchStatusNotice } from "@/components/matches/MatchStatusNotice";
 import { PenaltyShootoutSection } from "@/components/matches/PenaltyShootoutSection";
 import { getOfficialMatchDecisionSummary } from "@/utils/officialScoreAdjustment";
+import { getMatchSupplementaryScoreRows } from "@/utils/matchScoreSummary";
 import { getAdminMatchClockThresholdAlert, MatchClockThresholdTracker } from "@/utils/matchClockAlerts";
 
 /*
@@ -357,6 +358,11 @@ export function MatchScoreboard(props: MatchScoreboardProps) {
   const canManageEvents = canManageGoals || canManageCards;
   const timedEvents = events;
   const officialMatchDecision = getOfficialMatchDecisionSummary(match);
+  const supplementaryScoreRows = getMatchSupplementaryScoreRows(
+    match,
+    homeScore,
+    awayScore,
+  );
   /* ----- Live clock / phase ----- */
   const phaseKey = String(match.phase ?? "").toLowerCase();
   const isLive = match.status === "live";
@@ -663,6 +669,22 @@ export function MatchScoreboard(props: MatchScoreboardProps) {
 
             <TeamSide team={away} side="away" adminMode={adminMode} />
           </div>
+
+          {supplementaryScoreRows.length ? (
+            <div
+              className="mt-1 flex flex-col items-center gap-0.5 text-center text-[10px] text-muted @sm:text-xs"
+              aria-label="Additional match scores"
+            >
+              {supplementaryScoreRows.map((row) => (
+                <p key={row.kind} className="tabular-nums">
+                  <span className="font-semibold">{row.label}</span>{" "}
+                  <span className="font-display text-fg">
+                    {row.homeScore}–{row.awayScore}
+                  </span>
+                </p>
+              ))}
+            </div>
+          ) : null}
 
           {/* Match phase and clock stay directly below the score (no sound control here). */}
           <div className="mt-0.5 flex w-full flex-col items-center gap-1.5 text-center">
