@@ -117,8 +117,14 @@ test("knockout tied result requires a valid completed shootout and derives its w
   assert.equal(calculateMockCompletedWinner(match, season(), failure), home);
   assert.throws(() => calculateMockCompletedWinner({ ...match, penaltyShootout: null }, season(), failure),
     (error: unknown) => isMockError(error, 422, "SHOOTOUT_REQUIRED"));
-  assert.throws(() => calculateMockCompletedWinner({ ...match, penaltyShootout: { ...match.penaltyShootout, homeTeamScore: 3, awayTeamScore: 3 } }, season(), failure),
-    (error: unknown) => isMockError(error, 422, "SHOOTOUT_TIED"));
+  const tiedKicks = [
+    ...completedShootout.kicks.filter((kick) => kick.seasonTeamRef === home).slice(0, 3),
+    ...completedShootout.kicks.filter((kick) => kick.seasonTeamRef === away).slice(0, 3),
+  ].map((kick, index) => ({ ...kick, sequence: index + 1 }));
+  assert.throws(() => calculateMockCompletedWinner({
+    ...match,
+    penaltyShootout: { ...match.penaltyShootout, homeTeamScore: 3, awayTeamScore: 3, kicks: tiedKicks },
+  }, season(), failure), (error: unknown) => isMockError(error, 422, "SHOOTOUT_TIED"));
 });
 
 test("knockout result rejects an unnecessary shootout when normal-time score has a winner", () => {
