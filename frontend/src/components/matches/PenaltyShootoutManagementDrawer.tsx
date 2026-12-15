@@ -15,9 +15,9 @@ type Player = {
 };
 type KickResult = "scored" | "missed" | "saved";
 
-const RESULT_OPTIONS: Array<{ value: KickResult; label: string; hint: string; tone: "success" | "danger" | "info" }> = [
+const RESULT_OPTIONS: Array<{ value: KickResult; label: string; hint: string; tone: "success" | "gold" | "info" }> = [
   { value: "scored", label: "Scored", hint: "The kick resulted in a goal.", tone: "success" },
-  { value: "missed", label: "Missed", hint: "The kick did not reach the goal.", tone: "danger" },
+  { value: "missed", label: "Missed", hint: "The kick did not reach the goal.", tone: "gold" },
   { value: "saved", label: "Saved", hint: "The goalkeeper stopped the kick.", tone: "info" },
 ];
 
@@ -74,7 +74,7 @@ export function PenaltyShootoutManagementDrawer({
     >
       <form className="grid gap-5" onSubmit={(event) => { event.preventDefault(); if (canSave) onSubmit(); }}>
         <section className={`grid gap-3 rounded-2xl border p-3 backdrop-blur-xl ${TONES.success.section}`}>
-          <ToneHeader tone="success" icon={<ToneIcon d={ICONS.userss} />} title="Kicking team" />
+          <ToneHeader tone="success" icon={<ToneIcon d={ICONS.users} />} title="Kicking team" />
           <div className="grid grid-cols-2 gap-3">
             {[home, away].map((team) => {
               const selected = teamId === team.id;
