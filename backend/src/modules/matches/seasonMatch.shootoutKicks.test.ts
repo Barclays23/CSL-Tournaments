@@ -239,7 +239,7 @@ test("starting and finishing a Penalty Shootout require a tied on-field score", 
   );
 });
 
-test("completing a Match after a shootout is blocked if its on-field score is no longer tied", async () => {
+test("completing a Match is blocked when shootout is enabled or recorded but the on-field score is not tied", async () => {
   const createdAt = new Date("2026-12-15T08:20:00.000Z");
   const kicks = Array.from({ length: 6 }, (_, index) => ({
     _id: new Types.ObjectId(),
@@ -258,6 +258,20 @@ test("completing a Match after a shootout is blocked if its on-field score is no
 
   await assert.rejects(
     () => h.service.completeMatch(matchId, actorId),
+    (error: unknown) => error instanceof AppError && error.errorCode === "SHOOTOUT_ON_FIELD_SCORE_NOT_TIED",
+  );
+
+  const configuredOnly = makeHarness(createMatch({
+    phase: "regular_full_time",
+    goals: [{ scoringSeasonTeamRef: new Types.ObjectId(homeId) }] as never,
+    tieBreakingRules: {
+      extraTime: { isAllowed: false, durationMinutes: 10 },
+      penaltyShootout: { isAllowed: true },
+    },
+    penaltyShootout: null,
+  }));
+  await assert.rejects(
+    () => configuredOnly.service.completeMatch(matchId, actorId),
     (error: unknown) => error instanceof AppError && error.errorCode === "SHOOTOUT_ON_FIELD_SCORE_NOT_TIED",
   );
 });

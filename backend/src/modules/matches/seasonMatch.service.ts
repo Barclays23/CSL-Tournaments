@@ -590,11 +590,13 @@ export class SeasonMatchService implements ISeasonMatchService {
     const shootoutHasStarted = Boolean(match.penaltyShootout)
       || match.phase === "penalty_shootout"
       || match.phase === "penalty_shootout_completed";
-    if (shootoutHasStarted) {
+    const shootoutDecisionConfigured = match.stage !== "group"
+      && match.tieBreakingRules.penaltyShootout.isAllowed;
+    if (shootoutHasStarted || shootoutDecisionConfigured) {
       this.assertShootoutOnFieldScoreIsTied(
         decidingScore,
         Boolean(match.tieRef && match.legNumber === 2),
-        "complete the Match",
+        "complete the Match while Penalty Shootout is enabled or recorded",
       );
     }
     if (match.stage === "group") {
@@ -747,11 +749,11 @@ export class SeasonMatchService implements ISeasonMatchService {
     const shootoutHasStarted = Boolean(match.penaltyShootout)
       || match.phase === "penalty_shootout"
       || match.phase === "penalty_shootout_completed";
-    if (shootoutHasStarted) {
+    if (shootoutHasStarted || match.tieBreakingRules.penaltyShootout.isAllowed) {
       this.assertShootoutOnFieldScoreIsTied(
         tossScore,
         Boolean(match.tieRef && match.legNumber === 2),
-        "use Toss",
+        "use Toss while Penalty Shootout is enabled or recorded",
       );
     }
     const tossEligibility = getTossDecisionEligibility(match, tossScore);
