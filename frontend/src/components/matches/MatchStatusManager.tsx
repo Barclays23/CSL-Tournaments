@@ -384,7 +384,7 @@ export function MatchStatusManager({
           ? "start_penalty_shootout"
           : null
         : match.phase === "penalty_shootout"
-          ? canCompleteShootout
+          ? match.penaltyShootout?.status === "pending"
             ? "complete_penalty_shootout"
             : null
           : primaryPhaseAction;
@@ -1001,7 +1001,9 @@ export function MatchStatusManager({
                         size="sm"
                         variant="accent"
                         disabled={
-                          saving || (timedPhase && !canAdvanceTimedPhase)
+                          saving ||
+                          (phaseAction === "complete_penalty_shootout" && !canCompleteShootout) ||
+                          (timedPhase && !canAdvanceTimedPhase)
                         }
                         onClick={() => void runPhase(phaseAction)}
                       >
@@ -1013,7 +1015,7 @@ export function MatchStatusManager({
                   match.penaltyShootout?.status === "pending" &&
                   !canCompleteShootout ? (
                     <p className="rounded-lg border border-info/25 bg-info/5 px-3 py-2 text-xs text-muted" role="status">
-                      Finish Penalty Shootout becomes available after each team has taken at least 3 kicks.
+                      Finish Penalty Shootout is disabled until each team has recorded at least 3 kicks.
                       {" "}Home: {shootoutKickProgress.homeKickCount}/3 · Away: {shootoutKickProgress.awayKickCount}/3.
                     </p>
                   ) : null}
