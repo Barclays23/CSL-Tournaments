@@ -20,6 +20,7 @@ import type {
   SeasonMatchQuery,
   SeasonMatchWrite,
   SeasonMatchCreateWrite,
+  SeasonMatchCorrectionWrite,
 } from "@/types/seasonMatch.types";
 import { readSeasonDb, commitSeasonDb } from "./seasonStore.js";
 import {
@@ -3247,19 +3248,7 @@ export const seasonPreviewRepository = {
   async correctCompletedSeasonMatch(
     seasonId: string,
     matchId: string,
-    input: {
-      reason: string;
-      goals: Array<{
-        scoringSeasonTeamRef: string;
-        scorerPlayerRef?: string | null;
-        goalType: "normal" | "own_goal";
-        period?: MatchTimedPeriod | null;
-        minute?: number | null;
-        addedMinutes?: number | null;
-      }>;
-      cards?: Array<{ _id?: string; seasonTeamRef: string; playerRef: string; cardType: "yellow_card" | "red_card" | "second_yellow"; period?: MatchTimedPeriod | null; minute?: number | null; addedMinutes?: number }>;
-      penaltyShootout: MockSeasonMatch["penaltyShootout"];
-    },
+    input: SeasonMatchCorrectionWrite,
   ) {
     requireAdmin();
     const db = readSeasonDb();
