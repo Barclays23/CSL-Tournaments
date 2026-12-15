@@ -235,20 +235,32 @@ test("reordering cannot create consecutive kicks for the same team", async () =>
   assert.deepEqual(h.document().penaltyShootout?.kicks.map((item) => item.sequence), [1, 2, 3, 4]);
 });
 
-test("deleting a kick recalculates scores without rewriting remaining chronological sequence values", async () => {
+test("deleting the last kick recalculates scores and preserves the remaining alternating order", async () => {
   const h = makeHarness();
   await h.service.addShootoutKick(matchId, kick(homeId, homePlayer, "scored"), actorId);
-  const second = await h.service.addShootoutKick(matchId, kick(awayId, awayPlayer, "scored"), actorId);
-  await h.service.addShootoutKick(matchId, kick(homeId, homePlayer, "missed"), actorId);
-  const response = await h.service.deleteShootoutKick(matchId, second.penaltyShootout!.kicks[1]!._id, actorId, "Wrong player selected");
+  await h.service.addShootoutKick(matchId, kick(awayId, awayPlayer, "scored"), actorId);
+  const third = await h.service.addShootoutKick(matchId, kick(homeId, homePlayer, "missed"), actorId);
+  const response = await h.service.deleteShootoutKick(matchId, third.penaltyShootout!.kicks[2]!._id, actorId, "Wrong player selected");
   assert.equal(response.penaltyShootout?.homeTeamScore, 1);
-  assert.equal(response.penaltyShootout?.awayTeamScore, 0);
-  assert.deepEqual(response.penaltyShootout?.kicks.map((item) => item.sequence), [1, 3]);
+  assert.equal(response.penaltyShootout?.awayTeamScore, 1);
+  assert.deepEqual(response.penaltyShootout?.kicks.map((item) => item.sequence), [1, 2]);
   const audit = h.document().eventAuditHistory?.at(-1);
   assert.equal(audit?.operation, "deleted");
   assert.equal(audit?.eventType, "shootout_kick");
   assert.equal(audit?.newValue, null);
   assert.equal(audit?.reason, "Wrong player selected");
+});
+
+test("deleting a kick cannot leave two consecutive kicks by the same team", async () => {
+  const h = makeHarness();
+  await h.service.addShootoutKick(matchId, kick(homeId, homePlayer, "scored"), actorId);
+  const second = await h.service.addShootoutKick(matchId, kick(awayId, awayPlayer, "missed"), actorId);
+  await h.service.addShootoutKick(matchId, kick(homeId, homePlayer, "missed"), actorId);
+  await assert.rejects(
+    () => h.service.deleteShootoutKick(matchId, second.penaltyShootout!.kicks[1]!._id, actorId, "Remove incorrect kick"),
+    (error: unknown) => error instanceof AppError && error.errorCode === "SHOOTOUT_TEAM_SEQUENCE_INVALID",
+  );
+  assert.equal(h.document().penaltyShootout?.kicks.length, 3);
 });
 
 test("invalid teams, player assignments and kick ids are rejected", async () => {
@@ -343,8 +355,15 @@ test("completed shootout can be reopened with an audited reason and without chan
   assert.equal(edited.penaltyShootout?.homeTeamScore, 0);
   const added = await h.service.addShootoutKick(matchId, kick(homeId, homePlayer, "scored"), actorId);
   assert.equal(added.penaltyShootout?.homeTeamScore, 1);
-  const deleted = await h.service.deleteShootoutKick(matchId, String(secondKick._id), actorId, "Remove incorrect away kick");
+  const deleted = await h.service.deleteShootoutKick(matchId, String(added.penaltyShootout!.kicks[2]!._id), actorId, "Remove incorrect home kick");
   assert.equal(deleted.penaltyShootout?.awayTeamScore, 0);
+  const restoredGoal = await h.service.updateShootoutKick(
+    matchId,
+    String(firstKick._id),
+    { result: "scored", reason: "Restore the corrected scoring kick" },
+    actorId,
+  );
+  assert.equal(restoredGoal.penaltyShootout?.homeTeamScore, 1);
 
   const phaseCompleted = await h.service.transitionPhase(matchId, "complete_penalty_shootout", actorId);
   assert.equal(phaseCompleted.phase, "penalty_shootout_completed");
