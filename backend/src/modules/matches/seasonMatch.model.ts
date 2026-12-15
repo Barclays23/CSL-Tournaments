@@ -458,6 +458,7 @@ const auditHistorySchema = new Schema(
         "completed_match_correction",
         "toss_decision",
         "toss_decision_withdrawn",
+        "shootout_reopened",
         "official_result_reopened",
         "void_reopened",
       ],
