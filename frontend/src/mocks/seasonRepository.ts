@@ -3129,7 +3129,38 @@ export const seasonPreviewRepository = {
     const kicks = orderedMockShootoutKicks(match);
     const pending = createMockPendingShootout(match, kicks);
     assertMockShootoutScore(match, pending, fail);
+    const loserId = mockKnockoutLoser(match, match.winnerSeasonTeamRef);
+    let restoreLoser: { team: MockSeasonTeam; status: "registered" | "active"; eliminationReason: string } | null = null;
+    if (loserId) {
+      const stageOrder: Record<string, number> = { round_of_16: 1, quarter_final: 2, semi_final: 3, third_place: 4, final: 5 };
+      const downstreamStages = Object.entries(stageOrder).filter(([, order]) => order > (stageOrder[match.stage] ?? 0)).map(([stage]) => stage);
+      const hasDependentFixture = db.matches.some((fixture) =>
+        fixture._id !== match._id && downstreamStages.includes(fixture.stage)
+        && (fixture.homeSeasonTeamRef === loserId || fixture.awaySeasonTeamRef === loserId),
+      );
+      if (hasDependentFixture) fail(409, "A later knockout fixture already references the team affected by this shootout. Remove or safely resolve the dependent fixture before reopening.", "SHOOTOUT_REOPEN_PROGRESSION_CONFLICT");
+      const team = db.seasonTeams.find((item) => item._id === loserId && item.seasonRef === seasonId);
+      if (!team) fail(409, "The knockout loser no longer belongs to this Season. The completed shootout cannot be safely reopened.", "SHOOTOUT_REOPEN_PROGRESSION_CONFLICT");
+      const last = team.participationHistory?.at(-1);
+      const eliminationReason = mockKnockoutEliminationReason(match);
+      if (team.status === "eliminated" && last?.toStatus === "eliminated" && last.reason === eliminationReason
+        && (last.fromStatus === "registered" || last.fromStatus === "active")) {
+        restoreLoser = { team, status: last.fromStatus, eliminationReason };
+      } else if (team.status === "eliminated") {
+        fail(409, "The knockout loser has since been eliminated for another reason. The completed shootout cannot be safely reopened.", "SHOOTOUT_REOPEN_PROGRESSION_CONFLICT");
+      }
+    }
     const timestamp = now();
+    if (restoreLoser) {
+      restoreLoser.team.participationHistory ??= [];
+      restoreLoser.team.participationHistory.push({
+        fromStatus: "eliminated",
+        toStatus: restoreLoser.status,
+        reason: "Penalty Shootout reopened: " + reason,
+        changedAt: timestamp,
+      });
+      restoreLoser.team.status = restoreLoser.status;
+    }
     match.status = "live";
     match.phase = "penalty_shootout";
     match.penaltyShootout = pending;
