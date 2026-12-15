@@ -102,7 +102,7 @@ export function PenaltyShootoutManagementDrawer({
 
         <section className={`grid gap-3 rounded-2xl border p-3 backdrop-blur-xl ${TONES.info.section}`}>
           <div className="flex items-center justify-between gap-2">
-            <ToneHeader tone="info" icon={<ToneIcon d={ICONS.user} />} title="Kicking player" />
+            <ToneHeader tone="info" icon={<ToneIcon d={ICONS.users} />} title="Kicking player" />
             <span className={`rounded-full border px-2.5 py-0.5 text-xs font-semibold ${TONES.info.pill}`}>{selectedTeam.name}</span>
           </div>
           <label className="grid gap-1 text-sm">
