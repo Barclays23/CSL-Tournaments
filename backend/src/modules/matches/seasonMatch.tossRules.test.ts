@@ -219,7 +219,7 @@ test("Toss is eligible after a completed configured Penalty Shootout only when b
   assert.match(incomplete.reason ?? "", /at least 3 kicks/);
 
   const unbalancedTiedKicks = [
-    ...kicks,
+    ...threeKicksPerTeam(),
     {
       _id: new Types.ObjectId(),
       sequence: 7,

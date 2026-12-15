@@ -1252,18 +1252,39 @@ export class SeasonMatchService implements ISeasonMatchService {
       clockStartedAt: null,
       periodElapsedSecondsByPeriod: correctedElapsed,
     };
-    return this.persistOperation(match, { phase, clock }, "phase_correction", actor, reason);
+    const pendingShootout = match.status === "live"
+      && phase === "penalty_shootout"
+      && match.penaltyShootout?.status === "completed"
+      ? this.createPendingShootout(match, this.orderedShootoutKicks(match))
+      : null;
+    if (pendingShootout) assertPenaltyShootoutScore(match, pendingShootout);
+    return this.persistOperation(
+      match,
+      {
+        phase,
+        clock,
+        ...(pendingShootout
+          ? { penaltyShootout: pendingShootout, winnerSeasonTeamRef: null }
+          : {}),
+      },
+      "phase_correction",
+      actor,
+      reason,
+    );
   }
 
   async reopenPenaltyShootout(id: string, input: import("./seasonMatch.dto.js").ReopenPenaltyShootoutDto, actor?: string): Promise<SeasonMatchResponseDto> {
     this.id(id, "match");
     const match = await this.getExisting(id);
     await this.requireWritableSeason(match);
-    if (match.status !== "completed" || match.phase !== "full_time"
+    const isCompletedMatch = match.status === "completed" && match.phase === "full_time";
+    const isLiveShootout = match.status === "live"
+      && (match.phase === "penalty_shootout_completed" || match.phase === "penalty_shootout");
+    if ((!isCompletedMatch && !isLiveShootout)
       || match.stage === "group" || !match.tieBreakingRules.penaltyShootout.isAllowed
       || match.penaltyShootout?.status !== "completed"
       || match.resolution || match.tossDecision) {
-      throw new AppError("Only a completed knockout Match decided by its enabled Penalty Shootout can be reopened.", 409, "SHOOTOUT_REOPEN_NOT_ALLOWED");
+      throw new AppError("Only a completed knockout shootout or a Live match with a completed shootout can be reopened.", 409, "SHOOTOUT_REOPEN_NOT_ALLOWED");
     }
     const reason = input.reason.trim();
     if (reason.length < 3 || reason.length > 200) {
@@ -1273,7 +1294,7 @@ export class SeasonMatchService implements ISeasonMatchService {
     const currentKicks = this.orderedShootoutKicks(match);
     const pendingShootout = this.createPendingShootout(match, currentKicks);
     assertPenaltyShootoutScore(match, pendingShootout);
-    const restoredWinner = match.winnerSeasonTeamRef;
+    const restoredWinner = isCompletedMatch ? match.winnerSeasonTeamRef : null;
     const loser = restoredWinner && !(match.tieRef && match.legNumber === 1)
       ? getKnockoutLoserToEliminate(match.stage, match.homeSeasonTeamRef, match.awaySeasonTeamRef, restoredWinner)
       : null;
@@ -1291,7 +1312,7 @@ export class SeasonMatchService implements ISeasonMatchService {
       }),
       reason,
     };
-    const saved = await this._seasonMatchRepo.reopenCompletedShootout(
+    const saved = await this._seasonMatchRepo.reopenShootout(
       id, match.updatedAt, pendingShootout, auditEntry, loser,
       loser ? knockoutEliminationReason(match.stage, match.matchNumber) : null,
     );
