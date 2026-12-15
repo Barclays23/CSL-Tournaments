@@ -58,6 +58,8 @@ import {
   isEventTimeAheadOfClock,
 } from "@/utils/matchTiming";
 
+const getCurrentMatchTimestamp = (): number => Date.now();
+
 export function SeasonMatchDetailsPage(props: {
   seasonId: string;
   matchId: string;
@@ -332,7 +334,7 @@ export function SeasonMatchDetailsPage(props: {
       if (
         !goalPeriod
         || goalMinute < 1
-        || isEventTimeAheadOfClock(match, goalPeriod, goalMinute, goalAddedMinutes, Date.now())
+        || isEventTimeAheadOfClock(match, goalPeriod, goalMinute, goalAddedMinutes, getCurrentMatchTimestamp())
       ) {
         toast.error("Choose a valid event period and minute that are not ahead of the Match clock.");
         return;
@@ -433,7 +435,7 @@ export function SeasonMatchDetailsPage(props: {
           cardPeriod,
           cardMinute,
           cardAddedMinutes,
-          Date.now(),
+          getCurrentMatchTimestamp(),
         )
       ) {
         toast.error(
@@ -637,7 +639,7 @@ export function SeasonMatchDetailsPage(props: {
     const initialGoalType = "normal" as const;
     setGoalType(initialGoalType);
     setGoalPlayerId("");
-    const timing = getDefaultEventTiming(match, Date.now());
+    const timing = getDefaultEventTiming(match, getCurrentMatchTimestamp());
     setGoalPeriod(timing.period);
     setGoalMinute(timing.minute);
     setGoalAddedMinutes(0);
@@ -649,7 +651,7 @@ export function SeasonMatchDetailsPage(props: {
     setCardTeamId(home.id);
     setCardPlayerId("");
     setCardType("yellow_card");
-    const timing = getDefaultEventTiming(match, Date.now());
+    const timing = getDefaultEventTiming(match, getCurrentMatchTimestamp());
     setCardPeriod(timing.period);
     setCardMinute(timing.minute);
     setCardAddedMinutes(timing.addedMinutes);
@@ -789,7 +791,7 @@ export function SeasonMatchDetailsPage(props: {
               setGoalType(type);
               setGoalPlayerId("");
               if (!goalPeriod) {
-                const timing = getDefaultEventTiming(match, Date.now());
+                const timing = getDefaultEventTiming(match, getCurrentMatchTimestamp());
                 setGoalPeriod(timing.period);
                 setGoalMinute(timing.minute);
               }
@@ -799,7 +801,7 @@ export function SeasonMatchDetailsPage(props: {
             period: goalPeriod,
             periodOptions: availableEventPeriods,
             onPeriodChange: (value) => {
-              const timing = getDefaultEventTiming(match, Date.now());
+              const timing = getDefaultEventTiming(match, getCurrentMatchTimestamp());
               setGoalPeriod(value);
               setGoalMinute(value ? (value === timing.period ? timing.minute : getPeriodBoundaryMinute(match, value)) : 1);
               setGoalAddedMinutes(0);
@@ -858,7 +860,7 @@ export function SeasonMatchDetailsPage(props: {
             period: cardPeriod,
             periodOptions: availableEventPeriods,
             onPeriodChange: (value) => {
-              const timing = getDefaultEventTiming(match, Date.now());
+              const timing = getDefaultEventTiming(match, getCurrentMatchTimestamp());
               setCardPeriod(value);
               setCardMinute(
                 value === timing.period
