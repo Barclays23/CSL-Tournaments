@@ -101,12 +101,12 @@ function makeHarness(initial = createMatch()) {
       _id: string,
       expectedUpdatedAt: Date,
       shootout: NonNullable<SeasonMatchEntity["penaltyShootout"]>,
-      auditEntry: NonNullable<SeasonMatchEntity["eventAuditHistory"]>[number],
+      auditEntries: NonNullable<SeasonMatchEntity["eventAuditHistory"]>,
       kickId?: string,
     ) => {
       if (document.updatedAt.getTime() !== expectedUpdatedAt.getTime()) return null;
       if (kickId && !document.penaltyShootout?.kicks.some((item) => String(item._id) === kickId)) return null;
-      document = { ...document, penaltyShootout: shootout, eventAuditHistory: [...(document.eventAuditHistory ?? []), auditEntry], updatedAt: new Date(document.updatedAt.getTime() + 1) };
+      document = { ...document, penaltyShootout: shootout, eventAuditHistory: [...(document.eventAuditHistory ?? []), ...auditEntries], updatedAt: new Date(document.updatedAt.getTime() + 1) };
       return document;
     },
   };
@@ -206,6 +206,14 @@ test("reordering a kick shifts the intervening kicks and recalculates its sequen
     assert.equal(audit.previousValue.sequence, 5);
     assert.equal(audit.newValue.sequence, 3);
   }
+  const shiftedKickAudit = h.document().eventAuditHistory?.find((entry) =>
+    entry.eventId.toString() === ids[2] &&
+    entry.previousValue?.eventType === "shootout_kick" &&
+    entry.newValue?.eventType === "shootout_kick" &&
+    entry.previousValue.sequence === 3 &&
+    entry.newValue.sequence === 4,
+  );
+  assert.ok(shiftedKickAudit, "the shifted kick must also have an audit entry");
 });
 
 test("reordering cannot create consecutive kicks for the same team", async () => {
