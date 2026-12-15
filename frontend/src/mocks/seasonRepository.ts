@@ -3153,10 +3153,9 @@ export const seasonPreviewRepository = {
     const existing = currentKicks.find((kick) => kick._id === kickId);
     if (!existing) return fail(404, "Penalty kick not found in this Match.", "SHOOTOUT_KICK_NOT_FOUND");
     const reason = mockAuditReason(reasonInput, true);
-    const shootout = createMockPendingShootout(
-      match,
-      currentKicks.filter((kick) => kick._id !== kickId),
-    );
+    const remainingKicks = currentKicks.filter((kick) => kick._id !== kickId);
+    assertMockAlternatingShootoutKickTeams(remainingKicks);
+    const shootout = createMockPendingShootout(match, remainingKicks);
     assertMockShootoutScore(match, shootout, fail);
     match.penaltyShootout = shootout;
     appendMockEventAudit(
