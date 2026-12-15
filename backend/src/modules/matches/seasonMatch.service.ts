@@ -2749,11 +2749,18 @@ export class SeasonMatchService implements ISeasonMatchService {
           status: attempt.penaltyShootout.status,
           homeTeamScore: attempt.penaltyShootout.homeTeamScore,
           awayTeamScore: attempt.penaltyShootout.awayTeamScore,
-          kicks: attempt.penaltyShootout.kicks.map((kick) => ({
-            seasonTeamRef: String(kick.seasonTeamRef),
-            playerRef: kick.playerRef ? String(kick.playerRef) : null,
-            result: kick.result,
-          })),
+          kicks: attempt.penaltyShootout.kicks.map((kick, index) => {
+            const createdAt = kick.createdAt ?? attempt.archivedAt;
+            return {
+              _id: String(kick._id),
+              sequence: kick.sequence ?? index + 1,
+              seasonTeamRef: String(kick.seasonTeamRef),
+              playerRef: String(kick.playerRef),
+              result: kick.result,
+              createdAt: createdAt.toISOString(),
+              updatedAt: (kick.updatedAt ?? createdAt).toISOString(),
+            };
+          }),
         } : null,
         homeScore: attempt.homeScore,
         awayScore: attempt.awayScore,
