@@ -3150,6 +3150,8 @@ export const seasonPreviewRepository = {
         fail(409, "The knockout loser has since changed participation state. The completed shootout cannot be safely reopened without changing that later decision.", "SHOOTOUT_REOPEN_PROGRESSION_CONFLICT");
       }
     }
+    assertNoOtherLiveMatch(db, seasonId, match.homeSeasonTeamRef, match.awaySeasonTeamRef, matchId);
+    if (match.venueRef) assertNoOtherLiveVenue(db, seasonId, match.venueRef, matchId);
     const timestamp = now();
     if (restoreLoser) {
       restoreLoser.team.participationHistory ??= [];
