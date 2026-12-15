@@ -305,6 +305,8 @@ interface MatchScoreboardProps {
   canManageShootout: boolean;
   canReopenShootout: boolean;
   onReopenShootout: () => void;
+  canReopenShootout: boolean;
+  onReopenShootout: () => void;
   shootoutPlayers: Array<{ id: string; name: string; seasonTeamId: string }>;
   savingShootoutKick: boolean;
   onAddShootoutKick: () => void;
@@ -338,6 +340,8 @@ export function MatchScoreboard(props: MatchScoreboardProps) {
     canAddGoals,
     canManageCards,
     canManageShootout,
+    canReopenShootout,
+    onReopenShootout,
     shootoutPlayers,
     savingShootoutKick,
     onAddShootoutKick,
@@ -834,6 +838,9 @@ export function MatchScoreboard(props: MatchScoreboardProps) {
                       <p className="text-[11px] text-muted">Penalty score only · separate from the match score</p>
                     </div>
                   </div>
+                  {canReopenShootout ? (
+                    <button type="button" onClick={onReopenShootout} disabled={savingShootoutKick} className={`${actionBtn} pr-3 ${tShootout.cardOff} ${tShootout.text} disabled:opacity-50`}>Reopen Penalty Shootout</button>
+                  ) : null}
                   {canManageShootout ? (
                     <button
                       type="button"
@@ -849,6 +856,9 @@ export function MatchScoreboard(props: MatchScoreboardProps) {
                   ) : null}
                 </div>
 
+                {match.penaltyShootout.status === "completed" ? (
+                  <p className="mb-3 text-xs font-semibold text-fg">Final penalty score · Winner: {winnerId === home.id ? home.name : winnerId === away.id ? away.name : "Winner unavailable"}</p>
+                ) : null}
                 <div className="grid grid-cols-2 gap-2 @sm:gap-3">
                   {([
                     {
