@@ -414,7 +414,6 @@ export function MatchStatusManager({
         : match.phase === "extra_time_completed"
           ? extraTimeOutcome === "complete"
           : match.phase === "penalty_shootout_completed") &&
-    (!shootoutScoreMustBeTied || shootoutOnFieldScoreIsLevel) &&
     !(match.resolutionEligibility?.toss?.eligible ?? false);
   const canPostpone = interruptionActions.canPostpone;
   const canCancel =
@@ -845,6 +844,14 @@ export function MatchStatusManager({
                       Complete Match
                     </Button>
                   ) : null}
+                  {canComplete && shootoutScoreMustBeTied && !shootoutOnFieldScoreIsLevel ? (
+                    <p
+                      className="basis-full rounded-lg border border-warning/30 bg-warning/5 px-3 py-2 text-xs text-muted"
+                      role="status"
+                    >
+                      Complete Match is available as an action, but the backend will reject completion while the on-field score or two-leg aggregate is not level. Correct the on-field goal events first.
+                    </p>
+                  ) : null}
                   {timedPhase && match.clock.isRunning && !canPostpone ? (
                     <p className="self-center text-xs text-muted">
                       Pause the running clock during play before postponing or abandoning this Match.
@@ -1060,7 +1067,7 @@ export function MatchStatusManager({
                   className="rounded-lg border border-danger/25 bg-danger/5 px-3 py-2 text-xs text-danger"
                   role="status"
                 >
-                  Penalty Shootout actions are locked because the on-field score or two-leg aggregate is no longer level. Correct the on-field goal events; once the score is tied again, you can continue the shootout.
+                  Penalty Shootout operations remain locked because the on-field score or two-leg aggregate is not level. Correct the on-field goal events. Complete Match and Toss remain visible where applicable, and the backend will explain why either request cannot proceed yet.
                 </p>
               ) : null}
 
