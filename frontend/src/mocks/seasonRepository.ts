@@ -3110,17 +3110,25 @@ export const seasonPreviewRepository = {
     const shootout = createMockPendingShootout(match, nextKicks);
     assertMockShootoutScore(match, shootout, fail);
     match.penaltyShootout = shootout;
-    appendMockEventAudit(
-      match,
-      "shootout_kick",
-      "updated",
-      existing._id,
-      mockShootoutKickAuditValue(existing),
-      mockShootoutKickAuditValue(updated),
-      reason,
-      actor,
-    );
-    match.updatedAt = now();
+    const auditTimestamp = now();
+    for (const kick of nextKicks) {
+      const previousKick = currentKicks.find((item) => item._id === kick._id);
+      if (!previousKick) continue;
+      const isEditedKick = kick._id === existing._id;
+      if (!isEditedKick && previousKick.sequence === kick.sequence) continue;
+      appendMockEventAudit(
+        match,
+        "shootout_kick",
+        "updated",
+        kick._id,
+        mockShootoutKickAuditValue(previousKick),
+        mockShootoutKickAuditValue(kick),
+        reason,
+        actor,
+        auditTimestamp,
+      );
+    }
+    match.updatedAt = auditTimestamp;
     commitSeasonDb(db);
     return ok("Penalty kick updated", populatedSeasonMatch(db, match));
   },
