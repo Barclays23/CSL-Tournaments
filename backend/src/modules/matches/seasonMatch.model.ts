@@ -581,7 +581,7 @@ const eventAuditValueSchema = new Schema(
 const eventAuditHistorySchema = new Schema(
   {
     eventId: { type: Schema.Types.ObjectId, required: true },
-    eventType: { type: String, enum: ["goal", "card"], required: true },
+    eventType: { type: String, enum: ["goal", "card", "shootout_kick"], required: true },
     operation: {
       type: String,
       enum: ["created", "updated", "deleted"],
