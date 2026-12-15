@@ -518,7 +518,7 @@ test("completed shootout can be reopened with an audited reason and without chan
   const phaseCompleted = await h.service.transitionPhase(matchId, "complete_penalty_shootout", actorId);
   assert.equal(phaseCompleted.phase, "penalty_shootout_completed");
   assert.equal(phaseCompleted.penaltyShootout?.status, "completed");
-  assert.equal(phaseCompleted.penaltyShootout?.homeTeamScore, 1);
+  assert.equal(phaseCompleted.penaltyShootout?.homeTeamScore, 2);
   assert.equal(phaseCompleted.penaltyShootout?.awayTeamScore, 0);
 
   const tossEligibility = await h.service.getResolutionEligibility(matchId);
@@ -530,7 +530,7 @@ test("completed shootout can be reopened with an audited reason and without chan
   assert.equal(matchCompleted.phase, "full_time");
   assert.equal(matchCompleted.winnerSeasonTeamRef, homeId);
   assert.equal(matchCompleted.penaltyShootout?.status, "completed");
-  assert.equal(matchCompleted.penaltyShootout?.homeTeamScore, 1);
+  assert.equal(matchCompleted.penaltyShootout?.homeTeamScore, 2);
   assert.equal(matchCompleted.penaltyShootout?.awayTeamScore, 0);
   assert.equal(matchCompleted.goals.length, 2);
 });

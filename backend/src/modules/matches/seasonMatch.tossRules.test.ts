@@ -1,3 +1,4 @@
+import { Types } from "mongoose";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { getTossDecisionEligibility, isTossDecisionEligible } from "./seasonMatch.tossRules.js";
@@ -12,8 +13,8 @@ function fixture(overrides: Partial<Pick<SeasonMatchFields,
     phase: "regular_full_time",
     actualStartedAt: new Date("2026-12-01T12:00:00.000Z"),
     clock: { isRunning: false, clockStartedAt: null, periodElapsedSecondsByPeriod: { firstHalf: 900, secondHalf: 900, extraTimeFirstHalf: 0, extraTimeSecondHalf: 0 } },
-    homeSeasonTeamRef: "home-team",
-    awaySeasonTeamRef: "away-team",
+    homeSeasonTeamRef: homeTeamId,
+    awaySeasonTeamRef: awayTeamId,
     winnerSeasonTeamRef: null,
     tieBreakingRules: {
       extraTime: { isAllowed: false, durationMinutes: 10 },
@@ -28,11 +29,15 @@ function fixture(overrides: Partial<Pick<SeasonMatchFields,
 
 const tied = { homeScore: 1, awayScore: 1 };
 const notTied = { homeScore: 2, awayScore: 1 };
+const homeTeamId = new Types.ObjectId("507f1f77bcf86cd799439011");
+const awayTeamId = new Types.ObjectId("507f1f77bcf86cd799439012");
+const homePlayerId = new Types.ObjectId("507f1f77bcf86cd799439013");
+const awayPlayerId = new Types.ObjectId("507f1f77bcf86cd799439014");
 const threeKicksPerTeam = () => Array.from({ length: 6 }, (_, index) => ({
-  _id: "kick-" + (index + 1),
+  _id: new Types.ObjectId(),
   sequence: index + 1,
-  seasonTeamRef: index % 2 === 0 ? "home-team" : "away-team",
-  playerRef: index % 2 === 0 ? "home-player" : "away-player",
+  seasonTeamRef: index % 2 === 0 ? homeTeamId : awayTeamId,
+  playerRef: index % 2 === 0 ? homePlayerId : awayPlayerId,
   result: "scored" as const,
 }));
 

@@ -1,15 +1,18 @@
+import { Types } from "mongoose";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { getMatchResolutionEligibility } from "./seasonMatch.resolutionRules.js";
 import type { SeasonMatchFields } from "./seasonMatch.types.js";
 
 function fixture(overrides: Partial<Pick<SeasonMatchFields,
-  | "status" | "stage" | "actualStartedAt" | "phase" | "clock" | "tieBreakingRules"
+  | "status" | "stage" | "homeSeasonTeamRef" | "awaySeasonTeamRef" | "actualStartedAt" | "phase" | "clock" | "tieBreakingRules"
   | "penaltyShootout" | "winnerSeasonTeamRef" | "resolution" | "tossDecision" | "voidReopenHistory"
 >> = {}) {
   return {
     status: "abandoned" as const,
     stage: "group" as const,
+    homeSeasonTeamRef: new Types.ObjectId("507f1f77bcf86cd799439011"),
+    awaySeasonTeamRef: new Types.ObjectId("507f1f77bcf86cd799439012"),
     actualStartedAt: new Date("2026-12-01T12:00:00.000Z"),
     phase: "second_half" as const,
     clock: { isRunning: false, clockStartedAt: null, periodElapsedSecondsByPeriod: { firstHalf: 900, secondHalf: 600, extraTimeFirstHalf: 0, extraTimeSecondHalf: 0 } },
@@ -19,7 +22,7 @@ function fixture(overrides: Partial<Pick<SeasonMatchFields,
     resolution: { decision: "pending" as const, reason: "Awaiting committee decision", decidedAt: null, decidedBy: null, officialResult: null, scheduledAt: null },
     tossDecision: null,
     ...overrides,
-  } as Pick<SeasonMatchFields, "status" | "stage" | "actualStartedAt" | "phase" | "clock" | "tieBreakingRules" | "penaltyShootout" | "winnerSeasonTeamRef" | "resolution" | "tossDecision">;
+  } as Pick<SeasonMatchFields, "status" | "stage" | "homeSeasonTeamRef" | "awaySeasonTeamRef" | "actualStartedAt" | "phase" | "clock" | "tieBreakingRules" | "penaltyShootout" | "winnerSeasonTeamRef" | "resolution" | "tossDecision">;
 }
 
 const score = { homeScore: 1, awayScore: 0 };

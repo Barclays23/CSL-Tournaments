@@ -27,6 +27,8 @@ export interface SeasonMatchResolutionEligibility {
 export interface MatchResolutionRulesInput {
   status: SeasonMatchStatus;
   stage: SeasonMatchStage;
+  homeSeasonTeamRef: unknown;
+  awaySeasonTeamRef: unknown;
   actualStartedAt: Date | null;
   phase: MatchPhase;
   clock: MatchClock;
