@@ -1392,20 +1392,22 @@ export class SeasonMatchRepository {
         }
         const teamId = new Types.ObjectId(restoreSeasonTeamId);
         const team = await SeasonTeamModel.findOne({ _id: teamId, seasonRef: existing.seasonRef }).session(session)
-          .select("status participationHistory").lean<{ status: string; participationHistory?: Array<{ toStatus: string; reason: string }> } | null>().exec();
-        const last = team?.participationHistory?.at(-1);
-        if (team?.status === "eliminated" && last?.toStatus === "eliminated" && last.reason === eliminationReason) {
+          .select("status participationHistory").lean<{ status: string; participationHistory?: Array<{ fromStatus: string; toStatus: string; reason: string }> } | null>().exec();
+        if (!team) throw new AppError("The knockout loser no longer belongs to this Season. The completed shootout cannot be safely reopened.", 409, "SHOOTOUT_REOPEN_PROGRESSION_CONFLICT");
+        const last = team.participationHistory?.at(-1);
+        if (team.status === "eliminated" && last?.toStatus === "eliminated" && last.reason === eliminationReason
+          && (last.fromStatus === "registered" || last.fromStatus === "active")) {
           const changed = await SeasonTeamModel.updateOne(
             { _id: teamId, seasonRef: existing.seasonRef, status: "eliminated" },
-            { $set: { status: "active" }, $push: { participationHistory: {
-              fromStatus: "eliminated", toStatus: "active",
+            { $set: { status: last.fromStatus }, $push: { participationHistory: {
+              fromStatus: "eliminated", toStatus: last.fromStatus,
               reason: "Penalty Shootout reopened: " + (auditEntry.reason ?? "correction"),
               changedAt: auditEntry.timestamp,
             } } },
             { session, runValidators: true },
           ).exec();
           if (changed.matchedCount !== 1) throw new AppError("The eliminated SeasonTeam changed during shootout reopening. Refresh and retry.", 409, "SEASON_TEAM_STATUS_CONFLICT");
-        } else if (team?.status === "eliminated") {
+        } else if (team.status === "eliminated") {
           throw new AppError("The knockout loser has since been eliminated for another reason. The completed shootout cannot be safely reopened.", 409, "SHOOTOUT_REOPEN_PROGRESSION_CONFLICT");
         }
       }
