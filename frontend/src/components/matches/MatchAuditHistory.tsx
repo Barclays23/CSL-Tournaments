@@ -40,7 +40,7 @@ export function MatchAuditHistory({ match }: { match: SeasonMatch }) {
               >
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <strong className={TONES.accent.text}>
-                    {entry.eventType === "goal" ? "Goal" : "Card"} {entry.operation}
+                    {entry.eventType === "goal" ? "Goal" : entry.eventType === "card" ? "Card" : "Penalty kick"} {entry.operation}
                   </strong>
                   <span className="text-xs text-muted">
                     {formatDate(entry.timestamp)} ·{" "}
