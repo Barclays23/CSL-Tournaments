@@ -1374,7 +1374,7 @@ export class SeasonMatchRepository {
         if (!latest) return null;
         throw new AppError("This completed shootout changed before it could be reopened. Refresh and try again.", 409, "SHOOTOUT_REOPEN_CONFLICT");
       }
-      await this.assertNoOtherLiveMatch({ ...current, status: "live", phase: "penalty_shootout" }, id, session);
+      await this.assertNoOtherLiveMatch(current, id, session);
       if (restoreSeasonTeamId && eliminationReason) {
         const stageOrder: Record<string, number> = { round_of_16: 1, quarter_final: 2, semi_final: 3, third_place: 4, final: 5 };
         const currentStageOrder = stageOrder[current.stage] ?? 0;
