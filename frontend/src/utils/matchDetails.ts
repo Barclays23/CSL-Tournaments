@@ -38,8 +38,8 @@ export function buildEvents(
 }
 export function getEventAuditSummary(value: MatchEventAuditValue | null): string {
   if (!value) return "No event";
+  if (value.eventType === "shootout_kick") return `Penalty kick · ${value.result.replaceAll("_", " ")} · Kick ${value.sequence} · Team ${value.seasonTeamRef}`;
   const time = formatMatchEventTime(value.period, value.minute, value.addedMinutes);
   if (value.eventType === "goal") return `Goal · ${value.goalType === "own_goal" ? "Own Goal" : "Normal"} · ${time} · Team ${value.scoringSeasonTeamRef}`;
-  if (value.eventType === "shootout_kick") return `Penalty kick · ${value.result.replaceAll("_", " ")} · Kick ${value.sequence} · Team ${value.seasonTeamRef}`;
   return `Card · ${value.cardType.replaceAll("_", " ")} · ${time} · Team ${value.seasonTeamRef}`;
 }
