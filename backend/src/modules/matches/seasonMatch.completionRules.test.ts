@@ -2,7 +2,13 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { Types } from "mongoose";
 import { AppError } from "../../shared/errors/appError.js";
-import { calculateCompletedMatchWinner, calculateOfficialScoreAdjustment, deriveMatchScore, deriveOnFieldMatchScore } from "./seasonMatch.completionRules.js";
+import {
+  assertPenaltyShootoutCanBeCompleted,
+  calculateCompletedMatchWinner,
+  calculateOfficialScoreAdjustment,
+  deriveMatchScore,
+  deriveOnFieldMatchScore,
+} from "./seasonMatch.completionRules.js";
 import type {
   SeasonMatchFields,
   SeasonGoalFields,
@@ -260,29 +266,36 @@ test("a valid knockout shootout determines the winner without changing normal-ti
 });
 
 test("invalid completed shootouts are rejected when tied or inconsistent with successful kicks", () => {
-  getErrorCode(
-    () =>
-      calculateCompletedMatchWinner(
-        completedMatch({
-          stage: "final",
-          phase: "penalty_shootout_completed",
-          goals: [normalGoal(home), normalGoal(away)],
-          penaltyShootout: shootout({
-            homeTeamScore: 3, awayTeamScore: 3,
-            kicks: [
-              ...Array.from({ length: 3 }, (_, index) => ({ _id: new Types.ObjectId(), sequence: index + 1, seasonTeamRef: home, playerRef: player, result: "scored" as const })),
-              ...Array.from({ length: 3 }, (_, index) => ({ _id: new Types.ObjectId(), sequence: index + 4, seasonTeamRef: away, playerRef: player, result: "scored" as const })),
-            ],
-          }),
-          tieBreakingRules: {
-            extraTime: { isAllowed: false, durationMinutes: 10 },
-            penaltyShootout: { isAllowed: true },
-          },
-        }),
-        matchRules,
-        pointsRules,
-      ),
-    "SHOOTOUT_TIED",
+  const tiedCompletedMatch = completedMatch({
+    stage: "final",
+    phase: "penalty_shootout_completed",
+    goals: [normalGoal(home), normalGoal(away)],
+    penaltyShootout: shootout({
+      homeTeamScore: 3, awayTeamScore: 3,
+      kicks: [
+        ...Array.from({ length: 3 }, (_, index) => ({ _id: new Types.ObjectId(), sequence: index + 1, seasonTeamRef: home, playerRef: player, result: "scored" as const })),
+        ...Array.from({ length: 3 }, (_, index) => ({ _id: new Types.ObjectId(), sequence: index + 4, seasonTeamRef: away, playerRef: player, result: "scored" as const })),
+      ],
+    }),
+    tieBreakingRules: {
+      extraTime: { isAllowed: false, durationMinutes: 10 },
+      penaltyShootout: { isAllowed: true },
+    },
+  });
+  assert.equal(calculateCompletedMatchWinner(tiedCompletedMatch, matchRules, pointsRules), null);
+  assert.equal(
+    calculateCompletedMatchWinner({
+      ...tiedCompletedMatch,
+      tossDecision: {
+        decision: "toss",
+        winnerSeasonTeamRef: home,
+        reason: "Recorded tie-break Toss",
+        decidedAt: new Date("2026-12-15T10:00:00.000Z"),
+        decidedBy: player,
+      },
+      winnerSeasonTeamRef: home,
+    }, matchRules, pointsRules),
+    String(home),
   );
 
   getErrorCode(
@@ -306,6 +319,36 @@ test("invalid completed shootouts are rejected when tied or inconsistent with su
       ),
     "SHOOTOUT_SCORE_MISMATCH",
   );
+});
+
+test("finishing a shootout requires at least three kicks by each team but allows a tied score", () => {
+  const insufficientKicks = shootout({
+    status: "completed",
+    homeTeamScore: 0,
+    awayTeamScore: 0,
+    kicks: [
+      ...Array.from({ length: 2 }, (_, index) => ({ _id: new Types.ObjectId(), sequence: index + 1, seasonTeamRef: home, playerRef: player, result: "missed" as const })),
+      ...Array.from({ length: 3 }, (_, index) => ({ _id: new Types.ObjectId(), sequence: index + 3, seasonTeamRef: away, playerRef: player, result: "saved" as const })),
+    ],
+  });
+  getErrorCode(
+    () => assertPenaltyShootoutCanBeCompleted({ homeSeasonTeamRef: home, awaySeasonTeamRef: away } as never, insufficientKicks),
+    "SHOOTOUT_MINIMUM_KICKS_NOT_MET",
+  );
+
+  const tiedShootout = shootout({
+    status: "completed",
+    homeTeamScore: 0,
+    awayTeamScore: 0,
+    kicks: [
+      ...Array.from({ length: 3 }, (_, index) => ({ _id: new Types.ObjectId(), sequence: index + 1, seasonTeamRef: home, playerRef: player, result: "missed" as const })),
+      ...Array.from({ length: 3 }, (_, index) => ({ _id: new Types.ObjectId(), sequence: index + 4, seasonTeamRef: away, playerRef: player, result: "saved" as const })),
+    ],
+  });
+  assert.doesNotThrow(() => assertPenaltyShootoutCanBeCompleted(
+    { homeSeasonTeamRef: home, awaySeasonTeamRef: away } as never,
+    tiedShootout,
+  ));
 });
 
 test("shootout scores must be non-negative whole numbers", () => {
