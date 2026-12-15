@@ -265,8 +265,11 @@ export function SeasonMatchDetailsPage(props: {
   ));
   const canAddGoals = Boolean(canManageActiveSeason && (match.status === "live" || canCorrectInterruptedAttempt));
   const canManageCards = Boolean(canManageActiveSeason && (match.status === "live" || canCorrectInterruptedAttempt));
+  const isCompletedShootoutMatch = match.status === "completed" && match.phase === "full_time";
+  const isLiveCompletedShootout = match.status === "live"
+    && (match.phase === "penalty_shootout_completed" || match.phase === "penalty_shootout");
   const canReopenShootout = Boolean(
-    canManageActiveSeason && match.status === "completed" && match.phase === "full_time"
+    canManageActiveSeason && (isCompletedShootoutMatch || isLiveCompletedShootout)
     && match.stage !== "group" && match.tieBreakingRules.penaltyShootout.isAllowed
     && match.penaltyShootout?.status === "completed" && !match.resolution && !match.tossDecision,
   );

@@ -1401,7 +1401,7 @@ export class SeasonMatchRepository {
       ).lean<SeasonMatchEntity>().exec();
     }, false, false);
   }
-  async reopenCompletedShootout(
+  async reopenShootout(
     id: string,
     expectedUpdatedAt: Date,
     shootout: SeasonPenaltyShootout,
@@ -1414,8 +1414,12 @@ export class SeasonMatchRepository {
     return this.withSeasonWriteLock(String(existing.seasonRef), async (session) => {
       await this.assertGroupStageOpen(session, existing.seasonRef, id);
       const current = await SeasonMatchModel.findOne({
-        _id: new Types.ObjectId(id), seasonRef: existing.seasonRef,
-        status: "completed", phase: "full_time",
+        _id: new Types.ObjectId(id),
+        seasonRef: existing.seasonRef,
+        $or: [
+          { status: "completed", phase: "full_time" },
+          { status: "live", phase: { $in: ["penalty_shootout", "penalty_shootout_completed"] } },
+        ],
         "penaltyShootout.status": "completed",
         "tieBreakingRules.penaltyShootout.isAllowed": true,
         updatedAt: expectedUpdatedAt,
@@ -1451,7 +1455,7 @@ export class SeasonMatchRepository {
         .select("_id status participationHistory").session(session)
         .lean<Array<{ _id: Types.ObjectId; status: string; participationHistory?: Array<{ fromStatus: string; toStatus: string; reason: string }> }>>().exec();
       if (teams.length !== 2) throw new AppError("Both participating SeasonTeams must still belong to this Season.", 409, "SHOOTOUT_REOPEN_PROGRESSION_CONFLICT");
-      if (current.stage === "final") {
+      if (current.status === "completed" && current.stage === "final") {
         const awards = await SeasonAwardModel.countDocuments({
           seasonRef: existing.seasonRef,
           awardType: { $in: ["champions", "runner_up"] },
@@ -1482,14 +1486,39 @@ export class SeasonMatchRepository {
           throw new AppError("The other participating team has since changed participation state. The shootout cannot be safely reopened.", 409, "SHOOTOUT_REOPEN_PROGRESSION_CONFLICT");
         }
       }
+      const update = {
+        $set: {
+          status: "live",
+          phase: "penalty_shootout",
+          penaltyShootout: shootout,
+          winnerSeasonTeamRef: null,
+          "clock.isRunning": false,
+          "clock.clockStartedAt": null,
+        },
+        $push: {
+          auditHistory: auditEntry,
+          ...(current.status === "completed" ? {
+            statusHistory: {
+              fromStatus: "completed",
+              toStatus: "live",
+              reason: auditEntry.reason,
+              changedBy: auditEntry.actor,
+              changedAt: auditEntry.timestamp,
+              fromKickoffAt: current.kickoffAt,
+              toKickoffAt: current.kickoffAt,
+            },
+          } : {}),
+        },
+      };
       const saved = await SeasonMatchModel.findOneAndUpdate(
-        { _id: new Types.ObjectId(id), seasonRef: existing.seasonRef, updatedAt: expectedUpdatedAt, status: "completed", phase: "full_time" },
-        { $set: { status: "live", phase: "penalty_shootout", penaltyShootout: shootout, winnerSeasonTeamRef: null, "clock.isRunning": false, "clock.clockStartedAt": null },
-          $push: { auditHistory: auditEntry, statusHistory: {
-            fromStatus: "completed", toStatus: "live", reason: auditEntry.reason,
-            changedBy: auditEntry.actor, changedAt: auditEntry.timestamp,
-            fromKickoffAt: current.kickoffAt, toKickoffAt: current.kickoffAt,
-          } } },
+        {
+          _id: new Types.ObjectId(id),
+          seasonRef: existing.seasonRef,
+          updatedAt: expectedUpdatedAt,
+          status: current.status,
+          phase: current.phase,
+        },
+        update,
         { session, returnDocument: "after", runValidators: true },
       ).lean<SeasonMatchEntity>().exec();
       if (!saved) throw new AppError("This Match changed during shootout reopening. Refresh and retry.", 409, "SHOOTOUT_REOPEN_CONFLICT");
