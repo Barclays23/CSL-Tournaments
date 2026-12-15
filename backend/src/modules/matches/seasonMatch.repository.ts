@@ -1497,7 +1497,7 @@ export class SeasonMatchRepository {
     }, false, false);
   }
 
-  async savePendingShootoutKickMutation(id: string, expectedUpdatedAt: Date, shootout: SeasonPenaltyShootout, auditEntry: MatchEventAuditHistoryEntry, kickId?: string): Promise<SeasonMatchEntity | null> {
+  async savePendingShootoutKickMutation(id: string, expectedUpdatedAt: Date, shootout: SeasonPenaltyShootout, auditEntries: MatchEventAuditHistoryEntry[], kickId?: string): Promise<SeasonMatchEntity | null> {
     const existing = await SeasonMatchModel.findById(id).select("seasonRef").lean<{ seasonRef: Types.ObjectId }>().exec();
     if (!existing) return null;
     return this.withSeasonWriteLock(String(existing.seasonRef), async (session) => {
@@ -1510,7 +1510,7 @@ export class SeasonMatchRepository {
       };
       if (kickId) filter["penaltyShootout.kicks._id"] = new Types.ObjectId(kickId);
       return SeasonMatchModel.findOneAndUpdate(
-        filter, { $set: { penaltyShootout: shootout }, $push: { eventAuditHistory: auditEntry } },
+        filter, { $set: { penaltyShootout: shootout }, $push: { eventAuditHistory: { $each: auditEntries } } },
         { session, returnDocument: "after", runValidators: true },
       ).lean<SeasonMatchEntity>().exec();
     }, false, false);
