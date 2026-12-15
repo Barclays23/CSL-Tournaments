@@ -116,7 +116,9 @@ export function MatchTossDecisionSection({
         <div className="min-w-0 flex-1">
           <p className="text-sm font-bold text-fg">Toss Decision</p>
           <p className="mt-1 text-xs text-muted">
-            {tossEligible ? eligibilityDescription : `Not available: ${eligibilityDescription}`}
+            {tossEligible || canAttemptDespiteScoreMismatch
+              ? eligibilityDescription
+              : `Not available: ${eligibilityDescription}`}
           </p>
         </div>
         <Button
