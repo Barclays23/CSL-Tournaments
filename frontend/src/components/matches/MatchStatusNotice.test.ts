@@ -378,9 +378,51 @@ test("a completed penalty shootout winner is shown in the consolidated status no
     status: "completed",
     phase: "full_time",
     penaltyShootout: { homeTeamScore: 4, awayTeamScore: 3, status: "completed" },
-  }), "Home Team");
+  }));
   assert.equal(notice?.title, "Penalty Shoot-out");
   assert.equal(notice?.message, "Home Team win on penalties.");
+});
+
+test("a decisive shootout result is shown while the match remains Live after Full Time", () => {
+  const kicks = [
+    { seasonTeamRef: "team-a", result: "scored" },
+    { seasonTeamRef: "team-b", result: "scored" },
+    { seasonTeamRef: "team-a", result: "missed" },
+    { seasonTeamRef: "team-b", result: "scored" },
+    { seasonTeamRef: "team-a", result: "missed" },
+    { seasonTeamRef: "team-b", result: "missed" },
+  ].map((kick, index) => ({
+    _id: `kick-${index + 1}`,
+    sequence: index + 1,
+    ...kick,
+    playerRef: `player-${index + 1}`,
+    createdAt: start,
+    updatedAt: start,
+  }));
+
+  const notice = getMatchStatusNoticeData(match({
+    status: "live",
+    stage: "final",
+    phase: "penalty_shootout_completed",
+    goals: [
+      { scoringSeasonTeamRef: "team-a" },
+      { scoringSeasonTeamRef: "team-b" },
+    ],
+    tieBreakingRules: {
+      extraTime: { isAllowed: false, durationMinutes: 10 },
+      penaltyShootout: { isAllowed: true },
+    },
+    penaltyShootout: {
+      status: "completed",
+      homeTeamScore: 1,
+      awayTeamScore: 2,
+      kicks,
+    },
+  }));
+
+  assert.equal(notice?.title, "Penalty Shoot-out");
+  assert.equal(notice?.message, "Away Team win on penalties.");
+  assert.equal(notice?.winner, "Away Team");
 });
 
 test("paused notices require a fully stopped clock, not merely a non-running flag", () => {

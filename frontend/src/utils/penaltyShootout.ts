@@ -22,6 +22,28 @@ export function getPenaltyShootoutDisplayScore(
     : { home: 0, away: 0 };
 }
 
+/** Returns a winner only when a completed shootout has an unequal score. */
+export function getPenaltyShootoutWinnerTeamId(
+  shootout: SeasonMatch["penaltyShootout"],
+  homeTeamId: string,
+  awayTeamId: string,
+): string | null {
+  if (
+    !shootout
+    || shootout.status !== "completed"
+    || !homeTeamId
+    || !awayTeamId
+    || homeTeamId === awayTeamId
+    || shootout.homeTeamScore === shootout.awayTeamScore
+  ) {
+    return null;
+  }
+
+  return shootout.homeTeamScore > shootout.awayTeamScore
+    ? homeTeamId
+    : awayTeamId;
+}
+
 export interface ShootoutFormPlayer {
   id: string;
   seasonTeamId: string;

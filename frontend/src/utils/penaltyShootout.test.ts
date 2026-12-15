@@ -6,6 +6,7 @@ import {
   getShootoutKickOrderError,
   getShootoutKickDeleteError,
   getPenaltyShootoutKickProgress,
+  getPenaltyShootoutWinnerTeamId,
   groupPenaltyShootoutKicks,
 } from "./penaltyShootout.js";
 import type { SeasonMatch } from "@/types/seasonMatch.types";
@@ -46,6 +47,37 @@ test("display score uses only the backend penalty shootout totals", () => {
 
   assert.deepEqual(getPenaltyShootoutDisplayScore(shootout), { home: 2, away: 1 });
   assert.deepEqual(getPenaltyShootoutDisplayScore(null), { home: 0, away: 0 });
+});
+
+test("completed penalty shootout score identifies its winner independently of match completion", () => {
+  const completedHomeWin: SeasonMatch["penaltyShootout"] = {
+    status: "completed",
+    homeTeamScore: 2,
+    awayTeamScore: 1,
+    kicks: [makeKick(1, "home"), makeKick(2, "away"), makeKick(3, "home")],
+  };
+  const completedAwayWin: SeasonMatch["penaltyShootout"] = {
+    status: "completed",
+    homeTeamScore: 1,
+    awayTeamScore: 2,
+    kicks: [makeKick(1, "home"), makeKick(2, "away"), makeKick(3, "away")],
+  };
+  const tied: SeasonMatch["penaltyShootout"] = {
+    status: "completed",
+    homeTeamScore: 1,
+    awayTeamScore: 1,
+    kicks: [makeKick(1, "home"), makeKick(2, "away")],
+  };
+  const pending: SeasonMatch["penaltyShootout"] = {
+    ...completedAwayWin!,
+    status: "pending",
+  };
+
+  assert.equal(getPenaltyShootoutWinnerTeamId(completedHomeWin, "home", "away"), "home");
+  assert.equal(getPenaltyShootoutWinnerTeamId(completedAwayWin, "home", "away"), "away");
+  assert.equal(getPenaltyShootoutWinnerTeamId(tied, "home", "away"), null);
+  assert.equal(getPenaltyShootoutWinnerTeamId(pending, "home", "away"), null);
+  assert.equal(getPenaltyShootoutWinnerTeamId(completedAwayWin, "home", "home"), null);
 });
 
 test("kick form validation only permits players on the selected team and requires a correction reason", async () => {
