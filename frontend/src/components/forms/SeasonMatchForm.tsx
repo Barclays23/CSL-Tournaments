@@ -879,28 +879,30 @@ function ClockPanel({
   const setPeriod = (pm: boolean) => onChange((h24 % 12) + (pm ? 12 : 0), mi);
   const armed = useRef(false); // true only after a fresh press on an AM/PM button
 
-  // Re-created on every render so it always sees the current step and time.
-  latest.current = {
-    read: (clientX, clientY) => {
-      const rect = svgRef.current?.getBoundingClientRect();
-      if (!rect) return;
-      const x = clientX - (rect.left + rect.width / 2);
-      const y = clientY - (rect.top + rect.height / 2);
-      let angle = (Math.atan2(x, -y) * 180) / Math.PI;
-      if (angle < 0) angle += 360;
-      if (phase === "hour") {
-        const pos = Math.round(angle / 30) % 12;
-        onChange(((pos === 0 ? 12 : pos) % 12) + (isPM ? 12 : 0), mi);
-      } else if (phase === "minute") {
-        onChange(h24, Math.round(angle / 6) % 60);
-      }
-    },
-    finish: () => {
-      if (!dragging.current) return;
-      dragging.current = false;
-      setPhase(phase === "hour" ? "minute" : "period");
-    },
-  };
+  // Keep the latest pointer handlers in a ref without reading or writing refs during render.
+  useEffect(() => {
+    latest.current = {
+      read: (clientX, clientY) => {
+        const rect = svgRef.current?.getBoundingClientRect();
+        if (!rect) return;
+        const x = clientX - (rect.left + rect.width / 2);
+        const y = clientY - (rect.top + rect.height / 2);
+        let angle = (Math.atan2(x, -y) * 180) / Math.PI;
+        if (angle < 0) angle += 360;
+        if (phase === "hour") {
+          const pos = Math.round(angle / 30) % 12;
+          onChange(((pos === 0 ? 12 : pos) % 12) + (isPM ? 12 : 0), mi);
+        } else if (phase === "minute") {
+          onChange(h24, Math.round(angle / 6) % 60);
+        }
+      },
+      finish: () => {
+        if (!dragging.current) return;
+        dragging.current = false;
+        setPhase(phase === "hour" ? "minute" : "period");
+      },
+    };
+  }, [h24, isPM, mi, onChange, phase, setPhase]);
 
   // Window-level listeners: the step always advances on release, wherever the pointer ends up.
   useEffect(() => {
@@ -1251,10 +1253,6 @@ export function SeasonMatchForm({
 
   // Kick-off picker step: date → hour → minute → period → closed. Lives here so it survives picker re-renders.
   const [kickoffPhase, setKickoffPhase] = useState<KickoffPhase>(() => (match?.kickoffAt ? "closed" : "date"));
-  useEffect(() => {
-    if (!kickoffValue) setKickoffPhase("date");
-  }, [kickoffValue]);
-
   const stageFixturesQuery = useServiceQuery(
     () => getSeasonMatches(season!._id, { page: 1, limit: 60, stage: stage as SeasonMatchStage }),
     [season?._id, stage],
@@ -1297,7 +1295,7 @@ export function SeasonMatchForm({
     [selectableTeams, homeTeamRef],
   );
 
-  const venueOptions = useMemo<PickerOption[]>(() => {
+  const venueOptions: PickerOption[] = (() => {
     const list: PickerOption[] = venues
       .filter((venue) => venue.status === "active")
       .map((venue) => ({
@@ -1316,19 +1314,17 @@ export function SeasonMatchForm({
       });
     }
     return list;
-  }, [match?.venueRef, venueValue, venues]);
+  })();
   const selectedVenue = venues.find((venue) => venue._id === venueValue);
 
   /** Stages the Season allows (same rules as the original dropdown). */
-  const availableStages = useMemo(() => {
-    const knockout = season?.knockoutStages ?? ["round_of_16", "quarter_final", "semi_final", "final"];
-    return STAGES.filter((item) =>
-      item.value === "group" || item.value === "third_place"
-        ? item.value === "group" ||
-          ((season?.thirdPlaceMatchEnabled ?? true) && knockout.includes("semi_final"))
-        : knockout.includes(item.value) || item.value === stage,
-    );
-  }, [season?.knockoutStages, season?.thirdPlaceMatchEnabled, stage]);
+  const knockoutStages = season?.knockoutStages ?? ["round_of_16", "quarter_final", "semi_final", "final"];
+  const availableStages = STAGES.filter((item) =>
+    item.value === "group" || item.value === "third_place"
+      ? item.value === "group" ||
+        ((season?.thirdPlaceMatchEnabled ?? true) && knockoutStages.includes("semi_final"))
+      : knockoutStages.includes(item.value) || item.value === stage,
+  );
 
   const changeGroup = (nextGroup: string) => {
     const allowed = new Set(
@@ -1714,7 +1710,7 @@ export function SeasonMatchForm({
                   tone="gold"
                   value={field.value ?? ""}
                   onChange={field.onChange}
-                  phase={kickoffPhase}
+                  phase={kickoffValue ? kickoffPhase : "date"}
                   setPhase={setKickoffPhase}
                   disabled={fixtureLocked || match?.status === "postponed"}
                   invalid={Boolean(errors.kickoffAt)}
