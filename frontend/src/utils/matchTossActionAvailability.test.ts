@@ -3,14 +3,17 @@ import test from "node:test";
 import { canAttemptTossWithShootoutScoreMismatch } from "./matchTossActionAvailability.js";
 
 const scoreMismatchReason =
-  "The on-field score or two-leg aggregate must remain tied before using Toss after a Penalty Shootout.";
+  "The on-field score is 2-1, not level. Correct the on-field goal events before using Toss after a Penalty Shootout.";
 
 type TestMatch = {
   stage: string;
+  status: string;
   phase: string | null;
-  penaltyShootout: unknown;
+  actualStartedAt: unknown;
+  penaltyShootout: { status?: string } | null;
   winnerSeasonTeamRef?: unknown;
   tossDecision?: unknown;
+  resolution?: { decision: string } | null;
   resolutionEligibility?: {
     toss: { eligible: boolean; reason: string | null };
   };
@@ -19,8 +22,11 @@ type TestMatch = {
 function match(overrides: Partial<TestMatch> = {}): TestMatch {
   return {
     stage: "final",
+    status: "live",
     phase: "penalty_shootout_completed",
+    actualStartedAt: "2026-12-15T08:00:00.000Z",
     penaltyShootout: { status: "completed" },
+    resolution: null,
     resolutionEligibility: {
       toss: { eligible: false, reason: scoreMismatchReason },
     },
@@ -28,7 +34,7 @@ function match(overrides: Partial<TestMatch> = {}): TestMatch {
   };
 }
 
-test("Toss can be opened for a backend-reported post-shootout score mismatch", () => {
+test("Toss can be opened for a completed shootout when score mismatch is the backend blocker", () => {
   assert.equal(canAttemptTossWithShootoutScoreMismatch(match()), true);
 });
 
@@ -40,11 +46,29 @@ test("Toss remains unavailable for unrelated backend eligibility failures", () =
   })), false);
 });
 
-test("Toss is not exposed for a score mismatch before a shootout has started", () => {
+test("Toss is not exposed before the shootout is completed", () => {
   assert.equal(canAttemptTossWithShootoutScoreMismatch(match({
-    phase: "regular_full_time",
-    penaltyShootout: null,
+    phase: "penalty_shootout",
+    penaltyShootout: { status: "pending" },
   })), false);
+});
+
+test("Toss is not exposed for scheduled or already-finalized match states", () => {
+  assert.equal(canAttemptTossWithShootoutScoreMismatch(match({
+    status: "scheduled",
+    actualStartedAt: null,
+  })), false);
+  assert.equal(canAttemptTossWithShootoutScoreMismatch(match({
+    resolution: { decision: "official_result" },
+  })), false);
+});
+
+test("a pending interrupted knockout match can still open the committee Toss flow", () => {
+  assert.equal(canAttemptTossWithShootoutScoreMismatch(match({
+    status: "abandoned",
+    actualStartedAt: null,
+    resolution: { decision: "pending" },
+  })), true);
 });
 
 test("Toss is not exposed for group matches or matches that already have a winner", () => {
