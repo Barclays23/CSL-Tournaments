@@ -1,10 +1,11 @@
+import { Types } from "mongoose";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { getTossDecisionEligibility, isTossDecisionEligible } from "./seasonMatch.tossRules.js";
 import type { SeasonMatchFields } from "./seasonMatch.types.js";
 
 function fixture(overrides: Partial<Pick<SeasonMatchFields,
-  "stage" | "status" | "phase" | "actualStartedAt" | "clock" | "winnerSeasonTeamRef" | "tieBreakingRules" | "penaltyShootout" | "resolution" | "tossDecision"
+  "stage" | "status" | "phase" | "actualStartedAt" | "clock" | "homeSeasonTeamRef" | "awaySeasonTeamRef" | "winnerSeasonTeamRef" | "tieBreakingRules" | "penaltyShootout" | "resolution" | "tossDecision"
 >> = {}) {
   return {
     stage: "quarter_final",
@@ -12,6 +13,8 @@ function fixture(overrides: Partial<Pick<SeasonMatchFields,
     phase: "regular_full_time",
     actualStartedAt: new Date("2026-12-01T12:00:00.000Z"),
     clock: { isRunning: false, clockStartedAt: null, periodElapsedSecondsByPeriod: { firstHalf: 900, secondHalf: 900, extraTimeFirstHalf: 0, extraTimeSecondHalf: 0 } },
+    homeSeasonTeamRef: homeTeamId,
+    awaySeasonTeamRef: awayTeamId,
     winnerSeasonTeamRef: null,
     tieBreakingRules: {
       extraTime: { isAllowed: false, durationMinutes: 10 },
@@ -21,11 +24,22 @@ function fixture(overrides: Partial<Pick<SeasonMatchFields,
     resolution: null,
     tossDecision: null,
     ...overrides,
-  } as Pick<SeasonMatchFields, "stage" | "status" | "phase" | "actualStartedAt" | "clock" | "winnerSeasonTeamRef" | "tieBreakingRules" | "penaltyShootout" | "resolution" | "tossDecision">;
+  } as Pick<SeasonMatchFields, "stage" | "status" | "phase" | "actualStartedAt" | "clock" | "homeSeasonTeamRef" | "awaySeasonTeamRef" | "winnerSeasonTeamRef" | "tieBreakingRules" | "penaltyShootout" | "resolution" | "tossDecision">;
 }
 
 const tied = { homeScore: 1, awayScore: 1 };
 const notTied = { homeScore: 2, awayScore: 1 };
+const homeTeamId = new Types.ObjectId("507f1f77bcf86cd799439011");
+const awayTeamId = new Types.ObjectId("507f1f77bcf86cd799439012");
+const homePlayerId = new Types.ObjectId("507f1f77bcf86cd799439013");
+const awayPlayerId = new Types.ObjectId("507f1f77bcf86cd799439014");
+const threeKicksPerTeam = () => Array.from({ length: 6 }, (_, index) => ({
+  _id: new Types.ObjectId(),
+  sequence: index + 1,
+  seasonTeamRef: index % 2 === 0 ? homeTeamId : awayTeamId,
+  playerRef: index % 2 === 0 ? homePlayerId : awayPlayerId,
+  result: "scored" as const,
+}));
 
 test("Toss is eligible after tied regular full-time when no deciding methods are enabled", () => {
   assert.equal(isTossDecisionEligible(fixture(), tied), true);
@@ -54,13 +68,21 @@ test("Toss is eligible after tied extra time when no shootout is configured", ()
   }), tied), true);
 });
 
-test("Toss is eligible after a tied completed shootout when extra time is disabled", () => {
+test("Toss is eligible after a tied completed shootout only when each team has at least three kicks", () => {
+  const kicks = threeKicksPerTeam();
   const match = fixture({
     phase: "penalty_shootout_completed",
     tieBreakingRules: { extraTime: { isAllowed: false, durationMinutes: 10 }, penaltyShootout: { isAllowed: true } },
-    penaltyShootout: { status: "completed", homeTeamScore: 3, awayTeamScore: 3, kicks: [] } as never,
+    penaltyShootout: { status: "completed", homeTeamScore: 3, awayTeamScore: 3, kicks } as never,
   });
   assert.equal(isTossDecisionEligible(match, tied), true);
+
+  const insufficientKicks = getTossDecisionEligibility({
+    ...match,
+    penaltyShootout: { status: "completed", homeTeamScore: 2, awayTeamScore: 3, kicks: kicks.slice(0, 5) } as never,
+  }, tied);
+  assert.equal(insufficientKicks.eligible, false);
+  assert.match(insufficientKicks.reason ?? "", /at least 3 kicks/);
 });
 
 test("Toss explains that both Extra Time and the Penalty Shootout must be completed", () => {
@@ -169,20 +191,32 @@ test("Toss is eligible after a completed configured Penalty Shootout only when b
   const match = fixture({
     phase: "penalty_shootout_completed",
     tieBreakingRules: { extraTime: { isAllowed: true, durationMinutes: 10 }, penaltyShootout: { isAllowed: true } },
-    penaltyShootout: { status: "completed", homeTeamScore: 4, awayTeamScore: 4, kicks: [] } as never,
+    penaltyShootout: { status: "completed", homeTeamScore: 3, awayTeamScore: 3, kicks: threeKicksPerTeam() } as never,
   });
   const eligibility = getTossDecisionEligibility(match, tied);
   assert.deepEqual(eligibility, { eligible: true, reason: null });
 
   const unequalShootout = getTossDecisionEligibility({
     ...match,
-    penaltyShootout: { status: "completed", homeTeamScore: 5, awayTeamScore: 4, kicks: [] },
+    penaltyShootout: { status: "completed", homeTeamScore: 4, awayTeamScore: 3, kicks: threeKicksPerTeam() },
   }, tied);
   assert.equal(unequalShootout.eligible, false);
   assert.match(unequalShootout.reason ?? "", /completed Penalty Shootout score is also tied/);
 
   const unequalMatch = getTossDecisionEligibility(match, notTied);
   assert.equal(unequalMatch.eligible, false);
+
+  const incomplete = getTossDecisionEligibility({
+    ...match,
+    penaltyShootout: {
+      status: "completed",
+      homeTeamScore: 2,
+      awayTeamScore: 2,
+      kicks: threeKicksPerTeam().slice(0, 4),
+    } as never,
+  }, tied);
+  assert.equal(incomplete.eligible, false);
+  assert.match(incomplete.reason ?? "", /at least 3 kicks/);
 });
 
 test("Toss provides a useful reason when a configured shootout is not fully completed", () => {

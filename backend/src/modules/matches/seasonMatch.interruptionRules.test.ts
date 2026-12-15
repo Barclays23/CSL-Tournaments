@@ -1,3 +1,4 @@
+import { Types } from "mongoose";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { AppError } from "../../shared/errors/appError.js";
@@ -10,12 +11,14 @@ const clock = {
   periodElapsedSecondsByPeriod: { firstHalf: 900, secondHalf: 300, extraTimeFirstHalf: 0, extraTimeSecondHalf: 0 },
 };
 function match(overrides: Partial<Pick<SeasonMatchFields,
-  "status" | "stage" | "actualStartedAt" | "phase" | "clock" | "tieBreakingRules" | "auditHistory"
+  "status" | "stage" | "homeSeasonTeamRef" | "awaySeasonTeamRef" | "actualStartedAt" | "phase" | "clock" | "tieBreakingRules" | "auditHistory"
   | "penaltyShootout" | "winnerSeasonTeamRef" | "tossDecision" | "resolution"
 >> = {}) {
   return {
     status: "live" as const,
     stage: "quarter_final" as const,
+    homeSeasonTeamRef: new Types.ObjectId("507f1f77bcf86cd799439011"),
+    awaySeasonTeamRef: new Types.ObjectId("507f1f77bcf86cd799439012"),
     actualStartedAt: new Date("2026-12-01T12:00:00.000Z"),
     phase: "second_half" as const,
     clock,
@@ -26,7 +29,7 @@ function match(overrides: Partial<Pick<SeasonMatchFields,
     resolution: null,
     auditHistory: [{ action: "pause_clock" as const }],
     ...overrides,
-  } as Pick<SeasonMatchFields, "status" | "stage" | "actualStartedAt" | "phase" | "clock" | "tieBreakingRules" | "auditHistory"> & Partial<Pick<SeasonMatchFields, "penaltyShootout" | "winnerSeasonTeamRef" | "tossDecision" | "resolution">>;
+  } as Pick<SeasonMatchFields, "status" | "stage" | "homeSeasonTeamRef" | "awaySeasonTeamRef" | "actualStartedAt" | "phase" | "clock" | "tieBreakingRules" | "auditHistory"> & Partial<Pick<SeasonMatchFields, "penaltyShootout" | "winnerSeasonTeamRef" | "tossDecision" | "resolution">>;
 }
 const score = { homeScore: 1, awayScore: 1 };
 
@@ -131,7 +134,18 @@ test("An active Penalty Shootout can be abandoned, while a completed decisive sh
     stage: "final",
     phase: "penalty_shootout_completed",
     tieBreakingRules: rules,
-    penaltyShootout: { status: "completed", homeTeamScore: 3, awayTeamScore: 3, kicks: [] },
+    penaltyShootout: {
+      status: "completed",
+      homeTeamScore: 3,
+      awayTeamScore: 3,
+      kicks: Array.from({ length: 6 }, (_, index) => ({
+        _id: new Types.ObjectId(),
+        sequence: index + 1,
+        seasonTeamRef: new Types.ObjectId(index % 2 === 0 ? "507f1f77bcf86cd799439011" : "507f1f77bcf86cd799439012"),
+        playerRef: new Types.ObjectId("507f1f77bcf86cd799439013"),
+        result: "scored" as const,
+      })),
+    },
     auditHistory: [],
   });
   assert.equal(getMatchInterruptionEligibility(tiedCompleted, "abandon", score).eligible, true);

@@ -85,6 +85,12 @@ export function getMockMatchResolutionEligibility(
     if (match.tieBreakingRules.penaltyShootout.isAllowed && !shootoutComplete) pendingStages.push("the Penalty Shootout");
     if (pendingStages.length) tossReason = `Complete ${pendingStages.join(" and ")} before using Toss.`;
     else if (!match.tieBreakingRules.extraTime.isAllowed && ["extra_time_first_half", "extra_time_half_time", "extra_time_second_half", "extra_time_completed"].includes(phase ?? "")) tossReason = "Extra Time is recorded or in progress even though it is not enabled for this fixture. Correct the deciding rules or match phase first.";
+    else if (match.tieBreakingRules.penaltyShootout.isAllowed && (() => {
+      const kicks = match.penaltyShootout?.kicks ?? [];
+      const homeCount = kicks.filter((kick) => kick.seasonTeamRef === match.homeSeasonTeamRef).length;
+      const awayCount = kicks.filter((kick) => kick.seasonTeamRef === match.awaySeasonTeamRef).length;
+      return homeCount < 3 || awayCount < 3;
+    })()) tossReason = "Toss is not available until each team has taken at least 3 kicks in the completed Penalty Shootout.";
     else if (match.tieBreakingRules.penaltyShootout.isAllowed && match.penaltyShootout?.homeTeamScore !== match.penaltyShootout?.awayTeamScore) tossReason = "Toss is available only when the completed Penalty Shootout score is also tied.";
     else if (!match.tieBreakingRules.penaltyShootout.isAllowed && (phase === "penalty_shootout" || phase === "penalty_shootout_completed" || match.penaltyShootout?.status === "completed")) tossReason = "A Penalty Shootout is recorded or in progress even though it is not enabled for this fixture. Correct the deciding rules or shootout record first.";
   }

@@ -20,6 +20,7 @@ import {
 } from "../seasons/season.rules.js";
 import {
   assertPenaltyShootoutScore,
+  assertPenaltyShootoutCanBeCompleted,
   calculateCompletedMatchWinner,
 } from "./seasonMatch.completionRules.js";
 import { assertMatchStatusTransition } from "./seasonMatch.statusRules.js";
@@ -541,10 +542,7 @@ export class SeasonMatchService implements ISeasonMatchService {
         if (!penaltyShootout) throw new AppError("Record the shootout before completing it.", 409, "SHOOTOUT_REQUIRED");
         const recalculated = this.createPendingShootout(match, this.orderedShootoutKicks(match));
         const completedShootout = { ...recalculated, status: "completed" as const };
-        assertPenaltyShootoutScore(match, completedShootout);
-        if (completedShootout.homeTeamScore === completedShootout.awayTeamScore) {
-          throw new AppError("A completed shootout must have a winner.", 422, "SHOOTOUT_TIED");
-        }
+        assertPenaltyShootoutCanBeCompleted(match, completedShootout);
         penaltyShootout = completedShootout;
         phase = "penalty_shootout_completed";
         clock = { ...clock, isRunning: false, clockStartedAt: null };
@@ -594,10 +592,7 @@ export class SeasonMatchService implements ISeasonMatchService {
       }
       const recalculated = this.createPendingShootout(match, this.orderedShootoutKicks(match));
       completedShootout = { ...recalculated, status: "completed" };
-      assertPenaltyShootoutScore(match, completedShootout);
-      if (completedShootout.homeTeamScore === completedShootout.awayTeamScore) {
-        throw new AppError("A completed shootout must have a winner.", 422, "SHOOTOUT_TIED");
-      }
+      assertPenaltyShootoutCanBeCompleted(match, completedShootout);
     }
     const resultMatch: SeasonMatchFields = { ...match, status: "completed", penaltyShootout: completedShootout };
     if (match.tieRef && match.phase === "penalty_shootout_completed") {

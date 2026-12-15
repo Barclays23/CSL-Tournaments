@@ -33,6 +33,28 @@ export interface ShootoutKickOrderItem {
   seasonTeamId: string;
 }
 
+export const MINIMUM_PENALTY_SHOOTOUT_KICKS_PER_TEAM = 3;
+
+export function getPenaltyShootoutKickProgress(
+  kickingTeamIds: readonly string[],
+  homeTeamId: string,
+  awayTeamId: string,
+): {
+  homeKickCount: number;
+  awayKickCount: number;
+  canComplete: boolean;
+} {
+  const homeKickCount = kickingTeamIds.filter((teamId) => teamId === homeTeamId).length;
+  const awayKickCount = kickingTeamIds.filter((teamId) => teamId === awayTeamId).length;
+  return {
+    homeKickCount,
+    awayKickCount,
+    canComplete:
+      homeKickCount >= MINIMUM_PENALTY_SHOOTOUT_KICKS_PER_TEAM &&
+      awayKickCount >= MINIMUM_PENALTY_SHOOTOUT_KICKS_PER_TEAM,
+  };
+}
+
 export function getNextShootoutTeamId(
   kicks: readonly ShootoutKickOrderItem[],
   homeTeamId: string,

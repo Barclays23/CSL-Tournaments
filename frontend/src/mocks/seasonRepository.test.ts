@@ -2185,6 +2185,81 @@ test("mock individual shootout kick APIs keep backend parity for add, edit, dele
   }
 });
 
+test("mock Penalty Shootout completion requires three attempts per team and allows a tied result", async () => {
+  const seeded = seedMockSeasonMatch({
+    stage: "final",
+    groupRef: null,
+    status: "live",
+    phase: "penalty_shootout",
+    actualStartedAt: "2026-12-15T08:00:00.000Z",
+    tieBreakingRules: {
+      extraTime: { isAllowed: false, durationMinutes: 10 },
+      penaltyShootout: { isAllowed: true },
+    },
+    clock: {
+      isRunning: false,
+      clockStartedAt: null,
+      periodElapsedSecondsByPeriod: { firstHalf: 900, secondHalf: 900, extraTimeFirstHalf: 0, extraTimeSecondHalf: 0 },
+    },
+  });
+  const db = readSeasonDb();
+  const match = db.matches.find((item) => item._id === seeded.match._id)!;
+  const homeLot = db.auctionLots.find((lot) =>
+    lot.seasonRef === seeded.seasonId && lot.seasonTeamRef === match.homeSeasonTeamRef
+      && lot.auctionStatus === "sold" && db.players.some((player) => player._id === lot.playerRef && player.status === "active")
+  );
+  const awayLot = db.auctionLots.find((lot) =>
+    lot.seasonRef === seeded.seasonId && lot.seasonTeamRef === match.awaySeasonTeamRef
+      && lot.auctionStatus === "sold" && db.players.some((player) => player._id === lot.playerRef && player.status === "active")
+  );
+  assert.ok(homeLot?.seasonTeamRef && awayLot?.seasonTeamRef);
+  const createdAt = "2026-12-15T08:00:00.000Z";
+  const makeKick = (sequence: number, seasonTeamRef: string, playerRef: string) => ({
+    _id: "e" + String(sequence).padStart(23, "0"),
+    sequence,
+    seasonTeamRef,
+    playerRef,
+    result: "missed" as const,
+    createdAt,
+    updatedAt: createdAt,
+  });
+  match.penaltyShootout = {
+    status: "pending",
+    homeTeamScore: 0,
+    awayTeamScore: 0,
+    kicks: [
+      makeKick(1, homeLot.seasonTeamRef, homeLot.playerRef),
+      makeKick(2, awayLot.seasonTeamRef, awayLot.playerRef),
+      makeKick(3, homeLot.seasonTeamRef, homeLot.playerRef),
+      makeKick(4, awayLot.seasonTeamRef, awayLot.playerRef),
+    ],
+  };
+  commitSeasonDb(db);
+
+  await expectCode(
+    () => seasonPreviewRepository.transitionSeasonMatchPhase(seeded.seasonId, seeded.match._id, "complete_penalty_shootout"),
+    "SHOOTOUT_MINIMUM_KICKS_NOT_MET",
+  );
+
+  const refreshed = readSeasonDb();
+  const refreshedMatch = refreshed.matches.find((item) => item._id === seeded.match._id)!;
+  refreshedMatch.penaltyShootout!.kicks.push(
+    makeKick(5, homeLot.seasonTeamRef, homeLot.playerRef),
+    makeKick(6, awayLot.seasonTeamRef, awayLot.playerRef),
+  );
+  commitSeasonDb(refreshed);
+
+  const completed = await seasonPreviewRepository.transitionSeasonMatchPhase(
+    seeded.seasonId,
+    seeded.match._id,
+    "complete_penalty_shootout",
+  );
+  assert.equal(completed.data.phase, "penalty_shootout_completed");
+  assert.equal(completed.data.penaltyShootout?.status, "completed");
+  assert.equal(completed.data.penaltyShootout?.homeTeamScore, 0);
+  assert.equal(completed.data.penaltyShootout?.awayTeamScore, 0);
+});
+
 test("mock shootout reordering moves the selected team's kicks to matching odd/even positions", async () => {
   const seeded = seedMockSeasonMatch({
     stage: "final",

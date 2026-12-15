@@ -5,6 +5,7 @@ import {
   getPenaltyShootoutDisplayScore,
   getShootoutKickOrderError,
   getShootoutKickDeleteError,
+  getPenaltyShootoutKickProgress,
   groupPenaltyShootoutKicks,
 } from "./penaltyShootout.js";
 import type { SeasonMatch } from "@/types/seasonMatch.types";
@@ -184,6 +185,25 @@ test("deleting a kick reports why an alternating remainder is impossible", () =>
   assert.match(getShootoutKickDeleteError({
     kicks, kickId: "k2", homeTeamId: "home", awayTeamId: "away",
   }) ?? "", /home team would have 2 kicks and the away team would have 0 kicks/);
+});
+
+test("shootout completion requires at least three recorded kicks from each team", () => {
+  const twoEach = ["home", "away", "home", "away"];
+  assert.deepEqual(getPenaltyShootoutKickProgress(twoEach, "home", "away"), {
+    homeKickCount: 2,
+    awayKickCount: 2,
+    canComplete: false,
+  });
+  const threeEach = ["home", "away", "home", "away", "home", "away"];
+  assert.deepEqual(getPenaltyShootoutKickProgress(threeEach, "home", "away"), {
+    homeKickCount: 3,
+    awayKickCount: 3,
+    canComplete: true,
+  });
+  assert.equal(
+    getPenaltyShootoutKickProgress(["home", "home", "home", "away", "away"], "home", "away").canComplete,
+    false,
+  );
 });
 
 test("kick creation is checked against the last recorded team", () => {

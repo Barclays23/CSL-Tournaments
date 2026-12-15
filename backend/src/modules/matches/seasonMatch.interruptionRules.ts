@@ -17,6 +17,8 @@ export type MatchInterruptionAction = "postpone" | "abandon";
 export interface MatchInterruptionRulesInput {
   status: SeasonMatchStatus;
   stage: SeasonMatchStage;
+  homeSeasonTeamRef: unknown;
+  awaySeasonTeamRef: unknown;
   actualStartedAt: Date | null;
   phase: MatchPhase;
   clock: MatchClock;
@@ -59,6 +61,8 @@ function canUseTossAsNextDecision(
   return getTossDecisionEligibility({
     stage: match.stage,
     status: match.status,
+    homeSeasonTeamRef: match.homeSeasonTeamRef,
+    awaySeasonTeamRef: match.awaySeasonTeamRef,
     actualStartedAt: match.actualStartedAt,
     phase: match.phase,
     clock: match.clock,

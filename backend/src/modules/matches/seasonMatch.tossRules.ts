@@ -14,6 +14,8 @@ export interface MatchTossRulesInput {
   phase: MatchPhase;
   actualStartedAt: Date | null;
   clock: MatchClock;
+  homeSeasonTeamRef: unknown;
+  awaySeasonTeamRef: unknown;
   winnerSeasonTeamRef: unknown;
   tieBreakingRules: MatchTieBreakingRules;
   penaltyShootout: SeasonPenaltyShootout | null;
@@ -105,6 +107,16 @@ export function getTossDecisionEligibility(
   }
 
   if (rules.penaltyShootout.isAllowed) {
+    const kicks = match.penaltyShootout?.kicks ?? [];
+    const homeId = String(match.homeSeasonTeamRef);
+    const awayId = String(match.awaySeasonTeamRef);
+    const homeKickCount = kicks.filter((kick) => String(kick.seasonTeamRef) === homeId).length;
+    const awayKickCount = kicks.filter((kick) => String(kick.seasonTeamRef) === awayId).length;
+    if (homeKickCount < 3 || awayKickCount < 3) {
+      return unavailable(
+        `Toss is not available until each team has taken at least 3 kicks in the completed Penalty Shootout (Home: ${homeKickCount}/3, Away: ${awayKickCount}/3).`,
+      );
+    }
     if (match.penaltyShootout?.homeTeamScore !== match.penaltyShootout?.awayTeamScore) {
       return unavailable("Toss is available only when the completed Penalty Shootout score is also tied.");
     }

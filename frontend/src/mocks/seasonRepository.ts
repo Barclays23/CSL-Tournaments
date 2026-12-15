@@ -81,6 +81,7 @@ import {
 import {
   assertMockGoalManagementAllowed,
   assertMockShootoutScore,
+  assertMockShootoutCanBeCompleted,
   assertMockStatusTransition,
   calculateMockCompletedWinner,
 } from "./matchLifecycleRules.js";
@@ -2007,13 +2008,7 @@ export const seasonPreviewRepository = {
           ...match.penaltyShootout,
           status: "completed" as const,
         };
-        assertMockShootoutScore(match, completed, fail);
-        if (completed.homeTeamScore === completed.awayTeamScore)
-          fail(
-            422,
-            "A completed shootout must have a winner.",
-            "SHOOTOUT_TIED",
-          );
+        assertMockShootoutCanBeCompleted(match, completed, fail);
         match.penaltyShootout = completed;
         match.phase = "penalty_shootout_completed";
         match.clock = {
