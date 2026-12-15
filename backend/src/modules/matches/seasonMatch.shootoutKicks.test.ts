@@ -175,31 +175,39 @@ test("adding consecutive kicks for the same team is rejected", async () => {
 });
 
 test("reordering a kick shifts the intervening kicks and recalculates its sequence", async () => {
-  const h = makeHarness();
-  const first = await h.service.addShootoutKick(matchId, kick(homeId, homePlayer, "scored"), actorId);
-  const second = await h.service.addShootoutKick(matchId, kick(awayId, awayPlayer, "missed"), actorId);
-  const third = await h.service.addShootoutKick(matchId, kick(homeId, homePlayer, "missed"), actorId);
-  const fourth = await h.service.addShootoutKick(matchId, kick(awayId, awayPlayer, "saved"), actorId);
-  const fifth = await h.service.addShootoutKick(matchId, kick(homeId, homePlayer, "scored"), actorId);
-  const ids = [
-    first.penaltyShootout!.kicks[0]!._id,
-    second.penaltyShootout!.kicks[1]!._id,
-    third.penaltyShootout!.kicks[2]!._id,
-    fourth.penaltyShootout!.kicks[3]!._id,
-    fifth.penaltyShootout!.kicks[4]!._id,
+  const createdAt = new Date("2026-12-15T08:00:00.000Z");
+  const savedKick = (sequence: number, teamId: string, playerId: string, result: "scored" | "missed" | "saved") => ({
+    _id: new Types.ObjectId(),
+    sequence,
+    seasonTeamRef: new Types.ObjectId(teamId),
+    playerRef: new Types.ObjectId(playerId),
+    result,
+    createdAt,
+    updatedAt: createdAt,
+  });
+  const initialKicks = [
+    savedKick(1, homeId, homePlayer, "scored"),
+    savedKick(2, awayId, awayPlayer, "missed"),
+    savedKick(3, awayId, awayPlayer, "scored"),
+    savedKick(4, homeId, homePlayer, "missed"),
+    savedKick(5, homeId, homePlayer, "scored"),
   ];
+  const h = makeHarness(createMatch({
+    penaltyShootout: { status: "pending", homeTeamScore: 2, awayTeamScore: 1, kicks: initialKicks },
+  }));
+  const ids = initialKicks.map((item) => item._id);
 
   const response = await h.service.updateShootoutKick(
     matchId,
-    ids[4]!,
+    String(ids[4]),
     { sequence: 3, reason: "Correct the recorded kick order" },
     actorId,
   );
 
-  assert.deepEqual(response.penaltyShootout?.kicks.map((item) => item._id), [ids[0], ids[1], ids[4], ids[2], ids[3]]);
+  assert.deepEqual(response.penaltyShootout?.kicks.map((item) => String(item._id)), [String(ids[0]), String(ids[1]), String(ids[4]), String(ids[2]), String(ids[3])]);
   assert.deepEqual(response.penaltyShootout?.kicks.map((item) => item.sequence), [1, 2, 3, 4, 5]);
   assert.deepEqual(response.penaltyShootout?.kicks.map((item) => String(item.seasonTeamRef)), [homeId, awayId, homeId, awayId, homeId]);
-  const audit = h.document().eventAuditHistory?.find((entry) => entry.eventId.toString() === ids[4]);
+  const audit = h.document().eventAuditHistory?.find((entry) => entry.eventId.toString() === String(ids[4]));
   assert.equal(audit?.previousValue?.eventType, "shootout_kick");
   assert.equal(audit?.newValue?.eventType, "shootout_kick");
   if (audit?.previousValue?.eventType === "shootout_kick" && audit.newValue?.eventType === "shootout_kick") {
@@ -207,7 +215,7 @@ test("reordering a kick shifts the intervening kicks and recalculates its sequen
     assert.equal(audit.newValue.sequence, 3);
   }
   const shiftedKickAudit = h.document().eventAuditHistory?.find((entry) =>
-    entry.eventId.toString() === ids[2] &&
+    entry.eventId.toString() === String(ids[2]) &&
     entry.previousValue?.eventType === "shootout_kick" &&
     entry.newValue?.eventType === "shootout_kick" &&
     entry.previousValue.sequence === 3 &&
