@@ -40,3 +40,23 @@ test("display score uses only the backend penalty shootout totals", () => {
   assert.deepEqual(getPenaltyShootoutDisplayScore(shootout), { home: 2, away: 1 });
   assert.deepEqual(getPenaltyShootoutDisplayScore(null), { home: 0, away: 0 });
 });
+
+test("kick form validation only permits players on the selected team and requires a correction reason", async () => {
+  const { getShootoutKickFormError } = await import("./penaltyShootout.js");
+  const players = [
+    { id: "home-player", seasonTeamId: "home" },
+    { id: "away-player", seasonTeamId: "away" },
+  ];
+  assert.equal(
+    getShootoutKickFormError({ teamId: "away", playerId: "home-player", editing: false, reason: "" }, players),
+    "Choose an active player belonging to the selected kicking team.",
+  );
+  assert.equal(
+    getShootoutKickFormError({ teamId: "home", playerId: "home-player", editing: true, reason: " " }, players),
+    "Enter a correction reason of at least 3 characters.",
+  );
+  assert.equal(
+    getShootoutKickFormError({ teamId: "away", playerId: "away-player", editing: true, reason: "Corrected decision" }, players),
+    null,
+  );
+});
