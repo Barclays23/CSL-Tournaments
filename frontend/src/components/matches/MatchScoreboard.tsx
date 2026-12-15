@@ -303,6 +303,8 @@ interface MatchScoreboardProps {
   canAddGoals: boolean;
   canManageCards: boolean;
   canManageShootout: boolean;
+  canReopenShootout: boolean;
+  onReopenShootout: () => void;
   shootoutPlayers: Array<{ id: string; name: string; seasonTeamId: string }>;
   savingShootoutKick: boolean;
   onAddShootoutKick: () => void;
