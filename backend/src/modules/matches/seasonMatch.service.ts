@@ -586,8 +586,8 @@ export class SeasonMatchService implements ISeasonMatchService {
       if (outcome === "unresolved") throw new AppError("This knockout match remains tied after Extra Time and has no configured shootout. It must remain unresolved until the Toss decision is available.", 409, "KNOCKOUT_DECISION_REQUIRED");
       if (outcome !== "complete") throw new AppError("A tied Match after Extra Time requires the configured Penalty Shootout.", 409, "SHOOTOUT_REQUIRED");
     } else if (match.phase === "penalty_shootout_completed") {
-      if (match.stage === "group" || !match.tieBreakingRules.penaltyShootout.isAllowed) {
-        throw new AppError("Penalty Shootout is not enabled for this knockout fixture.", 409, "SHOOTOUT_COMPLETION_NOT_ALLOWED");
+      if (!match.tieBreakingRules.penaltyShootout.isAllowed) {
+        throw new AppError("Penalty Shootout is not enabled for this fixture.", 409, "SHOOTOUT_COMPLETION_NOT_ALLOWED");
       }
       if (!match.penaltyShootout || match.penaltyShootout.status !== "completed") {
         throw new AppError("The Penalty Shootout has not been completed.", 409, "SHOOTOUT_REQUIRED");
