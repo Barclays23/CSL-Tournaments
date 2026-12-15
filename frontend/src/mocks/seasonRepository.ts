@@ -3416,28 +3416,50 @@ export const seasonPreviewRepository = {
 
     const shootout = input.penaltyShootout
       ? {
-          ...input.penaltyShootout,
-          kicks: input.penaltyShootout.kicks.map((kick) => ({ ...kick })),
+          status: input.penaltyShootout.status,
+          homeTeamScore: 0,
+          awayTeamScore: 0,
+          kicks: input.penaltyShootout.kicks.map((kick, index) => {
+            const timestamp = now();
+            return {
+              _id: kick._id ?? newId(),
+              sequence: kick.sequence ?? index + 1,
+              seasonTeamRef: kick.seasonTeamRef,
+              playerRef: kick.playerRef,
+              result: kick.result,
+              createdAt: timestamp,
+              updatedAt: timestamp,
+            };
+          }),
         }
       : null;
     if (shootout) {
-      assertMockShootoutScore(match, shootout, fail);
-      for (const kick of shootout.kicks) {
-        if (kick.playerRef) {
-          const lot = db.auctionLots.find(
-            (item) =>
-              item.seasonRef === seasonId &&
-              item.playerRef === kick.playerRef &&
-              item.auctionStatus === "sold",
-          );
-          if (!lot || lot.seasonTeamRef !== kick.seasonTeamRef)
-            fail(
-              422,
-              "Shootout player must belong to the kicking team",
-              "INVALID_SHOOTOUT_PLAYER",
-            );
+      let homeTeamScore = 0;
+      let awayTeamScore = 0;
+      for (const [index, kick] of shootout.kicks.entries()) {
+        if (!kick._id || !Number.isSafeInteger(kick.sequence) || kick.sequence < 1 || (index > 0 && kick.sequence <= shootout.kicks[index - 1]!.sequence)) {
+          fail(422, "Penalty kick sequence values must be unique and strictly chronological.", "SHOOTOUT_SEQUENCE_INVALID");
+        }
+        if (kick.seasonTeamRef !== match.homeSeasonTeamRef && kick.seasonTeamRef !== match.awaySeasonTeamRef) {
+          fail(422, "Every penalty kick must belong to a team participating in the Match.", "INVALID_SHOOTOUT_TEAM");
+        }
+        const player = db.players.find((item) => item._id === kick.playerRef && item.status === "active");
+        const lot = db.auctionLots.find((item) =>
+          item.seasonRef === seasonId &&
+          item.playerRef === kick.playerRef &&
+          item.auctionStatus === "sold"
+        );
+        if (!player || !lot || lot.seasonTeamRef !== kick.seasonTeamRef) {
+          fail(422, "Shootout player must be an active player assigned to the kicking team in this Season.", "INVALID_SHOOTOUT_PLAYER");
+        }
+        if (kick.result === "scored") {
+          if (kick.seasonTeamRef === match.homeSeasonTeamRef) homeTeamScore += 1;
+          else awayTeamScore += 1;
         }
       }
+      shootout.homeTeamScore = homeTeamScore;
+      shootout.awayTeamScore = awayTeamScore;
+      assertMockShootoutScore(match, shootout, fail);
     }
     const correctedMatch = {
       ...match,
