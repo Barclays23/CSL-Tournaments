@@ -205,6 +205,26 @@ test("penalty kick management uses the current two-leg aggregate, not only the s
       && error.errorCode === "SHOOTOUT_ON_FIELD_SCORE_NOT_TIED"
       && /aggregate score is 2-1/i.test(error.message),
   );
+
+  // The second-leg score itself is 1-0, but the aggregate is 1-1.
+  // Penalty Shootout management must therefore remain available.
+  const levelAggregateSecondLeg = createMatch({
+    tieRef,
+    legNumber: 2,
+    stage: "semi_final",
+    homeSeasonTeamRef: new Types.ObjectId(awayId),
+    awaySeasonTeamRef: new Types.ObjectId(homeId),
+    goals: [{ scoringSeasonTeamRef: new Types.ObjectId(awayId) }] as never,
+  });
+  const levelAggregateHarness = makeHarness(levelAggregateSecondLeg, [firstLeg]);
+  const allowed = await levelAggregateHarness.service.addShootoutKick(
+    matchId,
+    kick(awayId, awayPlayer, "missed"),
+    actorId,
+  );
+  assert.equal(allowed.penaltyShootout?.kicks.length, 1);
+  assert.equal(allowed.penaltyShootout?.homeTeamScore, 0);
+  assert.equal(allowed.penaltyShootout?.awayTeamScore, 0);
 });
 
 test("starting or finishing a second-leg shootout requires a tied aggregate, even when the current leg is level", async () => {
