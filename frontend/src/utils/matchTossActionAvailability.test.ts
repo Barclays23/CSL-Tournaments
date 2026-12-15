@@ -5,7 +5,18 @@ import { canAttemptTossWithShootoutScoreMismatch } from "./matchTossActionAvaila
 const scoreMismatchReason =
   "The on-field score or two-leg aggregate must remain tied before using Toss after a Penalty Shootout.";
 
-function match(overrides: Record<string, unknown> = {}) {
+type TestMatch = {
+  stage: string;
+  phase: string | null;
+  penaltyShootout: unknown;
+  winnerSeasonTeamRef?: unknown;
+  tossDecision?: unknown;
+  resolutionEligibility?: {
+    toss: { eligible: boolean; reason: string | null };
+  };
+};
+
+function match(overrides: Partial<TestMatch> = {}): TestMatch {
   return {
     stage: "final",
     phase: "penalty_shootout_completed",
