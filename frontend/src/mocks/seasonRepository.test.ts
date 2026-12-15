@@ -2200,6 +2200,15 @@ test("mock API reopens completed shootouts with preserved audit snapshots and al
   match.status = "completed";
   match.phase = "full_time";
   match.winnerSeasonTeamRef = match.homeSeasonTeamRef;
+  const eliminatedTeam = db.seasonTeams.find((team) => team._id === match.awaySeasonTeamRef)!;
+  eliminatedTeam.status = "eliminated";
+  eliminatedTeam.participationHistory ??= [];
+  eliminatedTeam.participationHistory.push({
+    fromStatus: "active",
+    toStatus: "eliminated",
+    reason: `Knockout result: eliminated after Match ${match.matchNumber} (${match.stage}).`,
+    changedAt: "2026-12-15T08:30:00.000Z",
+  });
   match.penaltyShootout = {
     status: "completed", homeTeamScore: 1, awayTeamScore: 0,
     kicks: [
@@ -2215,6 +2224,9 @@ test("mock API reopens completed shootouts with preserved audit snapshots and al
   assert.equal(reopened.data.penaltyShootout?.status, "pending");
   assert.equal(reopened.data.penaltyShootout?.homeTeamScore, 1);
   assert.equal(reopened.data.winnerSeasonTeamRef, null);
+  const restoredTeam = readSeasonDb().seasonTeams.find((team) => team._id === eliminatedTeam._id);
+  assert.equal(restoredTeam?.status, "active");
+  assert.equal(restoredTeam?.participationHistory?.at(-1)?.toStatus, "active");
   const audit = reopened.data.auditHistory?.at(-1);
   assert.equal(audit?.action, "shootout_reopened");
   assert.equal(audit?.previousValue.penaltyShootout?.status, "completed");
