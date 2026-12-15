@@ -42,6 +42,19 @@ test("Toss can be opened for a completed shootout when score mismatch is the bac
   assert.equal(canAttemptTossWithShootoutScoreMismatch(match()), true);
 });
 
+test("Toss can be opened for an unequal two-leg aggregate only in the deciding leg", () => {
+  assert.equal(canAttemptTossWithShootoutScoreMismatch(match({
+    tieRef: "two-leg-tie",
+    legNumber: 2,
+    resolutionEligibility: {
+      toss: {
+        eligible: false,
+        reason: "The two-leg aggregate is 2-1, not level. Correct the on-field goal events before using Toss after a Penalty Shootout.",
+      },
+    },
+  })), true);
+});
+
 test("Toss remains unavailable for unrelated backend eligibility failures", () => {
   assert.equal(canAttemptTossWithShootoutScoreMismatch(match({
     resolutionEligibility: {
