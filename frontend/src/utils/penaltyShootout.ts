@@ -53,6 +53,9 @@ export function getShootoutKickOrderError(input: {
   editingKickId: string | null;
   sequence: number;
 }): string | null {
+  if (input.teamId !== input.homeTeamId && input.teamId !== input.awayTeamId) {
+    return "The kicking team must be one of the two teams participating in this match.";
+  }
   const ordered = [...input.kicks].sort((a, b) => a.sequence - b.sequence);
   let candidate: ShootoutKickOrderItem[];
 
@@ -81,10 +84,7 @@ export function getShootoutKickOrderError(input: {
   for (let index = 1; index < candidate.length; index += 1) {
     const previous = candidate[index - 1]!;
     const current = candidate[index]!;
-    if (
-      current.sequence === previous.sequence + 1 &&
-      current.seasonTeamId === previous.seasonTeamId
-    ) {
+    if (current.seasonTeamId === previous.seasonTeamId) {
       return "Penalty kicks must alternate between the home and away teams. This order would create consecutive kicks for the same team.";
     }
   }
