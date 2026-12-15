@@ -123,7 +123,7 @@ export function SeasonMatchDetailsPage(props: {
   const lotsQuery = useServiceQuery(
     () => getAuctionLots({ seasonId, auctionStatus: "sold" }),
     [seasonId],
-    canAccessAdminTools,
+    canAccessAdminTools || Boolean(matchQuery.data?.data?.penaltyShootout?.kicks.length),
   );
   const match = matchQuery.data?.data;
   const scoreboardSnapshot = useLiveScoreboardRefresh(
