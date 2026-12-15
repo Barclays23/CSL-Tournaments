@@ -676,6 +676,53 @@ function assertMockAlternatingShootoutKickTeams(
   }
 }
 
+function reorderMockShootoutKicks(
+  match: MockSeasonMatch,
+  kicks: NonNullable<MockSeasonMatch["penaltyShootout"]>["kicks"],
+  editedKickId: string,
+  targetPosition: number,
+): NonNullable<MockSeasonMatch["penaltyShootout"]>["kicks"] {
+  const editedKick = kicks.find((item) => item._id === editedKickId);
+  if (!editedKick) fail(404, "Penalty kick not found in this Match.", "SHOOTOUT_KICK_NOT_FOUND");
+
+  const selectedTeamId = editedKick.seasonTeamRef;
+  const otherTeamId = selectedTeamId === match.homeSeasonTeamRef
+    ? match.awaySeasonTeamRef
+    : match.homeSeasonTeamRef;
+  const remaining = kicks
+    .filter((item) => item._id !== editedKickId)
+    .sort((a, b) => a.sequence - b.sequence);
+  const selectedTeamKicks = remaining.filter((item) => item.seasonTeamRef === selectedTeamId);
+  const otherTeamKicks = remaining.filter((item) => item.seasonTeamRef === otherTeamId);
+  const totalKicks = kicks.length;
+  const expectedSelectedCount = targetPosition % 2 === 1
+    ? Math.ceil(totalKicks / 2)
+    : Math.floor(totalKicks / 2);
+
+  if (
+    selectedTeamKicks.length + 1 !== expectedSelectedCount ||
+    otherTeamKicks.length !== totalKicks - expectedSelectedCount ||
+    selectedTeamKicks.length + otherTeamKicks.length + 1 !== totalKicks
+  ) {
+    fail(
+      422,
+      "This kick cannot be moved to that position while keeping every recorded kick in alternating team order. Choose a position that matches the teams' recorded kick counts.",
+      "SHOOTOUT_TEAM_SEQUENCE_INVALID",
+    );
+  }
+
+  selectedTeamKicks.splice(Math.ceil(targetPosition / 2) - 1, 0, editedKick);
+  const updatedAt = now();
+  return Array.from({ length: totalKicks }, (_, index) => {
+    const sequence = index + 1;
+    const belongsToSelectedTeam = sequence % 2 === targetPosition % 2;
+    const teamKicks = belongsToSelectedTeam ? selectedTeamKicks : otherTeamKicks;
+    const kick = teamKicks[Math.floor(index / 2)];
+    if (!kick) fail(422, "The recorded Penalty Shootout team order cannot be normalized.", "SHOOTOUT_TEAM_SEQUENCE_INVALID");
+    return kick.sequence === sequence ? kick : { ...kick, sequence, updatedAt };
+  });
+}
+
 function createMockPendingShootout(
   match: MockSeasonMatch,
   kicks: NonNullable<MockSeasonMatch["penaltyShootout"]>["kicks"],
@@ -3093,19 +3140,10 @@ export const seasonPreviewRepository = {
     }, isReordered ? targetPosition : existing.sequence);
     updated._id = existing._id;
     updated.createdAt = existing.createdAt;
-    const nextKicks = currentKicks.filter((kick) => kick._id !== kickId);
-    if (isReordered) {
-      nextKicks.splice(targetPosition - 1, 0, updated);
-      const updatedAt = now();
-      const resequencedKicks = nextKicks.map((kick, index) =>
-        kick.sequence === index + 1
-          ? kick
-          : { ...kick, sequence: index + 1, updatedAt },
-      );
-      nextKicks.splice(0, nextKicks.length, ...resequencedKicks);
-    } else {
-      nextKicks.splice(previousIndex, 0, updated);
-    }
+    const remainingKicks = currentKicks.filter((kick) => kick._id !== kickId);
+    const nextKicks = isReordered
+      ? reorderMockShootoutKicks(match, [...remainingKicks, updated], kickId, targetPosition)
+      : [...remainingKicks.slice(0, previousIndex), updated, ...remainingKicks.slice(previousIndex)];
     assertMockAlternatingShootoutKickTeams(nextKicks);
     const shootout = createMockPendingShootout(match, nextKicks);
     assertMockShootoutScore(match, shootout, fail);

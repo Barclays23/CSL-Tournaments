@@ -1352,19 +1352,10 @@ export class SeasonMatchService implements ISeasonMatchService {
     });
     kick._id = previous._id;
     kick.createdAt = previous.createdAt ?? match.createdAt;
-    const nextKicks = currentKicks.filter((item) => String(item._id) !== kickId);
-    if (isReordered) {
-      nextKicks.splice(targetPosition - 1, 0, kick);
-      const updatedAt = new Date();
-      const resequencedKicks = nextKicks.map((item, index) =>
-        item.sequence === index + 1
-          ? item
-          : { ...item, sequence: index + 1, updatedAt },
-      );
-      nextKicks.splice(0, nextKicks.length, ...resequencedKicks);
-    } else {
-      nextKicks.splice(previousIndex, 0, kick);
-    }
+    const remainingKicks = currentKicks.filter((item) => String(item._id) !== kickId);
+    const nextKicks = isReordered
+      ? this.reorderShootoutKicks(match, [...remainingKicks, kick], kickId, targetPosition)
+      : [...remainingKicks.slice(0, previousIndex), kick, ...remainingKicks.slice(previousIndex)];
     this.assertAlternatingShootoutKickTeams(nextKicks);
     const shootout = this.createPendingShootout(match, nextKicks);
     assertPenaltyShootoutScore(match, shootout);
@@ -1434,6 +1425,55 @@ export class SeasonMatchService implements ISeasonMatchService {
         );
       }
     }
+  }
+
+  private reorderShootoutKicks(
+    match: SeasonMatchEntity,
+    kicks: SeasonShootoutKick[],
+    editedKickId: string,
+    targetPosition: number,
+  ): SeasonShootoutKick[] {
+    const editedKick = kicks.find((item) => String(item._id) === editedKickId);
+    if (!editedKick) throw new AppError("Penalty kick not found in this Match.", 404, "SHOOTOUT_KICK_NOT_FOUND");
+
+    const selectedTeamId = String(editedKick.seasonTeamRef);
+    const homeTeamId = String(match.homeSeasonTeamRef);
+    const awayTeamId = String(match.awaySeasonTeamRef);
+    const otherTeamId = selectedTeamId === homeTeamId ? awayTeamId : homeTeamId;
+    const remainingKicks = kicks
+      .filter((item) => String(item._id) !== editedKickId)
+      .sort((a, b) => a.sequence - b.sequence);
+    const selectedTeamKicks = remainingKicks.filter((item) => String(item.seasonTeamRef) === selectedTeamId);
+    const otherTeamKicks = remainingKicks.filter((item) => String(item.seasonTeamRef) === otherTeamId);
+
+    const totalKicks = kicks.length;
+    const expectedSelectedTeamKicks = targetPosition % 2 === 1
+      ? Math.ceil(totalKicks / 2)
+      : Math.floor(totalKicks / 2);
+    if (
+      selectedTeamKicks.length + 1 !== expectedSelectedTeamKicks ||
+      otherTeamKicks.length !== totalKicks - expectedSelectedTeamKicks ||
+      selectedTeamKicks.length + otherTeamKicks.length + 1 !== totalKicks
+    ) {
+      throw new AppError(
+        "This kick cannot be moved to that position while keeping every recorded kick in alternating team order. Choose a position that matches the teams' recorded kick counts.",
+        422,
+        "SHOOTOUT_TEAM_SEQUENCE_INVALID",
+      );
+    }
+
+    selectedTeamKicks.splice(Math.ceil(targetPosition / 2) - 1, 0, editedKick);
+    const updatedAt = new Date();
+    return Array.from({ length: totalKicks }, (_, index) => {
+      const sequence = index + 1;
+      const belongsToSelectedTeam = sequence % 2 === targetPosition % 2;
+      const teamKicks = belongsToSelectedTeam ? selectedTeamKicks : otherTeamKicks;
+      const currentKick = teamKicks[Math.floor(index / 2)];
+      if (!currentKick) {
+        throw new AppError("The recorded Penalty Shootout team order cannot be normalized.", 422, "SHOOTOUT_TEAM_SEQUENCE_INVALID");
+      }
+      return currentKick.sequence === sequence ? currentKick : { ...currentKick, sequence, updatedAt };
+    });
   }
 
   private createPendingShootout(match: SeasonMatchEntity, kicks: SeasonShootoutKick[]): NonNullable<SeasonMatchFields["penaltyShootout"]> {

@@ -121,7 +121,7 @@ export function PenaltyShootoutManagementDrawer({
           </div>
           <p className="text-xs text-muted">
             {editing
-              ? "The kicking team and kick number can be corrected, but the final sequence must alternate between the two teams."
+              ? "The selected team's kicks will be assigned to the same odd/even positions as the new kick number. The other team's kicks fill the remaining positions, preserving each team's order."
               : nextTeamId
                 ? `The next kick must be taken by ${nextTeamId === home.id ? "the home team" : "the away team"} to keep the sequence alternating.`
                 : "Choose the team that will take the first kick. The other team must take the next kick."}
@@ -192,7 +192,7 @@ export function PenaltyShootoutManagementDrawer({
                 value={Number.isSafeInteger(sequence) ? sequence : ""}
                 onChange={(event) => onSequenceChange(event.target.value === "" ? Number.NaN : event.target.valueAsNumber)}
               />
-              <span className="text-xs text-muted">Changing this number automatically shifts the kicks between the old and new positions.</span>
+              <span className="text-xs text-muted">Changing this number reassigns both teams' kicks to alternating odd/even positions while preserving each team's internal order.</span>
             </label>
             <label className="grid gap-1 text-sm">
               Correction reason

@@ -94,12 +94,45 @@ test("kick reordering shifts other kicks and accepts an alternating final order"
   }), null);
 });
 
-test("kick reordering rejects a final order with consecutive kicks for the same team", () => {
+test("moving a home kick to position one assigns home kicks to odd positions", () => {
+  const kicks = [
+    { id: "k1", sequence: 1, seasonTeamId: "away" },
+    { id: "k2", sequence: 2, seasonTeamId: "home" },
+    { id: "k3", sequence: 3, seasonTeamId: "away" },
+    { id: "k4", sequence: 4, seasonTeamId: "home" },
+  ];
+  assert.equal(getShootoutKickOrderError({
+    kicks,
+    homeTeamId: "home",
+    awayTeamId: "away",
+    teamId: "home",
+    editingKickId: "k2",
+    sequence: 1,
+  }), null);
+});
+
+test("moving an away kick to position two assigns away kicks to even positions", () => {
   const kicks = [
     { id: "k1", sequence: 1, seasonTeamId: "home" },
     { id: "k2", sequence: 2, seasonTeamId: "away" },
     { id: "k3", sequence: 3, seasonTeamId: "home" },
     { id: "k4", sequence: 4, seasonTeamId: "away" },
+  ];
+  assert.equal(getShootoutKickOrderError({
+    kicks,
+    homeTeamId: "home",
+    awayTeamId: "away",
+    teamId: "away",
+    editingKickId: "k4",
+    sequence: 2,
+  }), null);
+});
+
+test("reordering reports when the team counts cannot fill the target parity", () => {
+  const kicks = [
+    { id: "k1", sequence: 1, seasonTeamId: "home" },
+    { id: "k2", sequence: 2, seasonTeamId: "away" },
+    { id: "k3", sequence: 3, seasonTeamId: "home" },
   ];
   assert.match(getShootoutKickOrderError({
     kicks,
@@ -107,8 +140,8 @@ test("kick reordering rejects a final order with consecutive kicks for the same 
     awayTeamId: "away",
     teamId: "away",
     editingKickId: "k2",
-    sequence: 4,
-  }) ?? "", /must alternate/);
+    sequence: 1,
+  }) ?? "", /recorded kick counts/);
 });
 
 test("kick creation is checked against the last recorded team", () => {
