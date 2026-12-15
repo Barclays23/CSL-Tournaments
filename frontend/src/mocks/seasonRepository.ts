@@ -3146,8 +3146,8 @@ export const seasonPreviewRepository = {
       if (team.status === "eliminated" && last?.toStatus === "eliminated" && last.reason === eliminationReason
         && (last.fromStatus === "registered" || last.fromStatus === "active")) {
         restoreLoser = { team, status: last.fromStatus, eliminationReason };
-      } else if (team.status === "eliminated") {
-        fail(409, "The knockout loser has since been eliminated for another reason. The completed shootout cannot be safely reopened.", "SHOOTOUT_REOPEN_PROGRESSION_CONFLICT");
+      } else if (team.status !== "registered" && team.status !== "active") {
+        fail(409, "The knockout loser has since changed participation state. The completed shootout cannot be safely reopened without changing that later decision.", "SHOOTOUT_REOPEN_PROGRESSION_CONFLICT");
       }
     }
     const timestamp = now();
