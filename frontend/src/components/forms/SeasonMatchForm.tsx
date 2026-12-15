@@ -204,8 +204,8 @@ function MediaThumb({
   className?: string;
   placeholder?: ReactNode;
 }) {
-  const [failed, setFailed] = useState(false);
-  useEffect(() => setFailed(false), [src]);
+  const [failedSrc, setFailedSrc] = useState<string | null>(null);
+  const failed = Boolean(src && failedSrc === src);
   const round = shape === "circle";
   return (
     <span
@@ -218,7 +218,7 @@ function MediaThumb({
           src={src}
           alt={name ? `${name} ${round ? "logo" : "photo"}` : ""}
           loading="lazy"
-          onError={() => setFailed(true)}
+          onError={() => setFailedSrc(src ?? null)}
           className={round ? "h-full w-full object-contain p-1" : "h-full w-full object-cover"}
         />
       ) : (
@@ -606,9 +606,10 @@ function RichPicker({
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
   const selected = options.find((option) => option.value === value);
+  const menuOpen = open && !disabled;
 
   useEffect(() => {
-    if (!open) return;
+    if (!menuOpen) return;
     const onDown = (event: MouseEvent) => {
       if (!rootRef.current?.contains(event.target as Node)) {
         setOpen(false);
@@ -624,11 +625,7 @@ function RichPicker({
       document.removeEventListener("mousedown", onDown);
       document.removeEventListener("keydown", onKey);
     };
-  }, [open, onBlur]);
-
-  useEffect(() => {
-    if (disabled) setOpen(false);
-  }, [disabled]);
+  }, [menuOpen, onBlur]);
 
   return (
     <div ref={rootRef} onClick={(event) => event.preventDefault()} className="grid min-w-0 gap-2">
@@ -636,7 +633,7 @@ function RichPicker({
         id={id}
         type="button"
         aria-haspopup="listbox"
-        aria-expanded={open}
+        aria-expanded={menuOpen}
         aria-invalid={invalid || undefined}
         disabled={disabled}
         onClick={() => setOpen((current) => !current)}
@@ -656,7 +653,7 @@ function RichPicker({
         />
       </button>
 
-      {open ? (
+      {menuOpen ? (
         <div
           role="listbox"
           className={`grid max-h-64 gap-1 overflow-y-auto rounded-2xl border bg-glass-strong p-1.5 shadow-glass backdrop-blur-xl ${t.divider}`}
@@ -754,20 +751,18 @@ function CalendarPanel({
     return { y: now.getFullYear(), m: now.getMonth() };
   });
 
-  useEffect(() => {
-    if (!selectedKey) return;
-    const [y, m] = selectedKey.split("-").map(Number);
-    setView((prev) => (prev.y === y && prev.m === m - 1 ? prev : { y, m: m - 1 }));
-  }, [selectedKey]);
+  const displayView = selectedKey
+    ? (() => { const [y, m] = selectedKey.split("-").map(Number); return { y, m: m - 1 }; })()
+    : view;
 
   const go = (months: number) => {
-    const next = new Date(view.y, view.m + months, 1);
+    const next = new Date(displayView.y, displayView.m + months, 1);
     setView({ y: next.getFullYear(), m: next.getMonth() });
   };
 
-  const lead = new Date(view.y, view.m, 1).getDay();
-  const rows = Math.ceil((lead + new Date(view.y, view.m + 1, 0).getDate()) / 7);
-  const cells = Array.from({ length: rows * 7 }, (_, i) => new Date(view.y, view.m, 1 - lead + i));
+  const lead = new Date(displayView.y, displayView.m, 1).getDay();
+  const rows = Math.ceil((lead + new Date(displayView.y, displayView.m + 1, 0).getDate()) / 7);
+  const cells = Array.from({ length: rows * 7 }, (_, i) => new Date(displayView.y, displayView.m, 1 - lead + i));
   const todayKey = dayKey(new Date());
 
   return (
@@ -1125,12 +1120,12 @@ function KickoffPicker({
 /** Wide venue photo shown under the venue picker. */
 function VenueBanner({ venue }: { venue: Venue }) {
   const src = venueBannerOf(venue);
-  const [failed, setFailed] = useState(false);
-  useEffect(() => setFailed(false), [src]);
+  const [failedSrc, setFailedSrc] = useState<string | null>(null);
+  const failed = Boolean(src && failedSrc === src);
   if (!src || failed) return null;
   return (
     <div className="relative h-36 overflow-hidden rounded-2xl border border-gold/40 shadow-glass">
-      <img src={src} alt={`${venue.name} photo`} loading="lazy" onError={() => setFailed(true)} className="h-full w-full object-cover" />
+      <img src={src} alt={`${venue.name} photo`} loading="lazy" onError={() => setFailedSrc(src)} className="h-full w-full object-cover" />
       <div aria-hidden="true" className="absolute inset-0 bg-linear-to-t from-black/70 via-black/10 to-transparent" />
       <div className="absolute inset-x-0 bottom-0 flex items-center gap-2 p-3 text-white">
         <MapPin className="h-4 w-4 shrink-0" aria-hidden="true" />
@@ -1245,8 +1240,8 @@ export function SeasonMatchForm({
   const matchNumberValue = useWatch({ control, name: "matchNumber" });
   const roundNumberValue = useWatch({ control, name: "roundNumber" });
   const durationValue = useWatch({ control, name: "matchDurationMinutes" });
-  const extraAllowed = Boolean(useWatch({ control, name: "extraTimeIsAllowed" }));
-  const penaltyAllowed = Boolean(useWatch({ control, name: "penaltyShootoutIsAllowed" }));
+  const extraAllowed = stage !== "group" && Boolean(useWatch({ control, name: "extraTimeIsAllowed" }));
+  const penaltyAllowed = stage !== "group" && Boolean(useWatch({ control, name: "penaltyShootoutIsAllowed" }));
   const notesValue = String(useWatch({ control, name: "notes" }) ?? "");
   const fixtureFormat = stage === "group"
     ? season?.fixtureFormats?.groupStage ?? (season?.homeAndAwayFixtures ? "two_leg" : "single_leg")
@@ -1266,13 +1261,6 @@ export function SeasonMatchForm({
     Boolean(season?._id && stage && stage !== "group"),
   );
   const stageFixtures = stageFixturesQuery.data?.data ?? [];
-
-  useEffect(() => {
-    if (stage === "group") {
-      setValue("extraTimeIsAllowed", false, { shouldValidate: true });
-      setValue("penaltyShootoutIsAllowed", false, { shouldValidate: true });
-    }
-  }, [stage, setValue]);
 
   const eligibleTeams = useMemo(
     () => seasonTeams.filter((team) => ["registered", "active"].includes(team.status)),
