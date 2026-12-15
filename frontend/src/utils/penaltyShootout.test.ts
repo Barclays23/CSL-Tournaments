@@ -80,8 +80,8 @@ test("kick reordering shifts other kicks and accepts an alternating final order"
   const kicks = [
     { id: "k1", sequence: 1, seasonTeamId: "home" },
     { id: "k2", sequence: 2, seasonTeamId: "away" },
-    { id: "k3", sequence: 3, seasonTeamId: "home" },
-    { id: "k4", sequence: 4, seasonTeamId: "away" },
+    { id: "k3", sequence: 3, seasonTeamId: "away" },
+    { id: "k4", sequence: 4, seasonTeamId: "home" },
     { id: "k5", sequence: 5, seasonTeamId: "home" },
   ];
   assert.equal(getShootoutKickOrderError({
