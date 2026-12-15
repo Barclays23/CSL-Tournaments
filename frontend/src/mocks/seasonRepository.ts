@@ -639,6 +639,12 @@ function assertMockShootoutKickManagementAllowed(match: MockSeasonMatch): void {
   }
 }
 
+function assertMockShootoutKickId(kickId: string): void {
+  if (!/^[a-f\\d]{24}$/i.test(kickId)) {
+    fail(400, "Invalid penalty kick ID.", "INVALID_SHOOTOUT_KICK_ID");
+  }
+}
+
 function orderedMockShootoutKicks(match: MockSeasonMatch) {
   const kicks = [...(match.penaltyShootout?.kicks ?? [])].sort((a, b) => a.sequence - b.sequence);
   if (kicks.some((kick, index) =>
@@ -669,6 +675,9 @@ function buildMockShootoutKick(
 ) {
   if (input.seasonTeamRef !== match.homeSeasonTeamRef && input.seasonTeamRef !== match.awaySeasonTeamRef) {
     fail(422, "The kicking team must be one of the teams participating in this Match.", "INVALID_SHOOTOUT_TEAM");
+  }
+  if (!input.playerRef || !["scored", "missed", "saved"].includes(input.result)) {
+    fail(422, "Choose a valid kicking player and kick result.", "INVALID_SHOOTOUT_KICK");
   }
   const player = db.players.find((item) => item._id === input.playerRef && item.status === "active");
   const lot = db.auctionLots.find((item) =>
@@ -3027,6 +3036,7 @@ export const seasonPreviewRepository = {
     if (!match) return fail(404, "Season fixture not found", "MATCH_NOT_FOUND");
     assertMockGroupStageOpen(db, match);
     assertMockShootoutKickManagementAllowed(match);
+    assertMockShootoutKickId(kickId);
     const currentKicks = orderedMockShootoutKicks(match);
     const existing = currentKicks.find((kick) => kick._id === kickId);
     if (!existing) return fail(404, "Penalty kick not found in this Match.", "SHOOTOUT_KICK_NOT_FOUND");
@@ -3074,6 +3084,7 @@ export const seasonPreviewRepository = {
     if (!match) return fail(404, "Season fixture not found", "MATCH_NOT_FOUND");
     assertMockGroupStageOpen(db, match);
     assertMockShootoutKickManagementAllowed(match);
+    assertMockShootoutKickId(kickId);
     const currentKicks = orderedMockShootoutKicks(match);
     const existing = currentKicks.find((kick) => kick._id === kickId);
     if (!existing) return fail(404, "Penalty kick not found in this Match.", "SHOOTOUT_KICK_NOT_FOUND");
