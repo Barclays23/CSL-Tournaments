@@ -225,6 +225,7 @@ export function SeasonMatchDetailsPage(props: {
         : match.goals.filter((goal) => refId(goal.scoringSeasonTeamRef) === away.id).length
   );
   const winnerId = refId(scoreboardMatch?.winnerSeasonTeamRef ?? match.winnerSeasonTeamRef);
+  const soldLots = (lotsQuery.data?.data ?? []).filter((lot) => lot.auctionStatus === "sold");
   const scoringTeamId = goalTeamId || home.id;
   const playerTeamId =
     goalType === "normal"
@@ -255,7 +256,6 @@ export function SeasonMatchDetailsPage(props: {
     match.phase === "penalty_shootout" &&
     match.tieBreakingRules.penaltyShootout.isAllowed &&
     match.penaltyShootout?.status !== "completed";
-  const soldLots = soldLots.filter((lot) => lot.auctionStatus === "sold");
   const showScore =
     scoreboardMatch?.status === "live" ||
     scoreboardMatch?.status === "completed" ||
