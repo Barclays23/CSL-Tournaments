@@ -29,6 +29,7 @@ export interface ISeasonMatchService {
   addShootoutKick(id: string, input: CreateShootoutKickDto, actor?: string): Promise<SeasonMatchResponseDto>;
   updateShootoutKick(id: string, kickId: string, input: UpdateShootoutKickDto, actor?: string): Promise<SeasonMatchResponseDto>;
   deleteShootoutKick(id: string, kickId: string, actor?: string, reason?: string): Promise<SeasonMatchResponseDto>;
+  reopenPenaltyShootout(id: string, input: import("./seasonMatch.dto.js").ReopenPenaltyShootoutDto, actor?: string): Promise<SeasonMatchResponseDto>;
   reschedule(id: string, input: RescheduleSeasonMatchDto, changedBy?: string): Promise<SeasonMatchResponseDto>;
   correctCompletedMatch(id: string, input: CorrectCompletedMatchDto, correctedBy?: string): Promise<SeasonMatchResponseDto>;
   delete(id: string): Promise<void>;
