@@ -666,10 +666,7 @@ function assertMockAlternatingShootoutKickTeams(
   for (let index = 1; index < ordered.length; index += 1) {
     const previous = ordered[index - 1]!;
     const current = ordered[index]!;
-    if (
-      current.sequence === previous.sequence + 1 &&
-      current.seasonTeamRef === previous.seasonTeamRef
-    ) {
+    if (current.seasonTeamRef === previous.seasonTeamRef) {
       fail(
         422,
         "Penalty kicks must alternate between the home and away teams. Consecutive kicks by the same team are not allowed.",
@@ -3099,7 +3096,13 @@ export const seasonPreviewRepository = {
     const nextKicks = currentKicks.filter((kick) => kick._id !== kickId);
     if (isReordered) {
       nextKicks.splice(targetPosition - 1, 0, updated);
-      nextKicks.forEach((kick, index) => { kick.sequence = index + 1; });
+      const updatedAt = now();
+      const resequencedKicks = nextKicks.map((kick, index) =>
+        kick.sequence === index + 1
+          ? kick
+          : { ...kick, sequence: index + 1, updatedAt },
+      );
+      nextKicks.splice(0, nextKicks.length, ...resequencedKicks);
     } else {
       nextKicks.splice(previousIndex, 0, updated);
     }
