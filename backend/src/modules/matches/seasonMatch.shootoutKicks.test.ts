@@ -394,6 +394,55 @@ test("Toss after a shootout is blocked when the on-field score becomes unequal",
   );
 });
 
+test("Toss after a two-leg shootout reports the actual unequal aggregate score", async () => {
+  const tieRef = new Types.ObjectId("507f1f77bcf86cd799439040");
+  const firstLeg = createMatch({
+    _id: new Types.ObjectId("507f1f77bcf86cd799439041"),
+    tieRef,
+    legNumber: 1,
+    status: "completed",
+    stage: "semi_final",
+    phase: "full_time",
+    goals: [{ scoringSeasonTeamRef: new Types.ObjectId(homeId) }] as never,
+    homeSeasonTeamRef: new Types.ObjectId(homeId),
+    awaySeasonTeamRef: new Types.ObjectId(awayId),
+  });
+  const createdAt = new Date("2026-12-15T08:20:00.000Z");
+  const kicks = Array.from({ length: 6 }, (_, index) => ({
+    _id: new Types.ObjectId(),
+    sequence: index + 1,
+    seasonTeamRef: new Types.ObjectId(index % 2 === 0 ? awayId : homeId),
+    playerRef: new Types.ObjectId(index % 2 === 0 ? awayPlayer : homePlayer),
+    result: "missed" as const,
+    createdAt,
+    updatedAt: createdAt,
+  }));
+  const secondLeg = createMatch({
+    tieRef,
+    legNumber: 2,
+    stage: "semi_final",
+    phase: "penalty_shootout_completed",
+    homeSeasonTeamRef: new Types.ObjectId(awayId),
+    awaySeasonTeamRef: new Types.ObjectId(homeId),
+    goals: [
+      { scoringSeasonTeamRef: new Types.ObjectId(awayId) },
+      { scoringSeasonTeamRef: new Types.ObjectId(homeId) },
+    ] as never,
+    penaltyShootout: { status: "completed", homeTeamScore: 0, awayTeamScore: 0, kicks },
+  });
+  const h = makeHarness(secondLeg, [firstLeg]);
+
+  await assert.rejects(
+    () => h.service.decideByToss(matchId, {
+      winnerSeasonTeamRef: awayId,
+      reason: "Toss decision after a completed tied shootout",
+    }, actorId),
+    (error: unknown) => error instanceof AppError
+      && error.errorCode === "SHOOTOUT_ON_FIELD_SCORE_NOT_TIED"
+      && /aggregate score is 2-1/i.test(error.message),
+  );
+});
+
 test("individual kick creation calculates the score from scored, missed and saved results", async () => {
   const h = makeHarness();
   const first = await h.service.addShootoutKick(matchId, kick(homeId, homePlayer, "scored"), actorId);
