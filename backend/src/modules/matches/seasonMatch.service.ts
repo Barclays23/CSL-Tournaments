@@ -1355,15 +1355,28 @@ export class SeasonMatchService implements ISeasonMatchService {
     const nextKicks = currentKicks.filter((item) => String(item._id) !== kickId);
     if (isReordered) {
       nextKicks.splice(targetPosition - 1, 0, kick);
-      nextKicks.forEach((item, index) => { item.sequence = index + 1; });
+      const updatedAt = new Date();
+      const resequencedKicks = nextKicks.map((item, index) =>
+        item.sequence === index + 1
+          ? item
+          : { ...item, sequence: index + 1, updatedAt },
+      );
+      nextKicks.splice(0, nextKicks.length, ...resequencedKicks);
     } else {
       nextKicks.splice(previousIndex, 0, kick);
     }
     this.assertAlternatingShootoutKickTeams(nextKicks);
     const shootout = this.createPendingShootout(match, nextKicks);
     assertPenaltyShootoutScore(match, shootout);
-    const auditEntry = this.createShootoutKickAuditEntry(kick, "updated", actorRef, previous, this.auditReason(input.reason, true));
-    const saved = await this._seasonMatchRepo.savePendingShootoutKickMutation(id, match.updatedAt, shootout, auditEntry, kickId);
+    const auditReason = this.auditReason(input.reason, true);
+    const auditEntries = nextKicks.flatMap((item) => {
+      const original = currentKicks.find((current) => String(current._id) === String(item._id));
+      if (!original) return [];
+      const isEditedKick = String(item._id) === kickId;
+      if (!isEditedKick && original.sequence === item.sequence) return [];
+      return [this.createShootoutKickAuditEntry(item, "updated", actorRef, original, auditReason)];
+    });
+    const saved = await this._seasonMatchRepo.savePendingShootoutKickMutation(id, match.updatedAt, shootout, auditEntries, kickId);
     if (!saved) throw new AppError("The Match or Penalty Kick changed while the correction was being saved. Refresh and try again.", 409, "MATCH_EVENT_CONFLICT");
     const populated = await this._seasonMatchRepo.findPopulatedById(id);
     if (!populated) throw new AppError("Updated match could not be retrieved", 500, "MATCH_UPDATE_FAILED");
@@ -1411,10 +1424,7 @@ export class SeasonMatchService implements ISeasonMatchService {
     for (let index = 1; index < ordered.length; index += 1) {
       const previous = ordered[index - 1]!;
       const current = ordered[index]!;
-      if (
-        current.sequence === previous.sequence + 1 &&
-        String(current.seasonTeamRef) === String(previous.seasonTeamRef)
-      ) {
+      if (String(current.seasonTeamRef) === String(previous.seasonTeamRef)) {
         throw new AppError(
           "Penalty kicks must alternate between the home and away teams. Consecutive kicks by the same team are not allowed.",
           422,
