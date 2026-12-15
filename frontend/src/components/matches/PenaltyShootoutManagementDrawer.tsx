@@ -3,6 +3,7 @@ import { Button } from "@/components/ui/Button";
 import { Drawer } from "@/components/ui/Drawer";
 import { ICONS, TONES, ToneHeader, ToneIcon, fieldClass } from "@/components/ui/Tones";
 import type { Asset } from "@/types/api.types";
+import { getShootoutKickFormError } from "@/utils/penaltyShootout";
 
 type Team = { id: string; name: string; logo: Asset | null };
 type Player = {
@@ -35,6 +36,7 @@ export function PenaltyShootoutManagementDrawer({
   reason,
   onReasonChange,
   players,
+  playersLoading,
   saving,
   error,
   onSubmit,
@@ -53,19 +55,15 @@ export function PenaltyShootoutManagementDrawer({
   reason: string;
   onReasonChange: (reason: string) => void;
   players: Player[];
+  playersLoading: boolean;
   saving: boolean;
   error?: string | null;
   onSubmit: () => void;
 }) {
   const eligiblePlayers = players.filter((player) => player.seasonTeamId === teamId);
   const selectedTeam = teamId === away.id ? away : home;
-  const canSave = Boolean(
-    teamId &&
-    playerId &&
-    eligiblePlayers.some((player) => player.id === playerId) &&
-    (!editing || reason.trim().length >= 3) &&
-    !saving,
-  );
+  const validationError = getShootoutKickFormError({ teamId, playerId, editing, reason }, players);
+  const canSave = !validationError && !saving && !playersLoading;
 
   return (
     <Drawer
@@ -122,7 +120,9 @@ export function PenaltyShootoutManagementDrawer({
           <p className="text-xs text-muted">
             Only active players assigned to {selectedTeam.name} in this season are available.
           </p>
-          {!eligiblePlayers.length ? (
+          {playersLoading ? (
+            <p className="rounded-lg border border-dashed border-line p-3 text-center text-xs text-muted" role="status">Loading the season roster…</p>
+          ) : !eligiblePlayers.length ? (
             <p className="rounded-lg border border-dashed border-line p-3 text-center text-xs text-muted">No eligible players are available for this team.</p>
           ) : null}
         </section>
