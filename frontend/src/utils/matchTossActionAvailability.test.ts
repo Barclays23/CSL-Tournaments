@@ -8,6 +8,8 @@ const scoreMismatchReason =
 type TestMatch = {
   stage: string;
   status: string;
+  tieRef?: unknown;
+  legNumber?: 1 | 2;
   phase: string | null;
   actualStartedAt: unknown;
   penaltyShootout: { status?: string } | null;
@@ -23,6 +25,8 @@ function match(overrides: Partial<TestMatch> = {}): TestMatch {
   return {
     stage: "final",
     status: "live",
+    tieRef: null,
+    legNumber: 1,
     phase: "penalty_shootout_completed",
     actualStartedAt: "2026-12-15T08:00:00.000Z",
     penaltyShootout: { status: "completed" },
@@ -53,7 +57,11 @@ test("Toss is not exposed before the shootout is completed", () => {
   })), false);
 });
 
-test("Toss is not exposed for scheduled or already-finalized match states", () => {
+test("Toss is not exposed for scheduled, already-finalized or first-leg tie states", () => {
+  assert.equal(canAttemptTossWithShootoutScoreMismatch(match({
+    tieRef: "two-leg-tie",
+    legNumber: 1,
+  })), false);
   assert.equal(canAttemptTossWithShootoutScoreMismatch(match({
     status: "scheduled",
     actualStartedAt: null,
