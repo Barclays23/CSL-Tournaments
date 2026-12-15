@@ -155,12 +155,33 @@ test("mock shootout completion requires at least three kicks by each team and ac
     status: "completed" as const,
     homeTeamScore: 0,
     awayTeamScore: 0,
-    kicks: completedShootout.kicks.map((kick) => ({ ...kick, result: "missed" as const })),
+    kicks: [
+      ...completedShootout.kicks.filter((kick) => kick.seasonTeamRef === home).slice(0, 3),
+      ...completedShootout.kicks.filter((kick) => kick.seasonTeamRef === away).slice(0, 3),
+    ].map((kick, index) => ({ ...kick, sequence: index + 1, result: "missed" as const })),
   };
   assert.doesNotThrow(() => assertMockShootoutCanBeCompleted({
     homeSeasonTeamRef: home,
     awaySeasonTeamRef: away,
   }, tied, failure));
+
+  const tiedUnequalAttempts = {
+    ...completedShootout,
+    status: "completed" as const,
+    homeTeamScore: 0,
+    awayTeamScore: 0,
+    kicks: completedShootout.kicks.map((kick) => ({ ...kick, result: "missed" as const })),
+  };
+  assert.throws(() => assertMockShootoutCanBeCompleted({
+    homeSeasonTeamRef: home,
+    awaySeasonTeamRef: away,
+  }, tiedUnequalAttempts, failure),
+  (error: unknown) => isMockError(error, 422, "SHOOTOUT_TIED_KICK_COUNTS_MISMATCH"));
+
+  assert.doesNotThrow(() => assertMockShootoutCanBeCompleted({
+    homeSeasonTeamRef: home,
+    awaySeasonTeamRef: away,
+  }, completedShootout, failure));
 });
 
 test("knockout result rejects an unnecessary shootout when normal-time score has a winner", () => {

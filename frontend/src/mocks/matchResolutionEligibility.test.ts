@@ -155,6 +155,31 @@ test("mock Toss stays unavailable when the completed shootout has fewer than thr
   assert.match(result.toss.reason ?? "", /at least 3 kicks/);
 });
 
+test("mock Toss is unavailable after a tied shootout with unequal kick counts", () => {
+  const scoredKicks = threeKicksPerTeam().map((kick) => ({ ...kick, result: "scored" as const }));
+  const unbalancedTiedKicks = [
+    ...scoredKicks,
+    {
+      _id: "shootout-kick-7",
+      sequence: 7,
+      seasonTeamRef: "home-1",
+      playerRef: "home-player",
+      result: "missed" as const,
+      createdAt: "2026-12-01T12:00:00.000Z",
+      updatedAt: "2026-12-01T12:00:00.000Z",
+    },
+  ];
+  const result = getMockMatchResolutionEligibility(fixture({
+    status: "live",
+    phase: "penalty_shootout_completed",
+    tieBreakingRules: { extraTime: { isAllowed: false, durationMinutes: 10 }, penaltyShootout: { isAllowed: true } },
+    penaltyShootout: { status: "completed", homeTeamScore: 3, awayTeamScore: 3, kicks: unbalancedTiedKicks },
+  }), score);
+  assert.equal(result.toss.eligible, false);
+  assert.match(result.toss.reason ?? "", /equal number of kicks/);
+  assert.match(result.toss.reason ?? "", /Home: 4, Away: 3/);
+});
+
 test("mock Toss remains blocked until enabled shootout is complete", () => {
   const result = getMockMatchResolutionEligibility(fixture({
     status: "live",

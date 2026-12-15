@@ -243,6 +243,15 @@ export function assertPenaltyShootoutCanBeCompleted(
       { penaltyShootout: "Each team must have at least 3 recorded kicks before finishing the shootout." },
     );
   }
+
+  if (shootout.homeTeamScore === shootout.awayTeamScore && homeKickCount !== awayKickCount) {
+    throw new AppError(
+      `A tied Penalty Shootout can be finished only when both teams have taken the same number of kicks. Recorded attempts: Home ${homeKickCount}, Away ${awayKickCount}.`,
+      422,
+      "SHOOTOUT_TIED_KICK_COUNTS_MISMATCH",
+      { penaltyShootout: "A tied shootout requires an equal number of recorded kicks for both teams." },
+    );
+  }
 }
 
 /**
@@ -337,7 +346,7 @@ export function calculateCompletedMatchWinner(
       if (shootout.status !== "completed") {
         throw new AppError("The penalty shootout has not produced a completed result.", 422, "SHOOTOUT_REQUIRED");
       }
-      assertPenaltyShootoutScore(match, shootout);
+      assertPenaltyShootoutCanBeCompleted(match, shootout);
       if (shootout.homeTeamScore === shootout.awayTeamScore) return null;
       return shootout.homeTeamScore > shootout.awayTeamScore ? homeId : awayId;
     }

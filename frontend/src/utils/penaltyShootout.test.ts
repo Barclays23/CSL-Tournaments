@@ -187,23 +187,43 @@ test("deleting a kick reports why an alternating remainder is impossible", () =>
   }) ?? "", /home team would have 2 kicks and the away team would have 0 kicks/);
 });
 
-test("shootout completion requires at least three recorded kicks from each team", () => {
+test("shootout completion enforces the minimum and equal attempt counts only for a tied score", () => {
   const twoEach = ["home", "away", "home", "away"];
-  assert.deepEqual(getPenaltyShootoutKickProgress(twoEach, "home", "away"), {
+  const insufficient = getPenaltyShootoutKickProgress(twoEach, "home", "away", {
+    homeTeamScore: 1,
+    awayTeamScore: 1,
+  });
+  assert.deepEqual(insufficient, {
     homeKickCount: 2,
     awayKickCount: 2,
     canComplete: false,
+    reason: "Finish Penalty Shootout is disabled until each team has taken at least 3 kicks.",
   });
+
   const threeEach = ["home", "away", "home", "away", "home", "away"];
-  assert.deepEqual(getPenaltyShootoutKickProgress(threeEach, "home", "away"), {
+  assert.deepEqual(getPenaltyShootoutKickProgress(threeEach, "home", "away", {
+    homeTeamScore: 3,
+    awayTeamScore: 3,
+  }), {
     homeKickCount: 3,
     awayKickCount: 3,
     canComplete: true,
+    reason: null,
   });
-  assert.equal(
-    getPenaltyShootoutKickProgress(["home", "home", "home", "away", "away"], "home", "away").canComplete,
-    false,
+
+  const fiveHomeFourAway = ["home", "away", "home", "away", "home", "away", "home", "away", "home"];
+  const tiedUnequalAttempts = getPenaltyShootoutKickProgress(
+    fiveHomeFourAway, "home", "away", { homeTeamScore: 3, awayTeamScore: 3 },
   );
+  assert.equal(tiedUnequalAttempts.canComplete, false);
+  assert.match(tiedUnequalAttempts.reason ?? "", /same number of kicks/);
+  assert.match(tiedUnequalAttempts.reason ?? "", /Home: 5, Away: 4/);
+
+  const decisiveUnequalAttempts = getPenaltyShootoutKickProgress(
+    fiveHomeFourAway, "home", "away", { homeTeamScore: 4, awayTeamScore: 3 },
+  );
+  assert.equal(decisiveUnequalAttempts.canComplete, true);
+  assert.equal(decisiveUnequalAttempts.reason, null);
 });
 
 test("kick creation is checked against the last recorded team", () => {

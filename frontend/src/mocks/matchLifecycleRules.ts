@@ -140,6 +140,14 @@ export function assertMockShootoutCanBeCompleted(
       { penaltyShootout: "Each team must have at least 3 recorded kicks before finishing the shootout." },
     );
   }
+  if (shootout.homeTeamScore === shootout.awayTeamScore && homeKickCount !== awayKickCount) {
+    fail(
+      422,
+      `A tied Penalty Shootout can be finished only when both teams have taken the same number of kicks. Recorded attempts: Home ${homeKickCount}, Away ${awayKickCount}.`,
+      "SHOOTOUT_TIED_KICK_COUNTS_MISMATCH",
+      { penaltyShootout: "A tied shootout requires an equal number of recorded kicks for both teams." },
+    );
+  }
 }
 
 export function calculateMockCompletedWinner(match: CompletionMatch, season: CompletionSeason, fail: MockFail): string | null {
@@ -187,7 +195,7 @@ export function calculateMockCompletedWinner(match: CompletionMatch, season: Com
     if (!shootout || shootout.status !== "completed") {
       fail(422, "This knockout match is tied. Record and complete a penalty shootout before completing the match.", "SHOOTOUT_REQUIRED", { penaltyShootout: "A completed penalty shootout is required to determine the winner." });
     }
-    assertMockShootoutScore(match, shootout, fail);
+    assertMockShootoutCanBeCompleted(match, shootout, fail);
     if (shootout.homeTeamScore === shootout.awayTeamScore) return null;
     return shootout.homeTeamScore > shootout.awayTeamScore ? homeId : awayId;
   }

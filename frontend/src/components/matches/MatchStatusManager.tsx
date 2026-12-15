@@ -366,6 +366,12 @@ export function MatchStatusManager({
     (match.penaltyShootout?.kicks ?? []).map((kick) => String(kick.seasonTeamRef)),
     refId(match.homeSeasonTeamRef) ?? "",
     refId(match.awaySeasonTeamRef) ?? "",
+    match.penaltyShootout
+      ? {
+          homeTeamScore: match.penaltyShootout.homeTeamScore,
+          awayTeamScore: match.penaltyShootout.awayTeamScore,
+        }
+      : null,
   );
   const canCompleteShootout = Boolean(
     match.penaltyShootout &&
@@ -1015,8 +1021,7 @@ export function MatchStatusManager({
                   match.penaltyShootout?.status === "pending" &&
                   !canCompleteShootout ? (
                     <p className="rounded-lg border border-info/25 bg-info/5 px-3 py-2 text-xs text-muted" role="status">
-                      Finish Penalty Shootout is disabled until each team has recorded at least 3 kicks.
-                      {" "}Home: {shootoutKickProgress.homeKickCount}/3 · Away: {shootoutKickProgress.awayKickCount}/3.
+                      {shootoutKickProgress.reason}
                     </p>
                   ) : null}
                   {timedPhase && !match.clock.isRunning ? (

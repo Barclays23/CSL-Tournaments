@@ -351,6 +351,79 @@ test("finishing a shootout requires at least three kicks by each team but allows
   ));
 });
 
+test("a tied shootout requires equal kick counts, but a decisive score does not", () => {
+  const equalFiveEach = shootout({
+    homeTeamScore: 3,
+    awayTeamScore: 3,
+    kicks: Array.from({ length: 10 }, (_, index) => ({
+      _id: new Types.ObjectId(),
+      sequence: index + 1,
+      seasonTeamRef: index % 2 === 0 ? home : away,
+      playerRef: player,
+      result: index < 6 ? "scored" as const : "missed" as const,
+    })),
+  });
+  assert.doesNotThrow(() => assertPenaltyShootoutCanBeCompleted(
+    { homeSeasonTeamRef: home, awaySeasonTeamRef: away } as never,
+    equalFiveEach,
+  ));
+
+  const tiedFourVsThree = shootout({
+    homeTeamScore: 3,
+    awayTeamScore: 3,
+    kicks: [
+      ...Array.from({ length: 4 }, (_, index) => ({
+        _id: new Types.ObjectId(), sequence: index * 2 + 1, seasonTeamRef: home,
+        playerRef: player, result: index < 3 ? "scored" as const : "missed" as const,
+      })),
+      ...Array.from({ length: 3 }, (_, index) => ({
+        _id: new Types.ObjectId(), sequence: index * 2 + 2, seasonTeamRef: away,
+        playerRef: player, result: "scored" as const,
+      })),
+    ].sort((left, right) => left.sequence - right.sequence),
+  });
+  getErrorCode(
+    () => assertPenaltyShootoutCanBeCompleted(
+      { homeSeasonTeamRef: home, awaySeasonTeamRef: away } as never,
+      tiedFourVsThree,
+    ),
+    "SHOOTOUT_TIED_KICK_COUNTS_MISMATCH",
+  );
+  getErrorCode(
+    () => calculateCompletedMatchWinner(completedMatch({
+      stage: "final",
+      goals: [normalGoal(home), normalGoal(away)],
+      penaltyShootout: tiedFourVsThree,
+      tieBreakingRules: {
+        extraTime: { isAllowed: false, durationMinutes: 10 },
+        penaltyShootout: { isAllowed: true },
+      },
+    }), matchRules, pointsRules),
+    "SHOOTOUT_TIED_KICK_COUNTS_MISMATCH",
+  );
+
+  // Team A has four successful kicks from four attempts; Team B has
+  // two goals from three attempts and cannot win even with its remaining kicks.
+  const decisiveFourTwo = shootout({
+    homeTeamScore: 4,
+    awayTeamScore: 2,
+    kicks: [
+      ...Array.from({ length: 4 }, (_, index) => ({
+        _id: new Types.ObjectId(), sequence: index * 2 + 1, seasonTeamRef: home,
+        playerRef: player, result: "scored" as const,
+      })),
+      ...Array.from({ length: 3 }, (_, index) => ({
+        _id: new Types.ObjectId(), sequence: index * 2 + 2, seasonTeamRef: away,
+        playerRef: player, result: index < 2 ? "scored" as const : "missed" as const,
+      })),
+    ].sort((left, right) => left.sequence - right.sequence),
+  });
+  assert.doesNotThrow(() => assertPenaltyShootoutCanBeCompleted(
+    { homeSeasonTeamRef: home, awaySeasonTeamRef: away } as never,
+    decisiveFourTwo,
+  ));
+});
+
 test("shootout scores must be non-negative whole numbers", () => {
   getErrorCode(
     () =>
