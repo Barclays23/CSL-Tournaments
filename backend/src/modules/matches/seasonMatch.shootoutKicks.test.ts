@@ -58,6 +58,30 @@ function makeHarness(initial = createMatch()) {
     findPlayer: async (id: string) => assignments[id] ? { _id: new Types.ObjectId(id), status: "active", name: "Shootout Player" } : null,
     findSoldLot: async (_season: string, id: string) => assignments[id] ? { seasonTeamRef: new Types.ObjectId(assignments[id]) } : null,
     findPopulatedById: async () => document,
+    reopenCompletedShootout: async (
+      _id: string,
+      expectedUpdatedAt: Date,
+      shootout: NonNullable<SeasonMatchEntity["penaltyShootout"]>,
+      auditEntry: NonNullable<SeasonMatchEntity["auditHistory"]>[number],
+    ) => {
+      if (document.updatedAt.getTime() !== expectedUpdatedAt.getTime()) return null;
+      document = {
+        ...document,
+        status: "live",
+        phase: "penalty_shootout",
+        penaltyShootout: shootout,
+        winnerSeasonTeamRef: null,
+        clock: { ...document.clock, isRunning: false, clockStartedAt: null },
+        auditHistory: [...(document.auditHistory ?? []), auditEntry],
+        statusHistory: [...(document.statusHistory ?? []), {
+          fromStatus: "completed", toStatus: "live", reason: auditEntry.reason,
+          changedBy: auditEntry.actor, changedAt: auditEntry.timestamp,
+          fromKickoffAt: document.kickoffAt, toKickoffAt: document.kickoffAt,
+        }],
+        updatedAt: new Date(document.updatedAt.getTime() + 1),
+      };
+      return document;
+    },
     savePendingShootoutKickMutation: async (
       _id: string,
       expectedUpdatedAt: Date,
@@ -173,4 +197,90 @@ test("stale concurrent updates cannot overwrite an earlier kick write", async ()
   assert.ok(failed.reason instanceof AppError);
   assert.equal(failed.reason.errorCode, "MATCH_EVENT_CONFLICT");
   assert.equal(h.document().penaltyShootout?.kicks.length, 1);
+});
+
+test("completed shootout can be reopened with an audited reason and without changing regular match or clock history", async () => {
+  const firstKick = {
+    _id: new Types.ObjectId(), sequence: 1, seasonTeamRef: new Types.ObjectId(homeId),
+    playerRef: new Types.ObjectId(homePlayer), result: "scored" as const,
+    createdAt: new Date("2026-12-15T08:20:00.000Z"), updatedAt: new Date("2026-12-15T08:20:00.000Z"),
+  };
+  const secondKick = {
+    _id: new Types.ObjectId(), sequence: 2, seasonTeamRef: new Types.ObjectId(awayId),
+    playerRef: new Types.ObjectId(awayPlayer), result: "missed" as const,
+    createdAt: new Date("2026-12-15T08:21:00.000Z"), updatedAt: new Date("2026-12-15T08:21:00.000Z"),
+  };
+  const kickoff = new Date("2026-12-15T08:00:00.000Z");
+  const clock = { isRunning: false, clockStartedAt: null, periodElapsedSecondsByPeriod: { firstHalf: 900, secondHalf: 900, extraTimeFirstHalf: 0, extraTimeSecondHalf: 0 } };
+  const initial = createMatch({
+    status: "completed", phase: "full_time", actualStartedAt: kickoff, kickoffAt: kickoff,
+    clock, goals: [{ _id: new Types.ObjectId(), scoringSeasonTeamRef: new Types.ObjectId(homeId), scorerPlayerRef: new Types.ObjectId(homePlayer), playerSeasonTeamRef: new Types.ObjectId(homeId), goalType: "normal", createdAt: kickoff }],
+    penaltyShootout: { status: "completed", homeTeamScore: 1, awayTeamScore: 0, kicks: [firstKick, secondKick] },
+    winnerSeasonTeamRef: new Types.ObjectId(homeId),
+  });
+  const h = makeHarness(initial);
+  const reopened = await h.service.reopenPenaltyShootout(matchId, { reason: "Incorrect penalty kick result recorded" }, actorId);
+  assert.equal(reopened.status, "live");
+  assert.equal(reopened.phase, "penalty_shootout");
+  assert.equal(reopened.penaltyShootout?.status, "pending");
+  assert.equal(reopened.penaltyShootout?.homeTeamScore, 1);
+  assert.equal(reopened.penaltyShootout?.awayTeamScore, 0);
+  assert.equal(reopened.winnerSeasonTeamRef, null);
+  assert.equal(h.document().goals.length, 1);
+  assert.equal(h.document().kickoffAt.getTime(), kickoff.getTime());
+  assert.equal(h.document().actualStartedAt?.getTime(), kickoff.getTime());
+  assert.deepEqual(h.document().clock, clock);
+  const audit = h.document().auditHistory?.at(-1);
+  assert.equal(audit?.action, "shootout_reopened");
+  assert.equal(audit?.reason, "Incorrect penalty kick result recorded");
+  assert.equal(audit?.previousValue.penaltyShootout?.status, "completed");
+  assert.equal(audit?.previousValue.penaltyShootout?.homeTeamScore, 1);
+  assert.equal(audit?.newValue.penaltyShootout?.status, "pending");
+  assert.equal(h.document().statusHistory?.at(-1)?.fromStatus, "completed");
+  assert.equal(h.document().statusHistory?.at(-1)?.toStatus, "live");
+
+  const edited = await h.service.updateShootoutKick(matchId, String(firstKick._id), { result: "missed", reason: "Referee confirmed it missed" }, actorId);
+  assert.equal(edited.penaltyShootout?.homeTeamScore, 0);
+  const added = await h.service.addShootoutKick(matchId, kick(homeId, homePlayer, "scored"), actorId);
+  assert.equal(added.penaltyShootout?.homeTeamScore, 1);
+  const deleted = await h.service.deleteShootoutKick(matchId, String(secondKick._id), actorId, "Remove incorrect away kick");
+  assert.equal(deleted.penaltyShootout?.awayTeamScore, 0);
+});
+
+test("shootout reopening requires a valid reason and an authenticated administrator", async () => {
+  const savedKick = {
+    _id: new Types.ObjectId(), sequence: 1, seasonTeamRef: new Types.ObjectId(homeId),
+    playerRef: new Types.ObjectId(homePlayer), result: "scored" as const, createdAt: new Date(), updatedAt: new Date(),
+  };
+  const completed = createMatch({
+    status: "completed", phase: "full_time",
+    penaltyShootout: { status: "completed", homeTeamScore: 1, awayTeamScore: 0, kicks: [savedKick] },
+    winnerSeasonTeamRef: new Types.ObjectId(homeId),
+  });
+  const h = makeHarness(completed);
+  await assert.rejects(() => h.service.reopenPenaltyShootout(matchId, { reason: " " }, actorId),
+    (e: unknown) => e instanceof AppError && e.errorCode === "SHOOTOUT_REOPEN_REASON_REQUIRED");
+  await assert.rejects(() => h.service.reopenPenaltyShootout(matchId, { reason: "Valid correction reason" }),
+    (e: unknown) => e instanceof AppError && e.errorCode === "UNAUTHENTICATED");
+  assert.equal(h.document().status, "completed");
+});
+
+test("a completed shootout cannot be reopened for group stage, disabled rules or another resolution", async () => {
+  const savedKick = {
+    _id: new Types.ObjectId(), sequence: 1, seasonTeamRef: new Types.ObjectId(homeId),
+    playerRef: new Types.ObjectId(homePlayer), result: "scored" as const, createdAt: new Date(), updatedAt: new Date(),
+  };
+  for (const overrides of [
+    { stage: "group" as const },
+    { tieBreakingRules: { extraTime: { isAllowed: false, durationMinutes: 10 }, penaltyShootout: { isAllowed: false } } },
+    { tossDecision: { decision: "toss" as const, winnerSeasonTeamRef: new Types.ObjectId(homeId), reason: "Recorded toss decision", decidedAt: new Date(), decidedBy: new Types.ObjectId(actorId) } },
+  ]) {
+    const h = makeHarness(createMatch({
+      status: "completed", phase: "full_time",
+      penaltyShootout: { status: "completed", homeTeamScore: 1, awayTeamScore: 0, kicks: [savedKick] },
+      winnerSeasonTeamRef: new Types.ObjectId(homeId), ...overrides,
+    }));
+    await assert.rejects(() => h.service.reopenPenaltyShootout(matchId, { reason: "Correct the completed shootout" }, actorId),
+      (e: unknown) => e instanceof AppError && e.errorCode === "SHOOTOUT_REOPEN_NOT_ALLOWED");
+  }
 });
