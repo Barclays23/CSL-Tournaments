@@ -77,19 +77,25 @@ const cardSchema = new Schema<SeasonMatchCardFields>(
 
 const kickSchema = new Schema(
   {
+    sequence: {
+      type: Number,
+      required: true,
+      min: 1,
+      validate: Number.isSafeInteger,
+    },
     seasonTeamRef: {
       type: Schema.Types.ObjectId,
       ref: "SeasonTeam",
       required: true,
     },
-    playerRef: { type: Schema.Types.ObjectId, ref: "Player", default: null },
+    playerRef: { type: Schema.Types.ObjectId, ref: "Player", required: true },
     result: {
       type: String,
       enum: ["scored", "missed", "saved"],
       required: true,
     },
   },
-  { _id: false },
+  { timestamps: true },
 );
 
 const shootoutSchema = new Schema(
@@ -516,7 +522,7 @@ const auditHistorySchema = new Schema(
 );
 const eventAuditValueSchema = new Schema(
   {
-    eventType: { type: String, enum: ["goal", "card"], required: true },
+    eventType: { type: String, enum: ["goal", "card", "shootout_kick"], required: true },
     eventId: { type: Schema.Types.ObjectId, required: true },
     scoringSeasonTeamRef: {
       type: Schema.Types.ObjectId,
@@ -565,6 +571,9 @@ const eventAuditValueSchema = new Schema(
     },
     minute: { type: Number, min: 1, default: null },
     addedMinutes: { type: Number, min: 0, default: 0 },
+    sequence: { type: Number, min: 1, default: undefined },
+    result: { type: String, enum: ["scored", "missed", "saved"], default: undefined },
+    updatedAt: { type: Date, default: null },
     createdAt: { type: Date, default: null },
   },
   { _id: false, strict: true },

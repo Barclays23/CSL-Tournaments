@@ -1,6 +1,6 @@
 import mongoose, { Types } from "mongoose";
 import type { ClientSession } from "mongoose";
-import type { SeasonMatchFields, SeasonMatchEntity, SeasonMatchListFilter, PopulatedSeasonMatch, MatchAuditHistoryEntry, MatchEventAuditHistoryEntry, SeasonMatchStatusHistoryEntry, SeasonGoalFields, SeasonMatchCardFields } from "./seasonMatch.types.js";
+import type { SeasonMatchFields, SeasonMatchEntity, SeasonMatchListFilter, PopulatedSeasonMatch, MatchAuditHistoryEntry, MatchEventAuditHistoryEntry, SeasonMatchStatusHistoryEntry, SeasonGoalFields, SeasonMatchCardFields, SeasonPenaltyShootout } from "./seasonMatch.types.js";
 import { SeasonMatchModel } from "./seasonMatch.model.js";
 import { getSeasonMatchSort, type SeasonMatchSortBy } from "./seasonMatch.listing.js";
 import { getKnockoutLoserToEliminate, knockoutEliminationReason } from "./seasonMatch.eliminationRules.js";
@@ -1348,6 +1348,25 @@ export class SeasonMatchRepository {
       ).lean<SeasonMatchEntity>().exec();
     }, false, false);
   }
+  async savePendingShootoutKickMutation(id: string, expectedUpdatedAt: Date, shootout: SeasonPenaltyShootout, auditEntry: MatchEventAuditHistoryEntry, kickId?: string): Promise<SeasonMatchEntity | null> {
+    const existing = await SeasonMatchModel.findById(id).select("seasonRef").lean<{ seasonRef: Types.ObjectId }>().exec();
+    if (!existing) return null;
+    return this.withSeasonWriteLock(String(existing.seasonRef), async (session) => {
+      await this.assertGroupStageOpen(session, existing.seasonRef, id);
+      const filter: Record<string, unknown> = {
+        _id: new Types.ObjectId(id), seasonRef: existing.seasonRef,
+        status: "live", phase: "penalty_shootout",
+        "tieBreakingRules.penaltyShootout.isAllowed": true, updatedAt: expectedUpdatedAt,
+        $or: [{ "penaltyShootout.status": "pending" }, { penaltyShootout: null }, { penaltyShootout: { $exists: false } }],
+      };
+      if (kickId) filter["penaltyShootout.kicks._id"] = new Types.ObjectId(kickId);
+      return SeasonMatchModel.findOneAndUpdate(
+        filter, { $set: { penaltyShootout: shootout }, $push: { eventAuditHistory: auditEntry } },
+        { session, returnDocument: "after", runValidators: true },
+      ).lean<SeasonMatchEntity>().exec();
+    }, false, false);
+  }
+
   async appendCard(id: string, card: import("./seasonMatch.types.js").SeasonMatchCardFields, expectedUpdatedAt: Date, auditEntry: MatchEventAuditHistoryEntry): Promise<SeasonMatchEntity | null> {
     const existing = await SeasonMatchModel.findById(id).select("seasonRef").lean<{ seasonRef: Types.ObjectId }>().exec();
     if (!existing) return null;

@@ -66,7 +66,10 @@ function shootout(
     status: "completed",
     homeTeamScore: 4,
     awayTeamScore: 3,
-    kicks: [],
+    kicks: [
+      ...Array.from({ length: 4 }, (_, index) => ({ _id: new Types.ObjectId(), sequence: index + 1, seasonTeamRef: home, playerRef: player, result: "scored" as const })),
+      ...Array.from({ length: 3 }, (_, index) => ({ _id: new Types.ObjectId(), sequence: index + 5, seasonTeamRef: away, playerRef: player, result: "scored" as const })),
+    ],
     ...overrides,
   };
 }
@@ -232,16 +235,8 @@ test("a valid knockout shootout determines the winner without changing normal-ti
     homeTeamScore: 4,
     awayTeamScore: 3,
     kicks: [
-      ...Array.from({ length: 4 }, () => ({
-        seasonTeamRef: home,
-        playerRef: player,
-        result: "scored" as const,
-      })),
-      ...Array.from({ length: 3 }, () => ({
-        seasonTeamRef: away,
-        playerRef: player,
-        result: "scored" as const,
-      })),
+      ...Array.from({ length: 4 }, (_, index) => ({ _id: new Types.ObjectId(), sequence: index + 1, seasonTeamRef: home, playerRef: player, result: "scored" as const })),
+      ...Array.from({ length: 3 }, (_, index) => ({ _id: new Types.ObjectId(), sequence: index + 5, seasonTeamRef: away, playerRef: player, result: "scored" as const })),
     ],
   });
 
@@ -272,7 +267,13 @@ test("invalid completed shootouts are rejected when tied or inconsistent with su
           stage: "final",
           phase: "penalty_shootout_completed",
           goals: [normalGoal(home), normalGoal(away)],
-          penaltyShootout: shootout({ homeTeamScore: 3, awayTeamScore: 3 }),
+          penaltyShootout: shootout({
+            homeTeamScore: 3, awayTeamScore: 3,
+            kicks: [
+              ...Array.from({ length: 3 }, (_, index) => ({ _id: new Types.ObjectId(), sequence: index + 1, seasonTeamRef: home, playerRef: player, result: "scored" as const })),
+              ...Array.from({ length: 3 }, (_, index) => ({ _id: new Types.ObjectId(), sequence: index + 4, seasonTeamRef: away, playerRef: player, result: "scored" as const })),
+            ],
+          }),
           tieBreakingRules: {
             extraTime: { isAllowed: false, durationMinutes: 10 },
             penaltyShootout: { isAllowed: true },
@@ -295,16 +296,8 @@ test("invalid completed shootouts are rejected when tied or inconsistent with su
             homeTeamScore: 4,
             awayTeamScore: 3,
             kicks: [
-              ...Array.from({ length: 3 }, () => ({
-                seasonTeamRef: home,
-                playerRef: player,
-                result: "scored" as const,
-              })),
-              ...Array.from({ length: 3 }, () => ({
-                seasonTeamRef: away,
-                playerRef: player,
-                result: "scored" as const,
-              })),
+              ...Array.from({ length: 3 }, (_, index) => ({ _id: new Types.ObjectId(), sequence: index + 1, seasonTeamRef: home, playerRef: player, result: "scored" as const })),
+              ...Array.from({ length: 3 }, (_, index) => ({ _id: new Types.ObjectId(), sequence: index + 4, seasonTeamRef: away, playerRef: player, result: "scored" as const })),
             ],
           }),
         }),

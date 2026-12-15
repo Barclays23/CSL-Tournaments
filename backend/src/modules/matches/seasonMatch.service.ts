@@ -36,6 +36,8 @@ import type {
   SeasonGoalDto,
   SeasonMatchCardDto,
   SeasonMatchCardResponseDto,
+  CreateShootoutKickDto,
+  UpdateShootoutKickDto,
   SeasonMatchResponseDto,
   SeasonMatchScoreboardDto,
   SeasonGoalResponseDto,
@@ -50,6 +52,7 @@ import type {
   PopulatedSeasonGoal,
   PopulatedSeasonMatchCard,
   SeasonMatchCardFields,
+  SeasonShootoutKick,
   MatchAuditHistoryEntry,
   MatchAuditAction,
   MatchAuditSnapshot,
@@ -229,11 +232,12 @@ export class SeasonMatchService implements ISeasonMatchService {
         status: match.penaltyShootout.status,
         homeTeamScore: match.penaltyShootout.homeTeamScore,
         awayTeamScore: match.penaltyShootout.awayTeamScore,
-        kicks: match.penaltyShootout.kicks.map((kick) => ({
-          seasonTeamRef: String(kick.seasonTeamRef),
-          playerRef: kick.playerRef ? String(kick.playerRef) : null,
-          result: kick.result,
-        })),
+        kicks: match.penaltyShootout.kicks.map((kick, index) => {
+          const createdAt = kick.createdAt ?? match.createdAt;
+          return { _id: String(kick._id), sequence: kick.sequence ?? index + 1,
+            seasonTeamRef: String(kick.seasonTeamRef), playerRef: String(kick.playerRef), result: kick.result,
+            createdAt: createdAt.toISOString(), updatedAt: (kick.updatedAt ?? createdAt).toISOString() };
+        }),
       } : null,
       winnerSeasonTeamRef: match.winnerSeasonTeamRef ? String(match.winnerSeasonTeamRef) : null,
       resolution: match.resolution ? {
@@ -1237,23 +1241,120 @@ export class SeasonMatchService implements ISeasonMatchService {
     return this.persistOperation(match, { phase, clock }, "phase_correction", actor, reason);
   }
 
-  async updateShootout(id: string, input: import("./seasonMatch.dto.js").UpdateMatchShootoutDto, actor?: string): Promise<SeasonMatchResponseDto> {
-    const match = await this.requireMatchAndActiveSeason(id);
+  async addShootoutKick(id: string, input: CreateShootoutKickDto, actor?: string): Promise<SeasonMatchResponseDto> {
+    const match = await this.getExisting(id);
+    await this.requireWritableSeason(match);
+    this.assertShootoutKickManagementAllowed(match);
+    const actorRef = this.requireEventActor(actor);
+    const currentKicks = this.orderedShootoutKicks(match);
+    if (currentKicks.length >= 30) throw new AppError("A penalty shootout cannot contain more than 30 recorded kicks.", 422, "SHOOTOUT_KICK_LIMIT_REACHED");
+    const sequence = currentKicks.length ? currentKicks[currentKicks.length - 1]!.sequence + 1 : 1;
+    const kick = await this.buildShootoutKick(match, sequence, input);
+    const shootout = this.createPendingShootout(match, [...currentKicks, kick]);
+    assertPenaltyShootoutScore(match, shootout);
+    const auditEntry = this.createShootoutKickAuditEntry(kick, "created", actorRef, null, this.auditReason(input.reason));
+    const saved = await this._seasonMatchRepo.savePendingShootoutKickMutation(id, match.updatedAt, shootout, auditEntry);
+    if (!saved) throw new AppError("The Match or Penalty Shootout changed while the kick was being recorded. Refresh and try again.", 409, "MATCH_EVENT_CONFLICT");
+    const populated = await this._seasonMatchRepo.findPopulatedById(id);
+    if (!populated) throw new AppError("Updated match could not be retrieved", 500, "MATCH_UPDATE_FAILED");
+    return this.map(populated);
+  }
+
+  async updateShootoutKick(id: string, kickId: string, input: UpdateShootoutKickDto, actor?: string): Promise<SeasonMatchResponseDto> {
+    const match = await this.getExisting(id);
+    await this.requireWritableSeason(match);
+    this.assertShootoutKickManagementAllowed(match);
+    this.id(kickId, "shootout kick");
+    const currentKicks = this.orderedShootoutKicks(match);
+    const previous = currentKicks.find((item) => String(item._id) === kickId);
+    if (!previous) throw new AppError("Penalty kick not found in this Match.", 404, "SHOOTOUT_KICK_NOT_FOUND");
+    const actorRef = this.requireEventActor(actor);
+    const kick = await this.buildShootoutKick(match, previous.sequence, {
+      seasonTeamRef: input.seasonTeamRef ?? String(previous.seasonTeamRef),
+      playerRef: input.playerRef ?? String(previous.playerRef),
+      result: input.result ?? previous.result,
+    });
+    kick._id = previous._id;
+    kick.createdAt = previous.createdAt ?? match.createdAt;
+    const shootout = this.createPendingShootout(match, currentKicks.map((item) => String(item._id) === kickId ? kick : item));
+    assertPenaltyShootoutScore(match, shootout);
+    const auditEntry = this.createShootoutKickAuditEntry(kick, "updated", actorRef, previous, this.auditReason(input.reason, true));
+    const saved = await this._seasonMatchRepo.savePendingShootoutKickMutation(id, match.updatedAt, shootout, auditEntry, kickId);
+    if (!saved) throw new AppError("The Match or Penalty Kick changed while the correction was being saved. Refresh and try again.", 409, "MATCH_EVENT_CONFLICT");
+    const populated = await this._seasonMatchRepo.findPopulatedById(id);
+    if (!populated) throw new AppError("Updated match could not be retrieved", 500, "MATCH_UPDATE_FAILED");
+    return this.map(populated);
+  }
+
+  async deleteShootoutKick(id: string, kickId: string, actor?: string, reason?: string): Promise<SeasonMatchResponseDto> {
+    const match = await this.getExisting(id);
+    await this.requireWritableSeason(match);
+    this.assertShootoutKickManagementAllowed(match);
+    this.id(kickId, "shootout kick");
+    const currentKicks = this.orderedShootoutKicks(match);
+    const previous = currentKicks.find((item) => String(item._id) === kickId);
+    if (!previous) throw new AppError("Penalty kick not found in this Match.", 404, "SHOOTOUT_KICK_NOT_FOUND");
+    const actorRef = this.requireEventActor(actor);
+    const shootout = this.createPendingShootout(match, currentKicks.filter((item) => String(item._id) !== kickId));
+    assertPenaltyShootoutScore(match, shootout);
+    const auditEntry = this.createShootoutKickAuditEntry(previous, "deleted", actorRef, previous, this.auditReason(reason, true));
+    const saved = await this._seasonMatchRepo.savePendingShootoutKickMutation(id, match.updatedAt, shootout, auditEntry, kickId);
+    if (!saved) throw new AppError("The Match or Penalty Kick changed while the deletion was being saved. Refresh and try again.", 409, "MATCH_EVENT_CONFLICT");
+    const populated = await this._seasonMatchRepo.findPopulatedById(id);
+    if (!populated) throw new AppError("Updated match could not be retrieved", 500, "MATCH_UPDATE_FAILED");
+    return this.map(populated);
+  }
+
+  private assertShootoutKickManagementAllowed(match: SeasonMatchEntity): void {
     if (match.status !== "live" || match.phase !== "penalty_shootout" || match.stage === "group" || !match.tieBreakingRules.penaltyShootout.isAllowed) {
-      throw new AppError("Shootout kicks can only be recorded during an enabled knockout Penalty Shootout.", 409, "SHOOTOUT_MANAGEMENT_NOT_ALLOWED");
+      throw new AppError("Penalty kicks can only be managed during an enabled knockout Penalty Shootout that is Live.", 409, "SHOOTOUT_MANAGEMENT_NOT_ALLOWED");
     }
-    const shootout = {
-      status: "pending" as const,
-      homeTeamScore: input.homeTeamScore,
-      awayTeamScore: input.awayTeamScore,
-      kicks: input.kicks.map(kick => ({
-        seasonTeamRef: new Types.ObjectId(kick.seasonTeamRef),
-        playerRef: kick.playerRef ? new Types.ObjectId(kick.playerRef) : null,
-        result: kick.result,
-      })),
+    if (match.penaltyShootout?.status === "completed") {
+      throw new AppError("A completed Penalty Shootout cannot be changed through pending kick operations.", 409, "SHOOTOUT_ALREADY_COMPLETED");
+    }
+  }
+
+  private orderedShootoutKicks(match: SeasonMatchEntity): SeasonShootoutKick[] {
+    const kicks = [...(match.penaltyShootout?.kicks ?? [])].sort((a, b) => a.sequence - b.sequence);
+    if (kicks.some((item, index) => !item._id || !Number.isSafeInteger(item.sequence) || item.sequence < 1 || (index > 0 && item.sequence <= kicks[index - 1]!.sequence))) {
+      throw new AppError("The recorded Penalty Shootout kick sequence is invalid.", 409, "SHOOTOUT_SEQUENCE_INVALID");
+    }
+    return kicks;
+  }
+
+  private createPendingShootout(match: SeasonMatchEntity, kicks: SeasonShootoutKick[]): NonNullable<SeasonMatchFields["penaltyShootout"]> {
+    let homeTeamScore = 0;
+    let awayTeamScore = 0;
+    for (const item of kicks) {
+      if (item.result !== "scored") continue;
+      if (String(item.seasonTeamRef) === String(match.homeSeasonTeamRef)) homeTeamScore += 1;
+      else if (String(item.seasonTeamRef) === String(match.awaySeasonTeamRef)) awayTeamScore += 1;
+    }
+    return { status: "pending", homeTeamScore, awayTeamScore, kicks };
+  }
+
+  private async buildShootoutKick(
+    match: SeasonMatchEntity,
+    sequence: number,
+    input: { seasonTeamRef: string; playerRef: string; result: import("./seasonMatch.types.js").ShootoutKickResult },
+  ): Promise<SeasonShootoutKick> {
+    if (input.seasonTeamRef !== String(match.homeSeasonTeamRef) && input.seasonTeamRef !== String(match.awaySeasonTeamRef)) {
+      throw new AppError("The kicking team must be one of the teams participating in this Match.", 422, "INVALID_SHOOTOUT_TEAM");
+    }
+    const [player, lot] = await Promise.all([
+      this._seasonMatchRepo.findPlayer(input.playerRef),
+      this._seasonMatchRepo.findSoldLot(String(match.seasonRef), input.playerRef),
+    ]);
+    if (!player || player.status !== "active" || !lot || String(lot.seasonTeamRef) !== input.seasonTeamRef) {
+      throw new AppError("The selected player must be an active player assigned to the kicking team in this Season.", 422, "INVALID_SHOOTOUT_PLAYER");
+    }
+    const now = new Date();
+    return {
+      _id: new Types.ObjectId(), sequence,
+      seasonTeamRef: new Types.ObjectId(input.seasonTeamRef),
+      playerRef: new Types.ObjectId(input.playerRef),
+      result: input.result, createdAt: now, updatedAt: now,
     };
-    await this.validateShootout(String(match.seasonRef), match, shootout);
-    return this.persistOperation(match, { penaltyShootout: shootout }, "shootout_update", actor);
   }
 
   private score(match: { homeSeasonTeamRef: unknown; awaySeasonTeamRef: unknown; goals: Array<{ scoringSeasonTeamRef: unknown }>; resolution?: SeasonMatchFields["resolution"] }): { homeScore: number; awayScore: number } {
@@ -2413,14 +2514,15 @@ export class SeasonMatchService implements ISeasonMatchService {
     input: import("./seasonMatch.dto.js").SeasonMatchShootoutInput | null | undefined,
   ): SeasonMatchFields["penaltyShootout"] {
     if (!input) return null;
+    const now = new Date();
     return {
-      status: input.status,
-      homeTeamScore: input.homeTeamScore,
-      awayTeamScore: input.awayTeamScore,
-      kicks: input.kicks.map((k) => ({
-        seasonTeamRef: new Types.ObjectId(k.seasonTeamRef),
-        playerRef: k.playerRef ? new Types.ObjectId(k.playerRef) : null,
-        result: k.result,
+      status: input.status, homeTeamScore: 0, awayTeamScore: 0,
+      kicks: input.kicks.map((item, index) => ({
+        _id: item._id ? new Types.ObjectId(item._id) : new Types.ObjectId(),
+        sequence: item.sequence ?? index + 1,
+        seasonTeamRef: new Types.ObjectId(item.seasonTeamRef),
+        playerRef: new Types.ObjectId(item.playerRef),
+        result: item.result, createdAt: now, updatedAt: now,
       })),
     };
   }
@@ -2429,22 +2531,32 @@ export class SeasonMatchService implements ISeasonMatchService {
     match: SeasonMatchFields,
     shootout: NonNullable<SeasonMatchFields["penaltyShootout"]>,
   ): Promise<void> {
-    assertPenaltyShootoutScore(match, shootout);
-    for (const kick of shootout.kicks) {
-      if (kick.playerRef) {
-        const team = String(kick.seasonTeamRef);
-        const lot = await this._seasonMatchRepo.findSoldLot(
-          seasonId,
-          String(kick.playerRef),
-        );
-        if (!lot || String(lot.seasonTeamRef) !== team)
-          throw new AppError(
-            "Shootout player must belong to the kicking team",
-            422,
-            "INVALID_SHOOTOUT_PLAYER",
-          );
+    let homeTeamScore = 0;
+    let awayTeamScore = 0;
+    const ordered = [...shootout.kicks].sort((a, b) => a.sequence - b.sequence);
+    for (const [index, item] of ordered.entries()) {
+      if (!item._id || !Number.isSafeInteger(item.sequence) || item.sequence < 1 || (index > 0 && item.sequence <= ordered[index - 1]!.sequence)) {
+        throw new AppError("Penalty kick sequence values must be unique and strictly chronological.", 422, "SHOOTOUT_SEQUENCE_INVALID");
+      }
+      const team = String(item.seasonTeamRef);
+      if (team !== String(match.homeSeasonTeamRef) && team !== String(match.awaySeasonTeamRef)) {
+        throw new AppError("Every penalty kick must belong to a team participating in the Match.", 422, "INVALID_SHOOTOUT_TEAM");
+      }
+      const [player, lot] = await Promise.all([
+        this._seasonMatchRepo.findPlayer(String(item.playerRef)),
+        this._seasonMatchRepo.findSoldLot(seasonId, String(item.playerRef)),
+      ]);
+      if (!player || player.status !== "active" || !lot || String(lot.seasonTeamRef) !== team) {
+        throw new AppError("Shootout player must be an active player assigned to the kicking team in this Season.", 422, "INVALID_SHOOTOUT_PLAYER");
+      }
+      if (item.result === "scored") {
+        if (team === String(match.homeSeasonTeamRef)) homeTeamScore += 1;
+        else awayTeamScore += 1;
       }
     }
+    shootout.homeTeamScore = homeTeamScore;
+    shootout.awayTeamScore = awayTeamScore;
+    assertPenaltyShootoutScore(match, shootout);
   }
   private calculateWinner(
     match: SeasonMatchFields,
@@ -2539,11 +2651,12 @@ export class SeasonMatchService implements ISeasonMatchService {
           status: snapshot.penaltyShootout.status,
           homeTeamScore: snapshot.penaltyShootout.homeTeamScore,
           awayTeamScore: snapshot.penaltyShootout.awayTeamScore,
-          kicks: snapshot.penaltyShootout.kicks.map(kick => ({
-            seasonTeamRef: String(kick.seasonTeamRef),
-            playerRef: kick.playerRef ? String(kick.playerRef) : null,
-            result: kick.result,
-          })),
+          kicks: snapshot.penaltyShootout.kicks.map((kick, index) => {
+            const createdAt = kick.createdAt ?? new Date(0);
+            return { _id: String(kick._id), sequence: kick.sequence ?? index + 1,
+              seasonTeamRef: String(kick.seasonTeamRef), playerRef: String(kick.playerRef), result: kick.result,
+              createdAt: createdAt.toISOString(), updatedAt: (kick.updatedAt ?? createdAt).toISOString() };
+          }),
         } : null,
       } : {}),
       ...(snapshot.score ? { score: { ...snapshot.score } } : {}),
@@ -2683,11 +2796,12 @@ export class SeasonMatchService implements ISeasonMatchService {
           penaltyShootout: entry.originalResult.penaltyShootout
             ? {
                 ...entry.originalResult.penaltyShootout,
-                kicks: entry.originalResult.penaltyShootout.kicks.map((k) => ({
-                  seasonTeamRef: String(k.seasonTeamRef),
-                  playerRef: k.playerRef ? String(k.playerRef) : null,
-                  result: k.result,
-                })),
+                kicks: entry.originalResult.penaltyShootout.kicks.map((k, index) => {
+                  const createdAt = k.createdAt ?? entry.correctedAt;
+                  return { _id: String(k._id), sequence: k.sequence ?? index + 1,
+                    seasonTeamRef: String(k.seasonTeamRef), playerRef: String(k.playerRef), result: k.result,
+                    createdAt: createdAt.toISOString(), updatedAt: (k.updatedAt ?? createdAt).toISOString() };
+                }),
               }
             : null,
           winnerSeasonTeamRef: entry.originalResult.winnerSeasonTeamRef
@@ -2717,11 +2831,12 @@ export class SeasonMatchService implements ISeasonMatchService {
           penaltyShootout: entry.correctedResult.penaltyShootout
             ? {
                 ...entry.correctedResult.penaltyShootout,
-                kicks: entry.correctedResult.penaltyShootout.kicks.map((k) => ({
-                  seasonTeamRef: String(k.seasonTeamRef),
-                  playerRef: k.playerRef ? String(k.playerRef) : null,
-                  result: k.result,
-                })),
+                kicks: entry.correctedResult.penaltyShootout.kicks.map((k, index) => {
+                  const createdAt = k.createdAt ?? entry.correctedAt;
+                  return { _id: String(k._id), sequence: k.sequence ?? index + 1,
+                    seasonTeamRef: String(k.seasonTeamRef), playerRef: String(k.playerRef), result: k.result,
+                    createdAt: createdAt.toISOString(), updatedAt: (k.updatedAt ?? createdAt).toISOString() };
+                }),
               }
             : null,
           winnerSeasonTeamRef: entry.correctedResult.winnerSeasonTeamRef
@@ -2734,11 +2849,12 @@ export class SeasonMatchService implements ISeasonMatchService {
             status: m.penaltyShootout.status,
             homeTeamScore: m.penaltyShootout.homeTeamScore,
             awayTeamScore: m.penaltyShootout.awayTeamScore,
-            kicks: m.penaltyShootout.kicks.map((k) => ({
-              seasonTeamRef: String(k.seasonTeamRef),
-              playerRef: k.playerRef ? String(k.playerRef) : null,
-              result: k.result,
-            })),
+            kicks: m.penaltyShootout.kicks.map((k, index) => {
+              const createdAt = k.createdAt ?? m.createdAt;
+              return { _id: String(k._id), sequence: k.sequence ?? index + 1,
+                seasonTeamRef: String(k.seasonTeamRef), playerRef: String(k.playerRef), result: k.result,
+                createdAt: createdAt.toISOString(), updatedAt: (k.updatedAt ?? createdAt).toISOString() };
+            }),
           }
         : null,
       winnerSeasonTeamRef: this.mapTeam(m.winnerSeasonTeamRef),
@@ -2855,8 +2971,24 @@ export class SeasonMatchService implements ISeasonMatchService {
     };
   }
 
+  private createShootoutKickAuditEntry(kick: SeasonShootoutKick, operation: "created" | "updated" | "deleted", actor: Types.ObjectId, previous: SeasonShootoutKick | null, reason: string | null): MatchEventAuditHistoryEntry {
+    if (!kick._id) throw new AppError("Penalty kick identity is required for event auditing.", 500, "MATCH_EVENT_AUDIT_INVALID");
+    const toValue = (value: SeasonShootoutKick | null): MatchEventAuditValue | null => value ? ({
+      eventType: "shootout_kick", eventId: value._id!, sequence: value.sequence,
+      seasonTeamRef: value.seasonTeamRef, playerRef: value.playerRef, result: value.result,
+      createdAt: value.createdAt ?? null, updatedAt: value.updatedAt ?? null,
+    }) : null;
+    return { eventId: kick._id, eventType: "shootout_kick", operation, actor, timestamp: new Date(),
+      previousValue: toValue(previous), newValue: operation === "deleted" ? null : toValue(kick), reason };
+  }
+
   private mapEventAuditValue(value: MatchEventAuditValue | null): import("./seasonMatch.dto.js").MatchEventAuditValueDto | null {
     if (!value) return null;
+    if (value.eventType === "shootout_kick") {
+      return { eventType: "shootout_kick", eventId: String(value.eventId), sequence: value.sequence,
+        seasonTeamRef: String(value.seasonTeamRef), playerRef: String(value.playerRef), result: value.result,
+        createdAt: value.createdAt?.toISOString() ?? null, updatedAt: value.updatedAt?.toISOString() ?? null };
+    }
     if (value.eventType === "goal") {
       return {
         eventType: "goal",

@@ -180,6 +180,9 @@ export function assertPenaltyShootoutScore(
   let awaySuccessfulKicks = 0;
 
   for (const [index, kick] of shootout.kicks.entries()) {
+    if (!Number.isSafeInteger(kick.sequence) || kick.sequence < 1 || (index > 0 && kick.sequence <= shootout.kicks[index - 1]!.sequence)) {
+      throw new AppError("Penalty kick sequence values must be unique and strictly chronological.", 422, "SHOOTOUT_SEQUENCE_INVALID");
+    }
     const kickingTeamId = referenceId(kick?.seasonTeamRef);
     if (kickingTeamId !== homeId && kickingTeamId !== awayId) {
       throw new AppError(
@@ -200,8 +203,7 @@ export function assertPenaltyShootoutScore(
   }
 
   if (
-    shootout.kicks.length > 0
-    && (homeSuccessfulKicks !== shootout.homeTeamScore || awaySuccessfulKicks !== shootout.awayTeamScore)
+    homeSuccessfulKicks !== shootout.homeTeamScore || awaySuccessfulKicks !== shootout.awayTeamScore
   ) {
     throw new AppError(
       "Penalty shootout scores must match the number of recorded successful kicks for each team.",

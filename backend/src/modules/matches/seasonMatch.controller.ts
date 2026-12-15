@@ -5,7 +5,7 @@ import {
   seasonGoalSchema, seasonMatchCreateSchema, seasonMatchQuerySchema, seasonMatchUpdateSchema,
   seasonMatchRescheduleSchema, seasonMatchCorrectionSchema, seasonMatchCardSchema,
   tieBreakingRulesUpdateSchema, matchStatusActionSchema, actualKickoffCorrectionSchema,
-  matchClockCorrectionSchema, matchShootoutUpdateSchema, matchPhaseTransitionSchema,
+  matchClockCorrectionSchema, shootoutKickCreateSchema, shootoutKickUpdateSchema, matchPhaseTransitionSchema,
   matchPhaseCorrectionSchema,
   matchEventDeleteSchema, pauseMatchClockSchema, undoAccidentalStartSchema, resolveSeasonMatchSchema, decideMatchByTossSchema, reopenOfficialResultSchema, reopenVoidedMatchSchema, withdrawTossDecisionSchema,
 } from "./seasonMatch.schema.js";
@@ -136,10 +136,21 @@ export class SeasonMatchController {
       res.status(200).json(ApiResponse.success("Match clock corrected", await this.service.correctClock(this.matchId(req), input, this.actor(req))));
     } catch (error) { next(error); }
   };
-  updateShootout = async (req: Request, res: Response, next: NextFunction) => {
+  addShootoutKick = async (req: Request, res: Response, next: NextFunction) => {
     try {
-      const input = matchShootoutUpdateSchema.parse(req.body);
-      res.status(200).json(ApiResponse.success("Penalty shootout updated", await this.service.updateShootout(this.matchId(req), input, this.actor(req))));
+      const input = shootoutKickCreateSchema.parse(req.body);
+      res.status(201).json(ApiResponse.success("Penalty kick recorded", await this.service.addShootoutKick(this.matchId(req), input, this.actor(req))));
+    } catch (error) { next(error); }
+  };
+  updateShootoutKick = async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const input = shootoutKickUpdateSchema.parse(req.body);
+      res.status(200).json(ApiResponse.success("Penalty kick updated", await this.service.updateShootoutKick(this.matchId(req), getRequiredRouteParam(req.params.kickId, "kickId"), input, this.actor(req))));
+    } catch (error) { next(error); }
+  };
+  deleteShootoutKick = async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      res.status(200).json(ApiResponse.success("Penalty kick deleted", await this.service.deleteShootoutKick(this.matchId(req), getRequiredRouteParam(req.params.kickId, "kickId"), this.actor(req), matchEventDeleteSchema.parse(req.body ?? {}).reason)));
     } catch (error) { next(error); }
   };
   reschedule = async (req: Request, res: Response, next: NextFunction) => {

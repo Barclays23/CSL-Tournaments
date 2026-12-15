@@ -30,7 +30,9 @@ seasonMatchRouter.post("/:matchId/resolution/resume", authenticate, requireAdmin
 seasonMatchRouter.post("/:matchId/status", authenticate, requireAdmin, seasonMatchController.changeStatus);
 seasonMatchRouter.patch("/:matchId/timing/actual-kickoff", authenticate, requireAdmin, seasonMatchController.correctActualKickoff);
 seasonMatchRouter.patch("/:matchId/timing/clock", authenticate, requireAdmin, seasonMatchController.correctClock);
-seasonMatchRouter.patch("/:matchId/shootout", authenticate, requireAdmin, seasonMatchController.updateShootout);
+seasonMatchRouter.post("/:matchId/shootout/kicks", authenticate, requireAdmin, seasonMatchController.addShootoutKick);
+seasonMatchRouter.patch("/:matchId/shootout/kicks/:kickId", authenticate, requireAdmin, seasonMatchController.updateShootoutKick);
+seasonMatchRouter.delete("/:matchId/shootout/kicks/:kickId", authenticate, requireAdmin, seasonMatchController.deleteShootoutKick);
 
 seasonMatchRouter.patch("/:matchId/reschedule", authenticate, requireAdmin, seasonMatchController.reschedule);
 seasonMatchRouter.post("/:matchId/corrections", authenticate, requireAdmin, seasonMatchController.correctCompleted);
