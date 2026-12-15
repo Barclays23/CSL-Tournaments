@@ -69,16 +69,7 @@ test("Toss is eligible after tied extra time when no shootout is configured", ()
 });
 
 test("Toss is eligible after a tied completed shootout only when each team has at least three kicks", () => {
-  const kicks = [
-    ...Array.from({ length: 3 }, (_, index) => ({
-      _id: "home-kick-" + index, sequence: index * 2 + 1,
-      seasonTeamRef: "home-team", playerRef: "home-player", result: "scored",
-    })),
-    ...Array.from({ length: 3 }, (_, index) => ({
-      _id: "away-kick-" + index, sequence: index * 2 + 2,
-      seasonTeamRef: "away-team", playerRef: "away-player", result: "scored",
-    })),
-  ].sort((a, b) => a.sequence - b.sequence);
+  const kicks = threeKicksPerTeam();
   const match = fixture({
     phase: "penalty_shootout_completed",
     tieBreakingRules: { extraTime: { isAllowed: false, durationMinutes: 10 }, penaltyShootout: { isAllowed: true } },
