@@ -14,6 +14,8 @@ export interface MatchTossRulesInput {
   phase: MatchPhase;
   actualStartedAt: Date | null;
   clock: MatchClock;
+  homeSeasonTeamRef: unknown;
+  awaySeasonTeamRef: unknown;
   winnerSeasonTeamRef: unknown;
   tieBreakingRules: MatchTieBreakingRules;
   penaltyShootout: SeasonPenaltyShootout | null;

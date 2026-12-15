@@ -37,6 +37,18 @@ function fixture(overrides: Partial<MockSeasonMatch> = {}): MockSeasonMatch {
 
 const score = { homeScore: 1, awayScore: 1 };
 
+function threeKicksPerTeam() {
+  return Array.from({ length: 6 }, (_, index) => ({
+    _id: "shootout-kick-" + (index + 1),
+    sequence: index + 1,
+    seasonTeamRef: index % 2 === 0 ? "home-1" : "away-1",
+    playerRef: index % 2 === 0 ? "home-player" : "away-player",
+    result: "missed" as const,
+    createdAt: "2026-12-01T12:00:00.000Z",
+    updatedAt: "2026-12-01T12:00:00.000Z",
+  }));
+}
+
 test("mock resolution eligibility returns all five choices and matches backend availability", () => {
   const result = getMockMatchResolutionEligibility(fixture(), { homeScore: 2, awayScore: 1 });
   assert.deepEqual(result.actions.map((item) => item.decision), ["reschedule", "resume", "replay", "official_result", "void"]);
@@ -92,7 +104,7 @@ test("mock Toss is allowed after every configured deciding procedure, including 
     status: "live",
     phase: "penalty_shootout_completed",
     tieBreakingRules: { extraTime: { isAllowed: true, durationMinutes: 10 }, penaltyShootout: { isAllowed: true } },
-    penaltyShootout: { status: "completed", homeTeamScore: 4, awayTeamScore: 4, kicks: [] },
+    penaltyShootout: { status: "completed", homeTeamScore: 4, awayTeamScore: 4, kicks: threeKicksPerTeam() },
   }), score);
   assert.equal(result.toss.eligible, true);
   assert.equal(result.toss.reason, null);
@@ -115,7 +127,7 @@ test("mock Toss is eligible after a completed tied shootout when extra time is d
     status: "live",
     phase: "penalty_shootout_completed",
     tieBreakingRules: { extraTime: { isAllowed: false, durationMinutes: 10 }, penaltyShootout: { isAllowed: true } },
-    penaltyShootout: { status: "completed", homeTeamScore: 3, awayTeamScore: 3, kicks: [] },
+    penaltyShootout: { status: "completed", homeTeamScore: 3, awayTeamScore: 3, kicks: threeKicksPerTeam() },
   }), score);
   assert.equal(result.toss.eligible, true);
   assert.equal(result.toss.reason, null);
@@ -126,10 +138,21 @@ test("mock Toss requires the completed shootout score to remain tied", () => {
     status: "live",
     phase: "penalty_shootout_completed",
     tieBreakingRules: { extraTime: { isAllowed: false, durationMinutes: 10 }, penaltyShootout: { isAllowed: true } },
-    penaltyShootout: { status: "completed", homeTeamScore: 5, awayTeamScore: 4, kicks: [] },
+    penaltyShootout: { status: "completed", homeTeamScore: 5, awayTeamScore: 4, kicks: threeKicksPerTeam() },
   }), score);
   assert.equal(result.toss.eligible, false);
   assert.match(result.toss.reason ?? "", /completed Penalty Shootout score is also tied/);
+});
+
+test("mock Toss stays unavailable when the completed shootout has fewer than three kicks per team", () => {
+  const result = getMockMatchResolutionEligibility(fixture({
+    status: "live",
+    phase: "penalty_shootout_completed",
+    tieBreakingRules: { extraTime: { isAllowed: false, durationMinutes: 10 }, penaltyShootout: { isAllowed: true } },
+    penaltyShootout: { status: "completed", homeTeamScore: 2, awayTeamScore: 2, kicks: threeKicksPerTeam().slice(0, 4) },
+  }), score);
+  assert.equal(result.toss.eligible, false);
+  assert.match(result.toss.reason ?? "", /at least 3 kicks/);
 });
 
 test("mock Toss remains blocked until enabled shootout is complete", () => {

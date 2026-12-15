@@ -213,12 +213,34 @@ export function assertPenaltyShootoutScore(
     );
   }
 
-  if (shootout.status === "completed" && shootout.homeTeamScore === shootout.awayTeamScore) {
+}
+
+export const MINIMUM_PENALTY_SHOOTOUT_KICKS_PER_TEAM = 3;
+
+/**
+ * Validates the stricter requirements for the explicit Finish Penalty Shootout
+ * action. A tied score is a valid completed shootout; Toss is considered later.
+ */
+export function assertPenaltyShootoutCanBeCompleted(
+  match: Pick<MatchCompletionInput, "homeSeasonTeamRef" | "awaySeasonTeamRef">,
+  shootout: NonNullable<MatchCompletionInput["penaltyShootout"]>,
+): void {
+  assertPenaltyShootoutScore(match, shootout);
+
+  const homeId = referenceId(match.homeSeasonTeamRef);
+  const awayId = referenceId(match.awaySeasonTeamRef);
+  const homeKickCount = shootout.kicks.filter((kick) => referenceId(kick.seasonTeamRef) === homeId).length;
+  const awayKickCount = shootout.kicks.filter((kick) => referenceId(kick.seasonTeamRef) === awayId).length;
+
+  if (
+    homeKickCount < MINIMUM_PENALTY_SHOOTOUT_KICKS_PER_TEAM ||
+    awayKickCount < MINIMUM_PENALTY_SHOOTOUT_KICKS_PER_TEAM
+  ) {
     throw new AppError(
-      "A completed penalty shootout must produce a winner; the shootout scores cannot be tied.",
+      `A Penalty Shootout can be finished only after each team has taken at least ${MINIMUM_PENALTY_SHOOTOUT_KICKS_PER_TEAM} kicks. Recorded attempts: Home ${homeKickCount}, Away ${awayKickCount}.`,
       422,
-      "SHOOTOUT_TIED",
-      { penaltyShootout: "Record a shootout score with one team ahead." },
+      "SHOOTOUT_MINIMUM_KICKS_NOT_MET",
+      { penaltyShootout: "Each team must have at least 3 recorded kicks before finishing the shootout." },
     );
   }
 }
@@ -316,6 +338,7 @@ export function calculateCompletedMatchWinner(
         throw new AppError("The penalty shootout has not produced a completed result.", 422, "SHOOTOUT_REQUIRED");
       }
       assertPenaltyShootoutScore(match, shootout);
+      if (shootout.homeTeamScore === shootout.awayTeamScore) return null;
       return shootout.homeTeamScore > shootout.awayTeamScore ? homeId : awayId;
     }
     if (phase === "regular_full_time") {

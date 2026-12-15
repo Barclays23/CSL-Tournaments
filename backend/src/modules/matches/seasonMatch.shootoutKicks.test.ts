@@ -495,6 +495,26 @@ test("completed shootout can be reopened with an audited reason and without chan
   );
   assert.equal(restoredGoal.penaltyShootout?.homeTeamScore, 1);
 
+  await assert.rejects(
+    () => h.service.transitionPhase(matchId, "complete_penalty_shootout", actorId),
+    (error: unknown) => error instanceof AppError && error.errorCode === "SHOOTOUT_MINIMUM_KICKS_NOT_MET",
+  );
+  const fifth = await h.service.addShootoutKick(matchId, kick(homeId, homePlayer, "scored"), actorId);
+  const sixth = await h.service.addShootoutKick(matchId, kick(awayId, awayPlayer, "missed"), actorId);
+  const seventh = await h.service.addShootoutKick(matchId, kick(homeId, homePlayer, "missed"), actorId);
+  const eighth = await h.service.addShootoutKick(matchId, kick(awayId, awayPlayer, "missed"), actorId);
+  assert.deepEqual(
+    [fifth, sixth, seventh, eighth].at(-1)?.penaltyShootout?.kicks.reduce(
+      (counts, item) => {
+        if (String(item.seasonTeamRef) === homeId) counts.home += 1;
+        if (String(item.seasonTeamRef) === awayId) counts.away += 1;
+        return counts;
+      },
+      { home: 0, away: 0 },
+    ),
+    { home: 3, away: 3 },
+  );
+
   const phaseCompleted = await h.service.transitionPhase(matchId, "complete_penalty_shootout", actorId);
   assert.equal(phaseCompleted.phase, "penalty_shootout_completed");
   assert.equal(phaseCompleted.penaltyShootout?.status, "completed");

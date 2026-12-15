@@ -3,6 +3,7 @@ import test from "node:test";
 import {
   MATCH_STATUS_TRANSITIONS,
   assertMockGoalManagementAllowed,
+  assertMockShootoutCanBeCompleted,
   assertMockStatusTransition,
   calculateMockCompletedWinner,
 } from "./matchLifecycleRules.ts";
@@ -121,10 +122,45 @@ test("knockout tied result requires a valid completed shootout and derives its w
     ...completedShootout.kicks.filter((kick) => kick.seasonTeamRef === home).slice(0, 3),
     ...completedShootout.kicks.filter((kick) => kick.seasonTeamRef === away).slice(0, 3),
   ].map((kick, index) => ({ ...kick, sequence: index + 1 }));
-  assert.throws(() => calculateMockCompletedWinner({
+  const tiedShootout = { ...match.penaltyShootout, homeTeamScore: 3, awayTeamScore: 3, kicks: tiedKicks };
+  assert.equal(calculateMockCompletedWinner({
     ...match,
-    penaltyShootout: { ...match.penaltyShootout, homeTeamScore: 3, awayTeamScore: 3, kicks: tiedKicks },
-  }, season(), failure), (error: unknown) => isMockError(error, 422, "SHOOTOUT_TIED"));
+    penaltyShootout: tiedShootout,
+  }, season(), failure), null);
+  assert.equal(calculateMockCompletedWinner({
+    ...match,
+    penaltyShootout: tiedShootout,
+    tossDecision: { winnerSeasonTeamRef: home },
+    winnerSeasonTeamRef: home,
+  }, season(), failure), home);
+});
+
+test("mock shootout completion requires at least three kicks by each team and accepts a tied score", () => {
+  const insufficient = {
+    ...completedShootout,
+    homeTeamScore: 0,
+    awayTeamScore: 0,
+    kicks: [
+      ...completedShootout.kicks.filter((kick) => kick.seasonTeamRef === home).slice(0, 2).map((kick) => ({ ...kick, result: "missed" as const })),
+      ...completedShootout.kicks.filter((kick) => kick.seasonTeamRef === away).slice(0, 3).map((kick) => ({ ...kick, result: "saved" as const })),
+    ].map((kick, index) => ({ ...kick, sequence: index + 1 })),
+  };
+  assert.throws(() => assertMockShootoutCanBeCompleted({
+    homeSeasonTeamRef: home,
+    awaySeasonTeamRef: away,
+  }, insufficient, failure), (error: unknown) => isMockError(error, 422, "SHOOTOUT_MINIMUM_KICKS_NOT_MET"));
+
+  const tied = {
+    ...completedShootout,
+    status: "completed" as const,
+    homeTeamScore: 0,
+    awayTeamScore: 0,
+    kicks: completedShootout.kicks.map((kick) => ({ ...kick, result: "missed" as const })),
+  };
+  assert.doesNotThrow(() => assertMockShootoutCanBeCompleted({
+    homeSeasonTeamRef: home,
+    awaySeasonTeamRef: away,
+  }, tied, failure));
 });
 
 test("knockout result rejects an unnecessary shootout when normal-time score has a winner", () => {

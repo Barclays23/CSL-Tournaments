@@ -120,8 +120,25 @@ export function assertMockShootoutScore(match: Pick<CompletionMatch, "homeSeason
   if (homeSuccessful !== shootout.homeTeamScore || awaySuccessful !== shootout.awayTeamScore) {
     fail(422, "Penalty shootout scores must match the number of recorded successful kicks for each team.", "SHOOTOUT_SCORE_MISMATCH", { penaltyShootout: "Recheck the shootout scores against the successful kicks." });
   }
-  if (shootout.status === "completed" && shootout.homeTeamScore === shootout.awayTeamScore) {
-    fail(422, "A completed penalty shootout must produce a winner; the shootout scores cannot be tied.", "SHOOTOUT_TIED", { penaltyShootout: "Record a shootout score with one team ahead." });
+}
+
+export const MINIMUM_MOCK_PENALTY_SHOOTOUT_KICKS_PER_TEAM = 3;
+
+export function assertMockShootoutCanBeCompleted(
+  match: Pick<CompletionMatch, "homeSeasonTeamRef" | "awaySeasonTeamRef">,
+  shootout: Shootout,
+  fail: MockFail,
+): void {
+  assertMockShootoutScore(match, shootout, fail);
+  const homeKickCount = shootout.kicks.filter((kick) => kick.seasonTeamRef === match.homeSeasonTeamRef).length;
+  const awayKickCount = shootout.kicks.filter((kick) => kick.seasonTeamRef === match.awaySeasonTeamRef).length;
+  if (homeKickCount < MINIMUM_MOCK_PENALTY_SHOOTOUT_KICKS_PER_TEAM || awayKickCount < MINIMUM_MOCK_PENALTY_SHOOTOUT_KICKS_PER_TEAM) {
+    fail(
+      422,
+      `A Penalty Shootout can be finished only after each team has taken at least ${MINIMUM_MOCK_PENALTY_SHOOTOUT_KICKS_PER_TEAM} kicks. Recorded attempts: Home ${homeKickCount}, Away ${awayKickCount}.`,
+      "SHOOTOUT_MINIMUM_KICKS_NOT_MET",
+      { penaltyShootout: "Each team must have at least 3 recorded kicks before finishing the shootout." },
+    );
   }
 }
 
@@ -171,6 +188,7 @@ export function calculateMockCompletedWinner(match: CompletionMatch, season: Com
       fail(422, "This knockout match is tied. Record and complete a penalty shootout before completing the match.", "SHOOTOUT_REQUIRED", { penaltyShootout: "A completed penalty shootout is required to determine the winner." });
     }
     assertMockShootoutScore(match, shootout, fail);
+    if (shootout.homeTeamScore === shootout.awayTeamScore) return null;
     return shootout.homeTeamScore > shootout.awayTeamScore ? homeId : awayId;
   }
   if (match.penaltyShootout) {

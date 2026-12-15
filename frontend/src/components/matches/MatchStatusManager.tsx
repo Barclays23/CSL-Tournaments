@@ -36,6 +36,7 @@ import {
   getPeriodLabel,
 } from "@/utils/matchTiming";
 import { refId } from "@/utils/refs";
+import { getPenaltyShootoutKickProgress } from "@/utils/penaltyShootout";
 import { getMatchInterruptionActions } from "@/utils/matchInterruptionRules";
 import { PauseClockModal, type PauseClockPayload } from "./PauseClockModal";
 import { MatchTossDecisionSection } from "./MatchTossDecisionSection";
@@ -361,10 +362,15 @@ export function MatchStatusManager({
     : match.tieBreakingRules.penaltyShootout.isAllowed
       ? "penalty_shootout"
       : "complete";
+  const shootoutKickProgress = getPenaltyShootoutKickProgress(
+    (match.penaltyShootout?.kicks ?? []).map((kick) => String(kick.seasonTeamRef)),
+    refId(match.homeSeasonTeamRef) ?? "",
+    refId(match.awaySeasonTeamRef) ?? "",
+  );
   const canCompleteShootout = Boolean(
     match.penaltyShootout &&
     match.penaltyShootout.status === "pending" &&
-    match.penaltyShootout.homeTeamScore !== match.penaltyShootout.awayTeamScore,
+    shootoutKickProgress.canComplete,
   );
   const phaseAction =
     match.phase === "regular_full_time"
@@ -1003,6 +1009,14 @@ export function MatchStatusManager({
                       </Button>
                     ) : null}
                   </div>
+                  {match.phase === "penalty_shootout" &&
+                  match.penaltyShootout?.status === "pending" &&
+                  !canCompleteShootout ? (
+                    <p className="rounded-lg border border-info/25 bg-info/5 px-3 py-2 text-xs text-muted" role="status">
+                      Finish Penalty Shootout becomes available after each team has taken at least 3 kicks.
+                      {" "}Home: {shootoutKickProgress.homeKickCount}/3 · Away: {shootoutKickProgress.awayKickCount}/3.
+                    </p>
+                  ) : null}
                   {timedPhase && !match.clock.isRunning ? (
                     <p className="text-xs text-muted">
                       The clock is paused. Resume it before changing the Match
