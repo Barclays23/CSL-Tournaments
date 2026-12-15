@@ -640,7 +640,7 @@ function assertMockShootoutKickManagementAllowed(match: MockSeasonMatch): void {
 }
 
 function assertMockShootoutKickId(kickId: string): void {
-  if (!/^[a-f\\d]{24}$/i.test(kickId)) {
+  if (!/^[a-f0-9]{24}$/i.test(kickId)) {
     fail(400, "Invalid penalty kick ID.", "INVALID_SHOOTOUT_KICK_ID");
   }
 }
