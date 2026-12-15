@@ -27,6 +27,70 @@ export interface ShootoutFormPlayer {
   seasonTeamId: string;
 }
 
+export interface ShootoutKickOrderItem {
+  id: string;
+  sequence: number;
+  seasonTeamId: string;
+}
+
+export function getNextShootoutTeamId(
+  kicks: readonly ShootoutKickOrderItem[],
+  homeTeamId: string,
+  awayTeamId: string,
+): string | null {
+  const lastKick = [...kicks].sort((a, b) => a.sequence - b.sequence).at(-1);
+  if (!lastKick) return null;
+  if (lastKick.seasonTeamId === homeTeamId) return awayTeamId;
+  if (lastKick.seasonTeamId === awayTeamId) return homeTeamId;
+  return null;
+}
+
+export function getShootoutKickOrderError(input: {
+  kicks: readonly ShootoutKickOrderItem[];
+  homeTeamId: string;
+  awayTeamId: string;
+  teamId: string;
+  editingKickId: string | null;
+  sequence: number;
+}): string | null {
+  const ordered = [...input.kicks].sort((a, b) => a.sequence - b.sequence);
+  let candidate: ShootoutKickOrderItem[];
+
+  if (input.editingKickId) {
+    const currentIndex = ordered.findIndex((kick) => kick.id === input.editingKickId);
+    if (currentIndex < 0) return "The selected penalty kick could not be found. Refresh and try again.";
+    if (!Number.isSafeInteger(input.sequence) || input.sequence < 1 || input.sequence > ordered.length) {
+      return `Kick number must be between 1 and ${ordered.length}.`;
+    }
+    candidate = [...ordered];
+    const [editedKick] = candidate.splice(currentIndex, 1);
+    if (!editedKick) return "The selected penalty kick could not be found. Refresh and try again.";
+    candidate.splice(input.sequence - 1, 0, { ...editedKick, seasonTeamId: input.teamId });
+    if (input.sequence !== currentIndex + 1) {
+      candidate = candidate.map((kick, index) => ({ ...kick, sequence: index + 1 }));
+    }
+  } else {
+    const lastSequence = ordered.at(-1)?.sequence ?? 0;
+    candidate = [...ordered, {
+      id: "new-kick",
+      sequence: lastSequence + 1,
+      seasonTeamId: input.teamId,
+    }];
+  }
+
+  for (let index = 1; index < candidate.length; index += 1) {
+    const previous = candidate[index - 1]!;
+    const current = candidate[index]!;
+    if (
+      current.sequence === previous.sequence + 1 &&
+      current.seasonTeamId === previous.seasonTeamId
+    ) {
+      return "Penalty kicks must alternate between the home and away teams. This order would create consecutive kicks for the same team.";
+    }
+  }
+  return null;
+}
+
 export function getShootoutKickFormError(
   input: { teamId: string; playerId: string; editing: boolean; reason: string },
   players: readonly ShootoutFormPlayer[],
