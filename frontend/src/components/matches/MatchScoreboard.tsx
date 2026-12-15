@@ -856,7 +856,7 @@ export function MatchScoreboard(props: MatchScoreboardProps) {
                   ) : null}
                 </div>
 
-                {match.penaltyShootout.status === "completed" ? (
+                {match.penaltyShootout?.status === "completed" ? (
                   <p className="mb-3 text-xs font-semibold text-fg">Final penalty score · Winner: {winnerId === home.id ? home.name : winnerId === away.id ? away.name : "Winner unavailable"}</p>
                 ) : null}
                 <div className="grid grid-cols-2 gap-2 @sm:gap-3">
