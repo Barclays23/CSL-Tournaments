@@ -228,16 +228,33 @@ export function CompletedMatchCorrectionDrawer({
             </div>
             {shootout ? (
               <>
-                <p className="text-xs text-muted">Shootout scores are validated against the competition rules. Existing kick details are retained unless cleared.</p>
+                <p className="text-xs text-muted">Shootout totals are calculated from the individual recorded kicks. This completed-match correction preserves those kick records; normal pending kick edits are available only during the Live Penalty Shootout.</p>
                 <div className="grid grid-cols-2 gap-3">
-                  <label className="grid gap-1 text-xs">{home.name} shootout score
-                    <input type="number" min="0" step="1" className={fieldClass("accent")} value={shootout.homeTeamScore} onChange={(event) => setShootout({ ...shootout, homeTeamScore: Number(event.target.value) })} />
-                  </label>
-                  <label className="grid gap-1 text-xs">{away.name} shootout score
-                    <input type="number" min="0" step="1" className={fieldClass("accent")} value={shootout.awayTeamScore} onChange={(event) => setShootout({ ...shootout, awayTeamScore: Number(event.target.value) })} />
-                  </label>
+                  <div className="rounded-xl border border-line bg-surface/50 p-3">
+                    <p className="text-xs text-muted">{home.name} penalty score</p>
+                    <p className="mt-1 font-display text-2xl font-bold tabular-nums text-fg">
+                      {shootout.kicks.filter((kick) => kick.seasonTeamRef === home.id && kick.result === "scored").length}
+                    </p>
+                  </div>
+                  <div className="rounded-xl border border-line bg-surface/50 p-3">
+                    <p className="text-xs text-muted">{away.name} penalty score</p>
+                    <p className="mt-1 font-display text-2xl font-bold tabular-nums text-fg">
+                      {shootout.kicks.filter((kick) => kick.seasonTeamRef === away.id && kick.result === "scored").length}
+                    </p>
+                  </div>
                 </div>
-                {shootout.kicks.length ? <button type="button" className="text-left text-xs font-semibold text-warning" onClick={() => setShootout({ ...shootout, kicks: [] })}>Clear kick-by-kick details and use score-only shootout record</button> : null}
+                {shootout.kicks.length ? (
+                  <ol className="grid gap-1.5">
+                    {[...shootout.kicks].sort((a, b) => a.sequence - b.sequence).map((kick) => (
+                      <li key={kick._id} className="flex min-w-0 items-center justify-between gap-2 rounded-lg border border-line bg-surface/40 px-3 py-2 text-xs">
+                        <span className="min-w-0 truncate text-fg">Kick {kick.sequence} · {players.find((player) => player.id === kick.playerRef)?.name ?? "Player unavailable"}</span>
+                        <span className={kick.result === "scored" ? "font-semibold text-success" : kick.result === "missed" ? "font-semibold text-danger" : "font-semibold text-info"}>{kick.result === "scored" ? "Scored" : kick.result === "missed" ? "Missed" : "Saved"}</span>
+                      </li>
+                    ))}
+                  </ol>
+                ) : (
+                  <p className="rounded-lg border border-dashed border-line p-3 text-center text-xs text-muted">No individual kicks are recorded. A completed shootout requires a valid, non-tied result derived from kicks.</p>
+                )}
               </>
             ) : <p className="text-xs text-muted">No penalty shootout will be recorded. If the corrected knockout score is tied and the season requires a shootout, validation will reject the correction.</p>}
           </section>
