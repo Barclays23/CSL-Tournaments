@@ -1,6 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { getPenaltyShootoutDisplayScore, groupPenaltyShootoutKicks } from "./penaltyShootout.js";
+import {
+  getNextShootoutTeamId,
+  getPenaltyShootoutDisplayScore,
+  getShootoutKickOrderError,
+  groupPenaltyShootoutKicks,
+} from "./penaltyShootout.js";
 import type { SeasonMatch } from "@/types/seasonMatch.types";
 
 const makeKick = (
@@ -59,4 +64,69 @@ test("kick form validation only permits players on the selected team and require
     getShootoutKickFormError({ teamId: "away", playerId: "away-player", editing: true, reason: "Corrected decision" }, players),
     null,
   );
+});
+
+test("the next kick must be taken by the other team", () => {
+  const kicks = [
+    { id: "k1", sequence: 1, seasonTeamId: "home" },
+    { id: "k2", sequence: 2, seasonTeamId: "away" },
+  ];
+  assert.equal(getNextShootoutTeamId([], "home", "away"), null);
+  assert.equal(getNextShootoutTeamId(kicks.slice(0, 1), "home", "away"), "away");
+  assert.equal(getNextShootoutTeamId(kicks, "home", "away"), "home");
+});
+
+test("kick reordering shifts other kicks and accepts an alternating final order", () => {
+  const kicks = [
+    { id: "k1", sequence: 1, seasonTeamId: "home" },
+    { id: "k2", sequence: 2, seasonTeamId: "away" },
+    { id: "k3", sequence: 3, seasonTeamId: "home" },
+    { id: "k4", sequence: 4, seasonTeamId: "away" },
+    { id: "k5", sequence: 5, seasonTeamId: "home" },
+  ];
+  assert.equal(getShootoutKickOrderError({
+    kicks,
+    homeTeamId: "home",
+    awayTeamId: "away",
+    teamId: "home",
+    editingKickId: "k5",
+    sequence: 3,
+  }), null);
+});
+
+test("kick reordering rejects a final order with consecutive kicks for the same team", () => {
+  const kicks = [
+    { id: "k1", sequence: 1, seasonTeamId: "home" },
+    { id: "k2", sequence: 2, seasonTeamId: "away" },
+    { id: "k3", sequence: 3, seasonTeamId: "home" },
+    { id: "k4", sequence: 4, seasonTeamId: "away" },
+  ];
+  assert.match(getShootoutKickOrderError({
+    kicks,
+    homeTeamId: "home",
+    awayTeamId: "away",
+    teamId: "away",
+    editingKickId: "k2",
+    sequence: 4,
+  }) ?? "", /must alternate/);
+});
+
+test("kick creation is checked against the last recorded team", () => {
+  const kicks = [{ id: "k1", sequence: 1, seasonTeamId: "home" }];
+  assert.match(getShootoutKickOrderError({
+    kicks,
+    homeTeamId: "home",
+    awayTeamId: "away",
+    teamId: "home",
+    editingKickId: null,
+    sequence: 2,
+  }) ?? "", /must alternate/);
+  assert.equal(getShootoutKickOrderError({
+    kicks,
+    homeTeamId: "home",
+    awayTeamId: "away",
+    teamId: "away",
+    editingKickId: null,
+    sequence: 2,
+  }), null);
 });
