@@ -180,6 +180,7 @@ test("penalty kick management uses the current two-leg aggregate, not only the s
     tieRef,
     legNumber: 1,
     status: "completed",
+    stage: "semi_final",
     phase: "full_time",
     goals: [{ scoringSeasonTeamRef: new Types.ObjectId(homeId) }] as never,
     homeSeasonTeamRef: new Types.ObjectId(homeId),
@@ -200,6 +201,67 @@ test("penalty kick management uses the current two-leg aggregate, not only the s
 
   await assert.rejects(
     () => h.service.addShootoutKick(matchId, kick(awayId, awayPlayer, "missed"), actorId),
+    (error: unknown) => error instanceof AppError
+      && error.errorCode === "SHOOTOUT_ON_FIELD_SCORE_NOT_TIED"
+      && /aggregate score is 2-1/i.test(error.message),
+  );
+});
+
+test("starting or finishing a second-leg shootout requires a tied aggregate, even when the current leg is level", async () => {
+  const tieRef = new Types.ObjectId("507f1f77bcf86cd799439030");
+  const firstLeg = createMatch({
+    _id: new Types.ObjectId("507f1f77bcf86cd799439031"),
+    tieRef,
+    legNumber: 1,
+    stage: "semi_final",
+    status: "completed",
+    phase: "full_time",
+    goals: [{ scoringSeasonTeamRef: new Types.ObjectId(homeId) }] as never,
+    homeSeasonTeamRef: new Types.ObjectId(homeId),
+    awaySeasonTeamRef: new Types.ObjectId(awayId),
+  });
+  const secondLegGoals = [
+    { scoringSeasonTeamRef: new Types.ObjectId(awayId) },
+    { scoringSeasonTeamRef: new Types.ObjectId(homeId) },
+  ];
+  const startHarness = makeHarness(createMatch({
+    tieRef,
+    legNumber: 2,
+    stage: "semi_final",
+    phase: "regular_full_time",
+    homeSeasonTeamRef: new Types.ObjectId(awayId),
+    awaySeasonTeamRef: new Types.ObjectId(homeId),
+    goals: secondLegGoals as never,
+  }), [firstLeg]);
+  await assert.rejects(
+    () => startHarness.service.transitionPhase(matchId, "start_penalty_shootout", actorId),
+    (error: unknown) => error instanceof AppError
+      && error.errorCode === "SHOOTOUT_ON_FIELD_SCORE_NOT_TIED"
+      && /aggregate score is 2-1/i.test(error.message),
+  );
+
+  const createdAt = new Date("2026-12-15T08:20:00.000Z");
+  const kicks = Array.from({ length: 6 }, (_, index) => ({
+    _id: new Types.ObjectId(),
+    sequence: index + 1,
+    seasonTeamRef: new Types.ObjectId(index % 2 === 0 ? awayId : homeId),
+    playerRef: new Types.ObjectId(index % 2 === 0 ? awayPlayer : homePlayer),
+    result: "missed" as const,
+    createdAt,
+    updatedAt: createdAt,
+  }));
+  const finishHarness = makeHarness(createMatch({
+    tieRef,
+    legNumber: 2,
+    stage: "semi_final",
+    phase: "penalty_shootout",
+    homeSeasonTeamRef: new Types.ObjectId(awayId),
+    awaySeasonTeamRef: new Types.ObjectId(homeId),
+    goals: secondLegGoals as never,
+    penaltyShootout: { status: "pending", homeTeamScore: 0, awayTeamScore: 0, kicks },
+  }), [firstLeg]);
+  await assert.rejects(
+    () => finishHarness.service.transitionPhase(matchId, "complete_penalty_shootout", actorId),
     (error: unknown) => error instanceof AppError
       && error.errorCode === "SHOOTOUT_ON_FIELD_SCORE_NOT_TIED"
       && /aggregate score is 2-1/i.test(error.message),
