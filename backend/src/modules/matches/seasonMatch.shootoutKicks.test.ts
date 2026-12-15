@@ -58,6 +58,21 @@ function makeHarness(initial = createMatch()) {
     findPlayer: async (id: string) => assignments[id] ? { _id: new Types.ObjectId(id), status: "active", name: "Shootout Player" } : null,
     findSoldLot: async (_season: string, id: string) => assignments[id] ? { seasonTeamRef: new Types.ObjectId(assignments[id]) } : null,
     findPopulatedById: async () => document,
+    applyOperationalUpdate: async (
+      _id: string,
+      expectedUpdatedAt: Date,
+      set: Partial<SeasonMatchEntity>,
+      auditEntry: NonNullable<SeasonMatchEntity["auditHistory"]>[number],
+    ) => {
+      if (document.updatedAt.getTime() !== expectedUpdatedAt.getTime()) return null;
+      document = {
+        ...document,
+        ...set,
+        auditHistory: [...(document.auditHistory ?? []), auditEntry],
+        updatedAt: new Date(document.updatedAt.getTime() + 1),
+      };
+      return document;
+    },
     reopenCompletedShootout: async (
       _id: string,
       expectedUpdatedAt: Date,
@@ -245,6 +260,21 @@ test("completed shootout can be reopened with an audited reason and without chan
   assert.equal(added.penaltyShootout?.homeTeamScore, 1);
   const deleted = await h.service.deleteShootoutKick(matchId, String(secondKick._id), actorId, "Remove incorrect away kick");
   assert.equal(deleted.penaltyShootout?.awayTeamScore, 0);
+
+  const phaseCompleted = await h.service.transitionPhase(matchId, "complete_penalty_shootout", actorId);
+  assert.equal(phaseCompleted.phase, "penalty_shootout_completed");
+  assert.equal(phaseCompleted.penaltyShootout?.status, "completed");
+  assert.equal(phaseCompleted.penaltyShootout?.homeTeamScore, 1);
+  assert.equal(phaseCompleted.penaltyShootout?.awayTeamScore, 0);
+
+  const matchCompleted = await h.service.completeMatch(matchId, actorId);
+  assert.equal(matchCompleted.status, "completed");
+  assert.equal(matchCompleted.phase, "full_time");
+  assert.equal(matchCompleted.winnerSeasonTeamRef, homeId);
+  assert.equal(matchCompleted.penaltyShootout?.status, "completed");
+  assert.equal(matchCompleted.penaltyShootout?.homeTeamScore, 1);
+  assert.equal(matchCompleted.penaltyShootout?.awayTeamScore, 0);
+  assert.equal(matchCompleted.goals.length, 1);
 });
 
 test("shootout reopening requires a valid reason and an authenticated administrator", async () => {
