@@ -21,8 +21,8 @@ export function MatchAuditHistory({ match }: { match: SeasonMatch }) {
     <>
       {eventEntries.length > 0 ? (
         <CollapsibleSection
-          title="Goal And Card Audit History"
-          description="Audit timestamps record when an admin changed an event. Match-event time is shown separately."
+          title="Match Event Audit History"
+          description="Goal, card and penalty-kick changes with the responsible admin, correction reason and recorded event details."
           icon={ICONS.list}
           tone="accent"
           className="mt-3"
