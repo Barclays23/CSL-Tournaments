@@ -17,6 +17,8 @@ export interface MatchTossRulesInput {
   homeSeasonTeamRef: unknown;
   awaySeasonTeamRef: unknown;
   winnerSeasonTeamRef: unknown;
+  tieRef?: unknown;
+  legNumber?: 1 | 2;
   tieBreakingRules: MatchTieBreakingRules;
   penaltyShootout: SeasonPenaltyShootout | null;
   resolution?: SeasonMatchResolution | null;
@@ -50,8 +52,11 @@ export function getTossDecisionEligibility(
     || match.phase === "penalty_shootout"
     || match.phase === "penalty_shootout_completed";
   if (shootoutHasStarted && score.homeScore !== score.awayScore) {
+    const scoreLabel = match.tieRef && match.legNumber === 2
+      ? "two-leg aggregate"
+      : "on-field score";
     return unavailable(
-      "The on-field score or two-leg aggregate must remain tied before using Toss after a Penalty Shootout.",
+      `The ${scoreLabel} is ${score.homeScore}-${score.awayScore}, not level. Correct the on-field goal events before using Toss after a Penalty Shootout.`,
     );
   }
 
