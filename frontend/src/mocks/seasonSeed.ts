@@ -70,7 +70,20 @@ export interface MockSeasonMatch {
   matchDurationMinutes:number;tieBreakingRules:{extraTime:{isAllowed:boolean;durationMinutes:number};penaltyShootout:{isAllowed:boolean}};actualStartedAt:string|null;phase:null|"first_half"|"half_time"|"second_half"|"regular_full_time"|"extra_time_first_half"|"extra_time_half_time"|"extra_time_second_half"|"extra_time_completed"|"penalty_shootout"|"penalty_shootout_completed"|"full_time";clock:{isRunning:boolean;clockStartedAt:string|null;periodElapsedSecondsByPeriod:{firstHalf:number;secondHalf:number;extraTimeFirstHalf:number;extraTimeSecondHalf:number}};
   goals:Array<{_id:string;scoringSeasonTeamRef:string;scorerPlayerRef:string|null;playerSeasonTeamRef:string|null;goalType:"normal"|"own_goal";period?:"first_half"|"second_half"|"extra_time_first_half"|"extra_time_second_half"|null;minute?:number|null;addedMinutes?:number|null;createdAt:string}>;
   cards?: Array<{ _id: string; seasonTeamRef: string; playerRef: string; cardType: "yellow_card" | "red_card" | "second_yellow"; period?: "first_half"|"second_half"|"extra_time_first_half"|"extra_time_second_half"|null; minute?: number|null; addedMinutes?: number|null; createdAt: string }>;
-  penaltyShootout: null | { status: "pending" | "completed"; homeTeamScore: number; awayTeamScore: number; kicks: Array<{ seasonTeamRef: string; playerRef: string | null; result: "scored" | "missed" | "saved" }> };
+  penaltyShootout: null | {
+    status: "pending" | "completed";
+    homeTeamScore: number;
+    awayTeamScore: number;
+    kicks: Array<{
+      _id: string;
+      sequence: number;
+      seasonTeamRef: string;
+      playerRef: string;
+      result: "scored" | "missed" | "saved";
+      createdAt: string;
+      updatedAt: string;
+    }>;
+  };
   winnerSeasonTeamRef: string | null; notes: string | null; tossDecision?: import("@/types/seasonMatch.types").SeasonMatchTossDecision | null; resolution?: import("@/types/seasonMatch.types").SeasonMatchResolution | null; officialResultReopenHistory?: import("@/types/seasonMatch.types").SeasonMatchOfficialResultReopenHistoryEntry[]; voidReopenHistory?: import("@/types/seasonMatch.types").SeasonMatchVoidReopenHistoryEntry[]; tossDecisionReopenHistory?: import("@/types/seasonMatch.types").SeasonMatchTossDecisionReopenHistoryEntry[]; replayHistory?: import("@/types/seasonMatch.types").SeasonMatchReplayAttempt[]; resolutionHistory?: Array<{ status: "cancelled" | "abandoned"; reason: string; decidedAt: string }>; statusHistory?: Array<{ fromStatus: MockSeasonMatch["status"]; toStatus: MockSeasonMatch["status"]; reason: string | null; changedBy: string; changedAt: string; fromKickoffAt: string | null; toKickoffAt: string | null }>; correctionHistory?: Array<{ reason: string; correctedBy: string; correctedAt: string; originalResult: { homeScore: number; awayScore: number; goals: MockSeasonMatch["goals"]; penaltyShootout: MockSeasonMatch["penaltyShootout"]; winnerSeasonTeamRef: string | null }; correctedResult: { homeScore: number; awayScore: number; goals: MockSeasonMatch["goals"]; penaltyShootout: MockSeasonMatch["penaltyShootout"]; winnerSeasonTeamRef: string | null } }>;
   auditHistory?: MatchAuditHistoryEntry[];
   eventAuditHistory?: MatchEventAuditHistoryEntry[];
@@ -265,7 +278,12 @@ seasons.forEach((season, seasonIndex) => {
     status: MockSeasonMatch["status"],
     kickoff: string,
     goalSpecs: Array<{ scoring: string; scorer: string | null; playerTeam: string | null; type: "normal" | "own_goal" }>,
-    shootout: MockSeasonMatch["penaltyShootout"] = null,
+    shootout: {
+      status: "pending" | "completed";
+      homeTeamScore: number;
+      awayTeamScore: number;
+      kicks: Array<{ seasonTeamRef: string; playerRef: string; result: "scored" | "missed" | "saved" }>;
+    } | null = null,
     winner: string | null = null,
   ): MockSeasonMatch => ({
     _id: oid(2000 + seasonIndex * 100 + matchNumber),
@@ -287,7 +305,18 @@ seasons.forEach((season, seasonIndex) => {
     goals: goalSpecs.map((goal, index) =>
       makeGoal(seasonIndex * 100 + matchNumber, index + 1, goal.scoring, goal.scorer, goal.playerTeam, goal.type, kickoff),
     ),
-    penaltyShootout: shootout,
+    penaltyShootout: shootout ? {
+      status: shootout.status,
+      homeTeamScore: shootout.homeTeamScore,
+      awayTeamScore: shootout.awayTeamScore,
+      kicks: shootout.kicks.map((kick, index) => ({
+        ...kick,
+        _id: oid(120000 + seasonIndex * 1000 + matchNumber * 30 + index),
+        sequence: index + 1,
+        createdAt: timestamp(kickoff),
+        updatedAt: timestamp(kickoff),
+      })),
+    } : null,
     winnerSeasonTeamRef: winner,
     notes: null,
     createdAt: season.createdAt,
@@ -508,7 +537,10 @@ function assertSeedIntegrity(db: SeasonMockDatabase): void {
     }
     for (const kick of match.penaltyShootout?.kicks ?? []) {
       assert(Boolean(seasonTeam(kick.seasonTeamRef, match.seasonRef)), `Shootout kick in ${match._id} references another season`);
-      assert(kick.playerRef === null || db.players.some((p) => p._id === kick.playerRef), `Shootout kick in ${match._id} references an unknown player`);
+      assert(db.players.some((p) => p._id === kick.playerRef && p.status === "active"), `Shootout kick in ${match._id} references an unknown or inactive player`);
+      assert(Boolean(db.auctionLots.some((lot) => lot.seasonRef === match.seasonRef && lot.playerRef === kick.playerRef && lot.seasonTeamRef === kick.seasonTeamRef && lot.auctionStatus === "sold")), `Shootout kick in ${match._id} player is not assigned to the kicking team`);
+      assert(Boolean(kick._id) && kick.sequence > 0 && Number.isSafeInteger(kick.sequence), `Shootout kick in ${match._id} has invalid identity or sequence`);
+      assert(Boolean(kick.createdAt) && Boolean(kick.updatedAt), `Shootout kick in ${match._id} is missing timestamps`);
     }
   }
 }
