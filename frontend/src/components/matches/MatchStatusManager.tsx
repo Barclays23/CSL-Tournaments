@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/Button";
 import { CollapsibleSection } from "@/components/ui/CollapsibleSection";
@@ -102,19 +102,6 @@ function phaseStepIndex(phase: SeasonMatch["phase"]): number {
   return -1;
 }
 
-function scoreOf(match: SeasonMatch): { home: number; away: number } {
-  const home = refId(match.homeSeasonTeamRef);
-  const away = refId(match.awaySeasonTeamRef);
-  return {
-    home: match.goals.filter(
-      (goal) => refId(goal.scoringSeasonTeamRef) === home,
-    ).length,
-    away: match.goals.filter(
-      (goal) => refId(goal.scoringSeasonTeamRef) === away,
-    ).length,
-  };
-}
-
 export function MatchStatusManager({
   seasonId,
   match,
@@ -122,6 +109,7 @@ export function MatchStatusManager({
   canReopenShootout,
   onReopenShootout,
   savingShootout,
+  shootoutOnFieldScoreIsLevel,
   onMatchUpdated,
 }: {
   seasonId: string;
@@ -130,6 +118,7 @@ export function MatchStatusManager({
   canReopenShootout: boolean;
   onReopenShootout: () => void;
   savingShootout: boolean;
+  shootoutOnFieldScoreIsLevel: boolean;
   onMatchUpdated: (updatedMatch: SeasonMatch) => void;
 }) {
   const [now, setNow] = useState(() => Date.now());
@@ -148,8 +137,10 @@ export function MatchStatusManager({
     return () => window.clearInterval(timer);
   }, [match.clock.isRunning]);
 
-  const score = useMemo(() => scoreOf(match), [match]);
-  const tied = score.home === score.away;
+  const tied = shootoutOnFieldScoreIsLevel;
+  const hasStartedShootout = Boolean(match.penaltyShootout)
+    || match.phase === "penalty_shootout"
+    || match.phase === "penalty_shootout_completed";
   const timedPhase = isTimedPhase(match.phase);
   const displayedPeriod = timedPhase
     ? (match.phase as NonNullable<SeasonMatch["phase"]> &
@@ -382,7 +373,8 @@ export function MatchStatusManager({
   const canCompleteShootout = Boolean(
     match.penaltyShootout &&
     match.penaltyShootout.status === "pending" &&
-    shootoutKickProgress.canComplete,
+    shootoutKickProgress.canComplete &&
+    shootoutOnFieldScoreIsLevel,
   );
   const phaseAction =
     match.phase === "regular_full_time"
@@ -413,6 +405,7 @@ export function MatchStatusManager({
         : match.phase === "extra_time_completed"
           ? extraTimeOutcome === "complete"
           : match.phase === "penalty_shootout_completed") &&
+    (!hasStartedShootout || shootoutOnFieldScoreIsLevel) &&
     !(match.resolutionEligibility?.toss?.eligible ?? false);
   const canPostpone = interruptionActions.canPostpone;
   const canCancel =
@@ -1015,6 +1008,7 @@ export function MatchStatusManager({
                         disabled={
                           saving ||
                           (phaseAction === "complete_penalty_shootout" && !canCompleteShootout) ||
+                          (phaseAction === "start_penalty_shootout" && !shootoutOnFieldScoreIsLevel) ||
                           (timedPhase && !canAdvanceTimedPhase)
                         }
                         onClick={() => void runPhase(phaseAction)}
@@ -1051,6 +1045,15 @@ export function MatchStatusManager({
                     : "Phase operations become available after the Match is started or resumed."}
                 </p>
               )}
+
+              {hasStartedShootout && !shootoutOnFieldScoreIsLevel ? (
+                <p
+                  className="rounded-lg border border-danger/25 bg-danger/5 px-3 py-2 text-xs text-danger"
+                  role="status"
+                >
+                  Penalty Shootout actions are locked because the on-field score or two-leg aggregate is no longer level. Correct the on-field goal events; once the score is tied again, you can continue the shootout.
+                </p>
+              ) : null}
 
               {canReopenShootout ? (
                 <div className={`grid gap-2 border-t pt-4 ${TONES.gold.divider}`}>

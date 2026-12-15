@@ -240,6 +240,12 @@ export function SeasonMatchDetailsPage(props: {
         ? match.resolution.officialResult?.awayScore ?? 0
         : match.goals.filter((goal) => refId(goal.scoringSeasonTeamRef) === away.id).length
   );
+  const shootoutOnFieldScoreIsLevel = match.tieRef && match.legNumber === 2
+    ? Boolean(
+        match.aggregateScore
+        && match.aggregateScore.homeScore === match.aggregateScore.awayScore,
+      )
+    : homeScore === awayScore;
   const winnerId = refId(scoreboardMatch?.winnerSeasonTeamRef ?? match.winnerSeasonTeamRef);
   const soldLots = (lotsQuery.data?.data ?? []).filter((lot) => lot.auctionStatus === "sold");
   const scoringTeamId = goalTeamId || home.id;
@@ -271,7 +277,9 @@ export function SeasonMatchDetailsPage(props: {
   const canReopenShootout = Boolean(
     canManageActiveSeason && (isCompletedShootoutMatch || isLiveCompletedShootout)
     && match.stage !== "group" && match.tieBreakingRules.penaltyShootout.isAllowed
-    && match.penaltyShootout?.status === "completed" && !match.resolution && !match.tossDecision,
+    && match.penaltyShootout?.status === "completed"
+    && shootoutOnFieldScoreIsLevel
+    && !match.resolution && !match.tossDecision,
   );
   const canManageShootout =
     canManageActiveSeason &&
@@ -279,7 +287,8 @@ export function SeasonMatchDetailsPage(props: {
     match.status === "live" &&
     match.phase === "penalty_shootout" &&
     match.tieBreakingRules.penaltyShootout.isAllowed &&
-    match.penaltyShootout?.status !== "completed";
+    match.penaltyShootout?.status !== "completed" &&
+    shootoutOnFieldScoreIsLevel;
   const showScore =
     scoreboardMatch?.status === "live" ||
     scoreboardMatch?.status === "completed" ||
@@ -827,6 +836,7 @@ export function SeasonMatchDetailsPage(props: {
           canReopenShootout={canReopenShootout}
           onReopenShootout={() => void reopenShootout()}
           savingShootout={savingShootout}
+          shootoutOnFieldScoreIsLevel={shootoutOnFieldScoreIsLevel}
           onMatchUpdated={updateMatchData}
           onCorrectCompletedResult={() => setCorrectionOpen(true)}
         />
