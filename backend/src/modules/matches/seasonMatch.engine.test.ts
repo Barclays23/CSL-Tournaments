@@ -819,7 +819,8 @@ test("phase correction cannot roll back before recorded penalty shootout kicks",
         {
           seasonTeamRef:
             "507f1f77bcf86cd799439014" as unknown as SeasonMatchEntity["homeSeasonTeamRef"],
-          playerRef: null,
+          playerRef: "507f1f77bcf86cd799439016" as unknown as NonNullable<SeasonMatchEntity["penaltyShootout"]>["kicks"][number]["playerRef"],
+          sequence: 1,
           result: "scored",
         },
       ],

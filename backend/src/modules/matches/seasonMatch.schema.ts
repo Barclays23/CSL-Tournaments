@@ -16,16 +16,19 @@ const tieBreakingRules=z.object({extraTime:z.object({isAllowed:z.boolean(),durat
 const eventTiming=z.object({period:z.enum(["first_half","second_half","extra_time_first_half","extra_time_second_half"]).nullable().optional(),minute:z.number().int().positive().nullable().optional(),addedMinutes:z.number().int().nonnegative().optional()}).strict();
 const kick = z
   .object({
+    _id: objectId.optional(),
+    sequence: z.number().int().positive().optional(),
     seasonTeamRef: objectId,
-    playerRef: objectId.nullable().optional(),
+    playerRef: objectId,
     result: z.enum(["scored", "missed", "saved"]),
   })
   .strict();
 const shootout = z
   .object({
     status: z.enum(["pending", "completed"]),
-    homeTeamScore: z.coerce.number().int().min(0),
-    awayTeamScore: z.coerce.number().int().min(0),
+    // Compatibility fields only: scores are always derived by the service.
+    homeTeamScore: z.coerce.number().int().min(0).optional(),
+    awayTeamScore: z.coerce.number().int().min(0).optional(),
     kicks: z.array(kick).max(30),
   })
   .strict();
@@ -178,12 +181,6 @@ export const matchClockCorrectionSchema = z.object({
   reason: z.string().trim().min(3).max(200),
 }).strict();
 
-export const matchShootoutUpdateSchema = z.object({
-  homeTeamScore: z.number().int().nonnegative(),
-  awayTeamScore: z.number().int().nonnegative(),
-  kicks: z.array(kick).max(30),
-}).strict();
-
 export const matchPhaseTransitionSchema = z.object({
   action: z.enum(["half_time", "start_second_half", "regular_full_time", "start_extra_time", "extra_time_half_time", "start_extra_time_second_half", "end_extra_time", "start_penalty_shootout", "complete_penalty_shootout"]),
 }).strict();
@@ -226,6 +223,23 @@ export const seasonMatchCardSchema = z
 export const matchEventDeleteSchema = z.object({
   reason: z.string().trim().min(3).max(200).optional(),
 }).strict();
+
+export const shootoutKickCreateSchema = z.object({
+  seasonTeamRef: objectId,
+  playerRef: objectId,
+  result: z.enum(["scored", "missed", "saved"]),
+  reason: z.string().trim().min(3).max(200).optional(),
+}).strict();
+
+export const shootoutKickUpdateSchema = z.object({
+  seasonTeamRef: objectId.optional(),
+  playerRef: objectId.optional(),
+  result: z.enum(["scored", "missed", "saved"]).optional(),
+  reason: z.string().trim().min(3).max(200).optional(),
+}).strict().refine(
+  (value) => value.seasonTeamRef !== undefined || value.playerRef !== undefined || value.result !== undefined,
+  "At least one kick field is required",
+);
 
 export const decideMatchByTossSchema = z.object({ winnerSeasonTeamRef: objectId, reason: z.string().trim().min(3).max(200) }).strict();
 

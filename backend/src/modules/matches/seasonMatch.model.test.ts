@@ -67,7 +67,7 @@ test("SeasonMatch cards default to an empty array", () => {
   assert.deepEqual(match.cards, []);
 });
 
-test("Goal and Card event audit history persists typed operations and before/after values", () => {
+test("Goal, Card and Shootout kick audit history persists typed operations and before/after values", () => {
   const auditPath = SeasonMatchModel.schema.path(
     "eventAuditHistory",
   ) as unknown as
@@ -83,6 +83,7 @@ test("Goal and Card event audit history persists typed operations and before/aft
   assert.deepEqual(auditPath.schema.path("eventType").options.enum, [
     "goal",
     "card",
+    "shootout_kick",
   ]);
   assert.deepEqual(auditPath.schema.path("operation").options.enum, [
     "created",

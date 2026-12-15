@@ -88,13 +88,28 @@ export interface RescheduleSeasonMatchDto {
 }
 export interface SeasonMatchShootoutInput {
   status: ShootoutStatus;
-  homeTeamScore: number;
-  awayTeamScore: number;
+  /** Compatibility-only fields; the service recalculates scores from kicks. */
+  homeTeamScore?: number;
+  awayTeamScore?: number;
   kicks: Array<{
+    _id?: string;
+    sequence?: number;
     seasonTeamRef: string;
-    playerRef?: string | null;
+    playerRef: string;
     result: ShootoutKickResult;
   }>;
+}
+export interface CreateShootoutKickDto {
+  seasonTeamRef: string;
+  playerRef: string;
+  result: ShootoutKickResult;
+  reason?: string;
+}
+export interface UpdateShootoutKickDto {
+  seasonTeamRef?: string;
+  playerRef?: string;
+  result?: ShootoutKickResult;
+  reason?: string;
 }
 export interface PauseMatchClockDto {
   reason: MatchPauseReason;
@@ -134,9 +149,13 @@ export interface SeasonMatchCorrectionShootoutDto {
   homeTeamScore: number;
   awayTeamScore: number;
   kicks: Array<{
+    _id: string;
+    sequence: number;
     seasonTeamRef: string;
-    playerRef: string | null;
+    playerRef: string;
     result: ShootoutKickResult;
+    createdAt: string;
+    updatedAt: string;
   }>;
 }
 export interface SeasonMatchCorrectionCardDto {
@@ -220,15 +239,6 @@ export interface CorrectMatchClockDto {
   >;
   reason: string;
 }
-export interface UpdateMatchShootoutDto {
-  homeTeamScore: number;
-  awayTeamScore: number;
-  kicks: Array<{
-    seasonTeamRef: string;
-    playerRef?: string | null;
-    result: ShootoutKickResult;
-  }>;
-}
 export interface MatchAuditSnapshotDto {
   status?: SeasonMatchStatus;
   phase?: MatchPhase;
@@ -279,6 +289,16 @@ export type MatchEventAuditValueDto =
       minute: number | null;
       addedMinutes: number;
       createdAt: string | null;
+    }
+  | {
+      eventType: "shootout_kick";
+      eventId: string;
+      sequence: number;
+      seasonTeamRef: string;
+      playerRef: string;
+      result: ShootoutKickResult;
+      createdAt: string | null;
+      updatedAt: string | null;
     };
 export interface MatchEventAuditHistoryDto {
   eventId: string;
@@ -393,9 +413,13 @@ export interface SeasonMatchResponseDto {
     homeTeamScore: number;
     awayTeamScore: number;
     kicks: Array<{
+      _id: string;
+      sequence: number;
       seasonTeamRef: string;
-      playerRef: string | null;
+      playerRef: string;
       result: ShootoutKickResult;
+      createdAt: string;
+      updatedAt: string;
     }>;
   } | null;
   winnerSeasonTeamRef: SeasonMatchTeamDto | string | null;
