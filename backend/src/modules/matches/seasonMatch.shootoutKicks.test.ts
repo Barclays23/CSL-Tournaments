@@ -521,6 +521,10 @@ test("completed shootout can be reopened with an audited reason and without chan
   assert.equal(phaseCompleted.penaltyShootout?.homeTeamScore, 1);
   assert.equal(phaseCompleted.penaltyShootout?.awayTeamScore, 0);
 
+  const tossEligibility = await h.service.getResolutionEligibility(matchId);
+  assert.equal(tossEligibility.toss.eligible, false);
+  assert.match(tossEligibility.toss.reason ?? "", /completed Penalty Shootout score is also tied/);
+
   const matchCompleted = await h.service.completeMatch(matchId, actorId);
   assert.equal(matchCompleted.status, "completed");
   assert.equal(matchCompleted.phase, "full_time");
@@ -529,6 +533,46 @@ test("completed shootout can be reopened with an audited reason and without chan
   assert.equal(matchCompleted.penaltyShootout?.homeTeamScore, 1);
   assert.equal(matchCompleted.penaltyShootout?.awayTeamScore, 0);
   assert.equal(matchCompleted.goals.length, 2);
+});
+
+test("a tied shootout can be completed after three kicks per team and unlocks Toss", async () => {
+  const createdAt = new Date("2026-12-15T08:00:00.000Z");
+  const kicks = Array.from({ length: 6 }, (_, index) => {
+    const sequence = index + 1;
+    const isHome = sequence % 2 === 1;
+    return {
+      _id: new Types.ObjectId(),
+      sequence,
+      seasonTeamRef: new Types.ObjectId(isHome ? homeId : awayId),
+      playerRef: new Types.ObjectId(isHome ? homePlayer : awayPlayer),
+      result: "missed" as const,
+      createdAt,
+      updatedAt: createdAt,
+    };
+  });
+  const h = makeHarness(createMatch({
+    status: "live",
+    phase: "penalty_shootout",
+    actualStartedAt: createdAt,
+    tieBreakingRules: {
+      extraTime: { isAllowed: false, durationMinutes: 10 },
+      penaltyShootout: { isAllowed: true },
+    },
+    penaltyShootout: { status: "pending", homeTeamScore: 0, awayTeamScore: 0, kicks },
+  }));
+
+  const completed = await h.service.transitionPhase(matchId, "complete_penalty_shootout", actorId);
+  assert.equal(completed.phase, "penalty_shootout_completed");
+  assert.equal(completed.penaltyShootout?.status, "completed");
+  assert.equal(completed.penaltyShootout?.homeTeamScore, 0);
+  assert.equal(completed.penaltyShootout?.awayTeamScore, 0);
+
+  const eligibility = await h.service.getResolutionEligibility(matchId);
+  assert.deepEqual(eligibility.toss, { eligible: true, reason: null });
+  await assert.rejects(
+    () => h.service.completeMatch(matchId, actorId),
+    (error: unknown) => error instanceof AppError && error.errorCode === "KNOCKOUT_WINNER_REQUIRED",
+  );
 });
 
 test("shootout reopening requires a valid reason and an authenticated administrator", async () => {
