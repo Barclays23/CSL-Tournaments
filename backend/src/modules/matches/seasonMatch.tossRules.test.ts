@@ -28,6 +28,13 @@ function fixture(overrides: Partial<Pick<SeasonMatchFields,
 
 const tied = { homeScore: 1, awayScore: 1 };
 const notTied = { homeScore: 2, awayScore: 1 };
+const threeKicksPerTeam = () => Array.from({ length: 6 }, (_, index) => ({
+  _id: "kick-" + (index + 1),
+  sequence: index + 1,
+  seasonTeamRef: index % 2 === 0 ? "home-team" : "away-team",
+  playerRef: index % 2 === 0 ? "home-player" : "away-player",
+  result: "scored" as const,
+}));
 
 test("Toss is eligible after tied regular full-time when no deciding methods are enabled", () => {
   assert.equal(isTossDecisionEligible(fixture(), tied), true);
@@ -188,20 +195,32 @@ test("Toss is eligible after a completed configured Penalty Shootout only when b
   const match = fixture({
     phase: "penalty_shootout_completed",
     tieBreakingRules: { extraTime: { isAllowed: true, durationMinutes: 10 }, penaltyShootout: { isAllowed: true } },
-    penaltyShootout: { status: "completed", homeTeamScore: 4, awayTeamScore: 4, kicks: [] } as never,
+    penaltyShootout: { status: "completed", homeTeamScore: 3, awayTeamScore: 3, kicks: threeKicksPerTeam() } as never,
   });
   const eligibility = getTossDecisionEligibility(match, tied);
   assert.deepEqual(eligibility, { eligible: true, reason: null });
 
   const unequalShootout = getTossDecisionEligibility({
     ...match,
-    penaltyShootout: { status: "completed", homeTeamScore: 5, awayTeamScore: 4, kicks: [] },
+    penaltyShootout: { status: "completed", homeTeamScore: 4, awayTeamScore: 3, kicks: threeKicksPerTeam() },
   }, tied);
   assert.equal(unequalShootout.eligible, false);
   assert.match(unequalShootout.reason ?? "", /completed Penalty Shootout score is also tied/);
 
   const unequalMatch = getTossDecisionEligibility(match, notTied);
   assert.equal(unequalMatch.eligible, false);
+
+  const incomplete = getTossDecisionEligibility({
+    ...match,
+    penaltyShootout: {
+      status: "completed",
+      homeTeamScore: 2,
+      awayTeamScore: 2,
+      kicks: threeKicksPerTeam().slice(0, 4),
+    } as never,
+  }, tied);
+  assert.equal(incomplete.eligible, false);
+  assert.match(incomplete.reason ?? "", /at least 3 kicks/);
 });
 
 test("Toss provides a useful reason when a configured shootout is not fully completed", () => {
