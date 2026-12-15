@@ -26,6 +26,7 @@ import {
   addSeasonMatchShootoutKick,
   updateSeasonMatchShootoutKick,
   deleteSeasonMatchShootoutKick,
+  reopenSeasonMatchShootout,
   updateSeasonMatchCard,
 } from "@/services/seasonMatchService";
 import {
@@ -251,6 +252,11 @@ export function SeasonMatchDetailsPage(props: {
   ));
   const canAddGoals = Boolean(canManageActiveSeason && (match.status === "live" || canCorrectInterruptedAttempt));
   const canManageCards = Boolean(canManageActiveSeason && (match.status === "live" || canCorrectInterruptedAttempt));
+  const canReopenShootout = Boolean(
+    canManageActiveSeason && match.status === "completed" && match.phase === "full_time"
+    && match.stage !== "group" && match.tieBreakingRules.penaltyShootout.isAllowed
+    && match.penaltyShootout?.status === "completed" && !match.resolution && !match.tossDecision,
+  );
   const canManageShootout =
     canManageActiveSeason &&
     match.stage !== "group" &&
@@ -632,6 +638,31 @@ export function SeasonMatchDetailsPage(props: {
     }
   };
 
+  const reopenShootout = async () => {
+    if (!canReopenShootout || savingShootout) return;
+    const reason = await confirm.withInput({
+      title: "Reopen Penalty Shootout?",
+      description: "The completed shootout result will be preserved in match audit history. The match will return to the live Penalty Shootout phase, and individual kicks can then be corrected.",
+      confirmLabel: "Reopen shootout",
+      danger: true,
+      inputLabel: "Reason for reopening",
+      inputPlaceholder: "Explain why the completed shootout is incorrect",
+      minLength: 3,
+      maxLength: 200,
+    });
+    if (reason === null) return;
+    setSavingShootout(true);
+    try {
+      const response = await reopenSeasonMatchShootout(seasonId, matchId, reason);
+      matchQuery.setData((current) => current ? { ...current, data: response.data } : current);
+      toast.success("Penalty Shootout reopened");
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Unable to reopen Penalty Shootout");
+    } finally {
+      setSavingShootout(false);
+    }
+  };
+
   const openGoalDrawer = () => {
     if (!canAddGoals) return;
     setEditingGoalId(null);
@@ -750,6 +781,8 @@ export function SeasonMatchDetailsPage(props: {
         canAddGoals={canAddGoals}
         canManageCards={canManageCards}
         canManageShootout={canManageShootout}
+        canReopenShootout={canReopenShootout}
+        onReopenShootout={() => void reopenShootout()}
         shootoutPlayers={shootoutPlayers}
         savingShootoutKick={savingShootout}
         onAddShootoutKick={openAddShootoutKick}
