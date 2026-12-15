@@ -141,6 +141,15 @@ export function MatchStatusManager({
   const hasStartedShootout = Boolean(match.penaltyShootout)
     || match.phase === "penalty_shootout"
     || match.phase === "penalty_shootout_completed";
+  const shootoutScoreMustBeTied = hasStartedShootout
+    || (match.stage !== "group" && match.tieBreakingRules.penaltyShootout.isAllowed);
+  const shouldShowShootoutScoreWarning = shootoutScoreMustBeTied
+    && !shootoutOnFieldScoreIsLevel
+    && (
+      hasStartedShootout
+      || match.phase === "regular_full_time"
+      || match.phase === "extra_time_completed"
+    );
   const timedPhase = isTimedPhase(match.phase);
   const displayedPeriod = timedPhase
     ? (match.phase as NonNullable<SeasonMatch["phase"]> &
@@ -405,7 +414,7 @@ export function MatchStatusManager({
         : match.phase === "extra_time_completed"
           ? extraTimeOutcome === "complete"
           : match.phase === "penalty_shootout_completed") &&
-    (!hasStartedShootout || shootoutOnFieldScoreIsLevel) &&
+    (!shootoutScoreMustBeTied || shootoutOnFieldScoreIsLevel) &&
     !(match.resolutionEligibility?.toss?.eligible ?? false);
   const canPostpone = interruptionActions.canPostpone;
   const canCancel =
@@ -1046,7 +1055,7 @@ export function MatchStatusManager({
                 </p>
               )}
 
-              {hasStartedShootout && !shootoutOnFieldScoreIsLevel ? (
+              {shouldShowShootoutScoreWarning ? (
                 <p
                   className="rounded-lg border border-danger/25 bg-danger/5 px-3 py-2 text-xs text-danger"
                   role="status"
