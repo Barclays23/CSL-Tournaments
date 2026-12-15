@@ -1379,13 +1379,16 @@ export class SeasonMatchRepository {
         const currentStageOrder = stageOrder[current.stage] ?? 0;
         const downstreamStages = Object.entries(stageOrder).filter(([, order]) => order > currentStageOrder).map(([stage]) => stage);
         if (downstreamStages.length) {
-          const downstreamFixture = await SeasonMatchModel.findOne({
+          const seasonFixtures = await SeasonMatchModel.find({
             seasonRef: existing.seasonRef,
             _id: { $ne: new Types.ObjectId(id) },
-            stage: { $in: downstreamStages },
-            $or: [{ homeSeasonTeamRef: new Types.ObjectId(restoreSeasonTeamId) }, { awaySeasonTeamRef: new Types.ObjectId(restoreSeasonTeamId) }],
-          }).session(session).select("_id").lean().exec();
-          if (downstreamFixture) throw new AppError("A later knockout fixture already references the team affected by this shootout. Remove or safely resolve the dependent fixture before reopening.", 409, "SHOOTOUT_REOPEN_PROGRESSION_CONFLICT");
+          }).session(session).select("stage homeSeasonTeamRef awaySeasonTeamRef")
+            .lean<Array<{ stage: string; homeSeasonTeamRef: Types.ObjectId; awaySeasonTeamRef: Types.ObjectId }>>().exec();
+          const hasDependentFixture = seasonFixtures.some((fixture) =>
+            downstreamStages.includes(fixture.stage)
+            && (String(fixture.homeSeasonTeamRef) === restoreSeasonTeamId || String(fixture.awaySeasonTeamRef) === restoreSeasonTeamId),
+          );
+          if (hasDependentFixture) throw new AppError("A later knockout fixture already references the team affected by this shootout. Remove or safely resolve the dependent fixture before reopening.", 409, "SHOOTOUT_REOPEN_PROGRESSION_CONFLICT");
         }
         const teamId = new Types.ObjectId(restoreSeasonTeamId);
         const team = await SeasonTeamModel.findOne({ _id: teamId, seasonRef: existing.seasonRef }).session(session)
