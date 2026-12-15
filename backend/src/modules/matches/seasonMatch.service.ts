@@ -568,7 +568,7 @@ export class SeasonMatchService implements ISeasonMatchService {
     const score = this.score(match);
     let completedShootout = match.penaltyShootout;
     const tieLegs = match.tieRef ? await this._seasonMatchRepo.findByTieRef(String(match.seasonRef), String(match.tieRef)) : [];
-    const tieAggregate = match.tieRef ? calculateKnockoutTieAggregate(tieLegs.map(leg => String(leg._id) === String(match._id) ? { ...leg, status: "completed" } : leg)) : null;
+    let tieAggregate = match.tieRef ? calculateKnockoutTieAggregate(tieLegs.map(leg => String(leg._id) === String(match._id) ? { ...leg, status: "completed" } : leg)) : null;
     if (match.tieRef && match.legNumber === 2 && !tieAggregate?.isComplete) throw new AppError("The first leg must be completed before the second leg can enter its deciding stages.", 409, "KNOCKOUT_TIE_LEG_INCOMPLETE");
     const decidingScore = tieAggregate && match.legNumber === 2 ? { homeScore: tieAggregate.homeScore, awayScore: tieAggregate.awayScore } : score;
     if (match.stage === "group") {
@@ -600,11 +600,16 @@ export class SeasonMatchService implements ISeasonMatchService {
       }
     }
     const resultMatch: SeasonMatchFields = { ...match, status: "completed", penaltyShootout: completedShootout };
+    if (match.tieRef && match.phase === "penalty_shootout_completed") {
+      tieAggregate = calculateKnockoutTieAggregate(tieLegs.map(leg => String(leg._id) === String(match._id)
+        ? { ...leg, status: "completed", penaltyShootout: completedShootout }
+        : leg));
+    }
     let winner: Types.ObjectId | null;
     if (match.stage === "group") winner = score.homeScore === score.awayScore ? null : this.calculateWinner(resultMatch, season.matchRules, season.pointsRules);
     else if (match.tieRef && match.legNumber === 1) winner = null;
     else if (tieAggregate) {
-      const decided = getKnockoutTieDecidingWinner(tieAggregate, { ...match, status: "completed" });
+      const decided = getKnockoutTieDecidingWinner(tieAggregate, resultMatch);
       winner = decided ? new Types.ObjectId(decided) : null;
     } else winner = this.calculateWinner(resultMatch, season.matchRules, season.pointsRules);
     if (match.stage !== "group" && !(match.tieRef && match.legNumber === 1) && !winner) throw new AppError("The completed knockout tie must have a valid aggregate winner or a completed deciding procedure.", 409, "KNOCKOUT_WINNER_REQUIRED");
