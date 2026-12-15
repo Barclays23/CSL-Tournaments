@@ -110,6 +110,8 @@ export interface UpdateShootoutKickDto {
   seasonTeamRef?: string;
   playerRef?: string;
   result?: ShootoutKickResult;
+  /** One-based position in the current ordered kick list; editing only. */
+  sequence?: number;
   reason?: string;
 }
 export interface PauseMatchClockDto {

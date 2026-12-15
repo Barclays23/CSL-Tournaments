@@ -2134,13 +2134,13 @@ test("mock individual shootout kick APIs keep backend parity for add, edit, dele
     result: "scored",
   });
   const second = await seasonPreviewRepository.addSeasonMatchShootoutKick(seeded.seasonId, seeded.match._id, {
-    seasonTeamRef: homeLot.seasonTeamRef,
-    playerRef: homeLot.playerRef,
+    seasonTeamRef: awayLot.seasonTeamRef,
+    playerRef: awayLot.playerRef,
     result: "missed",
   });
   const third = await seasonPreviewRepository.addSeasonMatchShootoutKick(seeded.seasonId, seeded.match._id, {
-    seasonTeamRef: awayLot.seasonTeamRef,
-    playerRef: awayLot.playerRef,
+    seasonTeamRef: homeLot.seasonTeamRef,
+    playerRef: homeLot.playerRef,
     result: "saved",
   });
 
@@ -2156,8 +2156,8 @@ test("mock individual shootout kick APIs keep backend parity for add, edit, dele
     result: "scored",
     reason: "Referee confirmed the kick crossed the line",
   });
-  assert.equal(updated.data.penaltyShootout?.homeTeamScore, 2);
-  assert.equal(updated.data.penaltyShootout?.awayTeamScore, 0);
+  assert.equal(updated.data.penaltyShootout?.homeTeamScore, 1);
+  assert.equal(updated.data.penaltyShootout?.awayTeamScore, 1);
   assert.equal(updated.data.penaltyShootout?.kicks[1]?._id, secondKickId);
   assert.equal(updated.data.penaltyShootout?.kicks[1]?.sequence, 2);
 
@@ -2167,8 +2167,8 @@ test("mock individual shootout kick APIs keep backend parity for add, edit, dele
     first.data.penaltyShootout!.kicks[0]!._id,
     "Kick was entered for the wrong attempt",
   );
-  assert.equal(deleted.data.penaltyShootout?.homeTeamScore, 1);
-  assert.equal(deleted.data.penaltyShootout?.awayTeamScore, 0);
+  assert.equal(deleted.data.penaltyShootout?.homeTeamScore, 0);
+  assert.equal(deleted.data.penaltyShootout?.awayTeamScore, 1);
   assert.deepEqual(deleted.data.penaltyShootout?.kicks.map((kick) => kick.sequence), [2, 3]);
   assert.equal(deleted.data.goals.length, 0);
   assert.deepEqual(
@@ -2183,6 +2183,81 @@ test("mock individual shootout kick APIs keep backend parity for add, edit, dele
   } else {
     assert.fail("Expected previous and new shootout kick audit values");
   }
+});
+
+test("mock shootout kick reordering shifts intervening kicks and audits every changed sequence", async () => {
+  const seeded = seedMockSeasonMatch({
+    stage: "final",
+    groupRef: null,
+    status: "live",
+    phase: "penalty_shootout",
+    actualStartedAt: "2026-12-15T08:00:00.000Z",
+    tieBreakingRules: {
+      extraTime: { isAllowed: false, durationMinutes: 10 },
+      penaltyShootout: { isAllowed: true },
+    },
+    clock: {
+      isRunning: false,
+      clockStartedAt: null,
+      periodElapsedSecondsByPeriod: { firstHalf: 900, secondHalf: 900, extraTimeFirstHalf: 0, extraTimeSecondHalf: 0 },
+    },
+  });
+  const db = readSeasonDb();
+  const match = db.matches.find((item) => item._id === seeded.match._id)!;
+  const homeLot = db.auctionLots.find((lot) =>
+    lot.seasonRef === seeded.seasonId &&
+    lot.seasonTeamRef === match.homeSeasonTeamRef &&
+    lot.auctionStatus === "sold" &&
+    db.players.some((player) => player._id === lot.playerRef && player.status === "active")
+  );
+  const awayLot = db.auctionLots.find((lot) =>
+    lot.seasonRef === seeded.seasonId &&
+    lot.seasonTeamRef === match.awaySeasonTeamRef &&
+    lot.auctionStatus === "sold" &&
+    db.players.some((player) => player._id === lot.playerRef && player.status === "active")
+  );
+  assert.ok(homeLot?.seasonTeamRef && awayLot?.seasonTeamRef);
+  const kickIds = [
+    "d00000000000000000000001",
+    "d00000000000000000000002",
+    "d00000000000000000000003",
+    "d00000000000000000000004",
+    "d00000000000000000000005",
+  ];
+  const createdAt = "2026-12-15T08:00:00.000Z";
+  match.penaltyShootout = {
+    status: "pending",
+    homeTeamScore: 2,
+    awayTeamScore: 1,
+    kicks: [
+      { _id: kickIds[0]!, sequence: 1, seasonTeamRef: homeLot.seasonTeamRef, playerRef: homeLot.playerRef, result: "scored", createdAt, updatedAt: createdAt },
+      { _id: kickIds[1]!, sequence: 2, seasonTeamRef: awayLot.seasonTeamRef, playerRef: awayLot.playerRef, result: "missed", createdAt, updatedAt: createdAt },
+      { _id: kickIds[2]!, sequence: 3, seasonTeamRef: awayLot.seasonTeamRef, playerRef: awayLot.playerRef, result: "scored", createdAt, updatedAt: createdAt },
+      { _id: kickIds[3]!, sequence: 4, seasonTeamRef: homeLot.seasonTeamRef, playerRef: homeLot.playerRef, result: "missed", createdAt, updatedAt: createdAt },
+      { _id: kickIds[4]!, sequence: 5, seasonTeamRef: homeLot.seasonTeamRef, playerRef: homeLot.playerRef, result: "scored", createdAt, updatedAt: createdAt },
+    ],
+  };
+  commitSeasonDb(db);
+
+  const response = await seasonPreviewRepository.updateSeasonMatchShootoutKick(
+    seeded.seasonId,
+    seeded.match._id,
+    kickIds[4]!,
+    { sequence: 3, reason: "Correct the recorded kick order" },
+  );
+  assert.deepEqual(response.data.penaltyShootout?.kicks.map((kick) => kick._id), [
+    kickIds[0], kickIds[1], kickIds[4], kickIds[2], kickIds[3],
+  ]);
+  assert.deepEqual(response.data.penaltyShootout?.kicks.map((kick) => kick.sequence), [1, 2, 3, 4, 5]);
+  assert.deepEqual(response.data.penaltyShootout?.kicks.map((kick) => kick.seasonTeamRef), [
+    homeLot.seasonTeamRef, awayLot.seasonTeamRef, homeLot.seasonTeamRef, awayLot.seasonTeamRef, homeLot.seasonTeamRef,
+  ]);
+  const audit = response.data.eventAuditHistory ?? [];
+  assert.equal(audit.filter((entry) =>
+    entry.eventType === "shootout_kick" &&
+    entry.operation === "updated" &&
+    entry.reason === "Correct the recorded kick order"
+  ).length, 3);
 });
 
 test("mock API reopens completed shootouts with preserved audit snapshots and allows kick correction", async () => {

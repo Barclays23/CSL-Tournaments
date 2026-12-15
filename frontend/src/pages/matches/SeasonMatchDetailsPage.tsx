@@ -45,6 +45,7 @@ import type {
   SeasonShootoutKickUpdateWrite,
 } from "@/types/seasonMatch.types";
 import { refId } from "@/utils/refs";
+import { getNextShootoutTeamId, getShootoutKickOrderError } from "@/utils/penaltyShootout";
 import { canEditSeasonMatch } from "@/utils/seasonMatchPermissions";
 import {
   buildEvents,
@@ -95,6 +96,7 @@ export function SeasonMatchDetailsPage(props: {
   const [savingCard, setSavingCard] = useState(false);
   const [shootoutOpen, setShootoutOpen] = useState(false);
   const [editingShootoutKickId, setEditingShootoutKickId] = useState<string | null>(null);
+  const [shootoutSequence, setShootoutSequence] = useState(1);
   const [shootoutTeamId, setShootoutTeamId] = useState("");
   const [shootoutPlayerId, setShootoutPlayerId] = useState("");
   const [shootoutResult, setShootoutResult] = useState<"scored" | "missed" | "saved">("scored");
@@ -213,6 +215,13 @@ export function SeasonMatchDetailsPage(props: {
 
   const home = teamDetails(match.homeSeasonTeamRef);
   const away = teamDetails(match.awaySeasonTeamRef);
+  const shootoutKickOrder = [...(match.penaltyShootout?.kicks ?? [])]
+    .sort((a, b) => a.sequence - b.sequence)
+    .map((kick) => ({
+      id: kick._id,
+      sequence: kick.sequence,
+      seasonTeamId: refId(kick.seasonTeamRef) ?? "",
+    }));
   const homeScore = scoreboardSnapshot?.score.homeScore ?? (
     match.resolution?.decision === "void"
       ? 0
@@ -523,6 +532,7 @@ export function SeasonMatchDetailsPage(props: {
     if (savingShootout) return;
     setShootoutOpen(false);
     setEditingShootoutKickId(null);
+    setShootoutSequence(1);
     setShootoutTeamId("");
     setShootoutPlayerId("");
     setShootoutResult("scored");
@@ -533,7 +543,9 @@ export function SeasonMatchDetailsPage(props: {
   const openAddShootoutKick = () => {
     if (!canManageShootout) return;
     setEditingShootoutKickId(null);
-    setShootoutTeamId(home.id);
+    const nextTeamId = getNextShootoutTeamId(shootoutKickOrder, home.id, away.id);
+    setShootoutSequence(shootoutKickOrder.length + 1);
+    setShootoutTeamId(nextTeamId ?? home.id);
     setShootoutPlayerId("");
     setShootoutResult("scored");
     setShootoutReason("");
@@ -543,9 +555,11 @@ export function SeasonMatchDetailsPage(props: {
 
   const beginShootoutKickEdit = (kickId: string) => {
     if (!canManageShootout) return;
+    const orderedIndex = shootoutKickOrder.findIndex((item) => item.id === kickId);
     const kick = match.penaltyShootout?.kicks.find((item) => item._id === kickId);
-    if (!kick) return;
+    if (!kick || orderedIndex < 0) return;
     setEditingShootoutKickId(kick._id);
+    setShootoutSequence(orderedIndex + 1);
     setShootoutTeamId(refId(kick.seasonTeamRef) ?? home.id);
     setShootoutPlayerId(refId(kick.playerRef) ?? "");
     setShootoutResult(kick.result);
@@ -567,6 +581,18 @@ export function SeasonMatchDetailsPage(props: {
       setShootoutError("Enter a correction reason of at least 3 characters.");
       return;
     }
+    const orderError = getShootoutKickOrderError({
+      kicks: shootoutKickOrder,
+      homeTeamId: home.id,
+      awayTeamId: away.id,
+      teamId: shootoutTeamId,
+      editingKickId: editingShootoutKickId,
+      sequence: shootoutSequence,
+    });
+    if (orderError) {
+      setShootoutError(orderError);
+      return;
+    }
 
     setSavingShootout(true);
     setShootoutError(null);
@@ -575,7 +601,9 @@ export function SeasonMatchDetailsPage(props: {
         seasonTeamRef: shootoutTeamId,
         playerRef: shootoutPlayerId,
         result: shootoutResult,
-        ...(editingShootoutKickId ? { reason: shootoutReason.trim() } : {}),
+        ...(editingShootoutKickId
+          ? { sequence: shootoutSequence, reason: shootoutReason.trim() }
+          : {}),
       };
       const response = editingShootoutKickId
         ? await updateSeasonMatchShootoutKick(
@@ -593,6 +621,7 @@ export function SeasonMatchDetailsPage(props: {
       toast.success(editingShootoutKickId ? "Penalty kick updated" : "Penalty kick recorded");
       setShootoutOpen(false);
       setEditingShootoutKickId(null);
+      setShootoutSequence(1);
       setShootoutReason("");
       setShootoutError(null);
     } catch (error) {
@@ -933,6 +962,13 @@ export function SeasonMatchDetailsPage(props: {
             editing: editingShootoutKickId !== null,
             home,
             away,
+            kickOrder: shootoutKickOrder,
+            editingKickId: editingShootoutKickId,
+            sequence: shootoutSequence,
+            onSequenceChange: (value) => {
+              setShootoutSequence(value);
+              setShootoutError(null);
+            },
             teamId: shootoutTeamId || home.id,
             onTeamChange: (id) => {
               setShootoutTeamId(id);

@@ -3,7 +3,12 @@ import { Button } from "@/components/ui/Button";
 import { Drawer } from "@/components/ui/Drawer";
 import { ICONS, TONES, ToneHeader, ToneIcon, fieldClass } from "@/components/ui/Tones";
 import type { Asset } from "@/types/api.types";
-import { getShootoutKickFormError } from "@/utils/penaltyShootout";
+import {
+  getNextShootoutTeamId,
+  getShootoutKickFormError,
+  getShootoutKickOrderError,
+  type ShootoutKickOrderItem,
+} from "@/utils/penaltyShootout";
 
 type Team = { id: string; name: string; logo: Asset | null };
 type Player = {
@@ -27,6 +32,10 @@ export function PenaltyShootoutManagementDrawer({
   editing,
   home,
   away,
+  kickOrder,
+  editingKickId,
+  sequence,
+  onSequenceChange,
   teamId,
   onTeamChange,
   playerId,
@@ -46,6 +55,10 @@ export function PenaltyShootoutManagementDrawer({
   editing: boolean;
   home: Team;
   away: Team;
+  kickOrder: ShootoutKickOrderItem[];
+  editingKickId: string | null;
+  sequence: number;
+  onSequenceChange: (sequence: number) => void;
   teamId: string;
   onTeamChange: (id: string) => void;
   playerId: string;
@@ -62,8 +75,17 @@ export function PenaltyShootoutManagementDrawer({
 }) {
   const eligiblePlayers = players.filter((player) => player.seasonTeamId === teamId);
   const selectedTeam = teamId === away.id ? away : home;
+  const nextTeamId = editing ? null : getNextShootoutTeamId(kickOrder, home.id, away.id);
   const validationError = getShootoutKickFormError({ teamId, playerId, editing, reason }, players);
-  const canSave = !validationError && !saving && !playersLoading;
+  const orderError = getShootoutKickOrderError({
+    kicks: kickOrder,
+    homeTeamId: home.id,
+    awayTeamId: away.id,
+    teamId,
+    editingKickId,
+    sequence,
+  });
+  const canSave = !validationError && !orderError && !saving && !playersLoading;
 
   return (
     <Drawer
@@ -83,8 +105,9 @@ export function PenaltyShootoutManagementDrawer({
                   key={team.id}
                   type="button"
                   aria-pressed={selected}
+                  disabled={!editing && nextTeamId !== null && nextTeamId !== team.id}
                   onClick={() => onTeamChange(team.id)}
-                  className={`flex min-w-0 items-center gap-2 rounded-xl border p-2.5 text-left transition ${selected ? `${TONES.success.cardOn} ring-1 ring-success/30` : TONES.success.cardOff}`}
+                  className={`flex min-w-0 items-center gap-2 rounded-xl border p-2.5 text-left transition disabled:cursor-not-allowed disabled:opacity-40 ${selected ? `${TONES.success.cardOn} ring-1 ring-success/30` : TONES.success.cardOff}`}
                 >
                   <Avatar name={team.name} asset={team.logo} className="h-9 w-9 shrink-0 rounded-lg" />
                   <span className="min-w-0">
@@ -96,6 +119,13 @@ export function PenaltyShootoutManagementDrawer({
               );
             })}
           </div>
+          <p className="text-xs text-muted">
+            {editing
+              ? "The kicking team and kick number can be corrected, but the final sequence must alternate between the two teams."
+              : nextTeamId
+                ? `The next kick must be taken by ${nextTeamId === home.id ? "the home team" : "the away team"} to keep the sequence alternating.`
+                : "Choose the team that will take the first kick. The other team must take the next kick."}
+          </p>
         </section>
 
         <section className={`grid gap-3 rounded-2xl border p-3 backdrop-blur-xl ${TONES.info.section}`}>
@@ -150,7 +180,20 @@ export function PenaltyShootoutManagementDrawer({
         </section>
 
         {editing ? (
-          <section className={`rounded-2xl border p-3 backdrop-blur-xl ${TONES.gold.section} ${TONES.gold.labels}`}>
+          <section className={`grid gap-3 rounded-2xl border p-3 backdrop-blur-xl ${TONES.gold.section} ${TONES.gold.labels}`}>
+            <label className="grid gap-1 text-sm">
+              Kick number
+              <input
+                type="number"
+                className={fieldClass("gold")}
+                min={1}
+                max={Math.max(1, kickOrder.length)}
+                step={1}
+                value={Number.isSafeInteger(sequence) ? sequence : ""}
+                onChange={(event) => onSequenceChange(event.target.value === "" ? Number.NaN : event.target.valueAsNumber)}
+              />
+              <span className="text-xs text-muted">Changing this number automatically shifts the kicks between the old and new positions.</span>
+            </label>
             <label className="grid gap-1 text-sm">
               Correction reason
               <textarea
@@ -167,6 +210,7 @@ export function PenaltyShootoutManagementDrawer({
           </section>
         ) : null}
 
+        {orderError ? <p className="rounded-lg border border-danger/30 bg-danger/5 px-3 py-2 text-sm text-danger" role="alert">{orderError}</p> : null}
         {error ? <p className="rounded-lg border border-danger/30 bg-danger/5 px-3 py-2 text-sm text-danger" role="alert">{error}</p> : null}
 
         <div className="flex gap-2 border-t border-line pt-4">

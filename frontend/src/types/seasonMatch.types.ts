@@ -575,5 +575,7 @@ export interface SeasonShootoutKickWrite {
 }
 
 export type SeasonShootoutKickUpdateWrite = Partial<Omit<SeasonShootoutKickWrite, "reason">> & {
+  /** One-based kick position; accepted only when editing an existing kick. */
+  sequence?: number;
   reason: string;
 };
