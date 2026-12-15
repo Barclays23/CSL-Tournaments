@@ -380,7 +380,7 @@ test("a completed penalty shootout winner is shown in the consolidated status no
     penaltyShootout: { homeTeamScore: 4, awayTeamScore: 3, status: "completed" },
   }));
   assert.equal(notice?.title, "Penalty Shoot-out");
-  assert.equal(notice?.message, "Home Team win on penalties.");
+  assert.equal(notice?.message, "Home Team win 4-3 on penalties.");
 });
 
 test("a decisive shootout result is shown while the match remains Live after Full Time", () => {
@@ -421,7 +421,7 @@ test("a decisive shootout result is shown while the match remains Live after Ful
   }));
 
   assert.equal(notice?.title, "Penalty Shoot-out");
-  assert.equal(notice?.message, "Away Team win on penalties.");
+  assert.equal(notice?.message, "Away Team win 2-1 on penalties.");
   assert.equal(notice?.winner, "Away Team");
 });
 
