@@ -85,6 +85,7 @@ export function assertPhaseTransitionAllowed(
     case "complete_penalty_shootout":
       if (match.phase !== "penalty_shootout") reject("A Penalty Shootout can only be completed while it is active.", "INVALID_MATCH_PHASE_TRANSITION");
       if (!match.penaltyShootout) reject("Record the penalty kicks before completing the shootout.", "SHOOTOUT_REQUIRED");
+      if (!tied) reject("A Penalty Shootout can be finished only while the on-field score or two-leg aggregate remains tied.", "SHOOTOUT_ON_FIELD_SCORE_NOT_TIED");
       return;
   }
 }

@@ -180,6 +180,26 @@ test("Toss is rejected when a live match already has a final resolution", () => 
   }
 });
 
+test("Toss after a shootout is blocked when the on-field score is unequal, including pending committee resolution", () => {
+  const completedShootout = fixture({
+    phase: "penalty_shootout_completed",
+    tieBreakingRules: { extraTime: { isAllowed: true, durationMinutes: 10 }, penaltyShootout: { isAllowed: true } },
+    penaltyShootout: { status: "completed", homeTeamScore: 3, awayTeamScore: 3, kicks: threeKicksPerTeam() } as never,
+  });
+
+  const unequalLive = getTossDecisionEligibility(completedShootout, { homeScore: 2, awayScore: 1 });
+  assert.equal(unequalLive.eligible, false);
+  assert.match(unequalLive.reason ?? "", /on-field score or two-leg aggregate must remain tied/i);
+
+  const unequalCommittee = getTossDecisionEligibility({
+    ...completedShootout,
+    status: "abandoned",
+    resolution: { decision: "pending" } as never,
+  }, { homeScore: 2, awayScore: 1 });
+  assert.equal(unequalCommittee.eligible, false);
+  assert.match(unequalCommittee.reason ?? "", /on-field score or two-leg aggregate must remain tied/i);
+});
+
 test("Toss is rejected for a completed shootout and for group matches", () => {
   assert.equal(isTossDecisionEligible(fixture({
     penaltyShootout: { status: "completed" } as never,
