@@ -103,11 +103,36 @@ export function MatchAuditHistory({ match }: { match: SeasonMatch }) {
                 </div>
                 <p className="mt-1 text-muted">{entry.reason}</p>
                 <p className="mt-2 text-xs text-muted">
-                  Original: {entry.originalResult.homeScore} -{" "}
-                  {entry.originalResult.awayScore} · Corrected:{" "}
+                  Original match score: {entry.originalResult.homeScore} -{" "}
+                  {entry.originalResult.awayScore} · Corrected match score:{" "}
                   {entry.correctedResult.homeScore} -{" "}
                   {entry.correctedResult.awayScore} · Admin: {entry.correctedBy}
                 </p>
+                {entry.originalResult.penaltyShootout || entry.correctedResult.penaltyShootout ? (
+                  <div className="mt-3 grid gap-2 rounded-lg border border-line/70 bg-surface/40 p-2 text-xs">
+                    <strong className={TONES.gold.text}>Penalty Shootout correction</strong>
+                    {([
+                      ["Original", entry.originalResult.penaltyShootout],
+                      ["Corrected", entry.correctedResult.penaltyShootout],
+                    ] as const).map(([label, shootout]) => (
+                      <div key={label}>
+                        <p className="font-semibold text-fg">
+                          {label}: {shootout ? `${shootout.homeTeamScore} - ${shootout.awayTeamScore}` : "No shootout"}
+                          {shootout ? ` · ${shootout.status} · ${shootout.kicks.length} kicks` : ""}
+                        </p>
+                        {shootout?.kicks.length ? (
+                          <ul className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-muted">
+                            {shootout.kicks.map((kick) => (
+                              <li key={kick._id}>
+                                #{kick.sequence} {teamName(refId(kick.seasonTeamRef) ?? "")} — {kick.result}
+                              </li>
+                            ))}
+                          </ul>
+                        ) : null}
+                      </div>
+                    ))}
+                  </div>
+                ) : null}
               </li>
             ))}
           </ul>
