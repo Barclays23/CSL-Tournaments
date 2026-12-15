@@ -1392,7 +1392,9 @@ export class SeasonMatchService implements ISeasonMatchService {
     const previous = currentKicks.find((item) => String(item._id) === kickId);
     if (!previous) throw new AppError("Penalty kick not found in this Match.", 404, "SHOOTOUT_KICK_NOT_FOUND");
     const actorRef = this.requireEventActor(actor);
-    const shootout = this.createPendingShootout(match, currentKicks.filter((item) => String(item._id) !== kickId));
+    const remainingKicks = currentKicks.filter((item) => String(item._id) !== kickId);
+    this.assertAlternatingShootoutKickTeams(remainingKicks);
+    const shootout = this.createPendingShootout(match, remainingKicks);
     assertPenaltyShootoutScore(match, shootout);
     const auditEntry = this.createShootoutKickAuditEntry(previous, "deleted", actorRef, previous, this.auditReason(reason, true));
     const saved = await this._seasonMatchRepo.savePendingShootoutKickMutation(id, match.updatedAt, shootout, [auditEntry], kickId);
