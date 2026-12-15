@@ -1375,6 +1375,18 @@ export class SeasonMatchRepository {
         throw new AppError("This completed shootout changed before it could be reopened. Refresh and try again.", 409, "SHOOTOUT_REOPEN_CONFLICT");
       }
       if (restoreSeasonTeamId && eliminationReason) {
+        const stageOrder: Record<string, number> = { round_of_16: 1, quarter_final: 2, semi_final: 3, third_place: 4, final: 5 };
+        const currentStageOrder = stageOrder[current.stage] ?? 0;
+        const downstreamStages = Object.entries(stageOrder).filter(([, order]) => order > currentStageOrder).map(([stage]) => stage);
+        if (downstreamStages.length) {
+          const downstreamFixture = await SeasonMatchModel.findOne({
+            seasonRef: existing.seasonRef,
+            _id: { $ne: new Types.ObjectId(id) },
+            stage: { $in: downstreamStages },
+            $or: [{ homeSeasonTeamRef: new Types.ObjectId(restoreSeasonTeamId) }, { awaySeasonTeamRef: new Types.ObjectId(restoreSeasonTeamId) }],
+          }).session(session).select("_id").lean().exec();
+          if (downstreamFixture) throw new AppError("A later knockout fixture already references the team affected by this shootout. Remove or safely resolve the dependent fixture before reopening.", 409, "SHOOTOUT_REOPEN_PROGRESSION_CONFLICT");
+        }
         const teamId = new Types.ObjectId(restoreSeasonTeamId);
         const team = await SeasonTeamModel.findOne({ _id: teamId, seasonRef: existing.seasonRef }).session(session)
           .select("status participationHistory").lean<{ status: string; participationHistory?: Array<{ toStatus: string; reason: string }> } | null>().exec();
