@@ -346,15 +346,6 @@ export function PenaltyShootoutSection({
     home.id,
     away.id,
   );
-  const finalWinnerLabel = shootoutWinnerId === home.id
-    ? home.name
-    : shootoutWinnerId === away.id
-      ? away.name
-      : match.penaltyShootout?.homeTeamScore === match.penaltyShootout?.awayTeamScore
-        ? match.tossDecision
-          ? "Tied · winner decided by Toss"
-          : "Tied · awaiting Toss"
-        : "Winner unavailable";
   let runningHome = 0;
   let runningAway = 0;
   const shootoutItems: ShootoutItem[] = [
