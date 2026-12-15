@@ -46,6 +46,8 @@ import {
   type Tone,
 } from "@/components/ui/Tones";
 
+const EMPTY_STAGE_FIXTURES: SeasonMatch[] = [];
+
 const STAGES: Array<{ value: SeasonMatchStage; label: string }> = [
   { value: "group", label: "Group Stage" },
   { value: "round_of_16", label: "Round of 16" },
@@ -1242,8 +1244,10 @@ export function SeasonMatchForm({
   const matchNumberValue = useWatch({ control, name: "matchNumber" });
   const roundNumberValue = useWatch({ control, name: "roundNumber" });
   const durationValue = useWatch({ control, name: "matchDurationMinutes" });
-  const extraAllowed = stage !== "group" && Boolean(useWatch({ control, name: "extraTimeIsAllowed" }));
-  const penaltyAllowed = stage !== "group" && Boolean(useWatch({ control, name: "penaltyShootoutIsAllowed" }));
+  const extraTimeValue = useWatch({ control, name: "extraTimeIsAllowed" });
+  const penaltyShootoutValue = useWatch({ control, name: "penaltyShootoutIsAllowed" });
+  const extraAllowed = stage !== "group" && Boolean(extraTimeValue);
+  const penaltyAllowed = stage !== "group" && Boolean(penaltyShootoutValue);
   const notesValue = String(useWatch({ control, name: "notes" }) ?? "");
   const fixtureFormat = stage === "group"
     ? season?.fixtureFormats?.groupStage ?? (season?.homeAndAwayFixtures ? "two_leg" : "single_leg")
@@ -1258,7 +1262,7 @@ export function SeasonMatchForm({
     [season?._id, stage],
     Boolean(season?._id && stage && stage !== "group"),
   );
-  const stageFixtures = stageFixturesQuery.data?.data ?? [];
+  const stageFixtures = stageFixturesQuery.data?.data ?? EMPTY_STAGE_FIXTURES;
 
   const eligibleTeams = useMemo(
     () => seasonTeams.filter((team) => ["registered", "active"].includes(team.status)),
