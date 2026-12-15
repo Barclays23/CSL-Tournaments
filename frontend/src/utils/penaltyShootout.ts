@@ -21,3 +21,21 @@ export function getPenaltyShootoutDisplayScore(
     ? { home: shootout.homeTeamScore, away: shootout.awayTeamScore }
     : { home: 0, away: 0 };
 }
+
+export interface ShootoutFormPlayer {
+  id: string;
+  seasonTeamId: string;
+}
+
+export function getShootoutKickFormError(
+  input: { teamId: string; playerId: string; editing: boolean; reason: string },
+  players: readonly ShootoutFormPlayer[],
+): string | null {
+  if (!input.teamId || !input.playerId || !players.some((player) => player.id === input.playerId && player.seasonTeamId === input.teamId)) {
+    return "Choose an active player belonging to the selected kicking team.";
+  }
+  if (input.editing && input.reason.trim().length < 3) {
+    return "Enter a correction reason of at least 3 characters.";
+  }
+  return null;
+}
