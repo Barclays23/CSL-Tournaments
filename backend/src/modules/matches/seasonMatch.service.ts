@@ -1241,6 +1241,52 @@ export class SeasonMatchService implements ISeasonMatchService {
     return this.persistOperation(match, { phase, clock }, "phase_correction", actor, reason);
   }
 
+  async reopenPenaltyShootout(id: string, input: import("./seasonMatch.dto.js").ReopenPenaltyShootoutDto, actor?: string): Promise<SeasonMatchResponseDto> {
+    this.id(id, "match");
+    const match = await this.getExisting(id);
+    await this.requireWritableSeason(match);
+    if (match.status !== "completed" || match.phase !== "full_time"
+      || match.stage === "group" || !match.tieBreakingRules.penaltyShootout.isAllowed
+      || match.penaltyShootout?.status !== "completed"
+      || match.resolution || match.tossDecision) {
+      throw new AppError("Only a completed knockout Match decided by its enabled Penalty Shootout can be reopened.", 409, "SHOOTOUT_REOPEN_NOT_ALLOWED");
+    }
+    const reason = input.reason.trim();
+    if (reason.length < 3 || reason.length > 200) {
+      throw new AppError("Enter a reopening reason between 3 and 200 characters.", 422, "SHOOTOUT_REOPEN_REASON_REQUIRED", { reason: "A reopening reason is required" });
+    }
+    const actorRef = this.requireActor(actor);
+    const currentKicks = this.orderedShootoutKicks(match);
+    const pendingShootout = this.createPendingShootout(match, currentKicks);
+    assertPenaltyShootoutScore(match, pendingShootout);
+    const restoredWinner = match.winnerSeasonTeamRef;
+    const loser = restoredWinner && !(match.tieRef && match.legNumber === 1)
+      ? getKnockoutLoserToEliminate(match.stage, match.homeSeasonTeamRef, match.awaySeasonTeamRef, restoredWinner)
+      : null;
+    const auditEntry: MatchAuditHistoryEntry = {
+      action: "shootout_reopened",
+      actor: actorRef,
+      timestamp: new Date(),
+      previousValue: this.auditSnapshot(match),
+      newValue: this.auditSnapshot({
+        ...match,
+        status: "live",
+        phase: "penalty_shootout",
+        penaltyShootout: pendingShootout,
+        winnerSeasonTeamRef: null,
+      }),
+      reason,
+    };
+    const saved = await this._seasonMatchRepo.reopenCompletedShootout(
+      id, match.updatedAt, pendingShootout, auditEntry, loser,
+      loser ? knockoutEliminationReason(match.stage, match.matchNumber) : null,
+    );
+    if (!saved) throw new AppError("The Match changed while the Penalty Shootout was being reopened. Refresh and try again.", 409, "SHOOTOUT_REOPEN_CONFLICT");
+    const populated = await this._seasonMatchRepo.findPopulatedById(id);
+    if (!populated) throw new AppError("Reopened Match could not be retrieved.", 500, "MATCH_UPDATE_FAILED");
+    return this.map(populated);
+  }
+
   async addShootoutKick(id: string, input: CreateShootoutKickDto, actor?: string): Promise<SeasonMatchResponseDto> {
     const match = await this.getExisting(id);
     await this.requireWritableSeason(match);
