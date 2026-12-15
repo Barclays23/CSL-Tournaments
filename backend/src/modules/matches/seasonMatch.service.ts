@@ -549,7 +549,16 @@ export class SeasonMatchService implements ISeasonMatchService {
         break;
       }
     }
-    return this.persistOperation(match, { phase, clock, penaltyShootout }, "phase_transition", actor);
+    const updated = await this.persistOperation(
+      match,
+      { phase, clock, penaltyShootout },
+      "phase_transition",
+      actor,
+    );
+    // Shootout completion can unlock Toss immediately. Return the full Match
+    // read model so the response includes freshly calculated toss eligibility
+    // and the latest aggregate score without requiring a page refresh.
+    return action === "complete_penalty_shootout" ? this.get(id) : updated;
   }
 
   async completeMatch(id: string, actor?: string): Promise<SeasonMatchResponseDto> {

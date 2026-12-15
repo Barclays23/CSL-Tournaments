@@ -119,11 +119,17 @@ export function MatchStatusManager({
   seasonId,
   match,
   isAdmin,
+  canReopenShootout,
+  onReopenShootout,
+  savingShootout,
   onMatchUpdated,
 }: {
   seasonId: string;
   match: SeasonMatch;
   isAdmin: boolean;
+  canReopenShootout: boolean;
+  onReopenShootout: () => void;
+  savingShootout: boolean;
   onMatchUpdated: (updatedMatch: SeasonMatch) => void;
 }) {
   const [now, setNow] = useState(() => Date.now());
@@ -1040,10 +1046,32 @@ export function MatchStatusManager({
                 <p
                   className={`border-t pt-3 text-xs text-muted ${TONES.gold.divider}`}
                 >
-                  Phase operations become available after the Match is started
-                  or resumed.
+                  {match.status === "completed"
+                    ? "The Match is complete. Only permitted correction actions are available."
+                    : "Phase operations become available after the Match is started or resumed."}
                 </p>
               )}
+
+              {canReopenShootout ? (
+                <div className={`grid gap-2 border-t pt-4 ${TONES.gold.divider}`}>
+                  <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-muted">
+                    Penalty Shootout correction
+                  </p>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Button
+                      size="sm"
+                      variant="surface"
+                      disabled={saving || savingShootout}
+                      onClick={onReopenShootout}
+                    >
+                      Reopen Penalty Shootout
+                    </Button>
+                    <span className="text-xs text-muted">
+                      Keeps the recorded kicks and lets you correct the shootout before completing the Match.
+                    </span>
+                  </div>
+                </div>
+              ) : null}
             </section>
           </div>
 

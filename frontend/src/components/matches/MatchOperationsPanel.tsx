@@ -41,6 +41,9 @@ interface MatchOperationsPanelProps {
   season: Season | undefined;
   match: SeasonMatch;
   isAdmin: boolean;
+  canReopenShootout: boolean;
+  onReopenShootout: () => void;
+  savingShootout: boolean;
   onMatchUpdated: (match: SeasonMatch) => void;
   onCorrectCompletedResult: () => void;
 }
@@ -50,6 +53,9 @@ export function MatchOperationsPanel({
   season,
   match,
   isAdmin,
+  canReopenShootout,
+  onReopenShootout,
+  savingShootout,
   onMatchUpdated,
   onCorrectCompletedResult,
 }: MatchOperationsPanelProps) {
@@ -185,6 +191,9 @@ export function MatchOperationsPanel({
             seasonId={seasonId}
             match={match}
             isAdmin={isAdmin}
+            canReopenShootout={canReopenShootout}
+            onReopenShootout={onReopenShootout}
+            savingShootout={savingShootout}
             onMatchUpdated={onMatchUpdated}
           />
         ) : null}
