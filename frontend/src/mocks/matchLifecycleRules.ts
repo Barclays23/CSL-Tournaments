@@ -106,14 +106,18 @@ export function assertMockShootoutScore(match: Pick<CompletionMatch, "homeSeason
   let homeSuccessful = 0, awaySuccessful = 0;
   for (const [index, kick] of shootout.kicks.entries()) {
     const team = kick?.seasonTeamRef;
+    if (!kick?._id || !Number.isSafeInteger(kick.sequence) || kick.sequence < 1 || (index > 0 && kick.sequence <= shootout.kicks[index - 1]!.sequence)) {
+      fail(422, `Penalty kick ${index + 1} has an invalid identity or chronological sequence.`, "SHOOTOUT_SEQUENCE_INVALID");
+    }
     if (team !== homeId && team !== awayId) fail(422, `Penalty kick ${index + 1} must belong to one of the teams participating in this match.`, "INVALID_SHOOTOUT_TEAM");
+    if (!kick.playerRef || typeof kick.playerRef !== "string") fail(422, `Penalty kick ${index + 1} must identify a kicking player.`, "INVALID_SHOOTOUT_PLAYER");
     if (!["scored", "missed", "saved"].includes(kick.result)) fail(422, `Penalty kick ${index + 1} has an invalid result.`, "INVALID_SHOOTOUT_KICK");
     if (kick.result === "scored") {
       if (team === homeId) homeSuccessful += 1;
       else awaySuccessful += 1;
     }
   }
-  if (shootout.kicks.length > 0 && (homeSuccessful !== shootout.homeTeamScore || awaySuccessful !== shootout.awayTeamScore)) {
+  if (homeSuccessful !== shootout.homeTeamScore || awaySuccessful !== shootout.awayTeamScore) {
     fail(422, "Penalty shootout scores must match the number of recorded successful kicks for each team.", "SHOOTOUT_SCORE_MISMATCH", { penaltyShootout: "Recheck the shootout scores against the successful kicks." });
   }
   if (shootout.status === "completed" && shootout.homeTeamScore === shootout.awayTeamScore) {
