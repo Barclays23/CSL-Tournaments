@@ -535,8 +535,12 @@ export class SeasonMatchService implements ISeasonMatchService {
         clock = { ...clock, isRunning: false, clockStartedAt: null };
         break;
       case "complete_penalty_shootout": {
+        if (match.status !== "live" || match.stage === "group" || !match.tieBreakingRules.penaltyShootout.isAllowed || match.phase !== "penalty_shootout") {
+          throw new AppError("Only an enabled knockout Penalty Shootout in its active phase can be completed.", 409, "SHOOTOUT_COMPLETION_NOT_ALLOWED");
+        }
         if (!penaltyShootout) throw new AppError("Record the shootout before completing it.", 409, "SHOOTOUT_REQUIRED");
-        const completedShootout = { ...penaltyShootout, status: "completed" as const };
+        const recalculated = this.createPendingShootout(match, this.orderedShootoutKicks(match));
+        const completedShootout = { ...recalculated, status: "completed" as const };
         assertPenaltyShootoutScore(match, completedShootout);
         if (completedShootout.homeTeamScore === completedShootout.awayTeamScore) {
           throw new AppError("A completed shootout must have a winner.", 422, "SHOOTOUT_TIED");
