@@ -61,6 +61,7 @@ export interface SeasonMatchReplayAttemptDto {
 }
 export interface DecideMatchByTossDto { winnerSeasonTeamRef: string; reason: string; }
 export interface ReopenOfficialResultDto { reason: string; }
+export type ReopenPenaltyShootoutDto = ReopenOfficialResultDto;
 export type ReopenVoidedMatchDto = ReopenOfficialResultDto;
 export type WithdrawTossDecisionDto = ReopenOfficialResultDto;
 export type ResolveSeasonMatchDto =

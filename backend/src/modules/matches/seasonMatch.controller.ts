@@ -148,6 +148,12 @@ export class SeasonMatchController {
       res.status(200).json(ApiResponse.success("Penalty kick updated", await this.service.updateShootoutKick(this.matchId(req), getRequiredRouteParam(req.params.kickId, "kickId"), input, this.actor(req))));
     } catch (error) { next(error); }
   };
+  reopenPenaltyShootout = async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const input = reopenOfficialResultSchema.parse(req.body);
+      res.status(200).json(ApiResponse.success("Penalty Shootout reopened", await this.service.reopenPenaltyShootout(this.matchId(req), input, this.actor(req))));
+    } catch (error) { next(error); }
+  };
   deleteShootoutKick = async (req: Request, res: Response, next: NextFunction) => {
     try {
       res.status(200).json(ApiResponse.success("Penalty kick deleted", await this.service.deleteShootoutKick(this.matchId(req), getRequiredRouteParam(req.params.kickId, "kickId"), this.actor(req), matchEventDeleteSchema.parse(req.body ?? {}).reason)));

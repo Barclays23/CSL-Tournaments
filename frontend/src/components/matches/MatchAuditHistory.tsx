@@ -10,6 +10,7 @@ export function MatchAuditHistory({ match }: { match: SeasonMatch }) {
   const eventEntries = match.eventAuditHistory ?? [];
   const correctionEntries = match.correctionHistory ?? [];
   const tossWithdrawals = match.tossDecisionReopenHistory ?? [];
+  const shootoutReopenings = (match.auditHistory ?? []).filter((entry) => entry.action === "shootout_reopened");
   const teamName = (teamId: string) => teamId === refId(match.homeSeasonTeamRef)
     ? readTeam(match.homeSeasonTeamRef, "Home").name
     : teamId === refId(match.awaySeasonTeamRef)
@@ -20,8 +21,8 @@ export function MatchAuditHistory({ match }: { match: SeasonMatch }) {
     <>
       {eventEntries.length > 0 ? (
         <CollapsibleSection
-          title="Goal And Card Audit History"
-          description="Audit timestamps record when an admin changed an event. Match-event time is shown separately."
+          title="Match Event Audit History"
+          description="Goal, card and penalty-kick changes with the responsible admin, correction reason and recorded event details."
           icon={ICONS.list}
           tone="accent"
           className="mt-3"
@@ -39,7 +40,7 @@ export function MatchAuditHistory({ match }: { match: SeasonMatch }) {
               >
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <strong className={TONES.accent.text}>
-                    {entry.eventType === "goal" ? "Goal" : "Card"} {entry.operation}
+                    {entry.eventType === "goal" ? "Goal" : entry.eventType === "card" ? "Card" : "Penalty kick"} {entry.operation}
                   </strong>
                   <span className="text-xs text-muted">
                     {formatDate(entry.timestamp)} ·{" "}
@@ -109,6 +110,41 @@ export function MatchAuditHistory({ match }: { match: SeasonMatch }) {
                 </p>
               </li>
             ))}
+          </ul>
+        </CollapsibleSection>
+      ) : null}
+
+      {shootoutReopenings.length > 0 ? (
+        <CollapsibleSection
+          title="Penalty Shootout Reopening History"
+          description="Previous completed shootout results, reopening reasons and responsible administrators."
+          icon={ICONS.shield}
+          tone="gold"
+          className="mt-3"
+          meta={
+            <span className={`rounded-full border px-2.5 py-0.5 text-xs font-semibold ${TONES.gold.pill}`}>
+              {shootoutReopenings.length} {shootoutReopenings.length === 1 ? "record" : "records"}
+            </span>
+          }
+        >
+          <ul className="space-y-3">
+            {[...shootoutReopenings].reverse().map((entry, index) => {
+              const previousShootout = entry.previousValue.penaltyShootout;
+              const previousWinner = entry.previousValue.winnerSeasonTeamRef;
+              return (
+                <li key={`${entry.timestamp}:${index}`} className={`rounded-xl border p-3 text-sm backdrop-blur-md ${TONES.gold.cardOff}`}>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <strong className={TONES.gold.text}>Penalty Shootout reopened</strong>
+                    <span className="text-xs text-muted">{formatDate(entry.timestamp)}</span>
+                  </div>
+                  <p className="mt-1 text-xs text-muted">
+                    Previous final penalty score: {previousShootout?.homeTeamScore ?? 0} - {previousShootout?.awayTeamScore ?? 0}
+                    {previousWinner ? ` · Previous winner: ${teamName(previousWinner)}` : ""}
+                  </p>
+                  <p className="mt-2 text-xs text-fg">Reason: {entry.reason ?? "Not recorded"} · Admin: {entry.actor}</p>
+                </li>
+              );
+            })}
           </ul>
         </CollapsibleSection>
       ) : null}

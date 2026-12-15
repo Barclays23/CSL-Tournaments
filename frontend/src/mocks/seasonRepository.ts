@@ -20,6 +20,7 @@ import type {
   SeasonMatchQuery,
   SeasonMatchWrite,
   SeasonMatchCreateWrite,
+  SeasonMatchCorrectionWrite,
 } from "@/types/seasonMatch.types";
 import { readSeasonDb, commitSeasonDb } from "./seasonStore.js";
 import {
@@ -3110,6 +3111,70 @@ export const seasonPreviewRepository = {
     return ok("Penalty kick deleted", populatedSeasonMatch(db, match));
   },
 
+  async reopenSeasonMatchShootout(seasonId: string, matchId: string, reasonInput: string) {
+    requireAdmin();
+    const db = readSeasonDb();
+    const season = seasonById(db, seasonId);
+    assertActiveSeasonForMatchOperations(season, "Penalty Shootout");
+    const match = db.matches.find((item) => item._id === matchId && item.seasonRef === seasonId);
+    if (!match) return fail(404, "Season fixture not found", "MATCH_NOT_FOUND");
+    assertMockGroupStageOpen(db, match);
+    if (match.status !== "completed" || match.phase !== "full_time" || match.stage === "group"
+      || !match.tieBreakingRules.penaltyShootout.isAllowed || match.penaltyShootout?.status !== "completed"
+      || match.resolution || match.tossDecision) {
+      return fail(409, "Only a completed knockout Match decided by its enabled Penalty Shootout can be reopened.", "SHOOTOUT_REOPEN_NOT_ALLOWED");
+    }
+    const reason = mockAuditReason(reasonInput, true);
+    const previous = mockMatchAuditSnapshot(match);
+    const kicks = orderedMockShootoutKicks(match);
+    const pending = createMockPendingShootout(match, kicks);
+    assertMockShootoutScore(match, pending, fail);
+    const loserId = mockKnockoutLoser(match, match.winnerSeasonTeamRef);
+    let restoreLoser: { team: MockSeasonTeam; status: "registered" | "active"; eliminationReason: string } | null = null;
+    if (loserId) {
+      const stageOrder: Record<string, number> = { round_of_16: 1, quarter_final: 2, semi_final: 3, third_place: 4, final: 5 };
+      const downstreamStages = Object.entries(stageOrder).filter(([, order]) => order > (stageOrder[match.stage] ?? 0)).map(([stage]) => stage);
+      const hasDependentFixture = db.matches.some((fixture) =>
+        fixture._id !== match._id && downstreamStages.includes(fixture.stage)
+        && (fixture.homeSeasonTeamRef === loserId || fixture.awaySeasonTeamRef === loserId),
+      );
+      if (hasDependentFixture) fail(409, "A later knockout fixture already references the team affected by this shootout. Remove or safely resolve the dependent fixture before reopening.", "SHOOTOUT_REOPEN_PROGRESSION_CONFLICT");
+      const team = db.seasonTeams.find((item) => item._id === loserId && item.seasonRef === seasonId);
+      if (!team) fail(409, "The knockout loser no longer belongs to this Season. The completed shootout cannot be safely reopened.", "SHOOTOUT_REOPEN_PROGRESSION_CONFLICT");
+      const last = team.participationHistory?.at(-1);
+      const eliminationReason = mockKnockoutEliminationReason(match);
+      if (team.status === "eliminated" && last?.toStatus === "eliminated" && last.reason === eliminationReason
+        && (last.fromStatus === "registered" || last.fromStatus === "active")) {
+        restoreLoser = { team, status: last.fromStatus, eliminationReason };
+      } else if (team.status !== "registered" && team.status !== "active") {
+        fail(409, "The knockout loser has since changed participation state. The completed shootout cannot be safely reopened without changing that later decision.", "SHOOTOUT_REOPEN_PROGRESSION_CONFLICT");
+      }
+    }
+    assertNoOtherLiveMatch(db, seasonId, match.homeSeasonTeamRef, match.awaySeasonTeamRef, matchId);
+    if (match.venueRef) assertNoOtherLiveVenue(db, seasonId, match.venueRef, matchId);
+    const timestamp = now();
+    if (restoreLoser) {
+      restoreLoser.team.participationHistory ??= [];
+      restoreLoser.team.participationHistory.push({
+        fromStatus: "eliminated",
+        toStatus: restoreLoser.status,
+        reason: "Penalty Shootout reopened: " + reason,
+        changedAt: timestamp,
+      });
+      restoreLoser.team.status = restoreLoser.status;
+    }
+    match.status = "live";
+    match.phase = "penalty_shootout";
+    match.penaltyShootout = pending;
+    match.winnerSeasonTeamRef = null;
+    match.clock = { ...match.clock, isRunning: false, clockStartedAt: null };
+    appendMockMatchAudit(match, "shootout_reopened", previous, reason, timestamp);
+    appendMockStatusHistory(match, "completed", "live", reason, timestamp);
+    match.updatedAt = timestamp;
+    commitSeasonDb(db);
+    return ok("Penalty Shootout reopened", populatedSeasonMatch(db, match));
+  },
+
   async updateSeasonMatchStatus(
     seasonId: string,
     matchId: string,
@@ -3216,19 +3281,7 @@ export const seasonPreviewRepository = {
   async correctCompletedSeasonMatch(
     seasonId: string,
     matchId: string,
-    input: {
-      reason: string;
-      goals: Array<{
-        scoringSeasonTeamRef: string;
-        scorerPlayerRef?: string | null;
-        goalType: "normal" | "own_goal";
-        period?: MatchTimedPeriod | null;
-        minute?: number | null;
-        addedMinutes?: number | null;
-      }>;
-      cards?: Array<{ _id?: string; seasonTeamRef: string; playerRef: string; cardType: "yellow_card" | "red_card" | "second_yellow"; period?: MatchTimedPeriod | null; minute?: number | null; addedMinutes?: number }>;
-      penaltyShootout: MockSeasonMatch["penaltyShootout"];
-    },
+    input: SeasonMatchCorrectionWrite,
   ) {
     requireAdmin();
     const db = readSeasonDb();

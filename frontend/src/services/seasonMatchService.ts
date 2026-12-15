@@ -358,6 +358,12 @@ export function updateSeasonMatchShootoutKick(seasonId: string, matchId: string,
     : api.patch<ApiResponse<SeasonMatch>>(`/seasons/${seasonId}/matches/${matchId}/shootout/kicks/${kickId}`, value).then((response) => response.data));
 }
 
+export function reopenSeasonMatchShootout(seasonId: string, matchId: string, reason: string) {
+  return run(() => USE_MOCK_API
+    ? seasonPreviewRepository.reopenSeasonMatchShootout(seasonId, matchId, reason)
+    : api.post<ApiResponse<SeasonMatch>>(`/seasons/${seasonId}/matches/${matchId}/shootout/reopen`, { reason }).then((response) => response.data));
+}
+
 export function deleteSeasonMatchShootoutKick(seasonId: string, matchId: string, kickId: string, reason: string) {
   return run(() => USE_MOCK_API
     ? seasonPreviewRepository.deleteSeasonMatchShootoutKick(seasonId, matchId, kickId, reason)

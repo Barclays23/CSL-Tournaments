@@ -381,14 +381,14 @@ seasons.forEach((season, seasonIndex) => {
       { scoring: home, scorer: playerFor(0, 1), playerTeam: home, type: "normal" },
       { scoring: fourth, scorer: playerFor(fourthIndex, 1), playerTeam: fourth, type: "normal" },
     ], { status: "completed", homeTeamScore: 4, awayTeamScore: 3, kicks: [
-      { seasonTeamRef: home, playerRef: playerFor(0, 1), result: "scored" },
-      { seasonTeamRef: fourth, playerRef: playerFor(fourthIndex, 1), result: "scored" },
-      { seasonTeamRef: home, playerRef: playerFor(0, 2), result: "scored" },
-      { seasonTeamRef: fourth, playerRef: playerFor(fourthIndex, 2), result: "scored" },
-      { seasonTeamRef: home, playerRef: playerFor(0, 1), result: "scored" },
-      { seasonTeamRef: fourth, playerRef: playerFor(fourthIndex, 1), result: "scored" },
-      { seasonTeamRef: home, playerRef: playerFor(0, 2), result: "scored" },
-      { seasonTeamRef: fourth, playerRef: playerFor(fourthIndex, 2), result: "missed" },
+      { seasonTeamRef: home, playerRef: playerFor(0, 1)!, result: "scored" },
+      { seasonTeamRef: fourth, playerRef: playerFor(fourthIndex, 1)!, result: "scored" },
+      { seasonTeamRef: home, playerRef: playerFor(0, 2)!, result: "scored" },
+      { seasonTeamRef: fourth, playerRef: playerFor(fourthIndex, 2)!, result: "scored" },
+      { seasonTeamRef: home, playerRef: playerFor(0, 1)!, result: "scored" },
+      { seasonTeamRef: fourth, playerRef: playerFor(fourthIndex, 1)!, result: "scored" },
+      { seasonTeamRef: home, playerRef: playerFor(0, 2)!, result: "scored" },
+      { seasonTeamRef: fourth, playerRef: playerFor(fourthIndex, 2)!, result: "missed" },
     ] }, home));
   } else {
     matches.push(makeMatch(
