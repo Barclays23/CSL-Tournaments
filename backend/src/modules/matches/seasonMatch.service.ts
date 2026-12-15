@@ -738,7 +738,7 @@ export class SeasonMatchService implements ISeasonMatchService {
     if (match.stage === "group") throw new AppError("Toss decisions are disabled for Group-stage matches until the tournament points rule is explicitly defined.", 409, "GROUP_TOSS_NOT_CONFIGURED");
     const tossTieLegs = match.tieRef ? await this._seasonMatchRepo.findByTieRef(String(match.seasonRef), String(match.tieRef)) : [];
     const tieAggregate = match.tieRef ? calculateKnockoutTieAggregate(tossTieLegs.map(leg => String(leg._id) === String(match._id) ? { ...leg, status: "completed" } : leg)) : null;
-    if (match.tieRef && (match.legNumber !== 2 || !tieAggregate?.isComplete || tieAggregate.homeScore !== tieAggregate.awayScore)) {
+    if (match.tieRef && (match.legNumber !== 2 || !tieAggregate?.isComplete)) {
       throw new AppError("Toss can decide a two-legged knockout tie only after both legs are completed and the aggregate remains level.", 409, "MATCH_TOSS_NOT_ELIGIBLE");
     }
     if (match.tossDecision) throw new AppError("This Match already has a Toss decision.", 409, "MATCH_ALREADY_DECIDED_BY_TOSS");
@@ -755,6 +755,9 @@ export class SeasonMatchService implements ISeasonMatchService {
         Boolean(match.tieRef && match.legNumber === 2),
         "use Toss after a Penalty Shootout has started",
       );
+    }
+    if (match.tieRef && tieAggregate!.homeScore !== tieAggregate!.awayScore) {
+      throw new AppError("Toss can decide a two-legged knockout tie only after both legs are completed and the aggregate remains level.", 409, "MATCH_TOSS_NOT_ELIGIBLE");
     }
     const tossEligibility = getTossDecisionEligibility(match, tossScore);
     if (!tossEligibility.eligible) throw new AppError(tossEligibility.reason ?? "Toss is not available for this Match.", 409, "MATCH_TOSS_NOT_ELIGIBLE");
