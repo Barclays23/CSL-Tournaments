@@ -6,6 +6,8 @@ type TossEligibilitySnapshot = {
 type TossAttemptMatch = {
   stage: string;
   status: string;
+  tieRef?: unknown;
+  legNumber?: 1 | 2;
   phase: string | null;
   actualStartedAt: unknown;
   penaltyShootout: { status?: string } | null;
@@ -39,6 +41,7 @@ export function canAttemptTossWithShootoutScoreMismatch(
 
   return match.stage !== "group"
     && hasCompletedShootout
+    && (!match.tieRef || match.legNumber === 2)
     && (isEligibleLiveState || isPendingCommitteeResolution)
     && !match.winnerSeasonTeamRef
     && !match.tossDecision
