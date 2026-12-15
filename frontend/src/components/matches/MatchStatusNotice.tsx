@@ -78,8 +78,8 @@ function getKnockoutNextStepNotice(match: SeasonMatch): MatchStatusNoticeData | 
   if (match.winnerSeasonTeamRef || match.tossDecision) return null;
   if (firstLegCompleted) {
     const aggregate = match.aggregateScore ?? {
-      homeScore: match.goals.filter(goal => referenceId(goal.scoringSeasonTeamRef) === referenceId(match.homeSeasonTeamRef)).length,
-      awayScore: match.goals.filter(goal => referenceId(goal.scoringSeasonTeamRef) === referenceId(match.awaySeasonTeamRef)).length,
+      homeScore: match.goals.filter((goal) => referenceId(goal.scoringSeasonTeamRef) === referenceId(match.homeSeasonTeamRef)).length,
+      awayScore: match.goals.filter((goal) => referenceId(goal.scoringSeasonTeamRef) === referenceId(match.awaySeasonTeamRef)).length,
     };
     return {
       title: "Second Leg",
@@ -96,8 +96,8 @@ function getKnockoutNextStepNotice(match: SeasonMatch): MatchStatusNoticeData | 
 
   const homeId = referenceId(match.homeSeasonTeamRef);
   const awayId = referenceId(match.awaySeasonTeamRef);
-  const homeScore = match.goals.filter(goal => referenceId(goal.scoringSeasonTeamRef) === homeId).length;
-  const awayScore = match.goals.filter(goal => referenceId(goal.scoringSeasonTeamRef) === awayId).length;
+  const homeScore = match.goals.filter((goal) => referenceId(goal.scoringSeasonTeamRef) === homeId).length;
+  const awayScore = match.goals.filter((goal) => referenceId(goal.scoringSeasonTeamRef) === awayId).length;
 
   if (match.tieRef && match.legNumber === 1 && regularFullTime) {
     const aggregate = match.aggregateScore ?? { homeScore, awayScore };
@@ -173,6 +173,7 @@ function getKnockoutNextStepNotice(match: SeasonMatch): MatchStatusNoticeData | 
 
   return null;
 }
+
 export interface MatchStatusNoticeData {
   title: string;
   message: string;
@@ -339,46 +340,85 @@ export function getMatchStatusNoticeData(
   return getKnockoutNextStepNotice(match);
 }
 
+interface NoticeToneStyle {
+  readonly container: string;
+  readonly badge: string;
+  readonly divider: string;
+}
+
+const GOLD_NOTICE_STYLE: NoticeToneStyle = {
+  container: "border-gold/35 bg-gold/10",
+  badge: "bg-gold text-gold-fg",
+  divider: "border-gold/20",
+};
+
+const WARNING_NOTICE_STYLE: NoticeToneStyle = {
+  container: "border-warning/35 bg-warning/10",
+  badge: "bg-warning text-warning-fg",
+  divider: "border-warning/20",
+};
+
+const INFO_NOTICE_STYLE: NoticeToneStyle = {
+  container: "border-info/35 bg-info/10",
+  badge: "bg-info text-info-fg",
+  divider: "border-info/20",
+};
+
+const ACCENT_NOTICE_STYLE: NoticeToneStyle = {
+  container: "border-accent/35 bg-accent/10",
+  badge: "bg-accent text-accent-fg",
+  divider: "border-accent/20",
+};
+
+const NOTICE_TONE_STYLES: Record<MatchStatusNoticeData["kind"], NoticeToneStyle> = {
+  toss: GOLD_NOTICE_STYLE,
+  toss_pending: GOLD_NOTICE_STYLE,
+  official: GOLD_NOTICE_STYLE,
+  schedule: GOLD_NOTICE_STYLE,
+  shootout: GOLD_NOTICE_STYLE,
+  interruption: WARNING_NOTICE_STYLE,
+  void: WARNING_NOTICE_STYLE,
+  paused: INFO_NOTICE_STYLE,
+  next_step: ACCENT_NOTICE_STYLE,
+};
+
+export interface MatchStatusNoticeProps {
+  readonly match: SeasonMatch;
+  readonly shootoutWinnerName?: string | null;
+}
+
 export function MatchStatusNotice({
   match,
   shootoutWinnerName = null,
-}: {
-  match: SeasonMatch;
-  shootoutWinnerName?: string | null;
-}) {
+}: MatchStatusNoticeProps) {
   const notice = getMatchStatusNoticeData(match, shootoutWinnerName);
   if (!notice) return null;
-  if (notice.kind === "toss_pending") {
-    return (
-      <aside
-        className="mt-4 flex items-center justify-center gap-2 rounded-lg border border-gold/35 bg-gold/8 px-3 py-2.5 text-center"
-        aria-label="Match status notice"
-      >
-        <span className="inline-flex shrink-0 items-center rounded-md bg-gold px-2 py-1 text-[9px] font-extrabold tracking-[0.16em] text-bg">
-          TOSS
-        </span>
-        <p className="text-xs font-bold uppercase tracking-[0.08em] text-fg sm:text-sm">
-          Winner to be decided by toss
-        </p>
-      </aside>
-    );
-  }
 
-  const tone = notice.kind === "interruption" || notice.kind === "void"
-    ? "border-warning/30 bg-warning/10 text-warning"
-    : notice.kind === "paused"
-      ? "border-info/30 bg-info/10 text-info"
-      : notice.kind === "next_step"
-        ? "border-accent/35 bg-accent/10 text-accent"
-        : "border-gold/35 bg-gold/10 text-gold";
+  const tone = NOTICE_TONE_STYLES[notice.kind];
+  const displayMessage =
+    notice.kind === "toss_pending" ? "Winner to be decided by toss" : notice.message;
 
   return (
-    <aside className={`mt-4 rounded-xl border px-4 py-3 text-center ${tone}`} aria-label="Match status notice">
-      <p className="text-[11px] font-extrabold uppercase tracking-[0.14em]">{notice.title}</p>
-      <p className="mt-1 whitespace-pre-wrap text-sm leading-relaxed text-fg">{notice.message}</p>
+    <aside
+      className={`mt-4 rounded-lg border px-3 py-1.5 text-center backdrop-blur-md ${tone.container}`}
+      aria-label="Match status notice"
+    >
+      <div className="flex flex-wrap items-center justify-center gap-2">
+        <span
+          className={`inline-flex shrink-0 items-center rounded-md px-2 py-1 text-[9px] font-extrabold uppercase tracking-[0.16em] ${tone.badge}`}
+        >
+          {notice.title}
+        </span>
+        <p className="text-[11px] font-bold uppercase tracking-[0.08em] text-fg @sm:text-xs">
+          {displayMessage}
+        </p>
+      </div>
+
       {notice.reason ? (
-        <p className="mt-2 border-t border-current/15 pt-2 text-left text-xs leading-relaxed text-muted">
-          <span className="font-semibold text-fg">Recorded reason:</span> {notice.reason}
+        <p
+          className={`mt-1.5 border-t pt-1.5 text-left text-[10px] font-semibold uppercase tracking-[0.06em] text-muted ${tone.divider}`}
+        >
+          <span className="text-fg">Reason:</span> {notice.reason}
         </p>
       ) : null}
     </aside>

@@ -640,6 +640,29 @@ export function MatchScoreboard(props: MatchScoreboardProps) {
             </span>
           </div>
 
+          {supplementaryScoreRows.length > 0 ? (
+            <div className="mt-1.5 flex justify-center @sm:mt-2">
+              <ul
+                className="flex flex-wrap items-center justify-center gap-1.5 @sm:gap-2"
+                aria-label="Additional match scores"
+              >
+                {supplementaryScoreRows.map((row) => (
+                  <li
+                    key={row.kind}
+                    className="inline-flex items-center gap-1.5 rounded-full border border-line bg-glass py-0.5 pl-2.5 pr-1 text-[11px] backdrop-blur-md @sm:gap-2 @sm:pl-3 @sm:text-xs"
+                  >
+                    <span className="font-semibold text-muted">{row.label}</span>
+                    <span
+                      className={`rounded-full px-2 py-0.5 font-display text-xs leading-none text-fg tabular @sm:text-[13px] ${tFixture.chip}`}
+                    >
+                      {row.homeScore} – {row.awayScore}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ) : null}
+
           {/* Teams + Score Row
               minmax(0,1fr) lets the team columns shrink properly so names never get
               squeezed into one-letter-per-line. */}
@@ -670,19 +693,53 @@ export function MatchScoreboard(props: MatchScoreboardProps) {
             <TeamSide team={away} side="away" adminMode={adminMode} />
           </div>
 
-          {supplementaryScoreRows.length ? (
-            <div
-              className="mt-1 flex flex-col items-center gap-0.5 text-center text-[10px] text-muted @sm:text-xs"
-              aria-label="Additional match scores"
-            >
-              {supplementaryScoreRows.map((row) => (
-                <p key={row.kind} className="tabular-nums">
-                  <span className="font-semibold">{row.label}</span>{" "}
-                  <span className="font-display text-fg">
-                    {row.homeScore}–{row.awayScore}
-                  </span>
-                </p>
-              ))}
+          {/* DONT REMOVE THIS */}
+          {/* {supplementaryScoreRows.length > 0 ? (
+            <div className="-mt-1.5 mb-1.5 flex justify-center @sm:-mt-2">
+              <ul
+                className="flex flex-wrap items-center justify-center gap-1.5 @sm:gap-2"
+                aria-label="Additional match scores"
+              >
+                {supplementaryScoreRows.map((row) => (
+                  <li
+                    key={row.kind}
+                    className={`inline-flex items-stretch overflow-hidden rounded-full border shadow-xs backdrop-blur-md ${tFixture.divider}`}
+                  >
+                    <span
+                      className={`flex items-center px-2.5 py-0.5 text-[10px] font-bold tracking-wide uppercase @sm:px-3 @sm:text-[11px] ${tFixture.chip}`}
+                    >
+                      {row.label}
+                    </span>
+                    <span className="flex items-center bg-glass-strong px-2.5 py-0.5 font-display text-xs text-fg tabular @sm:px-3 @sm:text-[13px]">
+                      {row.homeScore} – {row.awayScore}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ) : null} */}
+
+
+          {supplementaryScoreRows.length > 0 ? (
+            <div className="-mt-1.5 mb-1.5 flex justify-center @sm:-mt-2">
+              <ul
+                className="flex flex-wrap items-center justify-center gap-1.5 @sm:gap-2"
+                aria-label="Additional match scores"
+              >
+                {supplementaryScoreRows.map((row) => (
+                  <li
+                    key={row.kind}
+                    className="inline-flex items-center gap-1.5 rounded-full border border-line bg-glass py-0.5 pl-2.5 pr-1 text-[11px] backdrop-blur-md @sm:gap-2 @sm:pl-3 @sm:text-xs"
+                  >
+                    <span className="font-semibold text-muted">{row.label}</span>
+                    <span
+                      className={`rounded-full px-2 py-0.5 font-display text-xs leading-none text-fg tabular @sm:text-[13px] ${tFixture.chip}`}
+                    >
+                      {row.homeScore} – {row.awayScore}
+                    </span>
+                  </li>
+                ))}
+              </ul>
             </div>
           ) : null}
 
@@ -770,7 +827,7 @@ export function MatchScoreboard(props: MatchScoreboardProps) {
                     className={`${actionBtn} ${tGoalBtn.cardOff} ${tGoalBtn.text}`}
                   >
                     <span
-                      className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full ${tGoalBtn.checkOn}`}
+                      className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full ${tGoalBtn.section}`}
                     >
                       <MatchEventIcon kind="goal" className="h-4 w-4" />
                     </span>
