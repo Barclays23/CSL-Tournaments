@@ -49,11 +49,15 @@ function createMatch(overrides: Partial<SeasonMatchEntity> = {}): SeasonMatchEnt
   };
 }
 
-function makeHarness(initial = createMatch()) {
+function makeHarness(initial = createMatch(), otherTieLegs: SeasonMatchEntity[] = []) {
   let document = initial;
   const assignments: Record<string, string> = { [homePlayer]: homeId, [awayPlayer]: awayId };
   const repository = {
     findById: async () => document,
+    findByTieRef: async (_season: string, tieRef: string) => [
+      ...otherTieLegs.filter((leg) => String(leg.tieRef) === tieRef),
+      ...(String(document.tieRef ?? "") === tieRef ? [document] : []),
+    ],
     findSeason: async () => ({ status: "active", matchRules: {}, pointsRules: null }),
     findPlayer: async (id: string) => assignments[id] ? { _id: new Types.ObjectId(id), status: "active", name: "Shootout Player" } : null,
     findSoldLot: async (_season: string, id: string) => assignments[id] ? { seasonTeamRef: new Types.ObjectId(assignments[id]) } : null,
@@ -115,6 +119,184 @@ function makeHarness(initial = createMatch()) {
   return { service: new SeasonMatchService(repository as unknown as SeasonMatchRepository), document: () => document };
 }
 const kick = (seasonTeamRef: string, playerRef: string, result: "scored" | "missed" | "saved") => ({ seasonTeamRef, playerRef, result });
+
+test("penalty kicks cannot be added, edited or deleted while the on-field score is unequal", async () => {
+  const createdAt = new Date("2026-12-15T08:20:00.000Z");
+  const kickOne = {
+    _id: new Types.ObjectId(), sequence: 1,
+    seasonTeamRef: new Types.ObjectId(homeId), playerRef: new Types.ObjectId(homePlayer),
+    result: "scored" as const, createdAt, updatedAt: createdAt,
+  };
+  const kickTwo = {
+    _id: new Types.ObjectId(), sequence: 2,
+    seasonTeamRef: new Types.ObjectId(awayId), playerRef: new Types.ObjectId(awayPlayer),
+    result: "missed" as const, createdAt, updatedAt: createdAt,
+  };
+  const unequalGoal = { scoringSeasonTeamRef: new Types.ObjectId(homeId) };
+
+  const addHarness = makeHarness(createMatch({
+    goals: [unequalGoal] as never,
+    penaltyShootout: { status: "pending", homeTeamScore: 1, awayTeamScore: 0, kicks: [kickOne, kickTwo] },
+  }));
+  await assert.rejects(
+    () => addHarness.service.addShootoutKick(matchId, kick(homeId, homePlayer, "missed"), actorId),
+    (error: unknown) => error instanceof AppError && error.errorCode === "SHOOTOUT_ON_FIELD_SCORE_NOT_TIED",
+  );
+  assert.equal(addHarness.document().penaltyShootout?.kicks.length, 2);
+
+  const updateHarness = makeHarness(createMatch({
+    goals: [unequalGoal] as never,
+    penaltyShootout: { status: "pending", homeTeamScore: 1, awayTeamScore: 0, kicks: [kickOne, kickTwo] },
+  }));
+  await assert.rejects(
+    () => updateHarness.service.updateShootoutKick(
+      matchId,
+      String(kickTwo._id),
+      { result: "scored", reason: "Correct the saved kick" },
+      actorId,
+    ),
+    (error: unknown) => error instanceof AppError && error.errorCode === "SHOOTOUT_ON_FIELD_SCORE_NOT_TIED",
+  );
+
+  const deleteHarness = makeHarness(createMatch({
+    goals: [unequalGoal] as never,
+    penaltyShootout: { status: "pending", homeTeamScore: 1, awayTeamScore: 0, kicks: [kickOne, kickTwo] },
+  }));
+  await assert.rejects(
+    () => deleteHarness.service.deleteShootoutKick(
+      matchId,
+      String(kickTwo._id),
+      actorId,
+      "Remove the kick entered while the on-field score was unequal",
+    ),
+    (error: unknown) => error instanceof AppError && error.errorCode === "SHOOTOUT_ON_FIELD_SCORE_NOT_TIED",
+  );
+});
+
+test("penalty kick management uses the current two-leg aggregate, not only the second-leg score", async () => {
+  const tieRef = new Types.ObjectId("507f1f77bcf86cd799439020");
+  const firstLeg = createMatch({
+    _id: new Types.ObjectId("507f1f77bcf86cd799439021"),
+    tieRef,
+    legNumber: 1,
+    status: "completed",
+    phase: "full_time",
+    goals: [{ scoringSeasonTeamRef: new Types.ObjectId(homeId) }] as never,
+    homeSeasonTeamRef: new Types.ObjectId(homeId),
+    awaySeasonTeamRef: new Types.ObjectId(awayId),
+  });
+  const secondLeg = createMatch({
+    tieRef,
+    legNumber: 2,
+    stage: "semi_final",
+    homeSeasonTeamRef: new Types.ObjectId(awayId),
+    awaySeasonTeamRef: new Types.ObjectId(homeId),
+    goals: [
+      { scoringSeasonTeamRef: new Types.ObjectId(awayId) },
+      { scoringSeasonTeamRef: new Types.ObjectId(homeId) },
+    ] as never,
+  });
+  const h = makeHarness(secondLeg, [firstLeg]);
+
+  await assert.rejects(
+    () => h.service.addShootoutKick(matchId, kick(awayId, awayPlayer, "missed"), actorId),
+    (error: unknown) => error instanceof AppError
+      && error.errorCode === "SHOOTOUT_ON_FIELD_SCORE_NOT_TIED"
+      && /aggregate score is 2-1/i.test(error.message),
+  );
+});
+
+test("starting and finishing a Penalty Shootout require a tied on-field score", async () => {
+  const unequalGoal = { scoringSeasonTeamRef: new Types.ObjectId(homeId) };
+  const startHarness = makeHarness(createMatch({
+    phase: "regular_full_time",
+    goals: [unequalGoal] as never,
+    penaltyShootout: null,
+  }));
+  await assert.rejects(
+    () => startHarness.service.transitionPhase(matchId, "start_penalty_shootout", actorId),
+    (error: unknown) => error instanceof AppError && error.errorCode === "SHOOTOUT_ON_FIELD_SCORE_NOT_TIED",
+  );
+
+  const createdAt = new Date("2026-12-15T08:20:00.000Z");
+  const finishedKicks = Array.from({ length: 6 }, (_, index) => ({
+    _id: new Types.ObjectId(),
+    sequence: index + 1,
+    seasonTeamRef: new Types.ObjectId(index % 2 === 0 ? homeId : awayId),
+    playerRef: new Types.ObjectId(index % 2 === 0 ? homePlayer : awayPlayer),
+    result: "missed" as const,
+    createdAt,
+    updatedAt: createdAt,
+  }));
+  const finishHarness = makeHarness(createMatch({
+    phase: "penalty_shootout",
+    goals: [unequalGoal] as never,
+    penaltyShootout: { status: "pending", homeTeamScore: 0, awayTeamScore: 0, kicks: finishedKicks },
+  }));
+  await assert.rejects(
+    () => finishHarness.service.transitionPhase(matchId, "complete_penalty_shootout", actorId),
+    (error: unknown) => error instanceof AppError && error.errorCode === "SHOOTOUT_ON_FIELD_SCORE_NOT_TIED",
+  );
+});
+
+test("completing a Match after a shootout is blocked if its on-field score is no longer tied", async () => {
+  const createdAt = new Date("2026-12-15T08:20:00.000Z");
+  const kicks = Array.from({ length: 6 }, (_, index) => ({
+    _id: new Types.ObjectId(),
+    sequence: index + 1,
+    seasonTeamRef: new Types.ObjectId(index % 2 === 0 ? homeId : awayId),
+    playerRef: new Types.ObjectId(index % 2 === 0 ? homePlayer : awayPlayer),
+    result: "missed" as const,
+    createdAt,
+    updatedAt: createdAt,
+  }));
+  const h = makeHarness(createMatch({
+    phase: "penalty_shootout_completed",
+    goals: [{ scoringSeasonTeamRef: new Types.ObjectId(homeId) }] as never,
+    penaltyShootout: { status: "completed", homeTeamScore: 0, awayTeamScore: 0, kicks },
+  }));
+
+  await assert.rejects(
+    () => h.service.completeMatch(matchId, actorId),
+    (error: unknown) => error instanceof AppError && error.errorCode === "SHOOTOUT_ON_FIELD_SCORE_NOT_TIED",
+  );
+});
+
+test("Toss after a shootout is blocked when the on-field score becomes unequal", async () => {
+  const createdAt = new Date("2026-12-15T08:20:00.000Z");
+  const kicks = [
+    ...Array.from({ length: 3 }, (_, index) => ({
+      _id: new Types.ObjectId(),
+      sequence: index + 1,
+      seasonTeamRef: new Types.ObjectId(homeId),
+      playerRef: new Types.ObjectId(homePlayer),
+      result: "missed" as const,
+      createdAt,
+      updatedAt: createdAt,
+    })),
+    ...Array.from({ length: 3 }, (_, index) => ({
+      _id: new Types.ObjectId(),
+      sequence: index + 4,
+      seasonTeamRef: new Types.ObjectId(awayId),
+      playerRef: new Types.ObjectId(awayPlayer),
+      result: "saved" as const,
+      createdAt,
+      updatedAt: createdAt,
+    })),
+  ];
+  const h = makeHarness(createMatch({
+    phase: "penalty_shootout_completed",
+    goals: [{ scoringSeasonTeamRef: new Types.ObjectId(homeId) }] as never,
+    penaltyShootout: { status: "completed", homeTeamScore: 0, awayTeamScore: 0, kicks },
+  }));
+  await assert.rejects(
+    () => h.service.decideByToss(matchId, {
+      winnerSeasonTeamRef: homeId,
+      reason: "Toss decision after a completed tied shootout",
+    }, actorId),
+    (error: unknown) => error instanceof AppError && error.errorCode === "SHOOTOUT_ON_FIELD_SCORE_NOT_TIED",
+  );
+});
 
 test("individual kick creation calculates the score from scored, missed and saved results", async () => {
   const h = makeHarness();
