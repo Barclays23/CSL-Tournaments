@@ -1319,7 +1319,7 @@ export class SeasonMatchService implements ISeasonMatchService {
     const shootout = this.createPendingShootout(match, nextKicks);
     assertPenaltyShootoutScore(match, shootout);
     const auditEntry = this.createShootoutKickAuditEntry(kick, "created", actorRef, null, this.auditReason(input.reason));
-    const saved = await this._seasonMatchRepo.savePendingShootoutKickMutation(id, match.updatedAt, shootout, auditEntry);
+    const saved = await this._seasonMatchRepo.savePendingShootoutKickMutation(id, match.updatedAt, shootout, [auditEntry]);
     if (!saved) throw new AppError("The Match or Penalty Shootout changed while the kick was being recorded. Refresh and try again.", 409, "MATCH_EVENT_CONFLICT");
     const populated = await this._seasonMatchRepo.findPopulatedById(id);
     if (!populated) throw new AppError("Updated match could not be retrieved", 500, "MATCH_UPDATE_FAILED");
@@ -1395,7 +1395,7 @@ export class SeasonMatchService implements ISeasonMatchService {
     const shootout = this.createPendingShootout(match, currentKicks.filter((item) => String(item._id) !== kickId));
     assertPenaltyShootoutScore(match, shootout);
     const auditEntry = this.createShootoutKickAuditEntry(previous, "deleted", actorRef, previous, this.auditReason(reason, true));
-    const saved = await this._seasonMatchRepo.savePendingShootoutKickMutation(id, match.updatedAt, shootout, auditEntry, kickId);
+    const saved = await this._seasonMatchRepo.savePendingShootoutKickMutation(id, match.updatedAt, shootout, [auditEntry], kickId);
     if (!saved) throw new AppError("The Match or Penalty Kick changed while the deletion was being saved. Refresh and try again.", 409, "MATCH_EVENT_CONFLICT");
     const populated = await this._seasonMatchRepo.findPopulatedById(id);
     if (!populated) throw new AppError("Updated match could not be retrieved", 500, "MATCH_UPDATE_FAILED");
