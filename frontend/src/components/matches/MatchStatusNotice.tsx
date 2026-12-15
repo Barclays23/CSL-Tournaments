@@ -321,9 +321,15 @@ export function getMatchStatusNoticeData(
     && canShowShootoutResult
     && resolvedShootoutWinnerName
   ) {
+    const shootoutScoreLabel = shootoutWinnerId === homeId
+      ? `${match.penaltyShootout.homeTeamScore}-${match.penaltyShootout.awayTeamScore}`
+      : shootoutWinnerId === awayId
+        ? `${match.penaltyShootout.awayTeamScore}-${match.penaltyShootout.homeTeamScore}`
+        : null;
+
     return {
       title: "Penalty Shoot-out",
-      message: `${resolvedShootoutWinnerName} win on penalties.`,
+      message: `${resolvedShootoutWinnerName} win${shootoutScoreLabel ? ` ${shootoutScoreLabel}` : ""} on penalties.`,
       reason: null,
       kind: "shootout",
       winner: resolvedShootoutWinnerName,
