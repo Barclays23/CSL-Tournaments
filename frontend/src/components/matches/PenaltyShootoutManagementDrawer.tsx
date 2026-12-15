@@ -76,7 +76,7 @@ export function PenaltyShootoutManagementDrawer({
     >
       <form className="grid gap-5" onSubmit={(event) => { event.preventDefault(); if (canSave) onSubmit(); }}>
         <section className={`grid gap-3 rounded-2xl border p-3 backdrop-blur-xl ${TONES.success.section}`}>
-          <ToneHeader tone="success" icon={<ToneIcon d={ICONS.users} />} title="Kicking team" />
+          <ToneHeader tone="success" icon={<ToneIcon d={ICONS.userss} />} title="Kicking team" />
           <div className="grid grid-cols-2 gap-3">
             {[home, away].map((team) => {
               const selected = teamId === team.id;
