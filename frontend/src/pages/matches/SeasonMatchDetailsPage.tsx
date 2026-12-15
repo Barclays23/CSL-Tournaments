@@ -31,7 +31,7 @@ import {
 import {
   getSeasonById,
   getSeasonTeams,
-  getAuctionLots,
+  getAllAuctionLots,
 } from "@/services/seasonService";
 import { getVenues } from "@/services/venueService";
 import type {
@@ -121,7 +121,7 @@ export function SeasonMatchDetailsPage(props: {
   );
   const venuesQuery = useServiceQuery(() => getVenues("all"), [], canAccessAdminTools);
   const lotsQuery = useServiceQuery(
-    () => getAuctionLots({ seasonId, auctionStatus: "sold" }),
+    () => getAllAuctionLots(seasonId),
     [seasonId],
     canAccessAdminTools || Boolean(matchQuery.data?.data?.penaltyShootout?.kicks.length),
   );
@@ -613,7 +613,15 @@ export function SeasonMatchDetailsPage(props: {
       const response = await deleteSeasonMatchShootoutKick(seasonId, matchId, kickId, reason);
       matchQuery.setData((current) => current ? { ...current, data: response.data } : current);
       toast.success("Penalty kick deleted");
-      if (editingShootoutKickId === kickId) closeShootoutDrawer();
+      if (editingShootoutKickId === kickId) {
+        setShootoutOpen(false);
+        setEditingShootoutKickId(null);
+        setShootoutTeamId("");
+        setShootoutPlayerId("");
+        setShootoutResult("scored");
+        setShootoutReason("");
+        setShootoutError(null);
+      }
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Unable to delete penalty kick");
     } finally {
