@@ -2,10 +2,7 @@ import { Avatar } from "@/components/ui/Avatar";
 import { TONES } from "@/components/ui/Tones";
 import type { SeasonMatch } from "@/types/seasonMatch.types";
 import type { MatchTeamDetails } from "@/utils/matchDetails";
-import {
-  getPenaltyShootoutWinnerTeamId,
-  groupPenaltyShootoutKicks,
-} from "@/utils/penaltyShootout";
+import { groupPenaltyShootoutKicks } from "@/utils/penaltyShootout";
 import type { IconType } from "react-icons";
 import { MdBackHand, MdClose, MdSportsSoccer } from "react-icons/md";
 
@@ -341,11 +338,6 @@ export function PenaltyShootoutSection({
   );
   const homeKicks = [...shootoutKicksByTeam.home].sort((x, y) => x.sequence - y.sequence);
   const awayKicks = [...shootoutKicksByTeam.away].sort((x, y) => x.sequence - y.sequence);
-  const shootoutWinnerId = getPenaltyShootoutWinnerTeamId(
-    match.penaltyShootout,
-    home.id,
-    away.id,
-  );
   let runningHome = 0;
   let runningAway = 0;
   const shootoutItems: ShootoutItem[] = [

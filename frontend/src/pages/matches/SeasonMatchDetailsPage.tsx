@@ -624,7 +624,7 @@ export function SeasonMatchDetailsPage(props: {
             matchId,
             payload as SeasonShootoutKickWrite,
           );
-      matchQuery.setData((current) => current ? { ...current, data: response.data } : current);
+      updateMatchData(response.data);
       toast.success(editingShootoutKickId ? "Penalty kick updated" : "Penalty kick recorded");
       setShootoutOpen(false);
       setEditingShootoutKickId(null);
@@ -668,7 +668,7 @@ export function SeasonMatchDetailsPage(props: {
     setSavingShootout(true);
     try {
       const response = await deleteSeasonMatchShootoutKick(seasonId, matchId, kickId, reason);
-      matchQuery.setData((current) => current ? { ...current, data: response.data } : current);
+      updateMatchData(response.data);
       toast.success("Penalty kick deleted");
       if (editingShootoutKickId === kickId) {
         setShootoutOpen(false);
@@ -702,7 +702,7 @@ export function SeasonMatchDetailsPage(props: {
     setSavingShootout(true);
     try {
       const response = await reopenSeasonMatchShootout(seasonId, matchId, reason);
-      matchQuery.setData((current) => current ? { ...current, data: response.data } : current);
+      updateMatchData(response.data);
       toast.success("Penalty Shootout Reopened");
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Unable to reopen Penalty Shootout");
@@ -778,7 +778,26 @@ export function SeasonMatchDetailsPage(props: {
 
   const updateMatchData = (updatedMatch: SeasonMatch) => {
     matchQuery.setData((current) =>
-      current ? { ...current, data: updatedMatch } : current,
+      current
+        ? {
+            ...current,
+            data: {
+              ...updatedMatch,
+              // Aggregate and eligibility are calculated read-model fields.
+              // Preserve them when an operational write returns only the
+              // persisted Match projection, notably kick edits/reopen actions.
+              aggregateScore: updatedMatch.aggregateScore !== undefined
+                ? updatedMatch.aggregateScore
+                : current.data.aggregateScore,
+              tossEligible: updatedMatch.tossEligible !== undefined
+                ? updatedMatch.tossEligible
+                : current.data.tossEligible,
+              resolutionEligibility: updatedMatch.resolutionEligibility !== undefined
+                ? updatedMatch.resolutionEligibility
+                : current.data.resolutionEligibility,
+            },
+          }
+        : current,
     );
   };
 
