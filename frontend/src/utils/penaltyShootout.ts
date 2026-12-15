@@ -57,7 +57,6 @@ export function getShootoutKickOrderError(input: {
     return "The kicking team must be one of the two teams participating in this match.";
   }
   const ordered = [...input.kicks].sort((a, b) => a.sequence - b.sequence);
-  let candidate: ShootoutKickOrderItem[];
 
   if (input.editingKickId) {
     const currentIndex = ordered.findIndex((kick) => kick.id === input.editingKickId);
@@ -65,26 +64,60 @@ export function getShootoutKickOrderError(input: {
     if (!Number.isSafeInteger(input.sequence) || input.sequence < 1 || input.sequence > ordered.length) {
       return `Kick number must be between 1 and ${ordered.length}.`;
     }
-    candidate = [...ordered];
-    const [editedKick] = candidate.splice(currentIndex, 1);
+    const editedKick = ordered[currentIndex];
     if (!editedKick) return "The selected penalty kick could not be found. Refresh and try again.";
-    candidate.splice(input.sequence - 1, 0, { ...editedKick, seasonTeamId: input.teamId });
+
     if (input.sequence !== currentIndex + 1) {
-      candidate = candidate.map((kick, index) => ({ ...kick, sequence: index + 1 }));
+      const remaining = ordered.filter((kick) => kick.id !== input.editingKickId);
+      const selectedTeamKicks = remaining.filter((kick) => kick.seasonTeamId === input.teamId);
+      const otherTeamId = input.teamId === input.homeTeamId ? input.awayTeamId : input.homeTeamId;
+      const otherTeamKicks = remaining.filter((kick) => kick.seasonTeamId === otherTeamId);
+      const expectedSelectedCount = input.sequence % 2 === 1
+        ? Math.ceil(ordered.length / 2)
+        : Math.floor(ordered.length / 2);
+
+      if (
+        selectedTeamKicks.length + 1 !== expectedSelectedCount ||
+        otherTeamKicks.length !== ordered.length - expectedSelectedCount ||
+        selectedTeamKicks.length + otherTeamKicks.length + 1 !== ordered.length
+      ) {
+        return "This kick cannot be moved to that position while keeping every recorded kick in alternating team order. Choose a position that matches the teams' recorded kick counts.";
+      }
+
+      selectedTeamKicks.splice(Math.ceil(input.sequence / 2) - 1, 0, {
+        ...editedKick,
+        seasonTeamId: input.teamId,
+      });
+      for (let index = 0; index < ordered.length; index += 1) {
+        const sequence = index + 1;
+        const belongsToSelectedTeam = sequence % 2 === input.sequence % 2;
+        const teamKicks = belongsToSelectedTeam ? selectedTeamKicks : otherTeamKicks;
+        if (!teamKicks[Math.floor(index / 2)]) {
+          return "The recorded penalty kick order cannot be normalized for the selected position.";
+        }
+      }
+      return null;
     }
-  } else {
-    const lastSequence = ordered.at(-1)?.sequence ?? 0;
-    candidate = [...ordered, {
-      id: "new-kick",
-      sequence: lastSequence + 1,
-      seasonTeamId: input.teamId,
-    }];
+
+    const candidate = ordered.map((kick) => kick.id === input.editingKickId
+      ? { ...kick, seasonTeamId: input.teamId }
+      : kick);
+    for (let index = 1; index < candidate.length; index += 1) {
+      if (candidate[index]!.seasonTeamId === candidate[index - 1]!.seasonTeamId) {
+        return "Penalty kicks must alternate between the home and away teams. This order would create consecutive kicks for the same team.";
+      }
+    }
+    return null;
   }
 
+  const lastSequence = ordered.at(-1)?.sequence ?? 0;
+  const candidate = [...ordered, {
+    id: "new-kick",
+    sequence: lastSequence + 1,
+    seasonTeamId: input.teamId,
+  }];
   for (let index = 1; index < candidate.length; index += 1) {
-    const previous = candidate[index - 1]!;
-    const current = candidate[index]!;
-    if (current.seasonTeamId === previous.seasonTeamId) {
+    if (candidate[index]!.seasonTeamId === candidate[index - 1]!.seasonTeamId) {
       return "Penalty kicks must alternate between the home and away teams. This order would create consecutive kicks for the same team.";
     }
   }

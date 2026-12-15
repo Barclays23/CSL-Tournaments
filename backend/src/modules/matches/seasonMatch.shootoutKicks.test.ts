@@ -224,23 +224,81 @@ test("reordering a kick shifts the intervening kicks and recalculates its sequen
   assert.ok(shiftedKickAudit, "the shifted kick must also have an audit entry");
 });
 
-test("reordering cannot create consecutive kicks for the same team", async () => {
-  const h = makeHarness();
-  await h.service.addShootoutKick(matchId, kick(homeId, homePlayer, "scored"), actorId);
-  const second = await h.service.addShootoutKick(matchId, kick(awayId, awayPlayer, "missed"), actorId);
-  await h.service.addShootoutKick(matchId, kick(homeId, homePlayer, "missed"), actorId);
-  await h.service.addShootoutKick(matchId, kick(awayId, awayPlayer, "saved"), actorId);
+test("reordering a kick to position one assigns its team to odd positions", async () => {
+  const createdAt = new Date("2026-12-15T08:00:00.000Z");
+  const savedKick = (sequence: number, teamId: string, playerId: string) => ({
+    _id: new Types.ObjectId(), sequence, seasonTeamRef: new Types.ObjectId(teamId),
+    playerRef: new Types.ObjectId(playerId), result: sequence % 2 === 0 ? "missed" as const : "scored" as const,
+    createdAt, updatedAt: createdAt,
+  });
+  const initialKicks = [
+    savedKick(1, awayId, awayPlayer), savedKick(2, homeId, homePlayer),
+    savedKick(3, awayId, awayPlayer), savedKick(4, homeId, homePlayer),
+  ];
+  const h = makeHarness(createMatch({
+    penaltyShootout: { status: "pending", homeTeamScore: 1, awayTeamScore: 1, kicks: initialKicks },
+  }));
+  const ids = initialKicks.map((item) => item._id);
+  const response = await h.service.updateShootoutKick(
+    matchId, String(ids[1]), { sequence: 1, reason: "Correct the recorded kick order" }, actorId,
+  );
+
+  assert.deepEqual(response.penaltyShootout?.kicks.map((item) => String(item._id)), [
+    String(ids[1]), String(ids[0]), String(ids[3]), String(ids[2]),
+  ]);
+  assert.deepEqual(response.penaltyShootout?.kicks.map((item) => item.sequence), [1, 2, 3, 4]);
+  assert.deepEqual(response.penaltyShootout?.kicks.map((item) => String(item.seasonTeamRef)), [homeId, awayId, homeId, awayId]);
+  assert.equal(response.penaltyShootout?.homeTeamScore, 0);
+  assert.equal(response.penaltyShootout?.awayTeamScore, 2);
+  assert.equal(h.document().eventAuditHistory?.filter((entry) => entry.operation === "updated").length, 4);
+});
+
+test("moving the away team's sixth kick to position two makes away kicks even", async () => {
+  const createdAt = new Date("2026-12-15T08:00:00.000Z");
+  const initialKicks = Array.from({ length: 6 }, (_, index) => {
+    const sequence = index + 1;
+    const isHome = sequence % 2 === 1;
+    return {
+      _id: new Types.ObjectId(), sequence,
+      seasonTeamRef: new Types.ObjectId(isHome ? homeId : awayId),
+      playerRef: new Types.ObjectId(isHome ? homePlayer : awayPlayer),
+      result: "missed" as const, createdAt, updatedAt: createdAt,
+    };
+  });
+  const h = makeHarness(createMatch({
+    penaltyShootout: { status: "pending", homeTeamScore: 0, awayTeamScore: 0, kicks: initialKicks },
+  }));
+  const ids = initialKicks.map((item) => item._id);
+  const response = await h.service.updateShootoutKick(
+    matchId, String(ids[5]), { sequence: 2, reason: "Correct the recorded kick order" }, actorId,
+  );
+
+  assert.deepEqual(response.penaltyShootout?.kicks.map((item) => String(item._id)), [
+    String(ids[0]), String(ids[5]), String(ids[2]), String(ids[1]), String(ids[4]), String(ids[3]),
+  ]);
+  assert.deepEqual(response.penaltyShootout?.kicks.map((item) => String(item.seasonTeamRef)), [
+    homeId, awayId, homeId, awayId, homeId, awayId,
+  ]);
+});
+
+test("reordering is rejected when team kick counts cannot fill the target parity", async () => {
+  const createdAt = new Date("2026-12-15T08:00:00.000Z");
+  const initialKicks = [
+    { _id: new Types.ObjectId(), sequence: 1, seasonTeamRef: new Types.ObjectId(homeId), playerRef: new Types.ObjectId(homePlayer), result: "scored" as const, createdAt, updatedAt: createdAt },
+    { _id: new Types.ObjectId(), sequence: 2, seasonTeamRef: new Types.ObjectId(awayId), playerRef: new Types.ObjectId(awayPlayer), result: "missed" as const, createdAt, updatedAt: createdAt },
+    { _id: new Types.ObjectId(), sequence: 3, seasonTeamRef: new Types.ObjectId(homeId), playerRef: new Types.ObjectId(homePlayer), result: "scored" as const, createdAt, updatedAt: createdAt },
+  ];
+  const h = makeHarness(createMatch({
+    penaltyShootout: { status: "pending", homeTeamScore: 2, awayTeamScore: 0, kicks: initialKicks },
+  }));
 
   await assert.rejects(
-    () => h.service.updateShootoutKick(
-      matchId,
-      second.penaltyShootout!.kicks[1]!._id,
-      { sequence: 4, reason: "Correct the recorded kick order" },
-      actorId,
-    ),
+    () => h.service.updateShootoutKick(matchId, String(initialKicks[1]!._id), {
+      sequence: 1, reason: "Correct the recorded kick order",
+    }, actorId),
     (error: unknown) => error instanceof AppError && error.errorCode === "SHOOTOUT_TEAM_SEQUENCE_INVALID",
   );
-  assert.deepEqual(h.document().penaltyShootout?.kicks.map((item) => item.sequence), [1, 2, 3, 4]);
+  assert.deepEqual(h.document().penaltyShootout?.kicks.map((item) => item.sequence), [1, 2, 3]);
 });
 
 test("deleting the last kick recalculates scores and preserves the remaining alternating order", async () => {

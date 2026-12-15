@@ -2185,7 +2185,7 @@ test("mock individual shootout kick APIs keep backend parity for add, edit, dele
   }
 });
 
-test("mock shootout kick reordering shifts intervening kicks and audits every changed sequence", async () => {
+test("mock shootout reordering moves the selected team's kicks to matching odd/even positions", async () => {
   const seeded = seedMockSeasonMatch({
     stage: "final",
     groupRef: null,
@@ -2230,11 +2230,10 @@ test("mock shootout kick reordering shifts intervening kicks and audits every ch
     homeTeamScore: 2,
     awayTeamScore: 1,
     kicks: [
-      { _id: kickIds[0]!, sequence: 1, seasonTeamRef: homeLot.seasonTeamRef, playerRef: homeLot.playerRef, result: "scored", createdAt, updatedAt: createdAt },
-      { _id: kickIds[1]!, sequence: 2, seasonTeamRef: awayLot.seasonTeamRef, playerRef: awayLot.playerRef, result: "missed", createdAt, updatedAt: createdAt },
+      { _id: kickIds[0]!, sequence: 1, seasonTeamRef: awayLot.seasonTeamRef, playerRef: awayLot.playerRef, result: "scored", createdAt, updatedAt: createdAt },
+      { _id: kickIds[1]!, sequence: 2, seasonTeamRef: homeLot.seasonTeamRef, playerRef: homeLot.playerRef, result: "missed", createdAt, updatedAt: createdAt },
       { _id: kickIds[2]!, sequence: 3, seasonTeamRef: awayLot.seasonTeamRef, playerRef: awayLot.playerRef, result: "scored", createdAt, updatedAt: createdAt },
       { _id: kickIds[3]!, sequence: 4, seasonTeamRef: homeLot.seasonTeamRef, playerRef: homeLot.playerRef, result: "missed", createdAt, updatedAt: createdAt },
-      { _id: kickIds[4]!, sequence: 5, seasonTeamRef: homeLot.seasonTeamRef, playerRef: homeLot.playerRef, result: "scored", createdAt, updatedAt: createdAt },
     ],
   };
   commitSeasonDb(db);
@@ -2242,22 +2241,22 @@ test("mock shootout kick reordering shifts intervening kicks and audits every ch
   const response = await seasonPreviewRepository.updateSeasonMatchShootoutKick(
     seeded.seasonId,
     seeded.match._id,
-    kickIds[4]!,
-    { sequence: 3, reason: "Correct the recorded kick order" },
+    kickIds[1]!,
+    { sequence: 1, reason: "Correct the recorded kick order" },
   );
   assert.deepEqual(response.data.penaltyShootout?.kicks.map((kick) => kick._id), [
-    kickIds[0], kickIds[1], kickIds[4], kickIds[2], kickIds[3],
+    kickIds[1], kickIds[0], kickIds[3], kickIds[2],
   ]);
-  assert.deepEqual(response.data.penaltyShootout?.kicks.map((kick) => kick.sequence), [1, 2, 3, 4, 5]);
+  assert.deepEqual(response.data.penaltyShootout?.kicks.map((kick) => kick.sequence), [1, 2, 3, 4]);
   assert.deepEqual(response.data.penaltyShootout?.kicks.map((kick) => kick.seasonTeamRef), [
-    homeLot.seasonTeamRef, awayLot.seasonTeamRef, homeLot.seasonTeamRef, awayLot.seasonTeamRef, homeLot.seasonTeamRef,
+    homeLot.seasonTeamRef, awayLot.seasonTeamRef, homeLot.seasonTeamRef, awayLot.seasonTeamRef,
   ]);
   const audit = response.data.eventAuditHistory ?? [];
   assert.equal(audit.filter((entry) =>
     entry.eventType === "shootout_kick" &&
     entry.operation === "updated" &&
     entry.reason === "Correct the recorded kick order"
-  ).length, 3);
+  ).length, 4);
 });
 
 test("mock API reopens completed shootouts with preserved audit snapshots and allows kick correction", async () => {
