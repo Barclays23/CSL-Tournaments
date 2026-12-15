@@ -19,6 +19,7 @@ import { STATUS_LABEL, STATUS_TONE } from "@/utils/matchDetails";
 import { MatchStatusNotice } from "@/components/matches/MatchStatusNotice";
 import { getOfficialMatchDecisionSummary } from "@/utils/officialScoreAdjustment";
 import { getAdminMatchClockThresholdAlert, MatchClockThresholdTracker } from "@/utils/matchClockAlerts";
+import { groupPenaltyShootoutKicks } from "@/utils/penaltyShootout";
 
 /*
  * RESPONSIVE STRATEGY
@@ -353,6 +354,11 @@ export function MatchScoreboard(props: MatchScoreboardProps) {
   const canManageEvents = canManageGoals || canManageCards;
   const timedEvents = events;
   const officialMatchDecision = getOfficialMatchDecisionSummary(match);
+  const shootoutKicksByTeam = groupPenaltyShootoutKicks(
+    match.penaltyShootout?.kicks ?? [],
+    home.id,
+    away.id,
+  );
 
   /* ----- Live clock / phase ----- */
   const phaseKey = String(match.phase ?? "").toLowerCase();
@@ -847,13 +853,13 @@ export function MatchScoreboard(props: MatchScoreboardProps) {
                       team: home,
                       side: "Home",
                       score: match.penaltyShootout?.homeTeamScore ?? 0,
-                      kicks: (match.penaltyShootout?.kicks ?? []).filter((kick) => kick.seasonTeamRef === home.id).sort((a, b) => a.sequence - b.sequence),
+                      kicks: shootoutKicksByTeam.home,
                     },
                     {
                       team: away,
                       side: "Away",
                       score: match.penaltyShootout?.awayTeamScore ?? 0,
-                      kicks: (match.penaltyShootout?.kicks ?? []).filter((kick) => kick.seasonTeamRef === away.id).sort((a, b) => a.sequence - b.sequence),
+                      kicks: shootoutKicksByTeam.away,
                     },
                   ]).map(({ team, side, score, kicks }) => (
                     <div key={team.id} className="min-w-0 rounded-xl border border-line/70 bg-surface/50 p-2 @sm:p-3">
