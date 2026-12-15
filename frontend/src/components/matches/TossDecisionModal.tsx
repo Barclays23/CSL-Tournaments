@@ -7,6 +7,7 @@ import { decideSeasonMatchByToss } from "@/services/seasonMatchService";
 import type { SeasonMatch } from "@/types/seasonMatch.types";
 import { readTeam, TeamBadge } from "@/components/matches/MatchTeamBadge";
 import { refId } from "@/utils/refs";
+import { canAttemptTossWithShootoutScoreMismatch } from "@/utils/matchTossActionAvailability";
 
 interface TossDecisionModalProps {
   seasonId: string;
@@ -39,6 +40,7 @@ export function TossDecisionModal({
       ? away
       : null;
   const tossEligible = match.resolutionEligibility?.toss?.eligible ?? match.tossEligible === true;
+  const canOpenToss = tossEligible || canAttemptTossWithShootoutScoreMismatch(match);
   const unavailableReason = match.resolutionEligibility?.toss?.reason
     ?? "Toss eligibility details are not available. Refresh the match to retrieve the latest rules.";
 
@@ -52,7 +54,7 @@ export function TossDecisionModal({
   };
 
   const reviewDecision = () => {
-    if (!tossEligible) {
+    if (!canOpenToss) {
       setError(unavailableReason);
       return;
     }
@@ -69,7 +71,7 @@ export function TossDecisionModal({
   };
 
   const submit = async () => {
-    if (!winner || reason.trim().length < 3 || reason.trim().length > 200 || !tossEligible) return;
+    if (!winner || reason.trim().length < 3 || reason.trim().length > 200 || !canOpenToss) return;
     setSaving(true);
     setError("");
     try {
@@ -128,7 +130,9 @@ export function TossDecisionModal({
 
         {!tossEligible ? (
           <p role="alert" className="rounded-xl border border-warning/35 bg-warning/10 p-3 text-sm text-warning">
-            Toss is not available yet. {unavailableReason}
+            {canOpenToss
+              ? `${unavailableReason} The Toss request can still be submitted so the backend can enforce this rule and return its validation message.`
+              : `Toss is not available yet. ${unavailableReason}`}
           </p>
         ) : null}
 
@@ -153,7 +157,7 @@ export function TossDecisionModal({
               <Button type="button" variant="surface" disabled={saving} onClick={() => setConfirming(false)}>
                 Back to Selection
               </Button>
-              <Button type="button" disabled={saving || !winner || !tossEligible} onClick={() => void submit()}>
+              <Button type="button" disabled={saving || !winner || !canOpenToss} onClick={() => void submit()}>
                 {saving ? "Recording Decision…" : "Confirm Match Winner"}
               </Button>
             </div>
@@ -165,7 +169,7 @@ export function TossDecisionModal({
               <div className="grid gap-2 sm:grid-cols-2">
                 <button
                   type="button"
-                  disabled={!tossEligible}
+                  disabled={!canOpenToss}
                   aria-pressed={winnerSeasonTeamRef === homeId}
                   onClick={() => { setWinnerSeasonTeamRef(homeId ?? ""); setError(""); }}
                   className={"flex min-w-0 items-center gap-3 rounded-xl border p-3 text-left transition-all " + (winnerSeasonTeamRef === homeId ? "border-gold/60 bg-gold/12 ring-1 ring-gold/30" : "border-line bg-glass hover:border-gold/35") + (!tossEligible ? " cursor-not-allowed opacity-60" : "")}
@@ -179,7 +183,7 @@ export function TossDecisionModal({
                 </button>
                 <button
                   type="button"
-                  disabled={!tossEligible}
+                  disabled={!canOpenToss}
                   aria-pressed={winnerSeasonTeamRef === awayId}
                   onClick={() => { setWinnerSeasonTeamRef(awayId ?? ""); setError(""); }}
                   className={"flex min-w-0 items-center gap-3 rounded-xl border p-3 text-left transition-all " + (winnerSeasonTeamRef === awayId ? "border-gold/60 bg-gold/12 ring-1 ring-gold/30" : "border-line bg-glass hover:border-gold/35") + (!tossEligible ? " cursor-not-allowed opacity-60" : "")}
@@ -211,7 +215,7 @@ export function TossDecisionModal({
               <Button type="button" variant="surface" disabled={saving} onClick={close}>Cancel</Button>
               <Button
                 type="button"
-                disabled={!tossEligible || !winnerSeasonTeamRef || reason.trim().length < 3 || reason.trim().length > 200 || saving}
+                disabled={!canOpenToss || !winnerSeasonTeamRef || reason.trim().length < 3 || reason.trim().length > 200 || saving}
                 onClick={reviewDecision}
               >
                 Review Decision
