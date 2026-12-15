@@ -62,6 +62,8 @@ import type {
   MatchTieBreakingRules,
   MatchEventAuditHistoryEntry,
   MatchEventAuditValue,
+  SeasonShootoutKickWrite,
+  SeasonShootoutKickUpdateWrite,
   MatchPhaseAction,
   MatchStatusAction,
   MatchTimedPeriod,
@@ -555,9 +557,9 @@ function mockEventActor(): string {
   return actor;
 }
 
-function mockAuditReason(value?: string): string | null {
+function mockAuditReason(value?: string, required = false): string | null {
   const reason = value?.trim() ?? "";
-  if (reason && (reason.length < 3 || reason.length > 200)) {
+  if ((required && reason.length < 3) || (reason && (reason.length < 3 || reason.length > 200))) {
     fail(
       422,
       "Event correction reason must be between 3 and 200 characters.",
@@ -600,9 +602,98 @@ function mockCardAuditValue(
   };
 }
 
+function mockShootoutKickAuditValue(
+  kick: NonNullable<MockSeasonMatch["penaltyShootout"]>["kicks"][number],
+): MatchEventAuditValue {
+  return {
+    eventType: "shootout_kick",
+    eventId: kick._id,
+    sequence: kick.sequence,
+    seasonTeamRef: kick.seasonTeamRef,
+    playerRef: kick.playerRef,
+    result: kick.result,
+    createdAt: kick.createdAt,
+    updatedAt: kick.updatedAt,
+  };
+}
+
+function assertMockShootoutKickManagementAllowed(match: MockSeasonMatch): void {
+  if (
+    match.status !== "live" ||
+    match.phase !== "penalty_shootout" ||
+    match.stage === "group" ||
+    !match.tieBreakingRules.penaltyShootout.isAllowed
+  ) {
+    fail(
+      409,
+      "Penalty kicks can only be managed during an enabled knockout Penalty Shootout that is Live.",
+      "SHOOTOUT_MANAGEMENT_NOT_ALLOWED",
+    );
+  }
+  if (match.penaltyShootout?.status === "completed") {
+    fail(
+      409,
+      "A completed Penalty Shootout cannot be changed through pending kick operations.",
+      "SHOOTOUT_ALREADY_COMPLETED",
+    );
+  }
+}
+
+function orderedMockShootoutKicks(match: MockSeasonMatch) {
+  const kicks = [...(match.penaltyShootout?.kicks ?? [])].sort((a, b) => a.sequence - b.sequence);
+  if (kicks.some((kick, index) =>
+    !kick._id ||
+    !Number.isSafeInteger(kick.sequence) ||
+    kick.sequence < 1 ||
+    (index > 0 && kick.sequence <= kicks[index - 1]!.sequence)
+  )) {
+    fail(409, "The recorded Penalty Shootout kick sequence is invalid.", "SHOOTOUT_SEQUENCE_INVALID");
+  }
+  return kicks;
+}
+
+function createMockPendingShootout(
+  match: MockSeasonMatch,
+  kicks: NonNullable<MockSeasonMatch["penaltyShootout"]>["kicks"],
+): NonNullable<MockSeasonMatch["penaltyShootout"]> {
+  const homeTeamScore = kicks.filter((kick) => kick.seasonTeamRef === match.homeSeasonTeamRef && kick.result === "scored").length;
+  const awayTeamScore = kicks.filter((kick) => kick.seasonTeamRef === match.awaySeasonTeamRef && kick.result === "scored").length;
+  return { status: "pending", homeTeamScore, awayTeamScore, kicks };
+}
+
+function buildMockShootoutKick(
+  db: SeasonMockDatabase,
+  match: MockSeasonMatch,
+  input: SeasonShootoutKickWrite,
+  sequence: number,
+) {
+  if (input.seasonTeamRef !== match.homeSeasonTeamRef && input.seasonTeamRef !== match.awaySeasonTeamRef) {
+    fail(422, "The kicking team must be one of the teams participating in this Match.", "INVALID_SHOOTOUT_TEAM");
+  }
+  const player = db.players.find((item) => item._id === input.playerRef && item.status === "active");
+  const lot = db.auctionLots.find((item) =>
+    item.seasonRef === match.seasonRef &&
+    item.playerRef === input.playerRef &&
+    item.auctionStatus === "sold"
+  );
+  if (!player || !lot || lot.seasonTeamRef !== input.seasonTeamRef) {
+    fail(422, "The selected player must be an active player assigned to the kicking team in this Season.", "INVALID_SHOOTOUT_PLAYER");
+  }
+  const timestamp = now();
+  return {
+    _id: newId(),
+    sequence,
+    seasonTeamRef: input.seasonTeamRef,
+    playerRef: input.playerRef,
+    result: input.result,
+    createdAt: timestamp,
+    updatedAt: timestamp,
+  };
+}
+
 function appendMockEventAudit(
   match: MockSeasonMatch,
-  eventType: "goal" | "card",
+  eventType: "goal" | "card" | "shootout_kick",
   operation: "created" | "updated" | "deleted",
   eventId: string,
   previousValue: MatchEventAuditValue | null,
@@ -2893,68 +2984,119 @@ export const seasonPreviewRepository = {
     return ok("Match tie rules updated", populatedSeasonMatch(db, match));
   },
 
-  async updateSeasonMatchShootout(
+  async addSeasonMatchShootoutKick(
     seasonId: string,
     matchId: string,
-    input: {
-      homeTeamScore: number;
-      awayTeamScore: number;
-      kicks: NonNullable<MockSeasonMatch["penaltyShootout"]>["kicks"];
-    },
+    input: SeasonShootoutKickWrite,
   ) {
     requireAdmin();
+    const actor = mockEventActor();
     const db = readSeasonDb();
     const season = seasonById(db, seasonId);
     assertActiveSeasonForMatchOperations(season, "Penalty Shootout");
-    const match = db.matches.find(
-      (item) => item._id === matchId && item.seasonRef === seasonId,
-    );
+    const match = db.matches.find((item) => item._id === matchId && item.seasonRef === seasonId);
     if (!match) return fail(404, "Season fixture not found", "MATCH_NOT_FOUND");
     assertMockGroupStageOpen(db, match);
-    if (
-      match.status !== "live" ||
-      match.phase !== "penalty_shootout" ||
-      match.stage === "group" ||
-      !match.tieBreakingRules.penaltyShootout.isAllowed
-    ) {
-      fail(
-        409,
-        "Shootout kicks can only be edited during an enabled knockout Penalty Shootout.",
-        "SHOOTOUT_NOT_ALLOWED",
-      );
-    }
-    const shootout = {
-      status: "pending" as const,
-      homeTeamScore: input.homeTeamScore,
-      awayTeamScore: input.awayTeamScore,
-      kicks: input.kicks.map((kick) => ({ ...kick })),
-    };
+    assertMockShootoutKickManagementAllowed(match);
+    const reason = mockAuditReason(input.reason);
+    const currentKicks = orderedMockShootoutKicks(match);
+    if (currentKicks.length >= 30) fail(422, "A penalty shootout cannot contain more than 30 recorded kicks.", "SHOOTOUT_KICK_LIMIT_REACHED");
+    const sequence = currentKicks.length ? currentKicks[currentKicks.length - 1]!.sequence + 1 : 1;
+    const kick = buildMockShootoutKick(db, match, input, sequence);
+    const shootout = createMockPendingShootout(match, [...currentKicks, kick]);
     assertMockShootoutScore(match, shootout, fail);
-    for (const kick of shootout.kicks) {
-      if (!kick.playerRef) continue;
-      const lot = db.auctionLots.find(
-        (item) =>
-          item.seasonRef === seasonId &&
-          item.playerRef === kick.playerRef &&
-          item.auctionStatus === "sold",
-      );
-      if (!lot || lot.seasonTeamRef !== kick.seasonTeamRef)
-        fail(
-          422,
-          "Shootout player must belong to the kicking team.",
-          "INVALID_SHOOTOUT_PLAYER",
-        );
-    }
-    const previous = mockMatchAuditSnapshot(match);
     match.penaltyShootout = shootout;
-    const timestamp = now();
-    appendMockMatchAudit(match, "shootout_update", previous, null, timestamp);
-    match.updatedAt = timestamp;
+    appendMockEventAudit(match, "shootout_kick", "created", kick._id, null, mockShootoutKickAuditValue(kick), reason, actor);
+    match.updatedAt = now();
     commitSeasonDb(db);
-    return ok(
-      "Penalty Shootout kicks updated",
-      populatedSeasonMatch(db, match),
+    return ok("Penalty kick recorded", populatedSeasonMatch(db, match));
+  },
+
+  async updateSeasonMatchShootoutKick(
+    seasonId: string,
+    matchId: string,
+    kickId: string,
+    input: SeasonShootoutKickUpdateWrite,
+  ) {
+    requireAdmin();
+    const actor = mockEventActor();
+    const db = readSeasonDb();
+    const season = seasonById(db, seasonId);
+    assertActiveSeasonForMatchOperations(season, "Penalty Shootout");
+    const match = db.matches.find((item) => item._id === matchId && item.seasonRef === seasonId);
+    if (!match) return fail(404, "Season fixture not found", "MATCH_NOT_FOUND");
+    assertMockGroupStageOpen(db, match);
+    assertMockShootoutKickManagementAllowed(match);
+    const currentKicks = orderedMockShootoutKicks(match);
+    const existing = currentKicks.find((kick) => kick._id === kickId);
+    if (!existing) return fail(404, "Penalty kick not found in this Match.", "SHOOTOUT_KICK_NOT_FOUND");
+    const reason = mockAuditReason(input.reason, true);
+    const updated = buildMockShootoutKick(db, match, {
+      seasonTeamRef: input.seasonTeamRef ?? existing.seasonTeamRef,
+      playerRef: input.playerRef ?? existing.playerRef,
+      result: input.result ?? existing.result,
+    }, existing.sequence);
+    updated._id = existing._id;
+    updated.createdAt = existing.createdAt;
+    const shootout = createMockPendingShootout(
+      match,
+      currentKicks.map((kick) => kick._id === kickId ? updated : kick),
     );
+    assertMockShootoutScore(match, shootout, fail);
+    match.penaltyShootout = shootout;
+    appendMockEventAudit(
+      match,
+      "shootout_kick",
+      "updated",
+      existing._id,
+      mockShootoutKickAuditValue(existing),
+      mockShootoutKickAuditValue(updated),
+      reason,
+      actor,
+    );
+    match.updatedAt = now();
+    commitSeasonDb(db);
+    return ok("Penalty kick updated", populatedSeasonMatch(db, match));
+  },
+
+  async deleteSeasonMatchShootoutKick(
+    seasonId: string,
+    matchId: string,
+    kickId: string,
+    reasonInput: string,
+  ) {
+    requireAdmin();
+    const actor = mockEventActor();
+    const db = readSeasonDb();
+    const season = seasonById(db, seasonId);
+    assertActiveSeasonForMatchOperations(season, "Penalty Shootout");
+    const match = db.matches.find((item) => item._id === matchId && item.seasonRef === seasonId);
+    if (!match) return fail(404, "Season fixture not found", "MATCH_NOT_FOUND");
+    assertMockGroupStageOpen(db, match);
+    assertMockShootoutKickManagementAllowed(match);
+    const currentKicks = orderedMockShootoutKicks(match);
+    const existing = currentKicks.find((kick) => kick._id === kickId);
+    if (!existing) return fail(404, "Penalty kick not found in this Match.", "SHOOTOUT_KICK_NOT_FOUND");
+    const reason = mockAuditReason(reasonInput, true);
+    const shootout = createMockPendingShootout(
+      match,
+      currentKicks.filter((kick) => kick._id !== kickId),
+    );
+    assertMockShootoutScore(match, shootout, fail);
+    match.penaltyShootout = shootout;
+    appendMockEventAudit(
+      match,
+      "shootout_kick",
+      "deleted",
+      existing._id,
+      mockShootoutKickAuditValue(existing),
+      null,
+      reason,
+      actor,
+    );
+    match.updatedAt = now();
+    commitSeasonDb(db);
+    return ok("Penalty kick deleted", populatedSeasonMatch(db, match));
   },
 
   async updateSeasonMatchStatus(
