@@ -46,6 +46,15 @@ export function getTossDecisionEligibility(
     return unavailable("Stop the match clock completely before recording a Toss decision.");
   }
 
+  const shootoutHasStarted = Boolean(match.penaltyShootout)
+    || match.phase === "penalty_shootout"
+    || match.phase === "penalty_shootout_completed";
+  if (shootoutHasStarted && score.homeScore !== score.awayScore) {
+    return unavailable(
+      "The on-field score or two-leg aggregate must remain tied before using Toss after a Penalty Shootout.",
+    );
+  }
+
   // A committee may choose Toss as the formal resolution of an interrupted
   // knockout fixture. This is an explicit override of the normal phase/score
   // checks, but it still requires a pending resolution and a stopped clock.

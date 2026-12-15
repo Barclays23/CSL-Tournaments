@@ -460,13 +460,22 @@ export class SeasonMatchService implements ISeasonMatchService {
       throw new AppError("Extra Time and Penalty Shootout are available only after the second leg of a two-legged knockout tie.", 409, "FIRST_LEG_DECIDING_STAGE_NOT_ALLOWED");
     }
     const phaseTieLegs = match.tieRef ? await this._seasonMatchRepo.findByTieRef(String(match.seasonRef), String(match.tieRef)) : [];
-    const phaseTieAggregate = match.tieRef ? calculateKnockoutTieAggregate(phaseTieLegs.map(leg => String(leg._id) === String(match._id) ? { ...leg, status: "completed" } : leg)) : null;
-    if (match.tieRef && match.legNumber === 2 && !phaseTieAggregate?.isComplete && ["start_extra_time", "start_penalty_shootout"].includes(action)) {
-      throw new AppError("The first leg must be completed before the second leg can enter a deciding stage.", 409, "KNOCKOUT_TIE_LEG_INCOMPLETE");
+    const phaseTieAggregate = match.tieRef ? calculateKnockoutTieAggregate(phaseTieLegs.map(leg => String(leg._id) === String(match._id) ? { ...leg, status: "completed", goals: match.goals } : leg)) : null;
+    const isShootoutPhaseAction = action === "start_penalty_shootout" || action === "complete_penalty_shootout";
+    if (match.tieRef && match.legNumber === 2 && !phaseTieAggregate?.isComplete
+      && ["start_extra_time", "start_penalty_shootout", "complete_penalty_shootout"].includes(action)) {
+      throw new AppError("The first leg must be completed before the second leg can enter or finish a deciding stage.", 409, "KNOCKOUT_TIE_LEG_INCOMPLETE");
     }
     const phaseScore = phaseTieAggregate && match.legNumber === 2
       ? { homeScore: phaseTieAggregate.homeScore, awayScore: phaseTieAggregate.awayScore }
       : score;
+    if (isShootoutPhaseAction) {
+      this.assertShootoutOnFieldScoreIsTied(
+        phaseScore,
+        Boolean(match.tieRef && match.legNumber === 2),
+        action === "start_penalty_shootout" ? "start" : "finish",
+      );
+    }
     assertPhaseTransitionAllowed(match, action, phaseScore.homeScore, phaseScore.awayScore);
 
     const now = new Date();
@@ -578,6 +587,18 @@ export class SeasonMatchService implements ISeasonMatchService {
     let tieAggregate = match.tieRef ? calculateKnockoutTieAggregate(tieLegs.map(leg => String(leg._id) === String(match._id) ? { ...leg, status: "completed" } : leg)) : null;
     if (match.tieRef && match.legNumber === 2 && !tieAggregate?.isComplete) throw new AppError("The first leg must be completed before the second leg can enter its deciding stages.", 409, "KNOCKOUT_TIE_LEG_INCOMPLETE");
     const decidingScore = tieAggregate && match.legNumber === 2 ? { homeScore: tieAggregate.homeScore, awayScore: tieAggregate.awayScore } : score;
+    const shootoutHasStarted = Boolean(match.penaltyShootout)
+      || match.phase === "penalty_shootout"
+      || match.phase === "penalty_shootout_completed";
+    const shootoutDecisionConfigured = match.stage !== "group"
+      && match.tieBreakingRules.penaltyShootout.isAllowed;
+    if (shootoutHasStarted || shootoutDecisionConfigured) {
+      this.assertShootoutOnFieldScoreIsTied(
+        decidingScore,
+        Boolean(match.tieRef && match.legNumber === 2),
+        "complete the Match while Penalty Shootout is enabled or recorded",
+      );
+    }
     if (match.stage === "group") {
       if (match.tieBreakingRules.extraTime.isAllowed || match.tieBreakingRules.penaltyShootout.isAllowed || match.phase !== "regular_full_time") {
         throw new AppError("A group-stage Match must finish after Regular Full Time without Extra Time or Penalty Shootout.", 409, "GROUP_TIE_BREAKING_RULES");
@@ -722,7 +743,20 @@ export class SeasonMatchService implements ISeasonMatchService {
     }
     if (match.tossDecision) throw new AppError("This Match already has a Toss decision.", 409, "MATCH_ALREADY_DECIDED_BY_TOSS");
     if (match.winnerSeasonTeamRef) throw new AppError("This Match already has a valid winner.", 409, "MATCH_WINNER_ALREADY_EXISTS");
-    const tossEligibility = getTossDecisionEligibility(match, tieAggregate && match.legNumber === 2 ? { homeScore: tieAggregate.homeScore, awayScore: tieAggregate.awayScore } : this.score(match));
+    const tossScore = tieAggregate && match.legNumber === 2
+      ? { homeScore: tieAggregate.homeScore, awayScore: tieAggregate.awayScore }
+      : this.score(match);
+    const shootoutHasStarted = Boolean(match.penaltyShootout)
+      || match.phase === "penalty_shootout"
+      || match.phase === "penalty_shootout_completed";
+    if (shootoutHasStarted) {
+      this.assertShootoutOnFieldScoreIsTied(
+        tossScore,
+        Boolean(match.tieRef && match.legNumber === 2),
+        "use Toss after a Penalty Shootout has started",
+      );
+    }
+    const tossEligibility = getTossDecisionEligibility(match, tossScore);
     if (!tossEligibility.eligible) throw new AppError(tossEligibility.reason ?? "Toss is not available for this Match.", 409, "MATCH_TOSS_NOT_ELIGIBLE");
     const homeId = String(match.homeSeasonTeamRef), awayId = String(match.awaySeasonTeamRef);
     if (input.winnerSeasonTeamRef !== homeId && input.winnerSeasonTeamRef !== awayId) throw new AppError("Select one of the two participating teams as the Toss winner.", 422, "INVALID_TOSS_WINNER");
@@ -1299,6 +1333,7 @@ export class SeasonMatchService implements ISeasonMatchService {
     if (reason.length < 3 || reason.length > 200) {
       throw new AppError("Enter a reopening reason between 3 and 200 characters.", 422, "SHOOTOUT_REOPEN_REASON_REQUIRED", { reason: "A reopening reason is required" });
     }
+    await this.assertShootoutOnFieldScoreRemainsTied(match, "reopen the Penalty Shootout");
     const actorRef = this.requireActor(actor);
     const currentKicks = this.orderedShootoutKicks(match);
     const pendingShootout = this.createPendingShootout(match, currentKicks);
@@ -1335,6 +1370,7 @@ export class SeasonMatchService implements ISeasonMatchService {
     const match = await this.getExisting(id);
     await this.requireWritableSeason(match);
     this.assertShootoutKickManagementAllowed(match);
+    await this.assertShootoutOnFieldScoreRemainsTied(match, "record or correct Penalty Shootout kicks");
     const actorRef = this.requireEventActor(actor);
     const currentKicks = this.orderedShootoutKicks(match);
     const sequence = currentKicks.length ? currentKicks[currentKicks.length - 1]!.sequence + 1 : 1;
@@ -1355,6 +1391,7 @@ export class SeasonMatchService implements ISeasonMatchService {
     const match = await this.getExisting(id);
     await this.requireWritableSeason(match);
     this.assertShootoutKickManagementAllowed(match);
+    await this.assertShootoutOnFieldScoreRemainsTied(match, "record or correct Penalty Shootout kicks");
     this.id(kickId, "shootout kick");
     const currentKicks = this.orderedShootoutKicks(match);
     const previousIndex = currentKicks.findIndex((item) => String(item._id) === kickId);
@@ -1406,6 +1443,7 @@ export class SeasonMatchService implements ISeasonMatchService {
     const match = await this.getExisting(id);
     await this.requireWritableSeason(match);
     this.assertShootoutKickManagementAllowed(match);
+    await this.assertShootoutOnFieldScoreRemainsTied(match, "record or correct Penalty Shootout kicks");
     this.id(kickId, "shootout kick");
     const currentKicks = this.orderedShootoutKicks(match);
     const previous = currentKicks.find((item) => String(item._id) === kickId);
@@ -1590,6 +1628,56 @@ export class SeasonMatchService implements ISeasonMatchService {
       playerRef: new Types.ObjectId(input.playerRef),
       result: input.result, createdAt: now, updatedAt: now,
     };
+  }
+
+  private async getShootoutOnFieldScore(match: SeasonMatchEntity): Promise<{ homeScore: number; awayScore: number }> {
+    const score = this.score(match);
+    if (!match.tieRef) return score;
+    if (match.legNumber !== 2) {
+      throw new AppError(
+        "Penalty Shootout is available only in the deciding second leg of a two-legged knockout tie.",
+        409,
+        "FIRST_LEG_DECIDING_STAGE_NOT_ALLOWED",
+      );
+    }
+    const legs = await this._seasonMatchRepo.findByTieRef(String(match.seasonRef), String(match.tieRef));
+    const aggregate = calculateKnockoutTieAggregate(legs.map((leg) =>
+      String(leg._id) === String(match._id)
+        ? { ...leg, status: "completed", goals: match.goals }
+        : leg,
+    ));
+    if (!aggregate?.isComplete) {
+      throw new AppError(
+        "Both legs of the knockout tie must be completed before the Penalty Shootout score can be validated.",
+        409,
+        "KNOCKOUT_TIE_LEG_INCOMPLETE",
+      );
+    }
+    return { homeScore: aggregate.homeScore, awayScore: aggregate.awayScore };
+  }
+
+  private assertShootoutOnFieldScoreIsTied(
+    score: { homeScore: number; awayScore: number },
+    isAggregate: boolean,
+    action: string,
+  ): void {
+    if (score.homeScore === score.awayScore) return;
+    const scoreLabel = isAggregate ? "aggregate score" : "on-field score";
+    throw new AppError(
+      `Cannot ${action}: the ${scoreLabel} is ${score.homeScore}-${score.awayScore}, not level. Correct the on-field goal events until the score is tied, then try again.`,
+      409,
+      "SHOOTOUT_ON_FIELD_SCORE_NOT_TIED",
+      { score: `Current ${scoreLabel}: ${score.homeScore}-${score.awayScore}.` },
+    );
+  }
+
+  private async assertShootoutOnFieldScoreRemainsTied(match: SeasonMatchEntity, action: string): Promise<void> {
+    const score = await this.getShootoutOnFieldScore(match);
+    this.assertShootoutOnFieldScoreIsTied(
+      score,
+      Boolean(match.tieRef && match.legNumber === 2),
+      action,
+    );
   }
 
   private score(match: { homeSeasonTeamRef: unknown; awaySeasonTeamRef: unknown; goals: Array<{ scoringSeasonTeamRef: unknown }>; resolution?: SeasonMatchFields["resolution"] }): { homeScore: number; awayScore: number } {

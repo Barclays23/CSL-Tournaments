@@ -203,7 +203,7 @@ test("out-of-order transitions, untied tie-breaking stages and disabled rules ar
   );
 });
 
-test("shootout completion is only allowed from an active shootout with a shootout record", () => {
+test("shootout completion is only allowed from an active shootout with a tied on-field score and a shootout record", () => {
   errorCode(
     () =>
       assertPhaseTransitionAllowed(
@@ -223,5 +223,20 @@ test("shootout completion is only allowed from an active shootout with a shootou
         1,
       ),
     "SHOOTOUT_REQUIRED",
+  );
+  errorCode(
+    () =>
+      assertPhaseTransitionAllowed(
+        state("penalty_shootout", rules(false, true), "final", {
+          status: "pending",
+          homeTeamScore: 1,
+          awayTeamScore: 0,
+          kicks: [],
+        }),
+        "complete_penalty_shootout",
+        2,
+        1,
+      ),
+    "SHOOTOUT_ON_FIELD_SCORE_NOT_TIED",
   );
 });

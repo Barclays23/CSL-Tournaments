@@ -44,6 +44,7 @@ interface MatchOperationsPanelProps {
   canReopenShootout: boolean;
   onReopenShootout: () => void;
   savingShootout: boolean;
+  shootoutOnFieldScoreIsLevel: boolean;
   onMatchUpdated: (match: SeasonMatch) => void;
   onCorrectCompletedResult: () => void;
 }
@@ -56,6 +57,7 @@ export function MatchOperationsPanel({
   canReopenShootout,
   onReopenShootout,
   savingShootout,
+  shootoutOnFieldScoreIsLevel,
   onMatchUpdated,
   onCorrectCompletedResult,
 }: MatchOperationsPanelProps) {
@@ -194,6 +196,7 @@ export function MatchOperationsPanel({
             canReopenShootout={canReopenShootout}
             onReopenShootout={onReopenShootout}
             savingShootout={savingShootout}
+            shootoutOnFieldScoreIsLevel={shootoutOnFieldScoreIsLevel}
             onMatchUpdated={onMatchUpdated}
           />
         ) : null}
