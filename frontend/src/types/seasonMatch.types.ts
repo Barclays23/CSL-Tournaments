@@ -186,6 +186,18 @@ export interface SeasonMatchCorrectionCardWrite {
   minute?: number | null;
   addedMinutes?: number;
 }
+export interface SeasonMatchCorrectionShootoutWrite {
+  status: "pending" | "completed";
+  homeTeamScore?: number;
+  awayTeamScore?: number;
+  kicks: Array<{
+    _id?: string;
+    sequence?: number;
+    seasonTeamRef: string;
+    playerRef: string;
+    result: "scored" | "missed" | "saved";
+  }>;
+}
 export interface SeasonMatchCorrectionWrite {
   reason: string;
   goals: Array<{
@@ -197,7 +209,7 @@ export interface SeasonMatchCorrectionWrite {
     addedMinutes?: number;
   }>;
   cards?: SeasonMatchCorrectionCardWrite[];
-  penaltyShootout: SeasonMatch["penaltyShootout"];
+  penaltyShootout: SeasonMatchCorrectionShootoutWrite | null;
 }
 
 export type MatchAuditAction =
