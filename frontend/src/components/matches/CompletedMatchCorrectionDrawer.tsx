@@ -8,6 +8,7 @@ type Team = { id: string; name: string };
 type Player = { id: string; name: string; seasonTeamId: string };
 type EditableGoal = { scoringSeasonTeamRef: string; scorerPlayerRef: string | null; goalType: "normal" | "own_goal"; period: MatchTimedPeriod | null; minute: number | null; addedMinutes: number };
 type EditableCard = { _id?: string; seasonTeamRef: string; playerRef: string; cardType: "yellow_card" | "red_card" | "second_yellow"; period: MatchTimedPeriod | null; minute: number | null; addedMinutes: number };
+type EditableShootoutKick = NonNullable<SeasonMatchCorrectionWrite["penaltyShootout"]>["kicks"][number];
 
 function refId(value: string | { _id: string } | null | undefined): string {
   return typeof value === "string" ? value : value?._id ?? "";
@@ -78,7 +79,7 @@ export function CompletedMatchCorrectionDrawer({
     setNewKickPlayerId("");
     setNewKickResult("scored");
   };
-  const updateShootoutKick = (index: number, patch: Partial<SeasonMatchCorrectionWrite["penaltyShootout"] extends { kicks: Array<infer Kick> } ? Kick : never>) => {
+  const updateShootoutKick = (index: number, patch: Partial<EditableShootoutKick>) => {
     if (!shootout) return;
     setShootout({
       ...shootout,
