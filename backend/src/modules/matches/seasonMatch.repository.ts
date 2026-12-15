@@ -18,6 +18,20 @@ import { AppError } from "../../shared/errors/appError.js";
 import { getKnockoutStageTeamAssignmentConflict, getLiveMatchConflictingTeamIds, getPairFixtureError } from "./seasonMatch.fixtureRules.js";
 import { hasRecordedMatchIncidents } from "./seasonMatch.deletion.js";
 
+async function getConfiguredKnockoutStageSequence(seasonRef: Types.ObjectId, session: ClientSession): Promise<SeasonMatchEntity["stage"][]> {
+  const season = await SeasonModel.findById(seasonRef)
+    .select("knockoutStages thirdPlaceMatchEnabled")
+    .session(session)
+    .lean<{ knockoutStages?: SeasonMatchEntity["stage"][]; thirdPlaceMatchEnabled?: boolean } | null>()
+    .exec();
+  if (!season) throw new AppError("Season not found.", 404, "SEASON_NOT_FOUND");
+  const stages = [...(season.knockoutStages ?? ["round_of_16", "quarter_final", "semi_final", "final"])];
+  if (season.thirdPlaceMatchEnabled && stages.includes("semi_final") && !stages.includes("third_place")) {
+    stages.splice(stages.indexOf("semi_final") + 1, 0, "third_place");
+  }
+  return stages;
+}
+
 const population = [
   { path: "homeSeasonTeamRef", select: "displayName logoSnapshot teamRef", populate: { path: "teamRef", select: "name shortName logo" } },
   { path: "awaySeasonTeamRef", select: "displayName logoSnapshot teamRef", populate: { path: "teamRef", select: "name shortName logo" } },
@@ -496,6 +510,45 @@ export class SeasonMatchRepository {
       if (set.status === "live") {
         const next = { ...current, ...set };
         await this.assertNoOtherLiveMatch(next, id, session);
+      }
+
+      // A reopened shootout must not be completed against a knockout bracket
+      // that has since started using either participant. Re-check in the same
+      // transaction as the result and elimination writes.
+      if (set.status === "completed" && current.status === "live" && current.phase === "penalty_shootout") {
+        const participantIds = [current.homeSeasonTeamRef, current.awaySeasonTeamRef];
+        const stageSequence = await getConfiguredKnockoutStageSequence(existing.seasonRef, session);
+        const stageIndex = stageSequence.indexOf(current.stage);
+        const downstreamStages = stageIndex >= 0 ? stageSequence.slice(stageIndex + 1) : [];
+        if (downstreamStages.length) {
+          const dependent = await SeasonMatchModel.findOne({
+            seasonRef: existing.seasonRef,
+            _id: { $ne: current._id },
+            stage: { $in: downstreamStages },
+            $or: [
+              { homeSeasonTeamRef: { $in: participantIds } },
+              { awaySeasonTeamRef: { $in: participantIds } },
+            ],
+          }).select("_id matchNumber stage").session(session)
+            .lean<{ _id: Types.ObjectId; matchNumber: number; stage: string } | null>().exec();
+          if (dependent) {
+            throw new AppError("This shootout cannot be completed because a later configured knockout fixture already references one of its teams. Resolve the dependent fixture first.", 409, "SHOOTOUT_COMPLETION_AFFECTS_DOWNSTREAM_FIXTURES");
+          }
+        }
+        const teams = await SeasonTeamModel.find({ _id: { $in: participantIds }, seasonRef: existing.seasonRef })
+          .select("_id status").session(session)
+          .lean<Array<{ _id: Types.ObjectId; status: string }>>().exec();
+        if (teams.length !== 2 || teams.some((team) => team.status !== "registered" && team.status !== "active")) {
+          throw new AppError("Both teams must remain eligible participants before the reopened shootout can be completed.", 409, "SHOOTOUT_COMPLETION_PARTICIPATION_CONFLICT");
+        }
+        if (current.stage === "final") {
+          const awards = await SeasonAwardModel.countDocuments({
+            seasonRef: existing.seasonRef,
+            awardType: { $in: ["champions", "runner_up"] },
+            "recipients.seasonTeamRef": { $in: participantIds },
+          }).session(session).exec();
+          if (awards > 0) throw new AppError("The Final cannot be re-completed while Champion or Runner-up awards are assigned to either finalist. Reassign those awards first.", 409, "SHOOTOUT_COMPLETION_AWARD_CONFLICT");
+        }
       }
 
       const push: { auditHistory: MatchAuditHistoryEntry; statusHistory?: SeasonMatchStatusHistoryEntry } = { auditHistory: auditEntry };
@@ -1375,41 +1428,58 @@ export class SeasonMatchRepository {
         throw new AppError("This completed shootout changed before it could be reopened. Refresh and try again.", 409, "SHOOTOUT_REOPEN_CONFLICT");
       }
       await this.assertNoOtherLiveMatch(current, id, session);
-      if (restoreSeasonTeamId && eliminationReason) {
-        const stageOrder: Record<string, number> = { round_of_16: 1, quarter_final: 2, semi_final: 3, third_place: 4, final: 5 };
-        const currentStageOrder = stageOrder[current.stage] ?? 0;
-        const downstreamStages = Object.entries(stageOrder).filter(([, order]) => order > currentStageOrder).map(([stage]) => stage);
-        if (downstreamStages.length) {
-          const seasonFixtures = await SeasonMatchModel.find({
-            seasonRef: existing.seasonRef,
-            _id: { $ne: new Types.ObjectId(id) },
-          }).session(session).select("stage homeSeasonTeamRef awaySeasonTeamRef")
-            .lean<Array<{ stage: string; homeSeasonTeamRef: Types.ObjectId; awaySeasonTeamRef: Types.ObjectId }>>().exec();
-          const hasDependentFixture = seasonFixtures.some((fixture) =>
-            downstreamStages.includes(fixture.stage)
-            && (String(fixture.homeSeasonTeamRef) === restoreSeasonTeamId || String(fixture.awaySeasonTeamRef) === restoreSeasonTeamId),
-          );
-          if (hasDependentFixture) throw new AppError("A later knockout fixture already references the team affected by this shootout. Remove or safely resolve the dependent fixture before reopening.", 409, "SHOOTOUT_REOPEN_PROGRESSION_CONFLICT");
+      const participantIds = [current.homeSeasonTeamRef, current.awaySeasonTeamRef];
+      const stageSequence = await getConfiguredKnockoutStageSequence(existing.seasonRef, session);
+      const currentStageIndex = stageSequence.indexOf(current.stage);
+      const downstreamStages = currentStageIndex >= 0 ? stageSequence.slice(currentStageIndex + 1) : [];
+      if (downstreamStages.length) {
+        const dependent = await SeasonMatchModel.findOne({
+          seasonRef: existing.seasonRef,
+          _id: { $ne: current._id },
+          stage: { $in: downstreamStages },
+          $or: [
+            { homeSeasonTeamRef: { $in: participantIds } },
+            { awaySeasonTeamRef: { $in: participantIds } },
+          ],
+        }).select("_id matchNumber stage").session(session)
+          .lean<{ _id: Types.ObjectId; matchNumber: number; stage: string } | null>().exec();
+        if (dependent) {
+          throw new AppError("A later configured knockout fixture already references one of this match's teams. Resolve the dependent fixture before reopening the shootout.", 409, "SHOOTOUT_REOPEN_PROGRESSION_CONFLICT");
         }
-        const teamId = new Types.ObjectId(restoreSeasonTeamId);
-        const team = await SeasonTeamModel.findOne({ _id: teamId, seasonRef: existing.seasonRef }).session(session)
-          .select("status participationHistory").lean<{ status: string; participationHistory?: Array<{ fromStatus: string; toStatus: string; reason: string }> } | null>().exec();
-        if (!team) throw new AppError("The knockout loser no longer belongs to this Season. The completed shootout cannot be safely reopened.", 409, "SHOOTOUT_REOPEN_PROGRESSION_CONFLICT");
-        const last = team.participationHistory?.at(-1);
-        if (team.status === "eliminated" && last?.toStatus === "eliminated" && last.reason === eliminationReason
-          && (last.fromStatus === "registered" || last.fromStatus === "active")) {
-          const changed = await SeasonTeamModel.updateOne(
-            { _id: teamId, seasonRef: existing.seasonRef, status: "eliminated" },
-            { $set: { status: last.fromStatus }, $push: { participationHistory: {
-              fromStatus: "eliminated", toStatus: last.fromStatus,
-              reason: "Penalty Shootout reopened: " + (auditEntry.reason ?? "correction"),
-              changedAt: auditEntry.timestamp,
-            } } },
-            { session, runValidators: true },
-          ).exec();
-          if (changed.matchedCount !== 1) throw new AppError("The eliminated SeasonTeam changed during shootout reopening. Refresh and retry.", 409, "SEASON_TEAM_STATUS_CONFLICT");
+      }
+      const teams = await SeasonTeamModel.find({ _id: { $in: participantIds }, seasonRef: existing.seasonRef })
+        .select("_id status participationHistory").session(session)
+        .lean<Array<{ _id: Types.ObjectId; status: string; participationHistory?: Array<{ fromStatus: string; toStatus: string; reason: string }> }>>().exec();
+      if (teams.length !== 2) throw new AppError("Both participating SeasonTeams must still belong to this Season.", 409, "SHOOTOUT_REOPEN_PROGRESSION_CONFLICT");
+      if (current.stage === "final") {
+        const awards = await SeasonAwardModel.countDocuments({
+          seasonRef: existing.seasonRef,
+          awardType: { $in: ["champions", "runner_up"] },
+          "recipients.seasonTeamRef": { $in: participantIds },
+        }).session(session).exec();
+        if (awards > 0) throw new AppError("The completed Final cannot be reopened while Champion or Runner-up awards are assigned to either finalist. Reassign those awards first.", 409, "SHOOTOUT_REOPEN_AWARD_CONFLICT");
+      }
+      for (const team of teams) {
+        const teamId = String(team._id);
+        if (teamId === restoreSeasonTeamId && eliminationReason) {
+          const last = team.participationHistory?.at(-1);
+          if (team.status === "eliminated" && last?.toStatus === "eliminated" && last.reason === eliminationReason
+            && (last.fromStatus === "registered" || last.fromStatus === "active")) {
+            const changed = await SeasonTeamModel.updateOne(
+              { _id: team._id, seasonRef: existing.seasonRef, status: "eliminated" },
+              { $set: { status: last.fromStatus }, $push: { participationHistory: {
+                fromStatus: "eliminated", toStatus: last.fromStatus,
+                reason: "Penalty Shootout reopened: " + (auditEntry.reason ?? "correction"),
+                changedAt: auditEntry.timestamp,
+              } } },
+              { session, runValidators: true },
+            ).exec();
+            if (changed.matchedCount !== 1) throw new AppError("The eliminated SeasonTeam changed during shootout reopening. Refresh and retry.", 409, "SEASON_TEAM_STATUS_CONFLICT");
+          } else if (team.status !== "registered" && team.status !== "active") {
+            throw new AppError("The previously eliminated team has since changed participation state. The shootout cannot be safely reopened.", 409, "SHOOTOUT_REOPEN_PROGRESSION_CONFLICT");
+          }
         } else if (team.status !== "registered" && team.status !== "active") {
-          throw new AppError("The knockout loser has since changed participation state. The completed shootout cannot be safely reopened without changing that later decision.", 409, "SHOOTOUT_REOPEN_PROGRESSION_CONFLICT");
+          throw new AppError("The other participating team has since changed participation state. The shootout cannot be safely reopened.", 409, "SHOOTOUT_REOPEN_PROGRESSION_CONFLICT");
         }
       }
       const saved = await SeasonMatchModel.findOneAndUpdate(
