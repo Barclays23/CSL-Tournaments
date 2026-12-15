@@ -1345,15 +1345,18 @@ export class SeasonMatchService implements ISeasonMatchService {
       );
     }
     const isReordered = targetPosition !== previousIndex + 1;
-    const kick = await this.buildShootoutKick(match, isReordered ? targetPosition : previous.sequence, {
-      seasonTeamRef: input.seasonTeamRef ?? String(previous.seasonTeamRef),
+    const selectedTeamId = input.seasonTeamRef ?? String(previous.seasonTeamRef);
+    const isTeamChanged = selectedTeamId !== String(previous.seasonTeamRef);
+    const requiresNormalization = isReordered || isTeamChanged;
+    const kick = await this.buildShootoutKick(match, requiresNormalization ? targetPosition : previous.sequence, {
+      seasonTeamRef: selectedTeamId,
       playerRef: input.playerRef ?? String(previous.playerRef),
       result: input.result ?? previous.result,
     });
     kick._id = previous._id;
     kick.createdAt = previous.createdAt ?? match.createdAt;
     const remainingKicks = currentKicks.filter((item) => String(item._id) !== kickId);
-    const nextKicks = isReordered
+    const nextKicks = requiresNormalization
       ? this.reorderShootoutKicks(match, [...remainingKicks, kick], kickId, targetPosition)
       : [...remainingKicks.slice(0, previousIndex), kick, ...remainingKicks.slice(previousIndex)];
     this.assertAlternatingShootoutKickTeams(nextKicks);
@@ -1384,11 +1387,19 @@ export class SeasonMatchService implements ISeasonMatchService {
     if (!previous) throw new AppError("Penalty kick not found in this Match.", 404, "SHOOTOUT_KICK_NOT_FOUND");
     const actorRef = this.requireEventActor(actor);
     const remainingKicks = currentKicks.filter((item) => String(item._id) !== kickId);
-    this.assertAlternatingShootoutKickTeams(remainingKicks);
-    const shootout = this.createPendingShootout(match, remainingKicks);
+    const nextKicks = this.normalizeShootoutKicksAfterDeletion(match, remainingKicks);
+    const shootout = this.createPendingShootout(match, nextKicks);
     assertPenaltyShootoutScore(match, shootout);
-    const auditEntry = this.createShootoutKickAuditEntry(previous, "deleted", actorRef, previous, this.auditReason(reason, true));
-    const saved = await this._seasonMatchRepo.savePendingShootoutKickMutation(id, match.updatedAt, shootout, [auditEntry], kickId);
+    const auditReason = this.auditReason(reason, true);
+    const sequenceAuditEntries = nextKicks.flatMap((item) => {
+      const original = currentKicks.find((current) => String(current._id) === String(item._id));
+      if (!original || original.sequence === item.sequence) return [];
+      return [this.createShootoutKickAuditEntry(item, "updated", actorRef, original, auditReason)];
+    });
+    const deleteAuditEntry = this.createShootoutKickAuditEntry(previous, "deleted", actorRef, previous, auditReason);
+    const saved = await this._seasonMatchRepo.savePendingShootoutKickMutation(
+      id, match.updatedAt, shootout, [...sequenceAuditEntries, deleteAuditEntry], kickId,
+    );
     if (!saved) throw new AppError("The Match or Penalty Kick changed while the deletion was being saved. Refresh and try again.", 409, "MATCH_EVENT_CONFLICT");
     const populated = await this._seasonMatchRepo.findPopulatedById(id);
     if (!populated) throw new AppError("Updated match could not be retrieved", 500, "MATCH_UPDATE_FAILED");
@@ -1473,6 +1484,51 @@ export class SeasonMatchService implements ISeasonMatchService {
         throw new AppError("The recorded Penalty Shootout team order cannot be normalized.", 422, "SHOOTOUT_TEAM_SEQUENCE_INVALID");
       }
       return currentKick.sequence === sequence ? currentKick : { ...currentKick, sequence, updatedAt };
+    });
+  }
+
+  private normalizeShootoutKicksAfterDeletion(
+    match: SeasonMatchEntity,
+    kicks: SeasonShootoutKick[],
+  ): SeasonShootoutKick[] {
+    const ordered = [...kicks].sort((a, b) => a.sequence - b.sequence);
+    const homeTeamId = String(match.homeSeasonTeamRef);
+    const awayTeamId = String(match.awaySeasonTeamRef);
+    const homeKicks = ordered.filter((item) => String(item.seasonTeamRef) === homeTeamId);
+    const awayKicks = ordered.filter((item) => String(item.seasonTeamRef) === awayTeamId);
+
+    if (homeKicks.length + awayKicks.length !== ordered.length || Math.abs(homeKicks.length - awayKicks.length) > 1) {
+      throw new AppError(
+        "Deleting this kick would leave " + homeKicks.length + " home-team kicks and " + awayKicks.length +
+          " away-team kicks. To keep the remaining sequence alternating, the two counts must be equal or differ by one. " +
+          "Correct the team/number of a kick first, or delete a kick from the team with the extra recorded attempt.",
+        422,
+        "SHOOTOUT_TEAM_SEQUENCE_INVALID",
+      );
+    }
+    if (!ordered.length) return [];
+
+    const firstTeamId = homeKicks.length > awayKicks.length
+      ? homeTeamId
+      : awayKicks.length > homeKicks.length
+        ? awayTeamId
+        : String(ordered[0]!.seasonTeamRef);
+    const firstTeamKicks = firstTeamId === homeTeamId ? homeKicks : awayKicks;
+    const secondTeamKicks = firstTeamId === homeTeamId ? awayKicks : homeKicks;
+    const updatedAt = new Date();
+
+    return Array.from({ length: ordered.length }, (_, index) => {
+      const sequence = index + 1;
+      const teamKicks = index % 2 === 0 ? firstTeamKicks : secondTeamKicks;
+      const kick = teamKicks[Math.floor(index / 2)];
+      if (!kick) {
+        throw new AppError(
+          "The remaining Penalty Shootout kicks cannot be arranged into a valid alternating order.",
+          422,
+          "SHOOTOUT_TEAM_SEQUENCE_INVALID",
+        );
+      }
+      return kick.sequence === sequence ? kick : { ...kick, sequence, updatedAt };
     });
   }
 

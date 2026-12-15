@@ -4,6 +4,7 @@ import {
   getNextShootoutTeamId,
   getPenaltyShootoutDisplayScore,
   getShootoutKickOrderError,
+  getShootoutKickDeleteError,
   groupPenaltyShootoutKicks,
 } from "./penaltyShootout.js";
 import type { SeasonMatch } from "@/types/seasonMatch.types";
@@ -128,6 +129,24 @@ test("moving an away kick to position two assigns away kicks to even positions",
   }), null);
 });
 
+test("changing the selected team while keeping the overall kick number normalizes to that team's parity", () => {
+  const kicks = [
+    { id: "k1", sequence: 1, seasonTeamId: "home" },
+    { id: "k2", sequence: 2, seasonTeamId: "away" },
+    { id: "k3", sequence: 3, seasonTeamId: "home" },
+    { id: "k4", sequence: 4, seasonTeamId: "away" },
+    { id: "k5", sequence: 5, seasonTeamId: "home" },
+  ];
+  assert.equal(getShootoutKickOrderError({
+    kicks,
+    homeTeamId: "home",
+    awayTeamId: "away",
+    teamId: "away",
+    editingKickId: "k5",
+    sequence: 5,
+  }), null);
+});
+
 test("reordering reports when the team counts cannot fill the target parity", () => {
   const kicks = [
     { id: "k1", sequence: 1, seasonTeamId: "home" },
@@ -142,6 +161,29 @@ test("reordering reports when the team counts cannot fill the target parity", ()
     editingKickId: "k2",
     sequence: 1,
   }) ?? "", /recorded kick counts/);
+});
+
+test("deleting a middle kick is allowed when the remaining counts can alternate", () => {
+  const kicks = [
+    { id: "k1", sequence: 1, seasonTeamId: "home" },
+    { id: "k2", sequence: 2, seasonTeamId: "away" },
+    { id: "k3", sequence: 3, seasonTeamId: "home" },
+    { id: "k4", sequence: 4, seasonTeamId: "away" },
+  ];
+  assert.equal(getShootoutKickDeleteError({
+    kicks, kickId: "k2", homeTeamId: "home", awayTeamId: "away",
+  }), null);
+});
+
+test("deleting a kick reports why an alternating remainder is impossible", () => {
+  const kicks = [
+    { id: "k1", sequence: 1, seasonTeamId: "home" },
+    { id: "k2", sequence: 2, seasonTeamId: "away" },
+    { id: "k3", sequence: 3, seasonTeamId: "home" },
+  ];
+  assert.match(getShootoutKickDeleteError({
+    kicks, kickId: "k2", homeTeamId: "home", awayTeamId: "away",
+  }) ?? "", /home team would have 2 kicks and the away team would have 0 kicks/);
 });
 
 test("kick creation is checked against the last recorded team", () => {

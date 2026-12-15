@@ -45,7 +45,11 @@ import type {
   SeasonShootoutKickUpdateWrite,
 } from "@/types/seasonMatch.types";
 import { refId } from "@/utils/refs";
-import { getNextShootoutTeamId, getShootoutKickOrderError } from "@/utils/penaltyShootout";
+import {
+  getNextShootoutTeamId,
+  getShootoutKickOrderError,
+  getShootoutKickDeleteError,
+} from "@/utils/penaltyShootout";
 import { canEditSeasonMatch } from "@/utils/seasonMatchPermissions";
 import {
   buildEvents,
@@ -635,9 +639,21 @@ export function SeasonMatchDetailsPage(props: {
 
   const removeShootoutKick = async (kickId: string) => {
     if (!canManageShootout || savingShootout) return;
+    const deleteOrderError = getShootoutKickDeleteError({
+      kicks: shootoutKickOrder,
+      kickId,
+      homeTeamId: home.id,
+      awayTeamId: away.id,
+      homeTeamName: home.name,
+      awayTeamName: away.name,
+    });
+    if (deleteOrderError) {
+      toast.error(deleteOrderError);
+      return;
+    }
     const reason = await confirm.withInput({
       title: "Delete this penalty kick?",
-      description: "Only this kick will be removed. The remaining kick sequence is preserved and both shootout scores are recalculated.",
+      description: "The remaining kicks will be renumbered into an alternating order while preserving each team's internal kick order. Both shootout scores will be recalculated.",
       confirmLabel: "Delete kick",
       danger: true,
       inputLabel: "Reason for deleting this kick",
