@@ -515,7 +515,7 @@ export class SeasonMatchRepository {
       // A reopened shootout must not be completed against a knockout bracket
       // that has since started using either participant. Re-check in the same
       // transaction as the result and elimination writes.
-      if (set.status === "completed" && current.status === "live" && current.phase === "penalty_shootout") {
+      if (set.status === "completed" && current.status === "live" && current.phase === "penalty_shootout_completed") {
         const participantIds = [current.homeSeasonTeamRef, current.awaySeasonTeamRef];
         const stageSequence = await getConfiguredKnockoutStageSequence(existing.seasonRef, session);
         const stageIndex = stageSequence.indexOf(current.stage);
