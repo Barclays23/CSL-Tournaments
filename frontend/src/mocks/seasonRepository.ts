@@ -3030,7 +3030,6 @@ export const seasonPreviewRepository = {
     assertMockShootoutKickManagementAllowed(match);
     const reason = mockAuditReason(input.reason);
     const currentKicks = orderedMockShootoutKicks(match);
-    if (currentKicks.length >= 30) fail(422, "A penalty shootout cannot contain more than 30 recorded kicks.", "SHOOTOUT_KICK_LIMIT_REACHED");
     const sequence = currentKicks.length ? currentKicks[currentKicks.length - 1]!.sequence + 1 : 1;
     const kick = buildMockShootoutKick(db, match, input, sequence);
     const shootout = createMockPendingShootout(match, [...currentKicks, kick]);
