@@ -402,9 +402,25 @@ test("a tied shootout requires equal kick counts, but a decisive score does not"
     "SHOOTOUT_TIED_KICK_COUNTS_MISMATCH",
   );
 
+  // Team A has four successful kicks from four attempts; Team B has
+  // two goals from three attempts and cannot win even with its remaining kicks.
+  const decisiveFourTwo = shootout({
+    homeTeamScore: 4,
+    awayTeamScore: 2,
+    kicks: [
+      ...Array.from({ length: 4 }, (_, index) => ({
+        _id: new Types.ObjectId(), sequence: index * 2 + 1, seasonTeamRef: home,
+        playerRef: player, result: "scored" as const,
+      })),
+      ...Array.from({ length: 3 }, (_, index) => ({
+        _id: new Types.ObjectId(), sequence: index * 2 + 2, seasonTeamRef: away,
+        playerRef: player, result: index < 2 ? "scored" as const : "missed" as const,
+      })),
+    ].sort((left, right) => left.sequence - right.sequence),
+  });
   assert.doesNotThrow(() => assertPenaltyShootoutCanBeCompleted(
     { homeSeasonTeamRef: home, awaySeasonTeamRef: away } as never,
-    shootout({ homeTeamScore: 4, awayTeamScore: 3 }),
+    decisiveFourTwo,
   ));
 });
 
