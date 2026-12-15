@@ -39,19 +39,34 @@ export function getPenaltyShootoutKickProgress(
   kickingTeamIds: readonly string[],
   homeTeamId: string,
   awayTeamId: string,
+  shootoutScore?: { homeTeamScore: number; awayTeamScore: number } | null,
 ): {
   homeKickCount: number;
   awayKickCount: number;
   canComplete: boolean;
+  reason: string | null;
 } {
   const homeKickCount = kickingTeamIds.filter((teamId) => teamId === homeTeamId).length;
   const awayKickCount = kickingTeamIds.filter((teamId) => teamId === awayTeamId).length;
+  const hasMinimumKicks =
+    homeKickCount >= MINIMUM_PENALTY_SHOOTOUT_KICKS_PER_TEAM &&
+    awayKickCount >= MINIMUM_PENALTY_SHOOTOUT_KICKS_PER_TEAM;
+  const tiedScoreHasUnequalAttempts = Boolean(
+    shootoutScore &&
+    shootoutScore.homeTeamScore === shootoutScore.awayTeamScore &&
+    homeKickCount !== awayKickCount,
+  );
+  const reason = !hasMinimumKicks
+    ? "Finish Penalty Shootout is disabled until each team has taken at least 3 kicks."
+    : tiedScoreHasUnequalAttempts
+      ? `A tied Penalty Shootout can be finished only when both teams have taken the same number of kicks. Home: ${homeKickCount}, Away: ${awayKickCount}.`
+      : null;
+
   return {
     homeKickCount,
     awayKickCount,
-    canComplete:
-      homeKickCount >= MINIMUM_PENALTY_SHOOTOUT_KICKS_PER_TEAM &&
-      awayKickCount >= MINIMUM_PENALTY_SHOOTOUT_KICKS_PER_TEAM,
+    canComplete: reason === null,
+    reason,
   };
 }
 

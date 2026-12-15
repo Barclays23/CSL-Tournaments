@@ -92,6 +92,18 @@ export function getMockMatchResolutionEligibility(
       return homeCount < 3 || awayCount < 3;
     })()) tossReason = "Toss is not available until each team has taken at least 3 kicks in the completed Penalty Shootout.";
     else if (match.tieBreakingRules.penaltyShootout.isAllowed && match.penaltyShootout?.homeTeamScore !== match.penaltyShootout?.awayTeamScore) tossReason = "Toss is available only when the completed Penalty Shootout score is also tied.";
+    else if (match.tieBreakingRules.penaltyShootout.isAllowed && (() => {
+      const kicks = match.penaltyShootout?.kicks ?? [];
+      const homeCount = kicks.filter((kick) => kick.seasonTeamRef === match.homeSeasonTeamRef).length;
+      const awayCount = kicks.filter((kick) => kick.seasonTeamRef === match.awaySeasonTeamRef).length;
+      return match.penaltyShootout?.homeTeamScore === match.penaltyShootout?.awayTeamScore
+        && homeCount !== awayCount;
+    })()) {
+      const kicks = match.penaltyShootout?.kicks ?? [];
+      const homeCount = kicks.filter((kick) => kick.seasonTeamRef === match.homeSeasonTeamRef).length;
+      const awayCount = kicks.filter((kick) => kick.seasonTeamRef === match.awaySeasonTeamRef).length;
+      tossReason = `Toss is not available because a tied Penalty Shootout must have an equal number of kicks for both teams (Home: ${homeCount}, Away: ${awayCount}).`;
+    }
     else if (!match.tieBreakingRules.penaltyShootout.isAllowed && (phase === "penalty_shootout" || phase === "penalty_shootout_completed" || match.penaltyShootout?.status === "completed")) tossReason = "A Penalty Shootout is recorded or in progress even though it is not enabled for this fixture. Correct the deciding rules or shootout record first.";
   }
 

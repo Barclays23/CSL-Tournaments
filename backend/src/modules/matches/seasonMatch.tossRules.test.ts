@@ -217,6 +217,29 @@ test("Toss is eligible after a completed configured Penalty Shootout only when b
   }, tied);
   assert.equal(incomplete.eligible, false);
   assert.match(incomplete.reason ?? "", /at least 3 kicks/);
+
+  const unbalancedTiedKicks = [
+    ...kicks,
+    {
+      _id: new Types.ObjectId(),
+      sequence: 7,
+      seasonTeamRef: homeTeamId,
+      playerRef: homePlayerId,
+      result: "missed" as const,
+    },
+  ];
+  const unbalancedTied = getTossDecisionEligibility({
+    ...match,
+    penaltyShootout: {
+      status: "completed",
+      homeTeamScore: 3,
+      awayTeamScore: 3,
+      kicks: unbalancedTiedKicks,
+    } as never,
+  }, tied);
+  assert.equal(unbalancedTied.eligible, false);
+  assert.match(unbalancedTied.reason ?? "", /equal number of kicks/);
+  assert.match(unbalancedTied.reason ?? "", /Home: 4, Away: 3/);
 });
 
 test("Toss provides a useful reason when a configured shootout is not fully completed", () => {

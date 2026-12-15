@@ -120,6 +120,11 @@ export function getTossDecisionEligibility(
     if (match.penaltyShootout?.homeTeamScore !== match.penaltyShootout?.awayTeamScore) {
       return unavailable("Toss is available only when the completed Penalty Shootout score is also tied.");
     }
+    if (homeKickCount !== awayKickCount) {
+      return unavailable(
+        `Toss is not available because a tied Penalty Shootout must have an equal number of kicks for both teams (Home: ${homeKickCount}, Away: ${awayKickCount}).`,
+      );
+    }
   } else if (
     phase === "penalty_shootout"
     || phase === "penalty_shootout_completed"
