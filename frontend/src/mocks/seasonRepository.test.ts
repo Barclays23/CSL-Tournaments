@@ -1021,8 +1021,9 @@ test("phase correction UI hides Extra Time completion until both Extra Time halv
 });
 
 test("mock repository cannot roll back before recorded penalty shootout kicks", async () => {
-  const { seasonId, match } = seedMockSeasonMatch({
+  const seeded = seedMockSeasonMatch({
     stage: "final",
+    groupRef: null,
     phase: "penalty_shootout",
     tieBreakingRules: {
       extraTime: { isAllowed: false, durationMinutes: 10 },
@@ -1038,23 +1039,34 @@ test("mock repository cannot roll back before recorded penalty shootout kicks", 
         extraTimeSecondHalf: 0,
       },
     },
-    penaltyShootout: {
-      status: "pending",
-      homeTeamScore: 1,
-      awayTeamScore: 0,
-      kicks: [
-        {
-          seasonTeamRef: "mock-team",
-          playerRef: null,
-          result: "scored",
-        },
-      ],
-    },
   });
+  const db = readSeasonDb();
+  const match = db.matches.find((item) => item._id === seeded.match._id)!;
+  const lot = db.auctionLots.find((item) =>
+    item.seasonRef === seeded.seasonId &&
+    item.seasonTeamRef === match.homeSeasonTeamRef &&
+    item.auctionStatus === "sold"
+  );
+  assert.ok(lot?.seasonTeamRef);
+  match.penaltyShootout = {
+    status: "pending",
+    homeTeamScore: 1,
+    awayTeamScore: 0,
+    kicks: [{
+      _id: "507f1f77bcf86cd799439099",
+      sequence: 1,
+      seasonTeamRef: lot.seasonTeamRef,
+      playerRef: lot.playerRef,
+      result: "scored",
+      createdAt: "2026-12-15T08:00:00.000Z",
+      updatedAt: "2026-12-15T08:00:00.000Z",
+    }],
+  };
+  commitSeasonDb(db);
 
   await expectCode(
     () =>
-      seasonPreviewRepository.correctSeasonMatchPhase(seasonId, match._id, {
+      seasonPreviewRepository.correctSeasonMatchPhase(seeded.seasonId, match._id, {
         phase: "regular_full_time",
         reason: "Correct the saved phase",
       }),
