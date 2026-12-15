@@ -186,7 +186,7 @@ export function TossDecisionModal({
                   disabled={!canOpenToss}
                   aria-pressed={winnerSeasonTeamRef === awayId}
                   onClick={() => { setWinnerSeasonTeamRef(awayId ?? ""); setError(""); }}
-                  className={"flex min-w-0 items-center gap-3 rounded-xl border p-3 text-left transition-all " + (winnerSeasonTeamRef === awayId ? "border-gold/60 bg-gold/12 ring-1 ring-gold/30" : "border-line bg-glass hover:border-gold/35") + (!tossEligible ? " cursor-not-allowed opacity-60" : "")}
+                  className={"flex min-w-0 items-center gap-3 rounded-xl border p-3 text-left transition-all " + (winnerSeasonTeamRef === awayId ? "border-gold/60 bg-gold/12 ring-1 ring-gold/30" : "border-line bg-glass hover:border-gold/35") + (!canOpenToss ? " cursor-not-allowed opacity-60" : "")}
                 >
                   <TeamBadge name={away.name} logo={away.logo} tone={winnerSeasonTeamRef === awayId ? "gold" : "info"} size="lg" />
                   <span className="min-w-0">
