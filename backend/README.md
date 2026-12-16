@@ -50,6 +50,7 @@ Base URL: http://localhost:5000/api
 - GET /managers, GET /managers/:id, manager CRUD
 - GET /sponsors, GET /sponsors/:id, sponsor CRUD
 - GET/POST /matches, GET/PATCH/DELETE /matches/:id
+- POST /seasons/:seasonId/matches/:matchId/reopen-completed (admin-only; audited completed-match reopening)
 - POST /matches/:id/goals, PATCH/DELETE /matches/:id/goals/:goalId
 - POST /auction/start, POST /auction/complete, POST /auction/reopen
 - GET /standings, GET /top-scorers, GET /dashboard/summary
@@ -64,5 +65,6 @@ All write routes require an authenticated admin, except login/logout. Public GET
 - Team auction totals are calculated from Player records.
 - Goals are embedded in Match. Own goals count for the credited team but not personal top scorer totals.
 - Shootouts are separate and excluded from normal goal statistics.
+- A normally completed season match can be reopened only through the audited admin operation. It restores the verified pre-completion phase and stopped clock snapshot; event and penalty-kick records remain in place. Toss and Official Result decisions require their separate withdrawal workflows.
 - Group standings use completed group matches only.
 - Top scorers and overall dashboard statistics include all completed stages.
