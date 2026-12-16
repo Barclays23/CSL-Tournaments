@@ -146,6 +146,9 @@ test("completed mock match reopening restores the audited phase and clock withou
   match.cards![0]!.seasonTeamRef = match.awaySeasonTeamRef;
   match.winnerSeasonTeamRef = null;
   addCompletionAuditSnapshot(match);
+  const db = readSeasonDb();
+  db.matches = db.matches.filter((item) => item.seasonRef !== seasonId || item.stage === "group");
+  commitSeasonDb(db);
   const goalsBefore = structuredClone(match.goals);
   const cardsBefore = structuredClone(match.cards);
   const clockBefore = structuredClone(match.clock);

@@ -642,6 +642,7 @@ test("MongoDB repository resolution and correction transactions", { skip: skipRe
       extraTime: { isAllowed: false, durationMinutes: 10 },
       penaltyShootout: { isAllowed: false },
     };
+    const actualStartedAt = new Date("2026-11-20T12:00:00.000Z");
     const stoppedClock = {
       isRunning: false,
       clockStartedAt: null,
@@ -650,7 +651,7 @@ test("MongoDB repository resolution and correction transactions", { skip: skipRe
     const previousValue = {
       status: "live" as const,
       phase: "regular_full_time" as const,
-      actualStartedAt: existing.actualStartedAt,
+      actualStartedAt,
       clock: stoppedClock,
       tieBreakingRules: groupRules,
       kickoffAt: existing.kickoffAt,
@@ -675,6 +676,7 @@ test("MongoDB repository resolution and correction transactions", { skip: skipRe
       status: "completed",
       phase: "full_time",
       tieBreakingRules: groupRules,
+      actualStartedAt,
       clock: stoppedClock,
       winnerSeasonTeamRef: null,
       resolution: null,
