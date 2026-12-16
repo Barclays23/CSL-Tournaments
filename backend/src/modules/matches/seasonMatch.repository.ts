@@ -661,15 +661,15 @@ export class SeasonMatchRepository {
         const rightKicks = [...right.kicks].sort((a, b) => a.sequence - b.sequence);
         return leftKicks.every((kick, index) => {
           const other = rightKicks[index];
-          return Boolean(other && String(kick._id ?? "") === String(other._id ?? "")
+          return Boolean(other
             && kick.sequence === other.sequence
             && String(kick.seasonTeamRef) === String(other.seasonTeamRef)
             && String(kick.playerRef) === String(other.playerRef)
-            && kick.result === other.result
-            && (kick.createdAt?.getTime() ?? null) === (other.createdAt?.getTime() ?? null));
-          // updatedAt is Mongoose-managed metadata on nested kick subdocuments.
-          // Persisting a completion/audit snapshot can refresh it without changing
-          // the kick itself. Later real kick edits are guarded by eventAuditHistory.
+            && kick.result === other.result);
+          // Kick subdocument IDs and timestamps are persistence metadata. Mongoose
+          // may regenerate or refresh them while embedding the shootout in an audit
+          // snapshot. The sequence, team, player and result define the actual kick.
+          // Real kick edits after completion remain blocked by eventAuditHistory.
         });
       };
       const latestAudit = current.auditHistory?.at(-1);
