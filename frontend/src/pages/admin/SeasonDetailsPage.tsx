@@ -21,6 +21,7 @@ import {
 import { SeasonDetailsIconTile } from "@/components/seasons/SeasonDetailsPrimitives";
 import { SeasonOverviewSection } from "@/components/seasons/SeasonOverviewSection";
 import { SeasonTeamsSection } from "@/components/seasons/SeasonTeamsSection";
+import { SeasonManagerAssignmentsSection } from "@/components/seasons/SeasonManagerAssignmentsSection";
 import { SeasonGroupManagementSection } from "@/components/seasons/SeasonGroupManagementSection";
 import { SeasonAwardsSection } from "@/components/seasons/SeasonAwardsSection";
 
@@ -347,7 +348,15 @@ function SeasonDetailsBody({ seasonId }: { seasonId: string }) {
                 reload: seasonTeams.reload,
               }}
               onRefresh={refreshSelected}
-              onRefreshTeams={seasonTeams.reload}
+            />
+
+            <SeasonManagerAssignmentsSection
+              key={selected._id + "-personnel"}
+              selected={selected}
+              registeredTeams={registeredTeams}
+              saving={saving}
+              setSaving={setSaving}
+              onRefresh={refreshSelected}
             />
 
             <SeasonGroupManagementSection

@@ -33,10 +33,16 @@ export function ManagersPage() {
   const save = async (values: ManagerFormValues, photo: Asset | null) => {
     setSaving(true);
     try {
-      const payload = { ...values, profilePic: photo };
+      const preserveExistingRole = Boolean(editing && (values.role ?? "") === (editing.role ?? ""));
+      const payload = {
+        ...values,
+        role: preserveExistingRole ? undefined : values.role,
+        defaultTeamRef: values.defaultTeamRef || null,
+        profilePic: photo,
+      };
       if (editing) await updateManager(editing._id, payload);
       else await createManager(payload);
-      toast.success(editing ? "Manager updated" : "Manager created");
+      toast.success(editing ? "Personnel profile updated" : "Personnel profile created");
       setEditing(undefined);
       managers.reload();
     } catch (error) {
@@ -49,13 +55,13 @@ export function ManagersPage() {
 
   return (
     <PageContainer>
-      <AdminPageBanner breadcrumb="Admin / Team directory" title="Managers" description="Manage team managers and their contact information." actions={<Button onClick={() => setEditing(null)}>Add manager</Button>} />
+      <AdminPageBanner breadcrumb="Admin / Team directory" title="Management Personnel" description="Manage team management, coaching, administration and support personnel." actions={<Button onClick={() => setEditing(null)}>Add Personnel</Button>} />
       <div className="mb-5 max-w-md">
-        <SearchBar value={search} onChange={(value) => { setSearch(value); setPage(1); }} placeholder="Search managers" />
+        <SearchBar value={search} onChange={(value) => { setSearch(value); setPage(1); }} placeholder="Search personnel" />
       </div>
       {managers.loading ? <CardSkeletonGrid /> : null}
       {managers.error ? <ErrorState message={managers.error} onRetry={managers.reload} /> : null}
-      {managers.data?.data.length === 0 ? <EmptyState title="No managers" description="No managers match this search." /> : null}
+      {managers.data?.data.length === 0 ? <EmptyState title="No personnel" description="No Management Personnel match this search." /> : null}
       <div className="grid gap-3 md:grid-cols-2">
         {managers.data?.data.map((manager) => (
           <div key={manager._id} className="grid gap-2">
@@ -69,14 +75,14 @@ export function ManagersPage() {
                   onClick={async () => {
                     const yes = await confirm({
                       title: `Delete ${manager.name}?`,
-                      description: "A manager with season assignments cannot be deleted. Deactivate the profile to preserve tournament history.",
-                      confirmLabel: "Delete manager",
+                      description: "A person with season assignments cannot be deleted. Deactivate the profile to preserve tournament history.",
+                      confirmLabel: "Delete personnel",
                       danger: true,
                     });
                     if (!yes) return;
                     try {
                       await deleteManager(manager._id);
-                      toast.success("Manager deleted");
+                      toast.success("Personnel profile deleted");
                       managers.reload();
                     } catch (error) {
                       toast.error(errorMessage(error));
@@ -91,7 +97,7 @@ export function ManagersPage() {
         ))}
       </div>
       <Pagination pagination={managers.data?.pagination} onPage={setPage} />
-      <Drawer open={editing !== undefined} title={editing ? "Edit manager" : "Add manager"} onClose={() => setEditing(undefined)}>
+      <Drawer open={editing !== undefined} title={editing ? "Edit Personnel Profile" : "Add Personnel"} onClose={() => setEditing(undefined)}>
         <ManagerForm manager={editing} submitting={saving} onSubmit={save} />
       </Drawer>
     </PageContainer>

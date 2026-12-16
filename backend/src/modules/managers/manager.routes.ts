@@ -11,6 +11,7 @@ export const managerRouter = Router();
 
 
 
+managerRouter.get("/roles", managerController.getRoles);
 managerRouter.get("/", optionalAuthenticate, validate(managerQuerySchema, "query"), managerController.getManagers);
 managerRouter.get("/:id", optionalAuthenticate, managerController.getManagerById);
 managerRouter.post("/", authenticate, requireAdmin, validate(managerCreateSchema), managerController.createManager);

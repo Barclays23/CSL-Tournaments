@@ -9,11 +9,7 @@ import {
 export const managerRoleBase = z
   .string()
   .trim()
-  .max(40, "Role cannot exceed 40 characters")
-  .regex(
-    /^(?:[A-Za-z]+(?:\s[A-Za-z]+)*)?$/,
-    "Role can contain only letters and single spaces"
-  )
+  .max(60, "Management position cannot exceed 60 characters")
   .transform((value) => value || null);
 
 export const managerFormSchema = z.object({
@@ -22,6 +18,7 @@ export const managerFormSchema = z.object({
   email: optionalEmail,
   dateOfBirth: optionalDate,
   role: managerRoleBase,
+  defaultTeamRef: z.string(),
   status: z.enum(["active", "inactive"], {
     error: "Select a valid manager status",
   }),

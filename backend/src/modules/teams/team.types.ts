@@ -44,6 +44,7 @@ export interface TeamReferenceCounts {
   players: number;
   matches: number;
   managers: number;
+  defaultManagers: number;
   seasonTeams: number;
 }
 

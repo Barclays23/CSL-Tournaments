@@ -1,4 +1,7 @@
 import { useState } from "react";
+import { useServiceQuery } from "@/hooks/useServiceQuery";
+import { getTeams } from "@/services/teamService";
+import { getManagementRoles } from "@/services/managerService";
 import { useForm, type Resolver } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { FormField } from "@/components/forms/FormField";
@@ -22,6 +25,9 @@ export function ManagerForm({
 }) {
   const admin = manager && isAdminRecord(manager) ? manager : null;
   const [photo, setPhoto] = useState<Asset | null>(manager?.profilePic ?? null);
+  const roleGroupsQuery = useServiceQuery(() => getManagementRoles(), []);
+  const teamsQuery = useServiceQuery(() => getTeams(), []);
+  const roleGroups = roleGroupsQuery.data?.data ?? [];
 
   const form = useForm<ManagerFormValues>({
     resolver: zodResolver(managerFormSchema) as Resolver<ManagerFormValues>,
@@ -31,7 +37,8 @@ export function ManagerForm({
       mobile: admin?.mobile ?? "",
       email: admin?.email ?? "",
       dateOfBirth: admin?.dateOfBirth ? admin.dateOfBirth.slice(0, 10) : "",
-      role: manager?.role ?? "Manager",
+      role: manager?.role ?? "",
+      defaultTeamRef: manager?.defaultTeamRef ?? "",
       status: manager?.status ?? "active",
     },
   });
@@ -42,6 +49,10 @@ export function ManagerForm({
     <form
       className="grid gap-4"
       onSubmit={handleSubmit(async (values) => {
+        if (!manager && !values.role) {
+          setError("role", { type: "manual", message: "Select a management position" });
+          return;
+        }
         try {
           await onSubmit(values, photo);
         } catch (error) {
@@ -58,7 +69,7 @@ export function ManagerForm({
       />
 
       <FormField label="Name" required error={formState.errors.name?.message}>
-        <Input placeholder="Enter manager full name" {...register("name")} />
+        <Input placeholder="Enter full name" {...register("name")} />
       </FormField>
 
       <div className="grid gap-4 sm:grid-cols-2">
@@ -74,10 +85,32 @@ export function ManagerForm({
         <FormField label="Date of birth" error={formState.errors.dateOfBirth?.message}>
           <Input type="date" {...register("dateOfBirth")} />
         </FormField>
-        <FormField label="Role" error={formState.errors.role?.message}>
-          <Input {...register("role")} placeholder="Manager" />
+        <FormField label="Management position" required error={formState.errors.role?.message}>
+          <Select {...register("role")}>
+            <option value="">Select a management position</option>
+            {manager?.role && !roleGroups.some((group) => group.roles.includes(manager.role ?? ""))
+              ? <option value={manager.role}>Legacy position: {manager.role} (select a new position to convert)</option>
+              : null}
+            {roleGroups.map((group) => (
+              <optgroup key={group.category} label={group.category}>
+                {group.roles.map((role) => <option key={role} value={role}>{role}</option>)}
+              </optgroup>
+            ))}
+          </Select>
+          {roleGroupsQuery.error ? <p className="mt-1 text-xs text-danger">Could not load management positions: {roleGroupsQuery.error}</p> : null}
         </FormField>
       </div>
+
+      <FormField label="Default team">
+        <Select {...register("defaultTeamRef")}>
+          <option value="">No default team</option>
+          {(teamsQuery.data?.data ?? []).filter((team) => team.status === "active").map((team) => (
+            <option key={team._id} value={team._id}>{team.name}</option>
+          ))}
+        </Select>
+        <p className="mt-1 text-xs text-muted">Used for automatic assignment when this permanent team is registered in a future season. Changing it does not alter existing season assignments.</p>
+        {teamsQuery.error ? <p className="mt-1 text-xs text-danger">Could not load permanent teams: {teamsQuery.error}</p> : null}
+      </FormField>
 
       <FormField label="Status" error={formState.errors.status?.message}>
         <Select {...register("status")}>
@@ -87,11 +120,11 @@ export function ManagerForm({
       </FormField>
 
       <p className="text-xs text-muted">
-        Assign this manager to a participating team from the relevant Season settings.
+        Season-wise assignments are managed separately in each season's Management Personnel section.
       </p>
 
-      <Button type="submit" disabled={submitting}>
-        {submitting ? "Saving…" : "Save manager"}
+      <Button type="submit" disabled={submitting || roleGroupsQuery.loading || teamsQuery.loading || Boolean(roleGroupsQuery.error) || Boolean(teamsQuery.error)}>
+        {submitting ? "Saving…" : "Save personnel profile"}
       </Button>
     </form>
   );

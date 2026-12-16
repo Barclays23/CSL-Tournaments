@@ -22,6 +22,7 @@ export interface IManagerService {
 
 export interface IManagerController {
   getManagers: ControllerMethod;
+  getRoles: ControllerMethod;
   getManagerById: ControllerMethod;
   createManager: ControllerMethod;
   updateManager: ControllerMethod;

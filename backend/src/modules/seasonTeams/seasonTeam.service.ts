@@ -1,7 +1,7 @@
 import mongoose, { Types } from "mongoose";
 import { AppError } from "../../shared/errors/appError.js";
 import type { ISeasonTeamService } from "./seasonTeam.interfaces.js";
-import type { SeasonTeamResponseDto, UpdateSeasonTeamDto } from "./seasonTeam.dto.js";
+import type { SeasonTeamResponseDto, UpdateSeasonTeamDto, TransferSeasonTeamManagerDto } from "./seasonTeam.dto.js";
 import { SeasonTeamRepository } from "./seasonTeam.repository.js";
 import { getSeasonTeamWithdrawalBlockers } from "./seasonTeam.withdrawal.rules.js";
 import { canAssignSeasonTeamManagers, canAssignSeasonTeamGroups, MANAGER_ASSIGNMENT_SEASON_STATUSES } from "./seasonTeam.assignment.rules.js";
@@ -49,9 +49,12 @@ export class SeasonTeamService implements ISeasonTeamService {
             if (!Types.ObjectId.isValid(managerId)) throw new AppError("Invalid manager ID", 400, "INVALID_MANAGER_ID");
             return new Types.ObjectId(managerId);
           });
-          const activeCount = await this.repository.countActiveManagers(managerIds, session);
-          if (activeCount !== managerIds.length) {
-            throw new AppError("All assigned managers must be active", 422, "INVALID_MANAGER_ASSIGNMENT");
+          const previouslyAssignedIds = new Set((current.managerRefs ?? []).map((managerId: Types.ObjectId) => String(managerId)));
+          const newlyAssignedIds = managerIds.filter((managerId) => !previouslyAssignedIds.has(String(managerId)));
+          const existingManagerCount = await this.repository.countManagers(managerIds, session);
+          const activeNewManagerCount = await this.repository.countActiveManagers(newlyAssignedIds, session);
+          if (existingManagerCount !== managerIds.length || activeNewManagerCount !== newlyAssignedIds.length) {
+            throw new AppError("New assignments must reference active Management Personnel; existing inactive assignments may remain until removed", 422, "INVALID_MANAGER_ASSIGNMENT");
           }
           const conflictingTeams = await this.repository.findConflictingManagerAssignments(seasonId, id, managerIds, session);
           if (conflictingTeams.length) {
@@ -62,6 +65,7 @@ export class SeasonTeamService implements ISeasonTeamService {
             );
           }
           patch.managerRefs = managerIds;
+          await this.repository.updateManagerDefaultTeams(newlyAssignedIds, current.teamRef, session);
         }
 
         if (input.groupId !== undefined) {
@@ -92,6 +96,39 @@ export class SeasonTeamService implements ISeasonTeamService {
     const updated = await this.repository.findPopulatedInSeason(seasonId, id);
     if (!updated) throw new AppError("Season team not found", 404, "SEASON_TEAM_NOT_FOUND");
     return this.map(updated, await this.repository.countSoldLotsForTeam(seasonId, id));
+  }
+
+  async transfer(seasonId: string, destinationId: string, input: TransferSeasonTeamManagerDto): Promise<SeasonTeamResponseDto> {
+    this.id(seasonId); this.id(destinationId); this.id(input.managerId); this.id(input.sourceSeasonTeamId);
+    if (destinationId === input.sourceSeasonTeamId) throw new AppError("Choose a different destination team", 422, "INVALID_TRANSFER");
+    const managerId = new Types.ObjectId(input.managerId);
+    const session = await mongoose.startSession();
+    try {
+      await session.withTransaction(async () => {
+        const season = await this.repository.findSeasonState(seasonId, session);
+        if (!season) throw new AppError("Season not found", 404, "SEASON_NOT_FOUND");
+        if (!canAssignSeasonTeamManagers(season.status)) throw new AppError("Personnel transfers are read-only after the season is completed", 409, "MANAGER_ASSIGNMENT_CLOSED");
+        if (!await this.repository.lockSeason(seasonId, MANAGER_ASSIGNMENT_SEASON_STATUSES, session)) throw new AppError("Season participation is read-only", 409, "SEASON_CLOSED");
+        const source = await this.repository.findInSeason(seasonId, input.sourceSeasonTeamId, session);
+        const destination = await this.repository.findInSeason(seasonId, destinationId, session);
+        if (!source || !destination) throw new AppError("Source and destination must both belong to this season", 422, "INVALID_TRANSFER");
+        const assignedTeams = (await this.repository.findBySeason(seasonId, session))
+          .filter((team) => team.managerRefs.some((ref) => String(ref) === input.managerId));
+        if (assignedTeams.length !== 1 || String(assignedTeams[0]._id) !== input.sourceSeasonTeamId) {
+          throw new AppError("The person must be assigned only to the selected source team before transfer", 409, "TRANSFER_SOURCE_MISMATCH");
+        }
+        if (destination.managerRefs.some((ref: Types.ObjectId) => String(ref) === input.managerId)) throw new AppError("This person is already assigned to the destination team", 409, "DUPLICATE_MANAGER_ASSIGNMENT");
+        if (await this.repository.countActiveManagers([managerId], session) !== 1) throw new AppError("Only active Management Personnel can be transferred to another team", 422, "INVALID_MANAGER_ASSIGNMENT");
+        const sourceManagerIds = source.managerRefs.filter((ref: Types.ObjectId) => String(ref) !== input.managerId);
+        const destinationManagerIds = [...destination.managerRefs, managerId];
+        if (!await this.repository.updateInSeason(seasonId, input.sourceSeasonTeamId, { managerRefs: sourceManagerIds }, session)) throw new AppError("Could not update the source team assignment", 409, "TRANSFER_FAILED");
+        if (!await this.repository.updateInSeason(seasonId, destinationId, { managerRefs: destinationManagerIds }, session)) throw new AppError("Could not update the destination team assignment", 409, "TRANSFER_FAILED");
+        await this.repository.updateManagerDefaultTeams([managerId], destination.teamRef, session);
+      });
+    } finally { await session.endSession(); }
+    const updated = await this.repository.findPopulatedInSeason(seasonId, destinationId);
+    if (!updated) throw new AppError("Destination team not found", 404, "SEASON_TEAM_NOT_FOUND");
+    return this.map(updated, await this.repository.countSoldLotsForTeam(seasonId, destinationId));
   }
 
   async remove(seasonId: string, id: string): Promise<void> {

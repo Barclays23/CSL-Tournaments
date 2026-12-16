@@ -12,11 +12,9 @@ import { Modal } from "@/components/ui/Modal";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { useServiceQuery } from "@/hooks/useServiceQuery";
 import { getTeams } from "@/services/teamService";
-import { getManagers } from "@/services/managerService";
-import { registerSeasonTeams, removeSeasonTeam, recallSeasonTeam, updateSeasonTeam, withdrawSeasonTeam } from "@/services/seasonService";
+import { registerSeasonTeams, removeSeasonTeam, recallSeasonTeam, withdrawSeasonTeam } from "@/services/seasonService";
 import { errorMessage } from "@/utils/errorHandler";
-import { SeasonDetailsSectionHeader, SeasonSelectionChip, SeasonTeamAvatar } from "@/components/seasons/SeasonDetailsPrimitives";
-import { canEditSeasonTeamManagers, canToggleSeasonTeamManagerAssignment, getSeasonTeamManagerOptions } from "@/utils/seasonTeamPermissions";
+import { SeasonDetailsSectionHeader, SeasonTeamAvatar } from "@/components/seasons/SeasonDetailsPrimitives";
 import type { AuctionLot, Season, SeasonTeam } from "@/types/season.types";
 import type { SeasonMatch } from "@/types/seasonMatch.types";
 
@@ -36,7 +34,6 @@ interface SeasonTeamsSectionProps {
   seasonFixtures: SeasonMatch[];
   seasonTeamsQuery: QueryStatus;
   onRefresh: () => void;
-  onRefreshTeams: () => void;
 }
 
 export function SeasonTeamsSection({
@@ -49,7 +46,6 @@ export function SeasonTeamsSection({
   seasonFixtures,
   seasonTeamsQuery,
   onRefresh,
-  onRefreshTeams,
 }: SeasonTeamsSectionProps) {
   const confirm = useConfirm();
   const [registrationIds, setRegistrationIds] = useState<string[]>([]);
@@ -60,12 +56,7 @@ export function SeasonTeamsSection({
     "Recalled by tournament administrator after review",
   );
   const permanentTeams = useServiceQuery(() => getTeams(), []);
-  const managersQuery = useServiceQuery(
-    () => getManagers({ page: 1, limit: 100 }),
-    [],
-  );
   const seasonTeams = seasonTeamsQuery;
-  const managerDirectory = managersQuery.data?.data ?? [];
   const registeredTeamIds = new Set(registeredTeams.map((team) => team.teamRef));
   const allCandidates = (permanentTeams.data?.data ?? []).filter(
     (team) => team.status === "active" && !registeredTeamIds.has(team._id),
@@ -97,19 +88,6 @@ export function SeasonTeamsSection({
       clearRegistrationSelection();
       setTeamsTab("registered");
       onRefresh();
-    } catch (error) {
-      toast.error(errorMessage(error));
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  const assignManagers = async (team: SeasonTeam, managerIds: string[]) => {
-    setSaving(true);
-    try {
-      await updateSeasonTeam(selected._id, team._id, { managerIds });
-      toast.success("Managers updated");
-      onRefreshTeams();
     } catch (error) {
       toast.error(errorMessage(error));
     } finally {
@@ -192,7 +170,7 @@ export function SeasonTeamsSection({
               <SeasonDetailsSectionHeader
                 icon={Users}
                 title="Participating teams"
-                hint="Team registration closes at activation. Managers can be reassigned until completion, including after fixtures exist. Group assignments lock after the first fixture."
+                hint="Team registration closes at activation. Group assignments lock after the first fixture."
                 aside={
                   <Badge
                     tone={teamCap > 0 && slotsLeft === 0 ? "accent" : "info"}
@@ -201,18 +179,6 @@ export function SeasonTeamsSection({
                   </Badge>
                 }
               />
-              {managersQuery.loading ? (
-                <p className="mb-3 text-xs text-muted">
-                  Loading manager options…
-                </p>
-              ) : null}
-              {managersQuery.error ? (
-                <ErrorState
-                  message={"Could not load managers: " + managersQuery.error}
-                  onRetry={managersQuery.reload}
-                />
-              ) : null}
-
               {/* slot meter for team registration*/}
               <div className="mb-4">
                 <div
@@ -326,14 +292,6 @@ export function SeasonTeamsSection({
                               : match.awaySeasonTeamRef;
                           return home === team._id || away === team._id;
                         });
-                      const managersAssignedElsewhere = registeredTeams
-                        .filter((otherTeam) => otherTeam._id !== team._id)
-                        .flatMap((otherTeam) => otherTeam.managerRefs);
-                      const teamManagerOptions = getSeasonTeamManagerOptions(
-                        managerDirectory,
-                        team.managerRefs,
-                        managersAssignedElsewhere,
-                      );
                       const withdrawn = team.status === "withdrawn";
                       const canRemove = preActivation && !withdrawn;
                       const canWithdraw =
@@ -341,9 +299,6 @@ export function SeasonTeamsSection({
                         ["registered", "active"].includes(team.status);
                       const canRecall =
                         selected.status === "active" && withdrawn;
-                      const shownManagers = team.managers.slice(0, 4);
-                      const extraManagers =
-                        team.managers.length - shownManagers.length;
 
                       return (
                         <li
@@ -466,42 +421,6 @@ export function SeasonTeamsSection({
                               </span>
                             </div>
 
-                            {/* Manager avatar stack */}
-                            <div className="mt-4 flex items-center justify-between gap-3 rounded-control border border-line bg-surface/40 px-3 py-2.5 backdrop-blur-md">
-                              <div className="flex min-w-0 items-center gap-3">
-                                {team.managers.length ? (
-                                  <div className="flex shrink-0 -space-x-2">
-                                    {shownManagers.map((manager) => (
-                                      <Avatar
-                                        key={manager._id}
-                                        name={manager.name}
-                                        asset={manager.profilePic}
-                                        className="h-8 w-8 rounded-full border-2 border-surface bg-surface object-cover"
-                                      />
-                                    ))}
-                                    {extraManagers > 0 ? (
-                                      <span className="tabular flex h-8 w-8 items-center justify-center rounded-full border-2 border-surface bg-primary text-[11px] font-semibold text-primary-fg">
-                                        +{extraManagers}
-                                      </span>
-                                    ) : null}
-                                  </div>
-                                ) : null}
-                                <p className="min-w-0 truncate text-xs text-muted">
-                                  {team.managers.length
-                                    ? team.managers
-                                        .map((manager) => manager.name)
-                                        .join(", ")
-                                    : "No managers assigned yet"}
-                                </p>
-                              </div>
-                              <span className="tabular shrink-0 text-xs font-semibold text-fg">
-                                {team.managers.length}{" "}
-                                {team.managers.length === 1
-                                  ? "manager"
-                                  : "managers"}
-                              </span>
-                            </div>
-
                             {/* Actions */}
                             {canWithdraw || canRecall ? (
                               <div className="mt-3 flex flex-wrap items-center gap-2">
@@ -531,145 +450,7 @@ export function SeasonTeamsSection({
                               </div>
                             ) : null}
 
-                            {/* Collapsible manager assignment */}
-                            <details className="group/mgr mt-3">
-                              <summary className="flex cursor-pointer list-none items-center justify-between gap-2 rounded-control border border-line bg-surface/50 px-3 py-2 text-sm font-semibold text-fg backdrop-blur-md transition-colors hover:border-accent/60 [&::-webkit-details-marker]:hidden">
-                                <span>Manage managers</span>
-                                <svg
-                                  aria-hidden="true"
-                                  viewBox="0 0 16 16"
-                                  className="h-4 w-4 text-muted transition-transform duration-200 group-open/mgr:rotate-180 motion-reduce:transition-none"
-                                  fill="none"
-                                  stroke="currentColor"
-                                  strokeWidth="2"
-                                  strokeLinecap="round"
-                                  strokeLinejoin="round"
-                                >
-                                  <path d="M4 6l4 4 4-4" />
-                                </svg>
-                              </summary>
 
-                              <div className="mt-3 space-y-3">
-                                {team.managers.length ? (
-                                  <div className="flex flex-wrap gap-2">
-                                    {team.managers.map((manager) => (
-                                      <span
-                                        key={manager._id}
-                                        className="inline-flex max-w-full items-center gap-2 rounded-full border border-line bg-surface/70 py-1 pl-1 pr-3 backdrop-blur-md"
-                                      >
-                                        <Avatar
-                                          name={manager.name}
-                                          asset={manager.profilePic}
-                                          className="h-7 w-7 shrink-0 border border-line bg-surface object-cover"
-                                        />
-                                        <span className="max-w-32 truncate text-xs font-medium text-fg">
-                                          {manager.name}
-                                        </span>
-                                        {manager.role ? (
-                                          <span className="hidden border-l border-line pl-2 text-[10px] text-muted sm:inline">
-                                            {manager.role}
-                                          </span>
-                                        ) : null}
-                                      </span>
-                                    ))}
-                                  </div>
-                                ) : null}
-
-                                <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
-                                  <p className="text-xs font-semibold text-fg">
-                                    Available managers
-                                  </p>
-                                  <span className="text-[11px] text-faint">
-                                    Tap to add · tap again to remove
-                                  </span>
-                                </div>
-
-                                {managersQuery.error ? (
-                                  <p className="text-xs text-danger">
-                                    Manager options could not be loaded. Retry
-                                    the manager list above.
-                                  </p>
-                                ) : managersQuery.loading ? (
-                                  <div
-                                    className="flex items-center gap-2 text-xs text-muted"
-                                    role="status"
-                                  >
-                                    <span
-                                      aria-hidden="true"
-                                      className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-line border-t-accent motion-reduce:animate-none"
-                                    />
-                                    Loading manager options…
-                                  </div>
-                                ) : (
-                                  <div
-                                    className="flex max-h-36 flex-wrap gap-1.5 overflow-y-auto rounded-control border border-line bg-surface/40 p-2"
-                                    aria-label={
-                                      "Managers for " + team.displayName
-                                    }
-                                  >
-                                    {teamManagerOptions.map((manager) => {
-                                      const assigned =
-                                        team.managerRefs.includes(manager._id);
-                                      return (
-                                        <SeasonSelectionChip
-                                          key={manager._id}
-                                          selected={assigned}
-                                          disabled={
-                                            !canToggleSeasonTeamManagerAssignment(
-                                              selected.status,
-                                              manager.status,
-                                              assigned,
-                                            ) || saving
-                                          }
-                                          onClick={() =>
-                                            void assignManagers(
-                                              team,
-                                              assigned
-                                                ? team.managerRefs.filter(
-                                                    (id) => id !== manager._id,
-                                                  )
-                                                : [
-                                                    ...team.managerRefs,
-                                                    manager._id,
-                                                  ],
-                                            )
-                                          }
-                                        >
-                                          <Avatar
-                                            name={manager.name}
-                                            asset={manager.profilePic}
-                                            className="h-7 w-7 shrink-0 border border-line bg-surface object-cover"
-                                          />
-                                          <span className="max-w-32 truncate">
-                                            {manager.name}
-                                          </span>
-                                          {manager.status !== "active" ? (
-                                            <span className="text-[10px] text-muted">
-                                              (Inactive)
-                                            </span>
-                                          ) : null}
-                                        </SeasonSelectionChip>
-                                      );
-                                    })}
-                                    {!teamManagerOptions.length ? (
-                                      <span className="p-1 text-xs text-muted">
-                                        No eligible managers are available for
-                                        this team. Create or activate managers,
-                                        or remove an existing assignment from
-                                        another team.
-                                      </span>
-                                    ) : null}
-                                  </div>
-                                )}
-
-                                {!canEditSeasonTeamManagers(selected.status) ? (
-                                  <p className="text-xs text-muted">
-                                    Manager assignments are read-only after the
-                                    season is completed.
-                                  </p>
-                                ) : null}
-                              </div>
-                            </details>
                           </div>
                         </li>
                       );

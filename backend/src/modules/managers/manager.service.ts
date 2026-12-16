@@ -4,9 +4,13 @@ import { normalizeEmail, normalizeMobile } from "../../shared/utils/normalizeInp
 import type { IManagerService, IManagerRepository } from "./manager.interfaces.js";
 import type { AdminManagerDTO, ManagerCreateDTO, ManagerEntity, ManagerFields, ManagerListFilter, ManagerQueryDTO, ManagerResponseDTO, ManagerUpdateDTO, PublicManagerDTO } from "./manager.types.js";
 import type { PaginatedResult } from "../../shared/types/common.types.js";
+import type { ITeamRepository } from "../teams/team.interfaces.js";
 
 export class ManagerService implements IManagerService {
-  constructor(private readonly _managerRepository: IManagerRepository) {}
+  constructor(
+    private readonly _managerRepository: IManagerRepository,
+    private readonly _teamRepository: ITeamRepository,
+  ) {}
 
   async getManagers(query: ManagerQueryDTO, isAdmin: boolean): Promise<PaginatedResult<ManagerResponseDTO>> {
     const filter: ManagerListFilter = {};
@@ -50,6 +54,7 @@ export class ManagerService implements IManagerService {
       dateOfBirth: input.dateOfBirth ?? null,
       role: input.role?.trim() || null,
       profilePic: input.profilePic ?? null,
+      defaultTeamRef: await this.resolveActiveDefaultTeam(input.defaultTeamRef),
       status: input.status ?? "active",
     };
 
@@ -77,6 +82,7 @@ export class ManagerService implements IManagerService {
     if (input.dateOfBirth !== undefined) updateData.dateOfBirth = input.dateOfBirth;
     if (input.role !== undefined) updateData.role = input.role?.trim() || null;
     if (input.profilePic !== undefined) updateData.profilePic = input.profilePic;
+    if (input.defaultTeamRef !== undefined) updateData.defaultTeamRef = await this.resolveActiveDefaultTeam(input.defaultTeamRef);
     if (input.status !== undefined) updateData.status = input.status;
 
     const updatedManager = await this._managerRepository.updateManager(managerId, updateData);
@@ -91,6 +97,14 @@ export class ManagerService implements IManagerService {
     }
     const deleted = await this._managerRepository.deleteManager(managerId);
     if (!deleted) throw new AppError("Manager not found", 404, "NOT_FOUND");
+  }
+
+  private async resolveActiveDefaultTeam(teamId: string | null | undefined): Promise<Types.ObjectId | null> {
+    if (!teamId) return null;
+    if (!Types.ObjectId.isValid(teamId)) throw new AppError("Invalid default Team ID", 400, "INVALID_DEFAULT_TEAM");
+    const team = await this._teamRepository.findTeamById(teamId);
+    if (!team || team.status !== "active") throw new AppError("Default Team must be an active permanent Team", 422, "INVALID_DEFAULT_TEAM");
+    return new Types.ObjectId(teamId);
   }
 
   private async ensureManagerContactDetailsAreUnique(mobile: string, email: string | null): Promise<void> {
@@ -121,6 +135,8 @@ export class ManagerService implements IManagerService {
       role: manager.role,
       profilePic: manager.profilePic,
       status: manager.status,
+      defaultTeamRef: this.getDefaultTeamRef(manager),
+      defaultTeam: this.getDefaultTeamSummary(manager),
     };
   }
 
@@ -131,6 +147,18 @@ export class ManagerService implements IManagerService {
       email: manager.email,
       dateOfBirth: manager.dateOfBirth?.toISOString() ?? null,
     };
+  }
+
+  private getDefaultTeamSummary(manager: ManagerEntity): AdminManagerDTO["defaultTeam"] {
+    const value = manager.defaultTeamRef;
+    if (!value || typeof value !== "object" || !("name" in value)) return null;
+    return { _id: String(value._id), name: value.name, shortName: value.shortName, logo: value.logo };
+  }
+
+  private getDefaultTeamRef(manager: ManagerEntity): string | null {
+    const value = manager.defaultTeamRef;
+    if (!value) return null;
+    return String(typeof value === "object" && "_id" in value ? value._id : value);
   }
 
   private ensureValidManagerId(managerId: string): void {

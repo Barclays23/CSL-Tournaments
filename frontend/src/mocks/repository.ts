@@ -1,6 +1,7 @@
 import type { ApiResponse, Pagination } from "@/types/api.types";
 import type { AdminUser } from "@/types/auth.types";
-import type { AdminManager, ManagerQuery, ManagerWrite, PublicManager } from "@/types/manager.types";
+import type { AdminManager, ManagerQuery, ManagerWrite, ManagerPatch, PublicManager } from "@/types/manager.types";
+import { MANAGEMENT_ROLE_GROUPS } from "@/constants/managementRoles";
 import type { GoalWrite, Match, MatchQuery, MatchWrite } from "@/types/match.types";
 import type { PlayerBrief } from "@/types/match.types";
 import type { AdminPlayer, PlayerQuery, PlayerWrite, PublicPlayer } from "@/types/player.types";
@@ -28,7 +29,7 @@ import {
 } from "@/mocks/store";
 import { ApiError } from "@/utils/errorHandler";
 import { getMatchScore } from "@/utils/getMatchScore";
-import type { MockPlayer, MockTeam } from "@/mocks/seasonSeed";
+import type { MockManager, MockPlayer, MockTeam } from "@/mocks/seasonSeed";
 import { createMockObjectId as generateMockObjectId } from "@/mocks/objectId";
 import { commitSeasonDb, readSeasonDb } from "@/mocks/seasonStore";
 
@@ -116,13 +117,16 @@ function presentMatch(db: Database, match: StoredMatch): Match {
   };
 }
 
-function presentManager(manager: StoredManager, admin: boolean): PublicManager | AdminManager {
+function presentManager(manager: StoredManager, admin: boolean, teams: StoredTeam[] = []): PublicManager | AdminManager {
+  const defaultTeam = manager.defaultTeamRef ? teams.find((team) => team._id === manager.defaultTeamRef) : null;
   const base: PublicManager = {
     _id: manager._id,
     name: manager.name,
     role: manager.role,
     profilePic: manager.profilePic,
     status: manager.status,
+    defaultTeamRef: manager.defaultTeamRef ?? null,
+    defaultTeam: defaultTeam ? { _id: defaultTeam._id, name: defaultTeam.name, shortName: defaultTeam.shortName, logo: defaultTeam.logo } : null,
   };
   if (!admin) return base;
   return {
@@ -131,6 +135,21 @@ function presentManager(manager: StoredManager, admin: boolean): PublicManager |
     email: manager.email,
     dateOfBirth: manager.dateOfBirth,
   };
+}
+
+function syncSeasonManagerProfile(manager: StoredManager): void {
+  const seasonDb = readSeasonDb();
+  const existingIndex = seasonDb.managers.findIndex((item) => item._id === manager._id);
+  const existing = existingIndex >= 0 ? seasonDb.managers[existingIndex] : null;
+  const synced: MockManager = {
+    _id: manager._id, __v: 0, name: manager.name, mobile: manager.mobile, email: manager.email,
+    dateOfBirth: manager.dateOfBirth, role: manager.role, profilePic: manager.profilePic,
+    defaultTeamRef: manager.defaultTeamRef ?? null, status: manager.status,
+    createdAt: existing?.createdAt ?? new Date().toISOString(), updatedAt: new Date().toISOString(),
+  };
+  if (existingIndex >= 0) seasonDb.managers[existingIndex] = synced;
+  else seasonDb.managers.push(synced);
+  commitSeasonDb(seasonDb);
 }
 
 function presentSponsor(sponsor: StoredSponsor, admin: boolean): PublicSponsor | AdminSponsor {
@@ -570,6 +589,9 @@ export const previewRepository = {
       fail(409, "A team with this name already exists", { name: "Team name must be unique" });
     }
     const current = db.teams[index];
+    if (input.status === "inactive" && db.managers.some((manager) => manager.defaultTeamRef === id)) {
+      fail(409, "This Team is a default affiliation for Management Personnel. Clear or change those profiles first.");
+    }
     const seasonDb = readSeasonDb();
     const team: StoredTeam = {
       ...current,
@@ -621,6 +643,9 @@ export const previewRepository = {
     if (seasonDb.seasonTeams.some((seasonTeam) => seasonTeam.teamRef === id)) {
       fail(422, "This team has season participation history and cannot be deleted.");
     }
+    if (db.managers.some((manager) => manager.defaultTeamRef === id)) {
+      fail(409, "This Team is referenced by Management Personnel default affiliations. Clear or change those profiles first.");
+    }
     if (db.matches.some((match) => match.team1Ref === id || match.team2Ref === id)) {
       fail(422, "Delete or edit the fixtures that use this team first");
     }
@@ -643,36 +668,55 @@ export const previewRepository = {
     const page = paginate(items, query.page ?? 1, query.limit ?? 12);
     return ok(
       "Managers loaded",
-      page.slice.map((manager) => presentManager(manager, admin)),
+      page.slice.map((manager) => presentManager(manager, admin, db.teams)),
       page.pagination,
     );
+  },
+  async getManagementRoles() {
+    return ok("Management positions fetched", MANAGEMENT_ROLE_GROUPS.map((group) => ({
+      category: group.category,
+      roles: [...group.roles],
+    })));
   },
   async getManager(id: string) {
     const db = readDb();
     const manager = db.managers.find((item) => item._id === id);
     if (!manager || (!isAdmin() && manager.status !== "active")) fail(404, "Manager not found");
-    return ok("Manager loaded", presentManager(manager, isAdmin()));
+    return ok("Manager loaded", presentManager(manager, isAdmin(), db.teams));
   },
-  async saveManager(input: ManagerWrite, existing?: StoredManager) {
+  async saveManager(input: ManagerPatch, existing?: StoredManager) {
     const db = readDb();
-    if (db.managers.some((manager) => manager.mobile === input.mobile && manager._id !== existing?._id)) {
-      fail(409, "A manager with this mobile number already exists", { mobile: "This mobile number is already used" });
+    const mobile = input.mobile ?? existing?.mobile ?? "";
+    if (!mobile) fail(422, "A mobile number is required");
+    if (db.managers.some((manager) => manager.mobile === mobile && manager._id !== existing?._id)) {
+      fail(409, "A person with this mobile number already exists", { mobile: "This mobile number is already used" });
     }
-    const email = input.email?.trim().toLowerCase() || null;
+    const email = input.email === undefined ? existing?.email ?? null : input.email?.trim().toLowerCase() || null;
     if (email && db.managers.some((manager) => manager.email === email && manager._id !== existing?._id)) {
-      fail(409, "A manager with this email already exists", { email: "This email is already used" });
+      fail(409, "A person with this email already exists", { email: "This email is already used" });
     }
-    const manager: StoredManager = {
+    const role = input.role === undefined ? existing?.role ?? null : input.role?.trim() || null;
+    if (!existing && (!role || !MANAGEMENT_ROLE_GROUPS.some((group) => group.roles.includes(role as never)))) {
+      fail(422, "Select a supported management position");
+    }
+    if (input.role !== undefined && (!role || !MANAGEMENT_ROLE_GROUPS.some((group) => group.roles.includes(role as never)))) {
+      fail(422, "Select a supported management position");
+    }
+    const defaultTeamRef = input.defaultTeamRef === undefined ? existing?.defaultTeamRef ?? null : input.defaultTeamRef;
+    if (defaultTeamRef && !db.teams.some((team) => team._id === defaultTeamRef && team.status === "active")) {
+      fail(422, "Default Team must be an active permanent Team");
+    }
+    return {
       _id: existing?._id ?? uid("manager"),
-      name: input.name.trim(),
-      mobile: input.mobile,
+      name: input.name?.trim() ?? existing?.name ?? "",
+      mobile,
       email,
-      dateOfBirth: input.dateOfBirth || null,
-      role: input.role?.trim() || null,
+      dateOfBirth: input.dateOfBirth === undefined ? existing?.dateOfBirth ?? null : input.dateOfBirth || null,
+      role,
       profilePic: input.profilePic === undefined ? existing?.profilePic ?? null : input.profilePic,
-      status: input.status,
-    };
-    return manager;
+      defaultTeamRef,
+      status: input.status ?? existing?.status ?? "active",
+    } satisfies StoredManager;
   },
   async createManager(input: ManagerWrite): Promise<ApiResponse<AdminManager>> {
     requireAdmin();
@@ -680,9 +724,10 @@ export const previewRepository = {
     const manager = await this.saveManager(input);
     db.managers.push(manager);
     commit(db);
-    return ok("Manager created", presentManager(manager, true) as AdminManager);
+    syncSeasonManagerProfile(manager);
+    return ok("Personnel profile created", presentManager(manager, true, db.teams) as AdminManager);
   },
-  async updateManager(id: string, input: ManagerWrite): Promise<ApiResponse<AdminManager>> {
+  async updateManager(id: string, input: ManagerPatch): Promise<ApiResponse<AdminManager>> {
     requireAdmin();
     const db = readDb();
     const index = db.managers.findIndex((manager) => manager._id === id);
@@ -690,7 +735,8 @@ export const previewRepository = {
     const manager = await this.saveManager(input, db.managers[index]);
     db.managers[index] = manager;
     commit(db);
-    return ok("Manager updated", presentManager(manager, true) as AdminManager);
+    syncSeasonManagerProfile(manager);
+    return ok("Personnel profile updated", presentManager(manager, true, db.teams) as AdminManager);
   },
   async deleteManager(id: string) {
     requireAdmin();

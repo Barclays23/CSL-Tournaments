@@ -7,4 +7,5 @@ export const updateSeasonTeamSchema=z.object({
 }).strict().refine(v=>Object.keys(v).length>0,"At least one field is required")
 .superRefine((v,c)=>{if(v.managerIds&&new Set(v.managerIds).size!==v.managerIds.length)c.addIssue({code:"custom",path:["managerIds"],message:"Managers must not be duplicated"});});
 
+export const transferSeasonTeamManagerSchema=z.object({managerId:objectId,sourceSeasonTeamId:objectId}).strict();
 export const recallSeasonTeamSchema=z.object({reason:z.string().trim().min(3).max(500)}).strict();

@@ -1,6 +1,7 @@
 import type {Asset} from "../../shared/types/common.types.js";
 import type {SeasonTeamStatus} from "./seasonTeam.types.js";
 export interface UpdateSeasonTeamDto{managerIds?:string[];groupId?:string|null;}
+export interface TransferSeasonTeamManagerDto { managerId: string; sourceSeasonTeamId: string; }
 export interface SeasonTeamResponseDto{
  _id:string;seasonRef:string;teamRef:string;displayName:string;logoSnapshot:Asset|null;groupRef:string|null;
  managerRefs:string[];playersCount:number;status:SeasonTeamStatus;participationHistory?:Array<{fromStatus:string;toStatus:string;reason:string;changedAt:string}>;team:{_id:string;name:string;shortName:string|null;logo:Asset|null}|null;
