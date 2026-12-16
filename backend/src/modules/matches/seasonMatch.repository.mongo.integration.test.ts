@@ -701,7 +701,7 @@ test("MongoDB repository resolution and correction transactions", { skip: skipRe
     assert.equal(response.statusHistory.at(-1)?.toStatus, "live");
   });
 
-  await t.test("single-leg semi-final with 1-1 full-time and 2-3 shootout reopens when only nested kick updatedAt metadata differs", async () => {
+  await t.test("single-leg semi-final with 1-1 full-time and 2-3 shootout reopens when nested kick timestamps differ", async () => {
     await clearAndSeed();
     const actualStartedAt = new Date("2026-12-15T07:30:00.000Z");
     await SeasonModel.updateOne({ _id: ids.season }, { $set: {
@@ -792,8 +792,14 @@ test("MongoDB repository resolution and correction transactions", { skip: skipRe
     const driftedUpdatedAt = new Date(
       (completedMatch.penaltyShootout.kicks[0]?.updatedAt?.getTime() ?? Date.parse("2026-12-15T08:00:00.000Z")) + 60_000,
     );
+    const driftedCreatedAt = new Date(
+      (completedMatch.penaltyShootout.kicks[0]?.createdAt?.getTime() ?? Date.parse("2026-12-15T08:00:00.000Z")) + 120_000,
+    );
     await SeasonMatchModel.updateOne({ _id: ids.match }, {
-      $set: { "penaltyShootout.kicks.0.updatedAt": driftedUpdatedAt },
+      $set: {
+        "penaltyShootout.kicks.0.updatedAt": driftedUpdatedAt,
+        "penaltyShootout.kicks.0.createdAt": driftedCreatedAt,
+      },
     }).exec();
 
     const reopened = await service.reopenCompletedMatch(String(ids.match), {
