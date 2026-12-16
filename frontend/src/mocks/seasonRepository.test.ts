@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { beforeEach, test } from "node:test";
 import { seasonPreviewRepository } from "./seasonRepository.js";
 import type { MockSeasonMatch } from "./seasonSeed.js";
+import type { MatchAuditHistoryEntry } from "@/types/seasonMatch.types";
 import { readDb, writeSession } from "./store.js";
 import { commitSeasonDb, readSeasonDb } from "./seasonStore.js";
 import { getMatchPhaseCorrectionCandidates } from "../utils/matchPhaseCorrection.js";
