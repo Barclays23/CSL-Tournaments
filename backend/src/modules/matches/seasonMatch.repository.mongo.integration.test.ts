@@ -768,8 +768,8 @@ test("MongoDB repository resolution and correction transactions", { skip: skipRe
     const completedResponse = await service.completeMatch(String(ids.match), String(ids.actor));
     assert.equal(completedResponse.status, "completed");
     assert.equal(completedResponse.phase, "full_time");
-    assert.deepEqual([completedResponse.goals.filter(goal => String(goal.scoringSeasonTeamRef) === String(ids.home)).length,
-      completedResponse.goals.filter(goal => String(goal.scoringSeasonTeamRef) === String(ids.away)).length], [1, 1]);
+    assert.deepEqual([completedResponse.goals.filter(goal => mappedTeamId(goal.scoringSeasonTeamRef) === String(ids.home)).length,
+      completedResponse.goals.filter(goal => mappedTeamId(goal.scoringSeasonTeamRef) === String(ids.away)).length], [1, 1]);
     assert.equal(completedResponse.penaltyShootout?.homeTeamScore, 2);
     assert.equal(completedResponse.penaltyShootout?.awayTeamScore, 3);
     assert.equal(mappedTeamId(completedResponse.winnerSeasonTeamRef), String(ids.away));
