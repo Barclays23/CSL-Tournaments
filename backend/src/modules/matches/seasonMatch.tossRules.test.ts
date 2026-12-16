@@ -5,7 +5,7 @@ import { getTossDecisionEligibility, isTossDecisionEligible } from "./seasonMatc
 import type { SeasonMatchFields } from "./seasonMatch.types.js";
 
 function fixture(overrides: Partial<Pick<SeasonMatchFields,
-  "stage" | "status" | "phase" | "actualStartedAt" | "clock" | "homeSeasonTeamRef" | "awaySeasonTeamRef" | "winnerSeasonTeamRef" | "tieBreakingRules" | "penaltyShootout" | "resolution" | "tossDecision"
+  "stage" | "status" | "phase" | "actualStartedAt" | "clock" | "homeSeasonTeamRef" | "awaySeasonTeamRef" | "winnerSeasonTeamRef" | "tieRef" | "legNumber" | "tieBreakingRules" | "penaltyShootout" | "resolution" | "tossDecision"
 >> = {}) {
   return {
     stage: "quarter_final",
@@ -16,6 +16,8 @@ function fixture(overrides: Partial<Pick<SeasonMatchFields,
     homeSeasonTeamRef: homeTeamId,
     awaySeasonTeamRef: awayTeamId,
     winnerSeasonTeamRef: null,
+    tieRef: null,
+    legNumber: 1,
     tieBreakingRules: {
       extraTime: { isAllowed: false, durationMinutes: 10 },
       penaltyShootout: { isAllowed: false },
@@ -24,7 +26,7 @@ function fixture(overrides: Partial<Pick<SeasonMatchFields,
     resolution: null,
     tossDecision: null,
     ...overrides,
-  } as Pick<SeasonMatchFields, "stage" | "status" | "phase" | "actualStartedAt" | "clock" | "homeSeasonTeamRef" | "awaySeasonTeamRef" | "winnerSeasonTeamRef" | "tieBreakingRules" | "penaltyShootout" | "resolution" | "tossDecision">;
+  } as Pick<SeasonMatchFields, "stage" | "status" | "phase" | "actualStartedAt" | "clock" | "homeSeasonTeamRef" | "awaySeasonTeamRef" | "winnerSeasonTeamRef" | "tieRef" | "legNumber" | "tieBreakingRules" | "penaltyShootout" | "resolution" | "tossDecision">;
 }
 
 const tied = { homeScore: 1, awayScore: 1 };
@@ -189,7 +191,7 @@ test("Toss after a shootout is blocked when the on-field score is unequal, inclu
 
   const unequalLive = getTossDecisionEligibility(completedShootout, { homeScore: 2, awayScore: 1 });
   assert.equal(unequalLive.eligible, false);
-  assert.match(unequalLive.reason ?? "", /on-field score or two-leg aggregate must remain tied/i);
+  assert.match(unequalLive.reason ?? "", /on-field score is 2-1, not level/i);
 
   const unequalCommittee = getTossDecisionEligibility({
     ...completedShootout,
@@ -197,7 +199,15 @@ test("Toss after a shootout is blocked when the on-field score is unequal, inclu
     resolution: { decision: "pending" } as never,
   }, { homeScore: 2, awayScore: 1 });
   assert.equal(unequalCommittee.eligible, false);
-  assert.match(unequalCommittee.reason ?? "", /on-field score or two-leg aggregate must remain tied/i);
+  assert.match(unequalCommittee.reason ?? "", /on-field score is 2-1, not level/i);
+
+  const unequalAggregate = getTossDecisionEligibility({
+    ...completedShootout,
+    tieRef: new Types.ObjectId("507f1f77bcf86cd799439050"),
+    legNumber: 2,
+  }, { homeScore: 2, awayScore: 1 });
+  assert.equal(unequalAggregate.eligible, false);
+  assert.match(unequalAggregate.reason ?? "", /two-leg aggregate is 2-1, not level/i);
 
   const committeeBeforeShootout = getTossDecisionEligibility({
     ...completedShootout,

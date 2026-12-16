@@ -5,6 +5,7 @@ import { TossDecisionModal } from "@/components/matches/TossDecisionModal";
 import { TossDecisionWithdrawalModal } from "@/components/matches/TossDecisionWithdrawalModal";
 import { readTeam } from "@/components/matches/MatchTeamBadge";
 import { refId } from "@/utils/refs";
+import { canAttemptTossWithShootoutScoreMismatch } from "@/utils/matchTossActionAvailability";
 
 interface MatchTossDecisionSectionProps {
   seasonId: string;
@@ -33,6 +34,8 @@ export function MatchTossDecisionSection({
     (match.status === "cancelled" || match.status === "abandoned")
     && (!match.resolution || match.resolution.decision === "pending");
   const tossEligible = match.resolutionEligibility?.toss?.eligible ?? match.tossEligible === true;
+  const canAttemptDespiteScoreMismatch = canAttemptTossWithShootoutScoreMismatch(match);
+  const canOpenToss = tossEligible || canAttemptDespiteScoreMismatch;
   const unavailableReason = match.resolutionEligibility?.toss?.reason
     ?? (tossEligible
       ? null
@@ -41,7 +44,9 @@ export function MatchTossDecisionSection({
     ? pendingCommitteeResolution
       ? "The committee can resolve this pending knockout fixture by Toss. Recorded goals, cards and shootout data will be retained."
       : "Toss is available after every configured deciding phase is complete and the result remains tied."
-    : unavailableReason ?? "Toss is not available for the current match state.";
+    : canAttemptDespiteScoreMismatch
+      ? `${unavailableReason} You can open the Toss form, but the backend will validate the score and reject the decision until the on-field score or aggregate is level.`
+      : unavailableReason ?? "Toss is not available for the current match state.";
 
   if (presentation === "resolution-option") {
     return (
@@ -49,21 +54,21 @@ export function MatchTossDecisionSection({
         type="button"
         role="radio"
         aria-checked={selected}
-        aria-disabled={!tossEligible}
-        disabled={!tossEligible}
+        aria-disabled={!canOpenToss}
+        disabled={!canOpenToss}
         title={unavailableReason ?? "Select Toss as the match decision"}
         onClick={onSelect}
         className={
           "group relative flex min-h-full w-full flex-col items-start gap-2 rounded-2xl border p-3.5 text-left backdrop-blur-md transition-all hover:-translate-y-0.5 " +
           (selected ? "border-gold/55 bg-gold/15 shadow-glass ring-1 ring-gold/30" : "border-gold/35 bg-gold/5 hover:bg-gold/10") +
-          (!tossEligible ? " cursor-not-allowed opacity-65" : "")
+          (!canOpenToss ? " cursor-not-allowed opacity-65" : "")
         }
       >
         <span className="flex w-full items-center justify-between">
           <span className="flex h-9 w-9 items-center justify-center rounded-xl border border-gold/30 bg-gold/10 text-sm font-bold text-gold">T</span>
           <span className="flex items-center gap-2">
             <span className={"rounded-full border px-2 py-1 text-[10px] font-bold uppercase tracking-wide " + (tossEligible ? "border-success/30 bg-success/10 text-success" : "border-line bg-surface text-muted")}>
-              {tossEligible ? "Available" : "Unavailable"}
+              {tossEligible ? "Available" : canAttemptDespiteScoreMismatch ? "Backend check" : "Unavailable"}
             </span>
             <span className={"flex h-5 w-5 items-center justify-center rounded-full border text-[10px] font-bold " + (selected ? "border-gold bg-gold text-bg" : "border-line text-muted")}>
               {selected ? "✓" : ""}
@@ -111,13 +116,15 @@ export function MatchTossDecisionSection({
         <div className="min-w-0 flex-1">
           <p className="text-sm font-bold text-fg">Toss Decision</p>
           <p className="mt-1 text-xs text-muted">
-            {tossEligible ? eligibilityDescription : `Not available: ${eligibilityDescription}`}
+            {tossEligible || canAttemptDespiteScoreMismatch
+              ? eligibilityDescription
+              : `Not available: ${eligibilityDescription}`}
           </p>
         </div>
         <Button
           type="button"
           variant="accent"
-          disabled={!tossEligible}
+          disabled={!canOpenToss}
           title={unavailableReason ?? "Open the Toss decision form"}
           onClick={() => setModalOpen(true)}
         >
