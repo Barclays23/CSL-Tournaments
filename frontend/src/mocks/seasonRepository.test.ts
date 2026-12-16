@@ -101,6 +101,81 @@ function completedMatch(overrides: Partial<MockSeasonMatch> = {}): {
   });
 }
 
+function addCompletionAuditSnapshot(match: MockSeasonMatch): void {
+  const previousValue = {
+    status: "live" as const,
+    phase: "regular_full_time" as const,
+    actualStartedAt: match.actualStartedAt,
+    kickoffAt: match.kickoffAt,
+    clock: structuredClone(match.clock),
+    tieBreakingRules: structuredClone(match.tieBreakingRules),
+    winnerSeasonTeamRef: null,
+    penaltyShootout: null,
+    score: {
+      homeScore: match.goals.filter(goal => goal.scoringSeasonTeamRef === match.homeSeasonTeamRef).length,
+      awayScore: match.goals.filter(goal => goal.scoringSeasonTeamRef === match.awaySeasonTeamRef).length,
+    },
+    officialResult: null,
+    resolution: null,
+    tossDecision: null,
+  };
+  match.auditHistory = [{
+    action: "status_change",
+    actor: readDb().user._id,
+    timestamp: "2026-11-20T12:45:00.000Z",
+    previousValue,
+    newValue: {
+      ...structuredClone(previousValue),
+      status: "completed",
+      phase: "full_time",
+    },
+    reason: "Match completed after all required stages were resolved.",
+  }];
+}
+
+test("completed mock match reopening restores the audited phase and clock without changing recorded events", async () => {
+  const recordedGoal = goal({ scoringSeasonTeamRef: "temporary" });
+  const recordedCard = card({ seasonTeamRef: "temporary" });
+  const { seasonId, match } = completedMatch({
+    stage: "group",
+    goals: [recordedGoal],
+    cards: [recordedCard],
+  });
+  match.goals[0]!.scoringSeasonTeamRef = match.homeSeasonTeamRef;
+  match.cards![0]!.seasonTeamRef = match.awaySeasonTeamRef;
+  match.winnerSeasonTeamRef = null;
+  addCompletionAuditSnapshot(match);
+  const goalsBefore = structuredClone(match.goals);
+  const cardsBefore = structuredClone(match.cards);
+  const clockBefore = structuredClone(match.clock);
+
+  const response = await seasonPreviewRepository.reopenCompletedSeasonMatch(seasonId, match._id, {
+    reason: "The referee report identified missed event corrections",
+  });
+
+  assert.equal(response.data.status, "live");
+  assert.equal(response.data.phase, "regular_full_time");
+  assert.equal(response.data.clock.isRunning, false);
+  assert.deepEqual(response.data.clock, clockBefore);
+  assert.deepEqual(response.data.goals, goalsBefore);
+  assert.deepEqual(response.data.cards, cardsBefore);
+  assert.equal(response.data.winnerSeasonTeamRef, null);
+  assert.equal(response.data.auditHistory?.at(-1)?.action, "completed_match_reopened");
+  assert.equal(response.data.auditHistory?.at(-1)?.reason, "The referee report identified missed event corrections");
+  assert.equal(response.data.statusHistory?.at(-1)?.fromStatus, "completed");
+  assert.equal(response.data.statusHistory?.at(-1)?.toStatus, "live");
+});
+
+test("completed mock match cannot be reopened without a reliable completion snapshot", async () => {
+  const { seasonId, match } = completedMatch({ stage: "group" });
+  await expectCode(
+    () => seasonPreviewRepository.reopenCompletedSeasonMatch(seasonId, match._id, {
+      reason: "The match events need correction",
+    }),
+    "COMPLETED_MATCH_REOPEN_SNAPSHOT_MISSING",
+  );
+});
+
 function correctionGoal(
   match: MockSeasonMatch,
   overrides: Partial<{
