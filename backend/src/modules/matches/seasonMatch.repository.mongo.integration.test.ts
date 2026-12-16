@@ -632,6 +632,96 @@ test("MongoDB repository resolution and correction transactions", { skip: skipRe
     assert.equal(String(created.awaySeasonTeamRef), String(ids.away));
   });
 
+  await t.test("completed match reopening restores the audited Live phase and preserves match events", async () => {
+    await clearAndSeed();
+    await SeasonModel.updateOne({ _id: ids.season }, { $set: { groupStageEnabled: true, isGroupStageCompleted: false } }).exec();
+    await SeasonTeamModel.updateMany({ seasonRef: ids.season }, { $set: { status: "active", participationHistory: [] } }).exec();
+    const existing = await SeasonMatchModel.findById(ids.match).lean<SeasonMatchEntity>().exec();
+    assert.ok(existing);
+    const groupRules = {
+      extraTime: { isAllowed: false, durationMinutes: 10 },
+      penaltyShootout: { isAllowed: false },
+    };
+    const stoppedClock = {
+      isRunning: false,
+      clockStartedAt: null,
+      periodElapsedSecondsByPeriod: { firstHalf: 900, secondHalf: 900, extraTimeFirstHalf: 0, extraTimeSecondHalf: 0 },
+    };
+    const previousValue = {
+      status: "live" as const,
+      phase: "regular_full_time" as const,
+      actualStartedAt: existing.actualStartedAt,
+      clock: stoppedClock,
+      tieBreakingRules: groupRules,
+      kickoffAt: existing.kickoffAt,
+      winnerSeasonTeamRef: null,
+      penaltyShootout: null,
+      score: { homeScore: 0, awayScore: 0 },
+      officialResult: null,
+      resolution: null,
+      tossDecision: null,
+    };
+    const completedValue = { ...previousValue, status: "completed" as const, phase: "full_time" as const };
+    const completionEntry: MatchAuditHistoryEntry = {
+      action: "status_change",
+      actor: ids.actor,
+      timestamp: new Date("2026-11-20T12:45:00.000Z"),
+      previousValue,
+      newValue: completedValue,
+      reason: "Match completed after all required stages were resolved.",
+    };
+    await SeasonMatchModel.updateOne({ _id: ids.match }, { $set: {
+      stage: "group",
+      status: "completed",
+      phase: "full_time",
+      tieBreakingRules: groupRules,
+      clock: stoppedClock,
+      winnerSeasonTeamRef: null,
+      resolution: null,
+      tossDecision: null,
+      goals: recordedGoals(1, 0),
+      auditHistory: [completionEntry],
+    } }).exec();
+    const before = await SeasonMatchModel.findById(ids.match).lean<SeasonMatchEntity>().exec();
+    assert.ok(before);
+    const response = await service.reopenCompletedMatch(String(ids.match), {
+      reason: "The referee report identified corrections to make",
+    }, String(ids.actor));
+    assert.equal(response.status, "live");
+    assert.equal(response.phase, "regular_full_time");
+    assert.equal(response.clock.isRunning, false);
+    assert.deepEqual(response.clock.periodElapsedSecondsByPeriod, stoppedClock.periodElapsedSecondsByPeriod);
+    assert.equal(response.goals.length, before.goals.length);
+    assert.equal(response.winnerSeasonTeamRef, null);
+    assert.equal(response.auditHistory.at(-1)?.action, "completed_match_reopened");
+    assert.equal(response.auditHistory.at(-1)?.reason, "The referee report identified corrections to make");
+    assert.equal(response.statusHistory.at(-1)?.fromStatus, "completed");
+    assert.equal(response.statusHistory.at(-1)?.toStatus, "live");
+  });
+
+  await t.test("completed match reopening blocks Toss decisions and refuses missing completion snapshots", async () => {
+    await clearAndSeed();
+    const before = await SeasonMatchModel.findById(ids.match).lean<SeasonMatchEntity>().exec();
+    assert.ok(before);
+    await assert.rejects(
+      () => service.reopenCompletedMatch(String(ids.match), { reason: "A valid reason for reopening" }, String(ids.actor)),
+      (error: unknown) => error instanceof AppError && error.errorCode === "COMPLETED_MATCH_REOPEN_SNAPSHOT_MISSING",
+    );
+    await SeasonMatchModel.updateOne({ _id: ids.match }, { $set: {
+      tossDecision: {
+        decision: "toss",
+        winnerSeasonTeamRef: ids.home,
+        reason: "Recorded toss decision",
+        decidedAt: new Date("2026-11-20T12:40:00.000Z"),
+        decidedBy: ids.actor,
+      },
+    } }).exec();
+    await assert.rejects(
+      () => service.reopenCompletedMatch(String(ids.match), { reason: "A valid reason for reopening" }, String(ids.actor)),
+      (error: unknown) => error instanceof AppError && error.errorCode === "COMPLETED_MATCH_TOSS_PROTECTED",
+    );
+  });
+
   await t.test("repository rejects a SeasonTeam reference from another season", async () => {
     await clearAndSeed();
     const foreignSeasonTeamId = new Types.ObjectId();
