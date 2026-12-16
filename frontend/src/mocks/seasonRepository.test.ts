@@ -161,8 +161,23 @@ test("completed mock match reopening restores the audited phase and clock withou
   assert.equal(response.data.phase, "regular_full_time");
   assert.equal(response.data.clock.isRunning, false);
   assert.deepEqual(response.data.clock, clockBefore);
-  assert.deepEqual(response.data.goals, goalsBefore);
-  assert.deepEqual(response.data.cards, cardsBefore);
+  assert.deepEqual(
+    response.data.goals.map((event) => ({
+      ...event,
+      scoringSeasonTeamRef: responseRefId(event.scoringSeasonTeamRef),
+      scorerPlayerRef: responseRefId(event.scorerPlayerRef),
+      playerSeasonTeamRef: responseRefId(event.playerSeasonTeamRef),
+    })),
+    goalsBefore,
+  );
+  assert.deepEqual(
+    response.data.cards?.map((event) => ({
+      ...event,
+      seasonTeamRef: responseRefId(event.seasonTeamRef),
+      playerRef: responseRefId(event.playerRef),
+    })),
+    cardsBefore,
+  );
   assert.equal(response.data.winnerSeasonTeamRef, null);
   assert.equal(response.data.auditHistory?.at(-1)?.action, "completed_match_reopened");
   assert.equal(response.data.auditHistory?.at(-1)?.reason, "The referee report identified missed event corrections");
