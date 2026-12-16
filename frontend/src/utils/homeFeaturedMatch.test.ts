@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import type { SeasonMatch } from "@/types/seasonMatch.types";
+import type { SeasonMatch } from "../types/seasonMatch.types.js";
 import { selectHomeFeaturedMatch } from "./homeFeaturedMatch.js";
 
 const now = new Date("2026-12-16T10:00:00+05:30").getTime();
