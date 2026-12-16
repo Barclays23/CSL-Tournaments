@@ -31,6 +31,7 @@ export interface StoredManager {
   dateOfBirth: string | null;
   role: string | null;
   profilePic: Asset | null;
+  defaultTeamRef?: string | null;
   status: "active" | "inactive";
 }
 

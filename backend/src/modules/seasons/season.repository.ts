@@ -3,6 +3,7 @@ import { SeasonModel } from "./season.model.js";
 import type { ISeasonRepository, SeasonGroupReadiness } from "./season.interfaces.js";
 import type { SeasonEntity, SeasonFields, SeasonListFilter, SeasonStatus } from "./season.types.js";
 import { SeasonTeamModel } from "../seasonTeams/seasonTeam.model.js";
+import { ManagerModel } from "../managers/manager.model.js";
 import { GroupModel } from "../groups/group.model.js";
 import { AuctionLotModel } from "../auctionLots/auctionLot.model.js";
 import { SeasonMatchModel } from "../matches/seasonMatch.model.js";
@@ -468,7 +469,23 @@ export class SeasonRepository implements ISeasonRepository {
         if (activeCount !== records.length) throw new Error("SEASON_TEAM_INACTIVE");
         const currentCount = await SeasonTeamModel.countDocuments({ seasonRef: new Types.ObjectId(seasonId) }).session(session).exec();
         if (currentCount + records.length > limit) throw new Error("SEASON_TEAM_LIMIT");
-        const docs = await SeasonTeamModel.insertMany(records, { session, ordered: true });
+        const existingAssignments = await SeasonTeamModel.find({ seasonRef: new Types.ObjectId(seasonId) })
+          .select("managerRefs").session(session).lean<Array<{ managerRefs: Types.ObjectId[] }>>().exec();
+        const alreadyAssigned = new Set(existingAssignments.flatMap((item) => item.managerRefs.map(String)));
+        const defaultManagers = await ManagerModel.find({
+          defaultTeamRef: { $in: records.map((record) => record.teamRef) }, status: "active",
+        }).select("_id defaultTeamRef").session(session)
+          .lean<Array<{ _id: Types.ObjectId; defaultTeamRef: Types.ObjectId | null }>>().exec();
+        const managersByTeam = new Map<string, Types.ObjectId[]>();
+        for (const manager of defaultManagers) {
+          if (!manager.defaultTeamRef || alreadyAssigned.has(String(manager._id))) continue;
+          const key = String(manager.defaultTeamRef);
+          managersByTeam.set(key, [...(managersByTeam.get(key) ?? []), manager._id]);
+        }
+        const registrations = records.map((record) => ({
+          ...record, managerRefs: managersByTeam.get(String(record.teamRef)) ?? [],
+        }));
+        const docs = await SeasonTeamModel.insertMany(registrations, { session, ordered: true });
         created = docs.map((doc) => doc.toObject() as unknown as SeasonTeamEntity);
       });
       return created;

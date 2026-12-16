@@ -6,6 +6,7 @@ import { SeasonTeamModel } from "../seasonTeams/seasonTeam.model.js";
 import { SeasonAwardModel } from "../seasonAwards/seasonAward.model.js";
 import type { SeasonMatchFields } from "../matches/seasonMatch.types.js";
 import { PlayerModel } from "../players/player.model.js";
+import { ManagerModel } from "../managers/manager.model.js";
 import type { ITeamRepository } from "./team.interfaces.js";
 import type { TeamCreateDTO, TeamEntity, TeamFields, TeamListFilter, TeamReferenceCounts, TeamUpdateDTO } from "./team.types.js";
 
@@ -44,9 +45,10 @@ export class TeamRepository implements ITeamRepository {
 
   async findTeamReferenceCounts(teamId: string): Promise<TeamReferenceCounts> {
     const objectId = new Types.ObjectId(teamId);
-    const [players, managers, matches, seasonTeams] = await Promise.all([
+    const [players, managers, defaultManagers, matches, seasonTeams] = await Promise.all([
       PlayerModel.collection.countDocuments({ teamRef: objectId }),
       (async () => (await SeasonTeamModel.distinct("managerRefs", { teamRef: objectId }).exec()).length)(),
+      ManagerModel.countDocuments({ defaultTeamRef: objectId }).exec(),
       (async () => {
         const seasonTeamIds = await SeasonTeamModel.distinct("_id", { teamRef: objectId }).exec();
         if (!seasonTeamIds.length) return 0;
@@ -59,7 +61,7 @@ export class TeamRepository implements ITeamRepository {
       })(),
       SeasonTeamModel.countDocuments({ teamRef: objectId }).exec(),
     ]);
-    return { players, managers, matches, seasonTeams };
+    return { players, managers, defaultManagers, matches, seasonTeams };
   }
 
   async createTeam(data: TeamCreateDTO): Promise<TeamEntity> {

@@ -82,6 +82,11 @@ export class SeasonTeamRepository {
       .session(session ?? null).lean().exec();
   }
 
+  async updateManagerDefaultTeams(ids: Types.ObjectId[], teamRef: Types.ObjectId, session: ClientSession): Promise<void> {
+    if (!ids.length) return;
+    await ManagerModel.updateMany({ _id: { $in: ids } }, { $set: { defaultTeamRef: teamRef } }, { session }).exec();
+  }
+
   async countActiveManagers(ids: Types.ObjectId[], session?: ClientSession): Promise<number> {
     return ManagerModel.countDocuments({ _id: { $in: ids }, status: "active" }).session(session ?? null).exec();
   }

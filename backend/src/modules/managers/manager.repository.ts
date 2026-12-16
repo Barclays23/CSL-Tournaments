@@ -14,6 +14,7 @@ export class ManagerRepository implements IManagerRepository {
     const mongoFilter: QueryFilter<ManagerRecord> = filter;
     const [items, total] = await Promise.all([
       ManagerModel.find(mongoFilter)
+        .populate({ path: "defaultTeamRef", select: "name shortName logo" })
         .sort({ name: 1 })
         .skip((page - 1) * limit)
         .limit(limit)
@@ -25,7 +26,9 @@ export class ManagerRepository implements IManagerRepository {
   }
 
   async findManagerById(managerId: string): Promise<ManagerEntity | null> {
-    return ManagerModel.findById(managerId).lean<ManagerEntity>().exec();
+    return ManagerModel.findById(managerId)
+      .populate({ path: "defaultTeamRef", select: "name shortName logo" })
+      .lean<ManagerEntity>().exec();
   }
 
   async findManagerByMobile(mobile: string): Promise<ManagerEntity | null> {

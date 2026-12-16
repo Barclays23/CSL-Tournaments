@@ -25,6 +25,7 @@ import type {
 import { readSeasonDb, commitSeasonDb } from "./seasonStore.js";
 import {
   readDb as readPrimaryDb,
+  commit as commitPrimaryDb,
   readSession,
   requireAdmin,
 } from "./store.js";
@@ -5911,29 +5912,19 @@ export const seasonPreviewRepository = {
       season.auctionSettings.seasonTeamCount
     )
       fail(422, "Season team limit exceeded");
+    const alreadyAssigned = new Set(existing.flatMap((team) => team.managerRefs));
     const additions = teamIds.map((teamId) => {
       const team = teamById(db, teamId);
       if (team.status !== "active") fail(422, "Selected team is not active");
-
-      // Backfill the season mock's Team copy for permanent Teams created by older
-      // preview versions. SeasonTeam keeps the permanent Team ID as its reference.
-      if (!db.teams.some((item) => item._id === teamId)) {
-        db.teams.push({ ...team, logo: null, poster: null });
-      }
-
-      // The primary Team owns the uploaded image. The SeasonTeam stores its Team
-      // reference and display snapshot metadata without another Base64 image copy.
+      if (!db.teams.some((item) => item._id === teamId)) db.teams.push({ ...team, logo: null, poster: null });
+      const defaultManagerIds = db.managers
+        .filter((manager) => manager.status === "active" && manager.defaultTeamRef === teamId && !alreadyAssigned.has(manager._id))
+        .map((manager) => manager._id);
+      defaultManagerIds.forEach((managerId) => alreadyAssigned.add(managerId));
       return {
-        _id: newId(),
-        seasonRef: id,
-        teamRef: teamId,
-        displayName: team.name,
-        logoSnapshot: null,
-        groupRef: null,
-        managerRefs: [],
-        status: "registered" as const,
-        createdAt: now(),
-        updatedAt: now(),
+        _id: newId(), seasonRef: id, teamRef: teamId, displayName: team.name,
+        logoSnapshot: null, groupRef: null, managerRefs: defaultManagerIds,
+        status: "registered" as const, createdAt: now(), updatedAt: now(),
       };
     });
     db.seasonTeams.push(...additions);
@@ -5971,19 +5962,63 @@ export const seasonPreviewRepository = {
         fail(422, "Group must belong to the same season");
       team.groupRef = input.groupId ?? null;
     }
-    if (input.managerIds) {
-      const valid = input.managerIds.every((managerId) =>
-        db.managers.some(
-          (manager) => manager._id === managerId && manager.status === "active",
-        ),
+    if (input.managerIds !== undefined) {
+      if (new Set(input.managerIds).size !== input.managerIds.length) {
+        fail(422, "Management Personnel must not be duplicated");
+      }
+      const allExist = input.managerIds.every((managerId) => db.managers.some((manager) => manager._id === managerId));
+      if (!allExist) fail(422, "Every assignment must reference an existing Management Personnel profile");
+      const newlyAssignedIds = input.managerIds.filter((managerId) => !team.managerRefs.includes(managerId));
+      const activeNew = newlyAssignedIds.every((managerId) =>
+        db.managers.some((manager) => manager._id === managerId && manager.status === "active"),
       );
-      if (!valid || new Set(input.managerIds).size !== input.managerIds.length)
-        fail(422, "Assign only unique active managers");
+      if (!activeNew) fail(422, "New assignments must use active Management Personnel; existing inactive personnel may remain assigned");
+      const conflictingTeam = db.seasonTeams.find((other) =>
+        other.seasonRef === season._id && other._id !== team._id &&
+        input.managerIds!.some((managerId) => other.managerRefs.includes(managerId)),
+      );
+      if (conflictingTeam) fail(409, "A person can only be assigned to one team in a season. Use Transfer to move an existing assignment.");
+      const primaryDb = readPrimaryDb();
+      for (const managerId of newlyAssignedIds) {
+        const master = primaryDb.managers.find((manager) => manager._id === managerId);
+        if (!master || master.status !== "active") fail(422, "Only active Management Personnel can be assigned");
+        master.defaultTeamRef = team.teamRef;
+        const seasonProfile = db.managers.find((manager) => manager._id === managerId);
+        if (seasonProfile) seasonProfile.defaultTeamRef = team.teamRef;
+      }
       team.managerRefs = [...input.managerIds];
+      commitPrimaryDb(primaryDb);
     }
     team.updatedAt = now();
     commitSeasonDb(db);
     return ok("SeasonTeam updated", populatedSeasonTeam(db, team));
+  },
+  async transferSeasonTeamManager(seasonId: string, destinationSeasonTeamId: string, input: { managerId: string; sourceSeasonTeamId: string }) {
+    requireAdmin();
+    const db = readSeasonDb();
+    const season = seasonById(db, seasonId);
+    if (["completed", "archived"].includes(season.status)) fail(409, "Closed season personnel assignments are read-only");
+    if (input.sourceSeasonTeamId === destinationSeasonTeamId) fail(422, "Choose a different destination team");
+    const source = db.seasonTeams.find((item) => item._id === input.sourceSeasonTeamId && item.seasonRef === seasonId);
+    const destination = db.seasonTeams.find((item) => item._id === destinationSeasonTeamId && item.seasonRef === seasonId);
+    if (!source || !destination) fail(422, "Source and destination must both belong to this season");
+    const assignedTeams = db.seasonTeams.filter((item) => item.seasonRef === seasonId && item.managerRefs.includes(input.managerId));
+    if (assignedTeams.length !== 1 || assignedTeams[0]._id !== source._id) fail(409, "The person must be assigned only to the selected source team");
+    const masterDb = readPrimaryDb();
+    const master = masterDb.managers.find((manager) => manager._id === input.managerId);
+    const seasonProfile = db.managers.find((manager) => manager._id === input.managerId);
+    if (!master || !seasonProfile || master.status !== "active" || seasonProfile.status !== "active") {
+      fail(422, "Only active Management Personnel can be transferred");
+    }
+    if (destination.managerRefs.includes(input.managerId)) fail(409, "This person is already assigned to the destination team");
+    source.managerRefs = source.managerRefs.filter((managerId) => managerId !== input.managerId);
+    destination.managerRefs = [...destination.managerRefs, input.managerId];
+    master.defaultTeamRef = destination.teamRef;
+    seasonProfile.defaultTeamRef = destination.teamRef;
+    master.updatedAt = now();
+    commitPrimaryDb(masterDb);
+    commitSeasonDb(db);
+    return ok("Management Personnel transferred", populatedSeasonTeam(db, destination));
   },
   async removeSeasonTeam(seasonId: string, id: string) {
     requireAdmin();

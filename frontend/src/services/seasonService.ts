@@ -70,6 +70,12 @@ export function getSeasonTeams(id: string) {
 export function updateSeasonTeam(seasonId: string, id: string, data: { groupId?: string | null; managerIds?: string[] }) {
   return run(() => USE_MOCK_API ? seasonPreviewRepository.updateSeasonTeam(id, data) : api.patch<ApiResponse<SeasonTeam>>("/seasons/" + seasonId + "/teams/" + id, data).then((r) => r.data));
 }
+export function transferSeasonTeamManager(seasonId: string, destinationSeasonTeamId: string, managerId: string, sourceSeasonTeamId: string) {
+  const body = { managerId, sourceSeasonTeamId };
+  return run(() => USE_MOCK_API
+    ? seasonPreviewRepository.transferSeasonTeamManager(seasonId, destinationSeasonTeamId, body)
+    : api.post<ApiResponse<SeasonTeam>>("/seasons/" + seasonId + "/teams/" + destinationSeasonTeamId + "/transfer", body).then((r) => r.data));
+}
 export function removeSeasonTeam(seasonId: string, id: string) {
   return run(() => USE_MOCK_API ? seasonPreviewRepository.removeSeasonTeam(seasonId, id) : api.delete<ApiResponse<null>>("/seasons/" + seasonId + "/teams/" + id).then((r) => r.data));
 }

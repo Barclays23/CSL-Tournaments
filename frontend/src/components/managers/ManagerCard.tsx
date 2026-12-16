@@ -9,7 +9,7 @@ export function ManagerCard({ manager }: { manager: PublicManager }) {
       <Avatar name={manager.name} asset={manager.profilePic} className="h-14 w-14" />
       <div className="min-w-0">
         <p className="truncate font-semibold text-fg">{manager.name}</p>
-        <p className="truncate text-sm text-muted">Tournament manager</p>
+        <p className="truncate text-sm text-muted">Default team: {manager.defaultTeam?.name ?? "None"}</p>
         {manager.role ? <Badge className="mt-2">{manager.role}</Badge> : null}
       </div>
     </GlassCard>

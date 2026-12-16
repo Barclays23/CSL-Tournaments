@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { MANAGEMENT_ROLE_VALUES } from "./manager.roles.js";
 import {
   assetSchema,
   mobileBase,
@@ -7,15 +8,9 @@ import {
   optionalEmail,
 } from "../../shared/schemas/common.schema.js";
 
-const managerRoleSchema = z
-  .union([z.string(), z.null(), z.undefined()])
-  .transform((value) => (typeof value === "string" ? value.trim() : ""))
-  .refine((value) => value.length <= 40, "Role cannot exceed 40 characters")
-  .refine(
-    (value) => /^(?:[A-Za-z]+(?:\s[A-Za-z]+)*)?$/.test(value),
-    "Role can contain only letters and single spaces"
-  )
-  .transform((value) => value || null);
+const managerRoleSchema = z.enum(MANAGEMENT_ROLE_VALUES, {
+  error: "Select a valid management position",
+});
 
 const managerBaseSchema = z.object({
   name: nameBase,
@@ -24,6 +19,7 @@ const managerBaseSchema = z.object({
   dateOfBirth: optionalDate,
   role: managerRoleSchema.optional(),
   profilePic: assetSchema.nullable().optional(),
+  defaultTeamRef: z.string().regex(/^[a-fA-F0-9]{24}$/, "Select a valid default team").nullable().optional(),
   status: z.enum(["active", "inactive"], {
     error: "Select a valid manager status",
   }),
@@ -31,6 +27,7 @@ const managerBaseSchema = z.object({
 
 export const managerCreateSchema = managerBaseSchema
   .extend({
+    role: managerRoleSchema,
     status: z.enum(["active", "inactive"]).default("active"),
   })
   .strict();

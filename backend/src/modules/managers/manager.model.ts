@@ -14,6 +14,7 @@ const managerSchema = new Schema<ManagerFields>({
   dateOfBirth: { type: Date, default: null },
   role: { type: String, default: null, trim: true },
   profilePic: { type: assetSchema, default: null },
+  defaultTeamRef: { type: Schema.Types.ObjectId, ref: "Team", default: null, index: true },
   status: { type: String, enum: ["active", "inactive"], default: "active" },
 }, { timestamps: true });
 

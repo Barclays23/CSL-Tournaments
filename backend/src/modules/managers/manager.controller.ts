@@ -11,6 +11,7 @@ import {
   managerQuerySchema,
   managerUpdateSchema,
 } from "./manager.schema.js";
+import { MANAGEMENT_ROLE_GROUPS } from "./manager.roles.js";
 import type {
   ManagerCreateInput,
   ManagerQueryInput,
@@ -24,6 +25,14 @@ export class ManagerController implements IManagerController {
   constructor(
     private readonly _managerService: IManagerService
   ) {}
+
+  getRoles = async (_request: Request, response: Response, next: NextFunction): Promise<void> => {
+    try {
+      response.status(HTTP_STATUS.OK).json(ApiResponse.success("Management positions fetched", MANAGEMENT_ROLE_GROUPS));
+    } catch (error: unknown) {
+      next(error);
+    }
+  };
 
   getManagers = async (
     request: Request,

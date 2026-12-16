@@ -63,8 +63,8 @@ export class TeamService implements ITeamService {
 
     if (input.status === "inactive") {
       const references = await this._teamRepository.findTeamReferenceCounts(teamId);
-      if (references.players > 0 || references.managers > 0 || references.matches > 0 || references.seasonTeams > 0) {
-        throw new AppError("This Team is referenced by players, managers, fixtures or SeasonTeam history", 409, "TEAM_REFERENCED");
+      if (references.players > 0 || references.managers > 0 || references.defaultManagers > 0 || references.matches > 0 || references.seasonTeams > 0) {
+        throw new AppError("This Team is referenced by players, season personnel assignments, Management Personnel default affiliations, fixtures or SeasonTeam history", 409, "TEAM_REFERENCED");
       }
     }
 
@@ -80,8 +80,8 @@ export class TeamService implements ITeamService {
   async deleteTeam(teamId: string): Promise<void> {
     this.ensureValidTeamId(teamId);
     const references = await this._teamRepository.findTeamReferenceCounts(teamId);
-    if (references.players > 0 || references.managers > 0 || references.matches > 0 || references.seasonTeams > 0) {
-      throw new AppError("This permanent Team is referenced by player, manager, fixture or SeasonTeam history and cannot be deleted", 409, "TEAM_REFERENCED");
+    if (references.players > 0 || references.managers > 0 || references.defaultManagers > 0 || references.matches > 0 || references.seasonTeams > 0) {
+      throw new AppError("This permanent Team is referenced by player, season personnel assignment, default personnel affiliation, fixture or SeasonTeam history and cannot be deleted", 409, "TEAM_REFERENCED");
     }
     const deleted = await this._teamRepository.deleteTeam(teamId);
     if (!deleted) throw new AppError("Team not found", 404, "TEAM_NOT_FOUND");

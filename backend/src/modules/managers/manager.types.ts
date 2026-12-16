@@ -2,6 +2,12 @@ import type { Types } from "mongoose";
 import type { Asset } from "../../shared/types/common.types.js";
 
 export type ManagerStatus = "active" | "inactive";
+export interface ManagerTeamSummary {
+  _id: Types.ObjectId;
+  name: string;
+  shortName: string | null;
+  logo: Asset | null;
+}
 
 export interface ManagerFields {
   name: string;
@@ -10,10 +16,12 @@ export interface ManagerFields {
   dateOfBirth: Date | null;
   role: string | null;
   profilePic: Asset | null;
+  defaultTeamRef: Types.ObjectId | null;
   status: ManagerStatus;
 }
 
-export interface ManagerEntity extends ManagerFields {
+export interface ManagerEntity extends Omit<ManagerFields, "defaultTeamRef"> {
+  defaultTeamRef: Types.ObjectId | ManagerTeamSummary | null;
   _id: Types.ObjectId;
   createdAt: Date;
   updatedAt: Date;

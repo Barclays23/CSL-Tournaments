@@ -28,7 +28,7 @@ export interface MockPlayer {
 }
 export interface MockManager {
   _id: string; __v: number; name: string; mobile: string; email: string | null; dateOfBirth: string | null;
-  role: string | null; profilePic: Asset | null;
+  role: string | null; profilePic: Asset | null; defaultTeamRef?: string | null;
   status: "active" | "inactive"; createdAt: string; updatedAt: string;
 }
 export interface MockSponsor {
@@ -141,6 +141,7 @@ const managers: MockManager[] = managerNames.map((name, index) => ({
   email: index % 2 === 0 ? `manager${index + 1}@example.com` : null,
   dateOfBirth: null, role: null,
   profilePic: asset(`https://i.pravatar.cc/240?img=${(index % 70) + 31}`, `mock/managers/manager-${index + 1}`),
+  defaultTeamRef: index < 2 ? teamIds[0] : index === 2 ? teamIds[1] : null,
   status: "active", createdAt: timestamp("2024-01-01T08:00:00.000Z"), updatedAt: now,
 }));
 
