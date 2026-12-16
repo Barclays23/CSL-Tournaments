@@ -752,9 +752,7 @@ export class SeasonMatchService implements ISeasonMatchService {
     };
     const saved = await this._seasonMatchRepo.reopenCompletedMatch(id, match.updatedAt, auditEntry);
     if (!saved) throw new AppError("Match not found.", 404, "MATCH_NOT_FOUND");
-    const populated = await this._seasonMatchRepo.findPopulatedById(id);
-    if (!populated) throw new AppError("Reopened Match could not be retrieved.", 500, "MATCH_UPDATE_FAILED");
-    return this.map(populated);
+    return this.get(id);
   }
 
   async updateTieBreakingRules(id: string, input: import("./seasonMatch.dto.js").UpdateMatchTieBreakingRulesDto, actor?: string): Promise<SeasonMatchResponseDto> {
