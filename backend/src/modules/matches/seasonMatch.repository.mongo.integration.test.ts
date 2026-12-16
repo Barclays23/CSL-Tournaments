@@ -656,7 +656,7 @@ test("MongoDB repository resolution and correction transactions", { skip: skipRe
       kickoffAt: existing.kickoffAt,
       winnerSeasonTeamRef: null,
       penaltyShootout: null,
-      score: { homeScore: 0, awayScore: 0 },
+      score: { homeScore: 1, awayScore: 0 },
       officialResult: null,
       resolution: null,
       tossDecision: null,
