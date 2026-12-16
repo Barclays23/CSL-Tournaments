@@ -1715,10 +1715,8 @@ export class SeasonMatchRepository {
       const current = await SeasonMatchModel.findOne({
         _id: new Types.ObjectId(id),
         seasonRef: existing.seasonRef,
-        $or: [
-          { status: "completed", phase: "full_time" },
-          { status: "live", phase: { $in: ["penalty_shootout", "penalty_shootout_completed"] } },
-        ],
+        status: "live",
+        phase: { $in: ["penalty_shootout", "penalty_shootout_completed"] },
         "penaltyShootout.status": "completed",
         "tieBreakingRules.penaltyShootout.isAllowed": true,
         updatedAt: expectedUpdatedAt,
@@ -1754,14 +1752,6 @@ export class SeasonMatchRepository {
         .select("_id status participationHistory").session(session)
         .lean<Array<{ _id: Types.ObjectId; status: string; participationHistory?: Array<{ fromStatus: string; toStatus: string; reason: string }> }>>().exec();
       if (teams.length !== 2) throw new AppError("Both participating SeasonTeams must still belong to this Season.", 409, "SHOOTOUT_REOPEN_PROGRESSION_CONFLICT");
-      if (current.status === "completed" && current.stage === "final") {
-        const awards = await SeasonAwardModel.countDocuments({
-          seasonRef: existing.seasonRef,
-          awardType: { $in: ["champions", "runner_up"] },
-          "recipients.seasonTeamRef": { $in: participantIds },
-        }).session(session).exec();
-        if (awards > 0) throw new AppError("The completed Final cannot be reopened while Champion or Runner-up awards are assigned to either finalist. Reassign those awards first.", 409, "SHOOTOUT_REOPEN_AWARD_CONFLICT");
-      }
       for (const team of teams) {
         const teamId = String(team._id);
         if (teamId === restoreSeasonTeamId && eliminationReason) {
@@ -1796,17 +1786,6 @@ export class SeasonMatchRepository {
         },
         $push: {
           auditHistory: auditEntry,
-          ...(current.status === "completed" ? {
-            statusHistory: {
-              fromStatus: "completed",
-              toStatus: "live",
-              reason: auditEntry.reason,
-              changedBy: auditEntry.actor,
-              changedAt: auditEntry.timestamp,
-              fromKickoffAt: current.kickoffAt,
-              toKickoffAt: current.kickoffAt,
-            },
-          } : {}),
         },
       };
       const saved = await SeasonMatchModel.findOneAndUpdate(
