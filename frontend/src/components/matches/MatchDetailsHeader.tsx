@@ -98,7 +98,7 @@ export function MatchDetailsHeader({
             CREST_RING[side]
           }
         >
-          <div className="flex h-full w-full items-center justify-center overflow-hidden rounded-full bg-linear-to-b from-pitch-a to-pitch-b p-2 ring-1 ring-inset ring-primary-fg/20 @sm:p-3">
+          <div className="flex h-full w-full items-center justify-center overflow-hidden rounded-full bg-linear-to-b from-pitch-a/50 to-pitch-b/50 p-2 ring-1 ring-inset ring-primary-fg/20 @sm:p-3">
             {team.logo ? (
               <img
                 src={team.logo}
@@ -175,7 +175,7 @@ export function MatchDetailsHeader({
           )}
           <div
             aria-hidden="true"
-            className="absolute inset-0 -z-20 bg-linear-to-b from-pitch-b/80 via-pitch-b/65 to-pitch-b/95"
+            className="absolute inset-0 -z-20 bg-linear-to-b from-pitch-b/80 via-pitch-b/15 to-pitch-b/55"
           />
           {/* floodlights */}
           <div
