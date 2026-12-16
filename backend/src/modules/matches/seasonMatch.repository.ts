@@ -654,10 +654,19 @@ export class SeasonMatchRepository {
         && previous.tieBreakingRules.extraTime.isAllowed === completed.tieBreakingRules.extraTime.isAllowed
         && previous.tieBreakingRules.extraTime.durationMinutes === completed.tieBreakingRules.extraTime.durationMinutes
         && previous.tieBreakingRules.penaltyShootout.isAllowed === completed.tieBreakingRules.penaltyShootout.isAllowed);
+      const latestAudit = current.auditHistory?.at(-1);
+      const completionScore = completed?.score;
+      const actualHomeScore = current.goals.filter(goal => String(goal.scoringSeasonTeamRef) === String(current.homeSeasonTeamRef)).length;
+      const actualAwayScore = current.goals.filter(goal => String(goal.scoringSeasonTeamRef) === String(current.awaySeasonTeamRef)).length;
       if (
         !completionAudit
         || !previous
         || !completed
+        || latestAudit !== completionAudit
+        || (current.eventAuditHistory ?? []).some(entry => entry.timestamp.getTime() > completionAudit.timestamp.getTime())
+        || (current.correctionHistory ?? []).some(entry => entry.correctedAt.getTime() > completionAudit.timestamp.getTime())
+        || (completionScore && (completionScore.homeScore !== actualHomeScore || completionScore.awayScore !== actualAwayScore))
+        || String(current.winnerSeasonTeamRef ?? "") !== String(completed.winnerSeasonTeamRef ?? "")
         || previous.status !== "live"
         || !previous.phase
         || !["regular_full_time", "extra_time_completed", "penalty_shootout_completed"].includes(previous.phase ?? "")
@@ -697,20 +706,14 @@ export class SeasonMatchRepository {
       }
 
       const participantIds = [current.homeSeasonTeamRef, current.awaySeasonTeamRef];
-      const conflictingLive = await SeasonMatchModel.findOne({
-        seasonRef: existing.seasonRef,
-        _id: { $ne: current._id },
-        status: "live",
-        $or: [
-          { homeSeasonTeamRef: { $in: participantIds } },
-          { awaySeasonTeamRef: { $in: participantIds } },
-        ],
-      }).select("_id matchNumber").session(session).lean<{ _id: Types.ObjectId; matchNumber: number } | null>().exec();
-      if (conflictingLive) {
-        throw new AppError("One of this match's teams already has another Live Match. Complete or resolve that match before reopening this fixture.", 409, "COMPLETED_MATCH_REOPEN_LIVE_CONFLICT");
-      }
+      // Use the same live-match guard as normal match start so a venue already
+      // occupied by another Live fixture is protected as well as team conflicts.
+      await this.assertNoOtherLiveMatch(current, id, session);
 
       const stageSequence = await getConfiguredKnockoutStageSequence(existing.seasonRef, session);
+      if (current.stage !== "group" && !stageSequence.includes(current.stage)) {
+        throw new AppError("This knockout stage is no longer configured for the Season. Reopen the fixture only after the configured stage progression has been safely restored.", 409, "COMPLETED_MATCH_REOPEN_STAGE_NOT_CONFIGURED");
+      }
       if (current.stage === "group") {
         if (stageSequence.length) {
           const downstream = await SeasonMatchModel.findOne({
