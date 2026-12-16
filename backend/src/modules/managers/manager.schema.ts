@@ -15,8 +15,8 @@ const managerRoleSchema = z.enum(MANAGEMENT_ROLE_VALUES, {
 const managerBaseSchema = z.object({
   name: nameBase,
   mobile: mobileBase,
-  email: optionalEmail,
-  dateOfBirth: optionalDate,
+  email: optionalEmail.optional(),
+  dateOfBirth: optionalDate.optional(),
   role: managerRoleSchema.optional(),
   profilePic: assetSchema.nullable().optional(),
   defaultTeamRef: z.string().regex(/^[a-fA-F0-9]{24}$/, "Select a valid default team").nullable().optional(),
