@@ -701,6 +701,115 @@ test("MongoDB repository resolution and correction transactions", { skip: skipRe
     assert.equal(response.statusHistory.at(-1)?.toStatus, "live");
   });
 
+  await t.test("single-leg semi-final with 1-1 full-time and 2-3 shootout reopens when only nested kick updatedAt metadata differs", async () => {
+    await clearAndSeed();
+    const actualStartedAt = new Date("2026-12-15T07:30:00.000Z");
+    await SeasonModel.updateOne({ _id: ids.season }, { $set: {
+      matchRules: {
+        defaultMatchDurationMinutes: 30,
+        extraTime: { isAllowedByDefault: false, defaultDurationMinutes: 10 },
+        penaltyShootout: { isAllowedByDefault: true },
+        shootoutCountsForMatchScore: false,
+        shootoutCountsForPlayerGoals: false,
+      },
+    } }).exec();
+    await SeasonTeamModel.updateMany({ seasonRef: ids.season }, { $set: { status: "active", participationHistory: [] } }).exec();
+
+    const successfulSequences = new Set([1, 2, 3, 4, 6]);
+    const penaltyKicks = Array.from({ length: 10 }, (_, index) => {
+      const sequence = index + 1;
+      const timestamp = new Date(Date.parse("2026-12-15T08:00:00.000Z") + sequence * 1000);
+      return {
+        _id: new Types.ObjectId(),
+        sequence,
+        seasonTeamRef: sequence % 2 === 1 ? ids.home : ids.away,
+        playerRef: new Types.ObjectId(),
+        result: successfulSequences.has(sequence) ? "scored" as const : "missed" as const,
+        createdAt: timestamp,
+        updatedAt: timestamp,
+      };
+    });
+    const stoppedClock = {
+      isRunning: false,
+      clockStartedAt: null,
+      periodElapsedSecondsByPeriod: {
+        firstHalf: 900,
+        secondHalf: 900,
+        extraTimeFirstHalf: 0,
+        extraTimeSecondHalf: 0,
+      },
+    };
+    await SeasonMatchModel.updateOne({ _id: ids.match }, { $set: {
+      stage: "semi_final",
+      status: "live",
+      phase: "penalty_shootout_completed",
+      actualStartedAt,
+      tieBreakingRules: {
+        extraTime: { isAllowed: false, durationMinutes: 10 },
+        penaltyShootout: { isAllowed: true },
+      },
+      clock: stoppedClock,
+      goals: recordedGoals(1, 1),
+      penaltyShootout: {
+        status: "completed",
+        homeTeamScore: 2,
+        awayTeamScore: 3,
+        kicks: penaltyKicks,
+      },
+      winnerSeasonTeamRef: null,
+      resolution: null,
+      tossDecision: null,
+    } }).exec();
+
+    const liveBeforeCompletion = await SeasonMatchModel.findById(ids.match).lean<SeasonMatchEntity>().exec();
+    assert.ok(liveBeforeCompletion?.penaltyShootout);
+    const kickUpdatedAtBeforeCompletion = liveBeforeCompletion.penaltyShootout.kicks.map(kick => kick.updatedAt?.getTime() ?? null);
+
+    const completedResponse = await service.completeMatch(String(ids.match), String(ids.actor));
+    assert.equal(completedResponse.status, "completed");
+    assert.equal(completedResponse.phase, "full_time");
+    assert.deepEqual([completedResponse.goals.filter(goal => mappedTeamId(goal.scoringSeasonTeamRef) === String(ids.home)).length,
+      completedResponse.goals.filter(goal => mappedTeamId(goal.scoringSeasonTeamRef) === String(ids.away)).length], [1, 1]);
+    assert.equal(completedResponse.penaltyShootout?.homeTeamScore, 2);
+    assert.equal(completedResponse.penaltyShootout?.awayTeamScore, 3);
+    assert.equal(mappedTeamId(completedResponse.winnerSeasonTeamRef), String(ids.away));
+
+    const completedMatch = await SeasonMatchModel.findById(ids.match).lean<SeasonMatchEntity>().exec();
+    assert.ok(completedMatch?.penaltyShootout);
+    const completionAudit = completedMatch.auditHistory.at(-1);
+    assert.equal(completionAudit?.action, "status_change");
+    assert.equal(completionAudit?.previousValue.phase, "penalty_shootout_completed");
+    assert.equal(completionAudit?.newValue.phase, "full_time");
+    assert.deepEqual(
+      completedMatch.penaltyShootout.kicks.map(kick => kick.updatedAt?.getTime() ?? null),
+      kickUpdatedAtBeforeCompletion,
+      "Completing the match must not rewrite the already-completed kick subdocuments",
+    );
+
+    // Older completed records may already contain this metadata-only drift because
+    // the previous implementation rewrote nested kicks during Complete Match.
+    const driftedUpdatedAt = new Date(
+      (completedMatch.penaltyShootout.kicks[0]?.updatedAt?.getTime() ?? Date.parse("2026-12-15T08:00:00.000Z")) + 60_000,
+    );
+    await SeasonMatchModel.updateOne({ _id: ids.match }, {
+      $set: { "penaltyShootout.kicks.0.updatedAt": driftedUpdatedAt },
+    }).exec();
+
+    const reopened = await service.reopenCompletedMatch(String(ids.match), {
+      reason: "Correct the recorded semi-final match events",
+    }, String(ids.actor));
+    assert.equal(reopened.status, "live");
+    assert.equal(reopened.phase, "penalty_shootout_completed");
+    assert.equal(reopened.clock.isRunning, false);
+    assert.deepEqual([reopened.goals.filter(goal => mappedTeamId(goal.scoringSeasonTeamRef) === String(ids.home)).length,
+      reopened.goals.filter(goal => mappedTeamId(goal.scoringSeasonTeamRef) === String(ids.away)).length], [1, 1]);
+    assert.equal(reopened.penaltyShootout?.homeTeamScore, 2);
+    assert.equal(reopened.penaltyShootout?.awayTeamScore, 3);
+    assert.equal(reopened.penaltyShootout?.kicks.length, 10);
+    assert.equal(mappedTeamId(reopened.winnerSeasonTeamRef), null);
+    assert.equal(reopened.auditHistory.at(-1)?.action, "completed_match_reopened");
+  });
+
   await t.test("completed match reopening blocks Toss decisions and refuses missing completion snapshots", async () => {
     await clearAndSeed();
     const before = await SeasonMatchModel.findById(ids.match).lean<SeasonMatchEntity>().exec();

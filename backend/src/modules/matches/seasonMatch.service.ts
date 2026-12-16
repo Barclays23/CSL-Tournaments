@@ -620,8 +620,11 @@ export class SeasonMatchService implements ISeasonMatchService {
       if (!match.penaltyShootout || match.penaltyShootout.status !== "completed") {
         throw new AppError("The Penalty Shootout has not been completed.", 409, "SHOOTOUT_REQUIRED");
       }
-      const recalculated = this.createPendingShootout(match, this.orderedShootoutKicks(match));
-      completedShootout = { ...recalculated, status: "completed" };
+      // The explicit Complete Penalty Shootout transition has already saved the
+      // completed score and kicks. Revalidate that persisted record, but retain its
+      // exact kick subdocuments and timestamps for the match-completion audit.
+      const orderedKicks = this.orderedShootoutKicks(match);
+      completedShootout = { ...match.penaltyShootout, kicks: orderedKicks };
       assertPenaltyShootoutCanBeCompleted(match, completedShootout);
     }
     const resultMatch: SeasonMatchFields = { ...match, status: "completed", penaltyShootout: completedShootout };
@@ -641,7 +644,10 @@ export class SeasonMatchService implements ISeasonMatchService {
     resultMatch.winnerSeasonTeamRef = winner;
     const loser = match.stage === "group" || match.stage === "semi_final" || !winner || (match.tieRef && match.legNumber === 1) ? null : getKnockoutLoserToEliminate(match.stage, match.homeSeasonTeamRef, match.awaySeasonTeamRef, winner);
     const changes = loser ? [{ seasonTeamId: loser, reason: knockoutEliminationReason(match.stage, match.matchNumber) }] : [];
-    return this.persistOperation(match, { status: "completed", phase: "full_time", clock: { ...match.clock, isRunning: false, clockStartedAt: null }, penaltyShootout: completedShootout, winnerSeasonTeamRef: winner }, "status_change", actor, "Match completed after all required stages were resolved.", false, false, undefined, changes);
+    // The completed shootout is already persisted by the phase transition. Do not
+    // rewrite its nested kick array here; Mongoose timestamps can refresh each
+    // kick's updatedAt even though no kick was edited.
+    return this.persistOperation(match, { status: "completed", phase: "full_time", clock: { ...match.clock, isRunning: false, clockStartedAt: null }, winnerSeasonTeamRef: winner }, "status_change", actor, "Match completed after all required stages were resolved.", false, false, undefined, changes);
   }
 
 

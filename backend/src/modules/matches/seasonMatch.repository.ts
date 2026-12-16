@@ -666,8 +666,10 @@ export class SeasonMatchRepository {
             && String(kick.seasonTeamRef) === String(other.seasonTeamRef)
             && String(kick.playerRef) === String(other.playerRef)
             && kick.result === other.result
-            && (kick.createdAt?.getTime() ?? null) === (other.createdAt?.getTime() ?? null)
-            && (kick.updatedAt?.getTime() ?? null) === (other.updatedAt?.getTime() ?? null));
+            && (kick.createdAt?.getTime() ?? null) === (other.createdAt?.getTime() ?? null));
+          // updatedAt is Mongoose-managed metadata on nested kick subdocuments.
+          // Persisting a completion/audit snapshot can refresh it without changing
+          // the kick itself. Later real kick edits are guarded by eventAuditHistory.
         });
       };
       const latestAudit = current.auditHistory?.at(-1);
