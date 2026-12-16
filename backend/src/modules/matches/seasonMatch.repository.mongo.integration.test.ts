@@ -701,7 +701,7 @@ test("MongoDB repository resolution and correction transactions", { skip: skipRe
     assert.equal(response.statusHistory.at(-1)?.toStatus, "live");
   });
 
-  await t.test("single-leg semi-final with 1-1 full-time and 2-3 shootout reopens when nested kick timestamps differ", async () => {
+  await t.test("single-leg semi-final with 1-1 full-time and 2-3 shootout requires completed-match reopening before shootout reopening", async () => {
     await clearAndSeed();
     const actualStartedAt = new Date("2026-12-15T07:30:00.000Z");
     await SeasonModel.updateOne({ _id: ids.season }, { $set: {
@@ -802,6 +802,13 @@ test("MongoDB repository resolution and correction transactions", { skip: skipRe
       },
     }).exec();
 
+    await assert.rejects(
+      () => service.reopenPenaltyShootout(String(ids.match), {
+        reason: "Correct the recorded semi-final shootout",
+      }, String(ids.actor)),
+      (error: unknown) => error instanceof AppError && error.errorCode === "SHOOTOUT_REOPEN_NOT_ALLOWED",
+    );
+
     const reopened = await service.reopenCompletedMatch(String(ids.match), {
       reason: "Correct the recorded semi-final match events",
     }, String(ids.actor));
@@ -815,6 +822,15 @@ test("MongoDB repository resolution and correction transactions", { skip: skipRe
     assert.equal(reopened.penaltyShootout?.kicks.length, 10);
     assert.equal(mappedTeamId(reopened.winnerSeasonTeamRef), null);
     assert.equal(reopened.auditHistory.at(-1)?.action, "completed_match_reopened");
+
+    const shootoutReopened = await service.reopenPenaltyShootout(String(ids.match), {
+      reason: "Correct the recorded semi-final penalty kicks",
+    }, String(ids.actor));
+    assert.equal(shootoutReopened.status, "live");
+    assert.equal(shootoutReopened.phase, "penalty_shootout");
+    assert.equal(shootoutReopened.penaltyShootout?.status, "pending");
+    assert.equal(shootoutReopened.penaltyShootout?.kicks.length, 10);
+    assert.equal(shootoutReopened.auditHistory.at(-1)?.action, "shootout_reopened");
   });
 
   await t.test("completed match reopening blocks Toss decisions and refuses missing completion snapshots", async () => {

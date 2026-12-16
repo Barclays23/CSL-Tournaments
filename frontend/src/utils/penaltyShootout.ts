@@ -2,6 +2,35 @@ import type { SeasonMatch } from "@/types/seasonMatch.types";
 
 export type PenaltyShootoutKick = NonNullable<SeasonMatch["penaltyShootout"]>["kicks"][number];
 
+type PenaltyShootoutReopenEligibilityMatch = Pick<
+  SeasonMatch,
+  | "status"
+  | "phase"
+  | "stage"
+  | "tieBreakingRules"
+  | "penaltyShootout"
+  | "resolution"
+  | "tossDecision"
+>;
+
+export function canReopenPenaltyShootout(
+  match: PenaltyShootoutReopenEligibilityMatch,
+  canManageActiveSeason: boolean,
+  shootoutOnFieldScoreIsLevel: boolean,
+): boolean {
+  return Boolean(
+    canManageActiveSeason
+    && match.status === "live"
+    && (match.phase === "penalty_shootout_completed" || match.phase === "penalty_shootout")
+    && match.stage !== "group"
+    && match.tieBreakingRules.penaltyShootout.isAllowed
+    && match.penaltyShootout?.status === "completed"
+    && shootoutOnFieldScoreIsLevel
+    && !match.resolution
+    && !match.tossDecision,
+  );
+}
+
 export function groupPenaltyShootoutKicks(
   kicks: readonly PenaltyShootoutKick[],
   homeSeasonTeamId: string,

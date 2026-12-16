@@ -1440,14 +1440,13 @@ export class SeasonMatchService implements ISeasonMatchService {
     this.id(id, "match");
     const match = await this.getExisting(id);
     await this.requireWritableSeason(match);
-    const isCompletedMatch = match.status === "completed" && match.phase === "full_time";
     const isLiveShootout = match.status === "live"
       && (match.phase === "penalty_shootout_completed" || match.phase === "penalty_shootout");
-    if ((!isCompletedMatch && !isLiveShootout)
+    if (!isLiveShootout
       || match.stage === "group" || !match.tieBreakingRules.penaltyShootout.isAllowed
       || match.penaltyShootout?.status !== "completed"
       || match.resolution || match.tossDecision) {
-      throw new AppError("Only a completed knockout shootout or a Live match with a completed shootout can be reopened.", 409, "SHOOTOUT_REOPEN_NOT_ALLOWED");
+      throw new AppError("Reopen the Completed Match first. A Penalty Shootout can only be reopened while the Match is Live.", 409, "SHOOTOUT_REOPEN_NOT_ALLOWED");
     }
     const reason = input.reason.trim();
     if (reason.length < 3 || reason.length > 200) {
@@ -1458,10 +1457,6 @@ export class SeasonMatchService implements ISeasonMatchService {
     const currentKicks = this.orderedShootoutKicks(match);
     const pendingShootout = this.createPendingShootout(match, currentKicks);
     assertPenaltyShootoutScore(match, pendingShootout);
-    const restoredWinner = isCompletedMatch ? match.winnerSeasonTeamRef : null;
-    const loser = restoredWinner && !(match.tieRef && match.legNumber === 1)
-      ? getKnockoutLoserToEliminate(match.stage, match.homeSeasonTeamRef, match.awaySeasonTeamRef, restoredWinner)
-      : null;
     const auditEntry: MatchAuditHistoryEntry = {
       action: "shootout_reopened",
       actor: actorRef,
@@ -1477,8 +1472,7 @@ export class SeasonMatchService implements ISeasonMatchService {
       reason,
     };
     const saved = await this._seasonMatchRepo.reopenShootout(
-      id, match.updatedAt, pendingShootout, auditEntry, loser,
-      loser ? knockoutEliminationReason(match.stage, match.matchNumber) : null,
+      id, match.updatedAt, pendingShootout, auditEntry, null, null,
     );
     if (!saved) throw new AppError("The Match changed while the Penalty Shootout was being reopened. Refresh and try again.", 409, "SHOOTOUT_REOPEN_CONFLICT");
     const populated = await this._seasonMatchRepo.findPopulatedById(id);

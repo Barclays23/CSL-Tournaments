@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
+  canReopenPenaltyShootout,
   getNextShootoutTeamId,
   getPenaltyShootoutDisplayScore,
   getShootoutKickOrderError,
@@ -277,3 +278,45 @@ test("kick creation is checked against the last recorded team", () => {
     sequence: 2,
   }), null);
 });
+
+
+type ReopenEligibilityMatch = Parameters<typeof canReopenPenaltyShootout>[0];
+
+const makeReopenEligibilityMatch = (
+  overrides: Partial<ReopenEligibilityMatch> = {},
+): ReopenEligibilityMatch => ({
+  status: "live",
+  phase: "penalty_shootout_completed",
+  stage: "semi_final",
+  tieBreakingRules: {
+    extraTime: { isAllowed: false, durationMinutes: 10 },
+    penaltyShootout: { isAllowed: true },
+  },
+  penaltyShootout: { status: "completed", homeTeamScore: 1, awayTeamScore: 0, kicks: [] },
+  resolution: null,
+  tossDecision: null,
+  ...overrides,
+});
+
+test("Penalty Shootout reopening is available only after a completed match has first been reopened", () => {
+  const liveCompletedShootout = makeReopenEligibilityMatch();
+
+  assert.equal(canReopenPenaltyShootout(liveCompletedShootout, true, true), true);
+  assert.equal(
+    canReopenPenaltyShootout(
+      makeReopenEligibilityMatch({ phase: "penalty_shootout" }),
+      true,
+      true,
+    ),
+    true,
+  );
+
+  const completedMatch = makeReopenEligibilityMatch({
+    status: "completed",
+    phase: "full_time",
+  });
+  assert.equal(canReopenPenaltyShootout(completedMatch, true, true), false);
+  assert.equal(canReopenPenaltyShootout(liveCompletedShootout, false, true), false);
+  assert.equal(canReopenPenaltyShootout(liveCompletedShootout, true, false), false);
+});
+
