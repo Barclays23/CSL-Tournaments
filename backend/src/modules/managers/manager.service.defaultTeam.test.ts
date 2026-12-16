@@ -10,13 +10,15 @@ import type { TeamEntity } from "../teams/team.types.js";
 function fixture() {
   const firstTeamId = new Types.ObjectId();
   const secondTeamId = new Types.ObjectId();
+  const inactiveTeamId = new Types.ObjectId();
   const teams = new Map<string, TeamEntity>();
   const createTeam = (id: Types.ObjectId, name: string, status: "active" | "inactive"): TeamEntity => ({
     _id: id, name, shortName: null, description: null, logo: null, poster: null, status,
     createdAt: new Date("2026-01-01T00:00:00.000Z"), updatedAt: new Date("2026-01-01T00:00:00.000Z"),
   });
   teams.set(String(firstTeamId), createTeam(firstTeamId, "Active Team", "active"));
-  teams.set(String(secondTeamId), createTeam(secondTeamId, "Inactive Team", "inactive"));
+  teams.set(String(secondTeamId), createTeam(secondTeamId, "Second Active Team", "active"));
+  teams.set(String(inactiveTeamId), createTeam(inactiveTeamId, "Inactive Team", "inactive"));
 
   const managers = new Map<string, ManagerEntity>();
   const repository: IManagerRepository = {
@@ -49,6 +51,7 @@ function fixture() {
     service: new ManagerService(repository, teamRepository),
     firstTeamId: String(firstTeamId),
     secondTeamId: String(secondTeamId),
+    inactiveTeamId: String(inactiveTeamId),
   };
 }
 
@@ -65,7 +68,7 @@ test("Manager profiles accept no default Team and valid active permanent Teams",
 });
 
 test("Manager default Team validation rejects malformed, missing and inactive references", async () => {
-  const { service, secondTeamId } = fixture();
+  const { service, inactiveTeamId } = fixture();
   await assert.rejects(
     service.createManager({ name: "Invalid ID", mobile: "9847012345", role: "Mentor", defaultTeamRef: "not-an-object-id" }),
     (error: unknown) => error instanceof Error && "errorCode" in error && error.errorCode === "INVALID_DEFAULT_TEAM",
@@ -75,7 +78,7 @@ test("Manager default Team validation rejects malformed, missing and inactive re
     (error: unknown) => error instanceof Error && "errorCode" in error && error.errorCode === "INVALID_DEFAULT_TEAM",
   );
   await assert.rejects(
-    service.createManager({ name: "Inactive Team", mobile: "9847012347", role: "Mentor", defaultTeamRef: secondTeamId }),
+    service.createManager({ name: "Inactive Team", mobile: "9847012347", role: "Mentor", defaultTeamRef: inactiveTeamId }),
     (error: unknown) => error instanceof Error && "errorCode" in error && error.errorCode === "INVALID_DEFAULT_TEAM",
   );
 });

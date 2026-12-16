@@ -3,7 +3,6 @@ import { TONES } from "@/components/ui/Tones";
 import type { SeasonMatch } from "@/types/seasonMatch.types";
 import type { MatchTeamDetails } from "@/utils/matchDetails";
 import {
-  getPenaltyShootoutWinnerTeamId,
   groupPenaltyShootoutKicks,
 } from "@/utils/penaltyShootout";
 import type { IconType } from "react-icons";
@@ -399,20 +398,6 @@ export function PenaltyShootoutSection({
   );
   const homeKicks = [...shootoutKicksByTeam.home].sort((x, y) => x.sequence - y.sequence);
   const awayKicks = [...shootoutKicksByTeam.away].sort((x, y) => x.sequence - y.sequence);
-  const shootoutWinnerId = getPenaltyShootoutWinnerTeamId(
-    match.penaltyShootout,
-    home.id,
-    away.id,
-  );
-  const finalWinnerLabel = shootoutWinnerId === home.id
-    ? home.name
-    : shootoutWinnerId === away.id
-      ? away.name
-      : match.penaltyShootout?.homeTeamScore === match.penaltyShootout?.awayTeamScore
-        ? match.tossDecision
-          ? "Tied · winner decided by Toss"
-          : "Tied · awaiting Toss"
-        : "Winner unavailable";
   let runningHome = 0;
   let runningAway = 0;
   const shootoutItems: ShootoutItem[] = [

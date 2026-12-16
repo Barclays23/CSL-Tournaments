@@ -673,7 +673,10 @@ export const previewRepository = {
     );
   },
   async getManagementRoles() {
-    return ok("Management positions fetched", MANAGEMENT_ROLE_GROUPS);
+    return ok("Management positions fetched", MANAGEMENT_ROLE_GROUPS.map((group) => ({
+      category: group.category,
+      roles: [...group.roles],
+    })));
   },
   async getManager(id: string) {
     const db = readDb();

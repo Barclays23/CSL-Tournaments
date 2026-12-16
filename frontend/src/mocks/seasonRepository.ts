@@ -6015,7 +6015,6 @@ export const seasonPreviewRepository = {
     destination.managerRefs = [...destination.managerRefs, input.managerId];
     master.defaultTeamRef = destination.teamRef;
     seasonProfile.defaultTeamRef = destination.teamRef;
-    master.updatedAt = now();
     commitPrimaryDb(masterDb);
     commitSeasonDb(db);
     return ok("Management Personnel transferred", populatedSeasonTeam(db, destination));

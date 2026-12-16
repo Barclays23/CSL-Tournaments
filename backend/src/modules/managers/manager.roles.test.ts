@@ -19,7 +19,8 @@ test("management role catalogue contains all six grouped categories without dupl
 
 test("manager create schema accepts every catalogue role and requires a supported position", () => {
   for (const role of MANAGEMENT_ROLE_VALUES) {
-    assert.equal(managerCreateSchema.safeParse({ ...createBase, role }).success, true, role);
+    const result = managerCreateSchema.safeParse({ ...createBase, role });
+    assert.equal(result.success, true, result.success ? role : JSON.stringify(result.error.issues));
   }
   assert.equal(managerCreateSchema.safeParse({ ...createBase, role: "Unlisted role" }).success, false);
   assert.equal(managerCreateSchema.safeParse(createBase).success, false);
