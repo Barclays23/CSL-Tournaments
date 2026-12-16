@@ -245,6 +245,7 @@ export const shootoutKickUpdateSchema = z.object({
 export const decideMatchByTossSchema = z.object({ winnerSeasonTeamRef: objectId, reason: z.string().trim().min(3).max(200) }).strict();
 
 export const reopenOfficialResultSchema = z.object({ reason: z.string().trim().min(3).max(200) }).strict();
+export const reopenCompletedMatchSchema = reopenOfficialResultSchema;
 export const reopenVoidedMatchSchema = reopenOfficialResultSchema;
 export const withdrawTossDecisionSchema = reopenOfficialResultSchema;
 

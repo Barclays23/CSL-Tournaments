@@ -1,7 +1,7 @@
 import { useState, type KeyboardEvent } from "react";
 import { ICONS, TONES, ToneIcon, type Tone } from "@/components/ui/Tones";
 import { MatchAuditHistory } from "@/components/matches/MatchAuditHistory";
-import { MatchResultCorrectionSection } from "@/components/matches/MatchResultCorrectionSection";
+import { CompletedMatchReopenSection } from "@/components/matches/CompletedMatchReopenSection";
 import { MatchTieBreakingRulesSection } from "@/components/matches/MatchTieBreakingRulesSection";
 import { MatchEngineCorrectionSection } from "@/components/matches/MatchEngineCorrectionSection";
 import { MatchResolutionHistory } from "@/components/matches/MatchResolutionHistory";
@@ -13,7 +13,7 @@ import type { SeasonMatch } from "@/types/seasonMatch.types";
 type OperationsTab =
   | "status&clock"
   | "live_corrections"
-  | "completed_correction"
+  | "completed_reopen"
   | "tie_breaking_rules"
   | "match_resolution"
   | "resolution_history"
@@ -23,7 +23,7 @@ const TAB_ICONS: Record<OperationsTab, string> = {
   "status&clock": ICONS.clock,
   match_resolution: ICONS.flag,
   live_corrections: ICONS.wrench,
-  completed_correction: ICONS.edit,
+  completed_reopen: ICONS.shield,
   tie_breaking_rules: ICONS.shield,
   resolution_history: ICONS.list,
   audit_history: ICONS.note,
@@ -46,7 +46,8 @@ interface MatchOperationsPanelProps {
   savingShootout: boolean;
   shootoutOnFieldScoreIsLevel: boolean;
   onMatchUpdated: (match: SeasonMatch) => void;
-  onCorrectCompletedResult: () => void;
+  onReopenCompletedMatch: () => void;
+  savingCompletedReopen: boolean;
 }
 
 export function MatchOperationsPanel({
@@ -59,7 +60,8 @@ export function MatchOperationsPanel({
   savingShootout,
   shootoutOnFieldScoreIsLevel,
   onMatchUpdated,
-  onCorrectCompletedResult,
+  onReopenCompletedMatch,
+  savingCompletedReopen,
 }: MatchOperationsPanelProps) {
   const [activeTab, setActiveTab] = useState<OperationsTab>("status&clock");
 
@@ -75,10 +77,10 @@ export function MatchOperationsPanel({
     isAdmin &&
     (match.status === "live" || canCorrectInterruptedAttempt) &&
     Boolean(match.actualStartedAt);
-  const showCompletedCorrection =
+  const showCompletedReopen =
     isAdmin &&
     match.status === "completed" &&
-    match.resolution?.decision !== "official_result" &&
+    !match.resolution &&
     !match.tossDecision;
 
   const tabs: TabItem[] = [
@@ -88,8 +90,8 @@ export function MatchOperationsPanel({
     tabs.push({ value: "match_resolution", label: "Match Resolution", hint: "Committee decision", tone: "info" });
   if (showLiveCorrections)
     tabs.push({ value: "live_corrections", label: "Live Match Corrections", hint: "Fix goals and cards", tone: "accent" });
-  if (showCompletedCorrection)
-    tabs.push({ value: "completed_correction", label: "Completed Result Correction", hint: "Amend the final result", tone: "gold" });
+  if (showCompletedReopen)
+    tabs.push({ value: "completed_reopen", label: "Reopen Completed Match", hint: "Return to Live Match tools", tone: "gold" });
   if (season)
     tabs.push({ value: "tie_breaking_rules", label: "Tie-Breaking Rules", hint: "Extra time, penalties", tone: "gold" });
   if (showResolutionHistory)
@@ -211,10 +213,11 @@ export function MatchOperationsPanel({
           />
         ) : null}
 
-        {current === "completed_correction" ? (
-          <MatchResultCorrectionSection
+        {current === "completed_reopen" ? (
+          <CompletedMatchReopenSection
             className="mt-4"
-            onCorrect={onCorrectCompletedResult}
+            saving={savingCompletedReopen}
+            onReopen={onReopenCompletedMatch}
           />
         ) : null}
 

@@ -230,7 +230,8 @@ export type MatchAuditAction =
   | "toss_decision_withdrawn"
   | "shootout_reopened"
   | "official_result_reopened"
-  | "void_reopened";
+  | "void_reopened"
+  | "completed_match_reopened";
 
 export interface MatchAuditSnapshot {
   status?: SeasonMatchStatus;
@@ -404,6 +405,7 @@ export interface SeasonMatchTossDecisionReopenHistoryEntry {
   withdrawnBy: string;
 }
 export interface ReopenOfficialResultWrite { reason: string; }
+export interface ReopenCompletedMatchWrite { reason: string; }
 export type ReopenVoidedMatchWrite = ReopenOfficialResultWrite;
 export interface WithdrawTossDecisionWrite { reason: string; }
 export interface DecideMatchByTossWrite {

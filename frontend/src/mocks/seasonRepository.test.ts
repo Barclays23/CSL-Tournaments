@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { beforeEach, test } from "node:test";
 import { seasonPreviewRepository } from "./seasonRepository.js";
 import type { MockSeasonMatch } from "./seasonSeed.js";
+import type { MatchAuditHistoryEntry } from "@/types/seasonMatch.types";
 import { readDb, writeSession } from "./store.js";
 import { commitSeasonDb, readSeasonDb } from "./seasonStore.js";
 import { getMatchPhaseCorrectionCandidates } from "../utils/matchPhaseCorrection.js";
@@ -100,6 +101,99 @@ function completedMatch(overrides: Partial<MockSeasonMatch> = {}): {
     ...overrides,
   });
 }
+
+function addCompletionAuditSnapshot(match: MockSeasonMatch): void {
+  const previousValue = {
+    status: "live" as const,
+    phase: "regular_full_time" as const,
+    actualStartedAt: match.actualStartedAt,
+    kickoffAt: match.kickoffAt,
+    clock: structuredClone(match.clock),
+    tieBreakingRules: structuredClone(match.tieBreakingRules),
+    winnerSeasonTeamRef: null,
+    penaltyShootout: null,
+    score: {
+      homeScore: match.goals.filter(goal => goal.scoringSeasonTeamRef === match.homeSeasonTeamRef).length,
+      awayScore: match.goals.filter(goal => goal.scoringSeasonTeamRef === match.awaySeasonTeamRef).length,
+    },
+    officialResult: null,
+    resolution: null,
+    tossDecision: null,
+  };
+  match.auditHistory = [{
+    action: "status_change",
+    actor: readDb().user._id,
+    timestamp: "2026-11-20T12:45:00.000Z",
+    previousValue,
+    newValue: {
+      ...structuredClone(previousValue),
+      status: "completed",
+      phase: "full_time",
+    },
+    reason: "Match completed after all required stages were resolved.",
+  }];
+}
+
+test("completed mock match reopening restores the audited phase and clock without changing recorded events", async () => {
+  const recordedGoal = goal({ scoringSeasonTeamRef: "temporary" });
+  const recordedCard = card({ seasonTeamRef: "temporary" });
+  const { seasonId, match } = completedMatch({
+    stage: "group",
+    goals: [recordedGoal],
+    cards: [recordedCard],
+  });
+  match.goals[0]!.scoringSeasonTeamRef = match.homeSeasonTeamRef;
+  match.cards![0]!.seasonTeamRef = match.awaySeasonTeamRef;
+  match.winnerSeasonTeamRef = null;
+  addCompletionAuditSnapshot(match);
+  const db = readSeasonDb();
+  db.matches = db.matches.filter((item) => item.seasonRef !== seasonId || item.stage === "group");
+  commitSeasonDb(db);
+  const goalsBefore = structuredClone(match.goals);
+  const cardsBefore = structuredClone(match.cards);
+  const clockBefore = structuredClone(match.clock);
+
+  const response = await seasonPreviewRepository.reopenCompletedSeasonMatch(seasonId, match._id, {
+    reason: "The referee report identified missed event corrections",
+  });
+
+  assert.equal(response.data.status, "live");
+  assert.equal(response.data.phase, "regular_full_time");
+  assert.equal(response.data.clock.isRunning, false);
+  assert.deepEqual(response.data.clock, clockBefore);
+  assert.deepEqual(
+    response.data.goals.map((event) => ({
+      ...event,
+      scoringSeasonTeamRef: responseRefId(event.scoringSeasonTeamRef),
+      scorerPlayerRef: responseRefId(event.scorerPlayerRef),
+      playerSeasonTeamRef: responseRefId(event.playerSeasonTeamRef),
+    })),
+    goalsBefore,
+  );
+  assert.deepEqual(
+    response.data.cards?.map((event) => ({
+      ...event,
+      seasonTeamRef: responseRefId(event.seasonTeamRef),
+      playerRef: responseRefId(event.playerRef),
+    })),
+    cardsBefore,
+  );
+  assert.equal(response.data.winnerSeasonTeamRef, null);
+  assert.equal(response.data.auditHistory?.at(-1)?.action, "completed_match_reopened");
+  assert.equal(response.data.auditHistory?.at(-1)?.reason, "The referee report identified missed event corrections");
+  assert.equal(response.data.statusHistory?.at(-1)?.fromStatus, "completed");
+  assert.equal(response.data.statusHistory?.at(-1)?.toStatus, "live");
+});
+
+test("completed mock match cannot be reopened without a reliable completion snapshot", async () => {
+  const { seasonId, match } = completedMatch({ stage: "group" });
+  await expectCode(
+    () => seasonPreviewRepository.reopenCompletedSeasonMatch(seasonId, match._id, {
+      reason: "The match events need correction",
+    }),
+    "COMPLETED_MATCH_REOPEN_SNAPSHOT_MISSING",
+  );
+});
 
 function correctionGoal(
   match: MockSeasonMatch,
@@ -2406,6 +2500,138 @@ test("mock API reopens completed shootouts with preserved audit snapshots and al
     result: "missed", reason: "Referee confirmed a miss",
   });
   assert.equal(corrected.data.penaltyShootout?.homeTeamScore, 0);
+});
+
+
+test("mock workflow reopens a completed match before reopening its preserved penalty shootout in Live mode", async () => {
+  const seeded = seedMockSeasonMatch({
+    stage: "final",
+    groupRef: null,
+    status: "completed",
+    phase: "full_time",
+    actualStartedAt: "2026-12-15T08:00:00.000Z",
+    tieBreakingRules: {
+      extraTime: { isAllowed: false, durationMinutes: 10 },
+      penaltyShootout: { isAllowed: true },
+    },
+    clock: {
+      isRunning: false,
+      clockStartedAt: null,
+      periodElapsedSecondsByPeriod: {
+        firstHalf: 900,
+        secondHalf: 900,
+        extraTimeFirstHalf: 0,
+        extraTimeSecondHalf: 0,
+      },
+    },
+  });
+  const db = readSeasonDb();
+  const match = db.matches.find((item) => item._id === seeded.match._id)!;
+  const homeLot = db.auctionLots.find((lot) =>
+    lot.seasonRef === seeded.seasonId && lot.seasonTeamRef === match.homeSeasonTeamRef && lot.auctionStatus === "sold"
+  );
+  const awayLot = db.auctionLots.find((lot) =>
+    lot.seasonRef === seeded.seasonId && lot.seasonTeamRef === match.awaySeasonTeamRef && lot.auctionStatus === "sold"
+  );
+  assert.ok(homeLot?.seasonTeamRef && awayLot?.seasonTeamRef);
+
+  match.winnerSeasonTeamRef = match.homeSeasonTeamRef;
+  match.penaltyShootout = {
+    status: "completed",
+    homeTeamScore: 1,
+    awayTeamScore: 0,
+    kicks: [
+      {
+        _id: "eeeeeeeeeeeeeeeeeeeeeeee",
+        sequence: 1,
+        seasonTeamRef: homeLot.seasonTeamRef,
+        playerRef: homeLot.playerRef,
+        result: "scored",
+        createdAt: "2026-12-15T08:20:00.000Z",
+        updatedAt: "2026-12-15T08:20:00.000Z",
+      },
+      {
+        _id: "ffffffffffffffffffffffff",
+        sequence: 2,
+        seasonTeamRef: awayLot.seasonTeamRef,
+        playerRef: awayLot.playerRef,
+        result: "missed",
+        createdAt: "2026-12-15T08:21:00.000Z",
+        updatedAt: "2026-12-15T08:21:00.000Z",
+      },
+    ],
+  };
+  const eliminatedTeam = db.seasonTeams.find((team) => team._id === match.awaySeasonTeamRef)!;
+  eliminatedTeam.status = "eliminated";
+  eliminatedTeam.participationHistory ??= [];
+  eliminatedTeam.participationHistory.push({
+    fromStatus: "active",
+    toStatus: "eliminated",
+    reason: `Knockout result: eliminated after Match ${match.matchNumber} (${match.stage}).`,
+    changedAt: "2026-12-15T08:30:00.000Z",
+  });
+
+  const previousValue = {
+    status: "live" as const,
+    phase: "penalty_shootout_completed" as const,
+    actualStartedAt: match.actualStartedAt,
+    kickoffAt: match.kickoffAt,
+    clock: structuredClone(match.clock),
+    tieBreakingRules: structuredClone(match.tieBreakingRules),
+    winnerSeasonTeamRef: null,
+    penaltyShootout: structuredClone(match.penaltyShootout),
+    score: { homeScore: 0, awayScore: 0 },
+    officialResult: null,
+    resolution: null,
+    tossDecision: null,
+  };
+  const completionAudit: MatchAuditHistoryEntry = {
+    action: "status_change",
+    actor: readDb().user._id,
+    timestamp: "2026-12-15T08:35:00.000Z",
+    previousValue,
+    newValue: {
+      ...structuredClone(previousValue),
+      status: "completed",
+      phase: "full_time",
+      winnerSeasonTeamRef: match.homeSeasonTeamRef,
+    },
+    reason: "Completed after the deciding penalty shootout.",
+  };
+  match.auditHistory = [completionAudit];
+  commitSeasonDb(db);
+
+  const reopenedMatch = await seasonPreviewRepository.reopenCompletedSeasonMatch(
+    seeded.seasonId,
+    match._id,
+    { reason: "The official record requires correction" },
+  );
+  assert.equal(reopenedMatch.data.status, "live");
+  assert.equal(reopenedMatch.data.phase, "penalty_shootout_completed");
+  assert.equal(reopenedMatch.data.penaltyShootout?.status, "completed");
+  assert.equal(reopenedMatch.data.penaltyShootout?.kicks.length, 2);
+  assert.equal(reopenedMatch.data.winnerSeasonTeamRef, null);
+  assert.equal(
+    readSeasonDb().seasonTeams.find((team) => team._id === eliminatedTeam._id)?.status,
+    "active",
+  );
+
+  const reopenedShootout = await seasonPreviewRepository.reopenSeasonMatchShootout(
+    seeded.seasonId,
+    match._id,
+    "The recorded kick outcome needs correction",
+  );
+  assert.equal(reopenedShootout.data.status, "live");
+  assert.equal(reopenedShootout.data.phase, "penalty_shootout");
+  assert.equal(reopenedShootout.data.penaltyShootout?.status, "pending");
+  assert.deepEqual(
+    reopenedShootout.data.penaltyShootout?.kicks.map((kick) => kick._id),
+    ["eeeeeeeeeeeeeeeeeeeeeeee", "ffffffffffffffffffffffff"],
+  );
+  assert.equal(reopenedShootout.data.statusHistory?.length, 1);
+  assert.equal(reopenedShootout.data.statusHistory?.[0]?.fromStatus, "completed");
+  assert.equal(reopenedShootout.data.statusHistory?.[0]?.toStatus, "live");
+  assert.equal(reopenedShootout.data.auditHistory?.at(-1)?.action, "shootout_reopened");
 });
 
 test("mock individual shootout kick APIs reject invalid teams, wrong-team players, unknown IDs and completed shootouts", async () => {

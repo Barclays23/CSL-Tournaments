@@ -16,7 +16,7 @@ import { isScoreboardPollingEligible } from "@/utils/scoreboardPolling";
 import {
   addSeasonMatchGoal,
   addSeasonMatchCard,
-  correctCompletedSeasonMatch,
+  reopenCompletedSeasonMatch,
   deleteSeasonMatchGoal,
   deleteSeasonMatchCard,
   getSeasonMatchById,
@@ -39,7 +39,6 @@ import type {
   SeasonMatch,
   SeasonMatchCardType,
   SeasonMatchWrite,
-  SeasonMatchCorrectionWrite,
   MatchTimedPeriod,
   SeasonShootoutKickWrite,
   SeasonShootoutKickUpdateWrite,
@@ -107,8 +106,7 @@ export function SeasonMatchDetailsPage(props: {
   const [shootoutReason, setShootoutReason] = useState("");
   const [savingShootout, setSavingShootout] = useState(false);
   const [shootoutError, setShootoutError] = useState<string | null>(null);
-  const [correctionOpen, setCorrectionOpen] = useState(false);
-  const [savingCorrection, setSavingCorrection] = useState(false);
+  const [savingCompletedReopen, setSavingCompletedReopen] = useState(false);
 
   const matchQuery = useServiceQuery(
     () => getSeasonMatchById(seasonId, matchId),
@@ -746,24 +744,27 @@ export function SeasonMatchDetailsPage(props: {
     setCardOpen(true);
   };
 
-  const saveCorrection = async (data: SeasonMatchCorrectionWrite) => {
+  const requestCompletedMatchReopen = async () => {
     if (!canAccessAdminTools || !canManageActiveSeason) return;
-    setSavingCorrection(true);
+    const reason = await confirm.withInput({
+      title: "Reopen Completed Match?",
+      description: "The match will return to its last verified Live Match phase with the clock stopped. Correct goals, cards, phases, clock information and penalty kicks through the existing Live Match tools. Existing events and audit history will be preserved.",
+      confirmLabel: "Reopen match",
+      inputLabel: "Reason for reopening this match",
+      inputPlaceholder: "Explain why this completed match needs correction",
+      minLength: 3,
+      maxLength: 200,
+    });
+    if (reason === null) return;
+    setSavingCompletedReopen(true);
     try {
-      await correctCompletedSeasonMatch(seasonId, matchId, data);
-      toast.success(
-        "Completed match result corrected and audit history recorded",
-      );
-      setCorrectionOpen(false);
-      matchQuery.reload();
+      const response = await reopenCompletedSeasonMatch(seasonId, matchId, { reason });
+      updateMatchData(response.data);
+      toast.success("Match reopened. Use the existing Live Match tools to make corrections.");
     } catch (error) {
-      toast.error(
-        error instanceof Error
-          ? error.message
-          : "Unable to correct completed match",
-      );
+      toast.error(error instanceof Error ? error.message : "Unable to reopen completed match");
     } finally {
-      setSavingCorrection(false);
+      setSavingCompletedReopen(false);
     }
   };
 
@@ -838,7 +839,8 @@ export function SeasonMatchDetailsPage(props: {
           savingShootout={savingShootout}
           shootoutOnFieldScoreIsLevel={shootoutOnFieldScoreIsLevel}
           onMatchUpdated={updateMatchData}
-          onCorrectCompletedResult={() => setCorrectionOpen(true)}
+          onReopenCompletedMatch={() => void requestCompletedMatchReopen()}
+          savingCompletedReopen={savingCompletedReopen}
         />
       ) : null}
 
@@ -1038,31 +1040,7 @@ export function SeasonMatchDetailsPage(props: {
             error: shootoutError || lotsQuery.error,
             onSubmit: saveShootoutKick,
           }}
-          correctionProps={
-            correctionOpen
-              ? {
-                  open: true,
-                  onClose: () => setCorrectionOpen(false),
-                  match,
-                  home: { id: home.id, name: home.name },
-                  away: { id: away.id, name: away.name },
-                  players: soldLots.flatMap((lot) => {
-                    const player = lotPlayer(lot);
-                    return player
-                      ? [
-                          {
-                            id: player._id,
-                            name: player.name,
-                            seasonTeamId: lotTeamId(lot),
-                          },
-                        ]
-                      : [];
-                  }),
-                  saving: savingCorrection,
-                  onSubmit: saveCorrection,
-                }
-              : null
-          }
+
         />
       ) : null}
 

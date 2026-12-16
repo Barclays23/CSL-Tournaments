@@ -11,6 +11,12 @@ export function MatchAuditHistory({ match }: { match: SeasonMatch }) {
   const correctionEntries = match.correctionHistory ?? [];
   const tossWithdrawals = match.tossDecisionReopenHistory ?? [];
   const shootoutReopenings = (match.auditHistory ?? []).filter((entry) => entry.action === "shootout_reopened");
+  const lifecycleEntries = (match.auditHistory ?? []).filter((entry) =>
+    entry.action === "completed_match_reopened"
+    || (entry.action === "status_change" && entry.previousValue.status === "live"
+      && entry.newValue.status === "completed"),
+  );
+
   const teamName = (teamId: string) => teamId === refId(match.homeSeasonTeamRef)
     ? readTeam(match.homeSeasonTeamRef, "Home").name
     : teamId === refId(match.awaySeasonTeamRef)
@@ -166,6 +172,43 @@ export function MatchAuditHistory({ match }: { match: SeasonMatch }) {
                     Previous final penalty score: {previousShootout?.homeTeamScore ?? 0} - {previousShootout?.awayTeamScore ?? 0}
                     {previousWinner ? ` · Previous winner: ${teamName(previousWinner)}` : ""}
                   </p>
+                  <p className="mt-2 text-xs text-fg">Reason: {entry.reason ?? "Not recorded"} · Admin: {entry.actor}</p>
+                </li>
+              );
+            })}
+          </ul>
+        </CollapsibleSection>
+      ) : null}
+
+      {lifecycleEntries.length > 0 ? (
+        <CollapsibleSection
+          title="Match Completion & Reopening History"
+          description="Original completion, each completed-match reopening, the restored phase and the administrator's reason."
+          icon={ICONS.shield}
+          tone="gold"
+          className="mt-3"
+          meta={
+            <span className={`rounded-full border px-2.5 py-0.5 text-xs font-semibold ${TONES.gold.pill}`}>
+              {lifecycleEntries.length} {lifecycleEntries.length === 1 ? "record" : "records"}
+            </span>
+          }
+        >
+          <ul className="space-y-3">
+            {[...lifecycleEntries].reverse().map((entry, index) => {
+              const reopened = entry.action === "completed_match_reopened";
+              return (
+                <li key={`${entry.timestamp}:${index}`} className={`rounded-xl border p-3 text-sm backdrop-blur-md ${TONES.gold.cardOff}`}>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <strong className={TONES.gold.text}>{reopened ? "Completed Match Reopened" : "Match Completed"}</strong>
+                    <span className="text-xs text-muted">
+                      {formatDate(entry.timestamp)} · {new Date(entry.timestamp).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" })}
+                    </span>
+                  </div>
+                  {reopened ? (
+                    <p className="mt-1 text-xs text-muted">
+                      Restored phase: {entry.newValue.phase?.replaceAll("_", " ") ?? "Unavailable"} · Clock stopped
+                    </p>
+                  ) : null}
                   <p className="mt-2 text-xs text-fg">Reason: {entry.reason ?? "Not recorded"} · Admin: {entry.actor}</p>
                 </li>
               );

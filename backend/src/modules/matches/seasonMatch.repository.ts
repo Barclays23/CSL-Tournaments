@@ -1,6 +1,6 @@
 import mongoose, { Types } from "mongoose";
 import type { ClientSession } from "mongoose";
-import type { SeasonMatchFields, SeasonMatchEntity, SeasonMatchListFilter, PopulatedSeasonMatch, MatchAuditHistoryEntry, MatchEventAuditHistoryEntry, SeasonMatchStatusHistoryEntry, SeasonGoalFields, SeasonMatchCardFields, SeasonPenaltyShootout } from "./seasonMatch.types.js";
+import type { SeasonMatchFields, SeasonMatchEntity, SeasonMatchListFilter, PopulatedSeasonMatch, MatchAuditHistoryEntry, MatchEventAuditHistoryEntry, SeasonMatchStatusHistoryEntry, SeasonGoalFields, SeasonMatchCardFields, SeasonPenaltyShootout, MatchAuditSnapshot } from "./seasonMatch.types.js";
 import { SeasonMatchModel } from "./seasonMatch.model.js";
 import { getSeasonMatchSort, type SeasonMatchSortBy } from "./seasonMatch.listing.js";
 import { getKnockoutLoserToEliminate, knockoutEliminationReason } from "./seasonMatch.eliminationRules.js";
@@ -581,6 +581,303 @@ export class SeasonMatchRepository {
       }
       return saved;
     }, false, options.requireAuctionCompleted ?? false);
+  }
+
+
+  /**
+   * Reopens a normally completed match using the exact pre-completion snapshot.
+   * All bracket, participation and award checks are repeated inside the same
+   * transaction as the match/team writes.
+   */
+  async reopenCompletedMatch(
+    id: string,
+    expectedUpdatedAt: Date,
+    auditEntry: MatchAuditHistoryEntry,
+  ): Promise<SeasonMatchEntity | null> {
+    const existing = await SeasonMatchModel.findById(id).select("seasonRef").lean<{ seasonRef: Types.ObjectId }>().exec();
+    if (!existing) return null;
+    return this.withSeasonWriteLock(String(existing.seasonRef), async (session) => {
+      const seasonLock = await SeasonModel.updateOne(
+        { _id: existing.seasonRef, status: "active" },
+        { $inc: { matchOperationRevision: 1 } },
+        { session },
+      ).exec();
+      if (seasonLock.matchedCount !== 1) {
+        throw new AppError("Completed matches can only be reopened while the Season is Active.", 409, "SEASON_NOT_ACTIVE");
+      }
+      await this.assertGroupStageOpen(session, existing.seasonRef, id);
+      const current = await SeasonMatchModel.findOne({
+        _id: new Types.ObjectId(id),
+        seasonRef: existing.seasonRef,
+        status: "completed",
+        phase: "full_time",
+        updatedAt: expectedUpdatedAt,
+      }).session(session).lean<SeasonMatchEntity>().exec();
+      if (!current) {
+        const latest = await SeasonMatchModel.findById(id).session(session).select("_id").lean().exec();
+        if (!latest) return null;
+        throw new AppError("This completed match changed while reopening was being prepared. Refresh and try again.", 409, "COMPLETED_MATCH_REOPEN_CONFLICT");
+      }
+      if (current.tossDecision) {
+        throw new AppError("This match was decided by Toss. Use Withdraw Toss Decision in Status & Clock before reopening the completed match.", 409, "COMPLETED_MATCH_TOSS_PROTECTED");
+      }
+      if (current.resolution) {
+        throw new AppError(
+          current.resolution.decision === "official_result"
+            ? "This match has an Official Match Decision. Use its dedicated Official Result withdrawal workflow before making ordinary match corrections."
+            : "This match has a committee resolution. Use its dedicated resolution workflow; generic completed-match reopening cannot bypass it.",
+          409,
+          current.resolution.decision === "official_result" ? "COMPLETED_MATCH_OFFICIAL_RESULT_PROTECTED" : "COMPLETED_MATCH_RESOLUTION_PROTECTED",
+        );
+      }
+      const completionAudit = (current.auditHistory ?? []).filter(entry =>
+        entry.action === "status_change"
+        && entry.previousValue.status === "live"
+        && entry.newValue.status === "completed"
+        && entry.newValue.phase === "full_time",
+      ).at(-1);
+      const previous = completionAudit?.previousValue;
+      const completed = completionAudit?.newValue;
+      const sameClock = (
+        left: MatchAuditSnapshot["clock"] | undefined,
+        right: MatchAuditSnapshot["clock"] | undefined,
+      ): boolean => Boolean(
+        left && right
+        && left.isRunning === right.isRunning
+        && (left.clockStartedAt?.getTime() ?? null) === (right.clockStartedAt?.getTime() ?? null)
+        && left.periodElapsedSecondsByPeriod.firstHalf === right.periodElapsedSecondsByPeriod.firstHalf
+        && left.periodElapsedSecondsByPeriod.secondHalf === right.periodElapsedSecondsByPeriod.secondHalf
+        && left.periodElapsedSecondsByPeriod.extraTimeFirstHalf === right.periodElapsedSecondsByPeriod.extraTimeFirstHalf
+        && left.periodElapsedSecondsByPeriod.extraTimeSecondHalf === right.periodElapsedSecondsByPeriod.extraTimeSecondHalf,
+      );
+      const sameRules = Boolean(previous?.tieBreakingRules && completed?.tieBreakingRules
+        && previous.tieBreakingRules.extraTime.isAllowed === completed.tieBreakingRules.extraTime.isAllowed
+        && previous.tieBreakingRules.extraTime.durationMinutes === completed.tieBreakingRules.extraTime.durationMinutes
+        && previous.tieBreakingRules.penaltyShootout.isAllowed === completed.tieBreakingRules.penaltyShootout.isAllowed);
+      const sameShootout = (left: SeasonPenaltyShootout | null | undefined, right: SeasonPenaltyShootout | null | undefined): boolean => {
+        if (!left || !right) return !left && !right;
+        if (left.status !== right.status || left.homeTeamScore !== right.homeTeamScore || left.awayTeamScore !== right.awayTeamScore || left.kicks.length !== right.kicks.length) return false;
+        const leftKicks = [...left.kicks].sort((a, b) => a.sequence - b.sequence);
+        const rightKicks = [...right.kicks].sort((a, b) => a.sequence - b.sequence);
+        return leftKicks.every((kick, index) => {
+          const other = rightKicks[index];
+          return Boolean(other && String(kick._id ?? "") === String(other._id ?? "")
+            && kick.sequence === other.sequence
+            && String(kick.seasonTeamRef) === String(other.seasonTeamRef)
+            && String(kick.playerRef) === String(other.playerRef)
+            && kick.result === other.result
+            && (kick.createdAt?.getTime() ?? null) === (other.createdAt?.getTime() ?? null)
+            && (kick.updatedAt?.getTime() ?? null) === (other.updatedAt?.getTime() ?? null));
+        });
+      };
+      const latestAudit = current.auditHistory?.at(-1);
+      const completionScore = completed?.score;
+      const actualHomeScore = current.goals.filter(goal => String(goal.scoringSeasonTeamRef) === String(current.homeSeasonTeamRef)).length;
+      const actualAwayScore = current.goals.filter(goal => String(goal.scoringSeasonTeamRef) === String(current.awaySeasonTeamRef)).length;
+      if (
+        !completionAudit
+        || !previous
+        || !completed
+        || latestAudit !== completionAudit
+        || (current.eventAuditHistory ?? []).some(entry => entry.timestamp.getTime() > completionAudit.timestamp.getTime())
+        || (current.correctionHistory ?? []).some(entry => entry.correctedAt.getTime() > completionAudit.timestamp.getTime())
+        || (completionScore && (completionScore.homeScore !== actualHomeScore || completionScore.awayScore !== actualAwayScore))
+        || String(current.winnerSeasonTeamRef ?? "") !== String(completed.winnerSeasonTeamRef ?? "")
+        || !sameShootout(current.penaltyShootout, completed.penaltyShootout)
+        || !previous.kickoffAt
+        || previous.kickoffAt.getTime() !== current.kickoffAt.getTime()
+        || (previous.actualStartedAt?.getTime() ?? null) !== (completed.actualStartedAt?.getTime() ?? null)
+        || !sameClock(previous.clock, completed.clock)
+        || previous.status !== "live"
+        || !previous.phase
+        || !["regular_full_time", "extra_time_completed", "penalty_shootout_completed"].includes(previous.phase ?? "")
+        || previous.actualStartedAt == null
+        || !previous.clock
+        || previous.clock.isRunning
+        || previous.clock.clockStartedAt
+        || !completed.clock
+        || !sameClock(current.clock, completed.clock)
+        || (current.actualStartedAt?.getTime() ?? null) !== (completed.actualStartedAt?.getTime() ?? null)
+        || (completed.kickoffAt?.getTime() ?? null) !== current.kickoffAt.getTime()
+        || !sameRules
+        || previous.tieBreakingRules?.extraTime.isAllowed !== current.tieBreakingRules.extraTime.isAllowed
+        || previous.tieBreakingRules?.extraTime.durationMinutes !== current.tieBreakingRules.extraTime.durationMinutes
+        || previous.tieBreakingRules?.penaltyShootout.isAllowed !== current.tieBreakingRules.penaltyShootout.isAllowed
+      ) {
+        throw new AppError("The original Live phase and stopped clock cannot be reliably restored from the completion audit snapshot. Reopening was blocked to protect this match.", 409, "COMPLETED_MATCH_REOPEN_SNAPSHOT_MISSING");
+      }
+      if (current.stage === "group" && previous.phase !== "regular_full_time") {
+        throw new AppError("A group-stage match can only be restored to Regular Full Time. Its completion snapshot is inconsistent.", 409, "COMPLETED_MATCH_REOPEN_PHASE_INVALID");
+      }
+      if (current.stage !== "group" && current.tieRef && current.legNumber === 1 && previous.phase !== "regular_full_time") {
+        throw new AppError("The first leg of a two-legged tie must be restored to Regular Full Time.", 409, "COMPLETED_MATCH_REOPEN_PHASE_INVALID");
+      }
+      if (previous.phase === "extra_time_completed" && !current.tieBreakingRules.extraTime.isAllowed) {
+        throw new AppError("The completion snapshot references Extra Time, but Extra Time is no longer configured for this match.", 409, "COMPLETED_MATCH_REOPEN_PHASE_INVALID");
+      }
+      if (previous.phase === "penalty_shootout_completed"
+        && (!current.tieBreakingRules.penaltyShootout.isAllowed || current.penaltyShootout?.status !== "completed")) {
+        throw new AppError("The completion snapshot references a completed Penalty Shootout, but its required shootout record is missing or disabled.", 409, "COMPLETED_MATCH_REOPEN_PHASE_INVALID");
+      }
+      if (current.tieRef && current.legNumber === 2) {
+        const firstLeg = await SeasonMatchModel.findOne({
+          seasonRef: existing.seasonRef, tieRef: current.tieRef, legNumber: 1, status: "completed",
+        }).session(session).lean<SeasonMatchEntity | null>().exec();
+        if (!firstLeg) throw new AppError("The first leg of this two-legged tie is no longer completed. Reopening the deciding leg is blocked.", 409, "COMPLETED_MATCH_REOPEN_TIE_DEPENDENCY");
+      }
+
+      const participantIds = [current.homeSeasonTeamRef, current.awaySeasonTeamRef];
+      // Use the same live-match guard as normal match start so a venue already
+      // occupied by another Live fixture is protected as well as team conflicts.
+      await this.assertNoOtherLiveMatch(current, id, session);
+
+      const stageSequence = await getConfiguredKnockoutStageSequence(existing.seasonRef, session);
+      if (current.stage !== "group" && !stageSequence.includes(current.stage)) {
+        throw new AppError("This knockout stage is no longer configured for the Season. Reopen the fixture only after the configured stage progression has been safely restored.", 409, "COMPLETED_MATCH_REOPEN_STAGE_NOT_CONFIGURED");
+      }
+      if (current.stage === "group") {
+        if (stageSequence.length) {
+          const downstream = await SeasonMatchModel.findOne({
+            seasonRef: existing.seasonRef,
+            stage: { $in: stageSequence },
+          }).select("_id stage matchNumber").session(session).lean<{ _id: Types.ObjectId; stage: string; matchNumber: number } | null>().exec();
+          if (downstream) {
+            throw new AppError("This group-stage result may affect qualification, but knockout fixtures already exist. Remove or safely roll back the dependent knockout fixtures before reopening the group match.", 409, "COMPLETED_MATCH_REOPEN_AFFECTS_KNOCKOUT_PROGRESSION");
+          }
+        }
+      } else {
+        const stageIndex = stageSequence.indexOf(current.stage);
+        const downstreamStages = stageIndex >= 0 ? stageSequence.slice(stageIndex + 1) : [];
+        if (downstreamStages.length) {
+          const dependent = await SeasonMatchModel.findOne({
+            seasonRef: existing.seasonRef,
+            _id: { $ne: current._id },
+            stage: { $in: downstreamStages },
+            $or: [
+              { homeSeasonTeamRef: { $in: participantIds } },
+              { awaySeasonTeamRef: { $in: participantIds } },
+            ],
+          }).select("_id matchNumber stage").session(session)
+            .lean<{ _id: Types.ObjectId; matchNumber: number; stage: string } | null>().exec();
+          if (dependent) {
+            throw new AppError("A later configured knockout fixture already depends on one of this match's teams. Resolve the dependent fixture first before reopening this match.", 409, "COMPLETED_MATCH_REOPEN_AFFECTS_KNOCKOUT_PROGRESSION");
+          }
+        }
+      }
+      if (current.tieRef && current.legNumber === 1) {
+        const decidingLeg = await SeasonMatchModel.findOne({
+          seasonRef: existing.seasonRef,
+          tieRef: current.tieRef,
+          legNumber: 2,
+        }).session(session).lean<SeasonMatchEntity | null>().exec();
+        if (decidingLeg && (
+          decidingLeg.status !== "scheduled"
+          || decidingLeg.actualStartedAt
+          || decidingLeg.goals.length > 0
+          || (decidingLeg.cards?.length ?? 0) > 0
+          || decidingLeg.penaltyShootout
+        )) {
+          throw new AppError("The deciding leg of this two-legged tie has already started or progressed. Reopen the deciding leg through its permitted workflow before changing the earlier leg.", 409, "COMPLETED_MATCH_REOPEN_TIE_DEPENDENCY");
+        }
+      }
+      if (current.stage === "final") {
+        const awards = await SeasonAwardModel.countDocuments({
+          seasonRef: existing.seasonRef,
+          awardType: { $in: ["champions", "runner_up"] },
+          "recipients.seasonTeamRef": { $in: participantIds },
+        }).session(session).exec();
+        if (awards > 0) {
+          throw new AppError("Champion or Runner-up awards are assigned to one of the finalists. Reassign those awards through the award-management workflow before reopening the Final.", 409, "COMPLETED_MATCH_REOPEN_AWARD_CONFLICT");
+        }
+      }
+
+      let restoreTeam: { _id: Types.ObjectId; status: "registered" | "active"; eliminationReason: string; changedAt: Date; participationHistory: NonNullable<SeasonTeamEntity["participationHistory"]> } | null = null;
+      if (current.stage !== "group" && current.winnerSeasonTeamRef) {
+        const loserId = getKnockoutLoserToEliminate(current.stage, current.homeSeasonTeamRef, current.awaySeasonTeamRef, current.winnerSeasonTeamRef);
+        if (loserId) {
+          const loser = await SeasonTeamModel.findOne({ _id: new Types.ObjectId(loserId), seasonRef: existing.seasonRef })
+            .session(session).lean<SeasonTeamEntity | null>().exec();
+          const lastParticipation = loser?.participationHistory?.at(-1);
+          const expectedReason = knockoutEliminationReason(current.stage, current.matchNumber);
+          if (!loser || loser.status !== "eliminated" || lastParticipation?.toStatus !== "eliminated"
+            || lastParticipation.reason !== expectedReason
+            || (lastParticipation.fromStatus !== "registered" && lastParticipation.fromStatus !== "active")) {
+            throw new AppError("The eliminated team's latest participation history no longer matches the elimination caused by this match. Its status cannot be safely restored.", 409, "COMPLETED_MATCH_REOPEN_PARTICIPATION_CONFLICT");
+          }
+          restoreTeam = { _id: loser._id, status: lastParticipation.fromStatus, eliminationReason: expectedReason, changedAt: lastParticipation.changedAt, participationHistory: [...(loser.participationHistory ?? [])] };
+        }
+      } else if (current.stage !== "group" && !(current.tieRef && current.legNumber === 1)) {
+        throw new AppError("The completed knockout match has no recorded winner to validate its participation history.", 409, "COMPLETED_MATCH_REOPEN_WINNER_MISSING");
+      }
+      const teams = await SeasonTeamModel.find({ _id: { $in: participantIds }, seasonRef: existing.seasonRef })
+        .select("_id status").session(session).lean<Array<{ _id: Types.ObjectId; status: string }>>().exec();
+      if (teams.length !== 2) throw new AppError("Both participating SeasonTeams must still belong to this Season.", 409, "COMPLETED_MATCH_REOPEN_PARTICIPATION_CONFLICT");
+      for (const team of teams) {
+        if (restoreTeam && String(team._id) === String(restoreTeam._id)) continue;
+        if (team.status !== "registered" && team.status !== "active") {
+          throw new AppError("A participating SeasonTeam has since been eliminated, withdrawn or completed. Reopening will not overwrite its participation state.", 409, "COMPLETED_MATCH_REOPEN_PARTICIPATION_CONFLICT");
+        }
+      }
+      const saved = await SeasonMatchModel.findOneAndUpdate(
+        {
+          _id: current._id,
+          seasonRef: existing.seasonRef,
+          status: "completed",
+          updatedAt: expectedUpdatedAt,
+          phase: "full_time",
+          tossDecision: null,
+          resolution: null,
+        },
+        {
+          $set: {
+            status: "live",
+            phase: previous.phase,
+            actualStartedAt: previous.actualStartedAt,
+            clock: previous.clock,
+            winnerSeasonTeamRef: null,
+          },
+          $push: {
+            auditHistory: auditEntry,
+            statusHistory: {
+              fromStatus: "completed",
+              toStatus: "live",
+              reason: auditEntry.reason,
+              changedBy: auditEntry.actor,
+              changedAt: auditEntry.timestamp,
+              fromKickoffAt: current.kickoffAt,
+              toKickoffAt: current.kickoffAt,
+            },
+          },
+        },
+        { session, returnDocument: "after", runValidators: true },
+      ).lean<SeasonMatchEntity>().exec();
+      if (!saved) throw new AppError("This completed match changed while reopening was being saved. Refresh and try again.", 409, "COMPLETED_MATCH_REOPEN_CONFLICT");
+
+      if (restoreTeam) {
+        const restored = await SeasonTeamModel.updateOne(
+          {
+            _id: restoreTeam._id,
+            seasonRef: existing.seasonRef,
+            status: "eliminated",
+            participationHistory: restoreTeam.participationHistory,
+          },
+          {
+            $set: { status: restoreTeam.status },
+            $push: { participationHistory: {
+              fromStatus: "eliminated",
+              toStatus: restoreTeam.status,
+              reason: "Completed Match Reopened: " + (auditEntry.reason ?? "correction"),
+              changedAt: auditEntry.timestamp,
+            } },
+          },
+          { session, runValidators: true },
+        ).exec();
+        if (restored.matchedCount !== 1) {
+          throw new AppError("The eliminated SeasonTeam changed while reopening was being saved. Refresh and retry.", 409, "COMPLETED_MATCH_REOPEN_PARTICIPATION_CONFLICT");
+        }
+      }
+      return saved;
+    }, false, false);
   }
 
   async withdrawTossDecision(

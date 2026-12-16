@@ -129,6 +129,12 @@ export function resolveSeasonMatch(seasonId: string, matchId: string, data: impo
     : api.post<ApiResponse<SeasonMatch>>("/seasons/" + seasonId + "/matches/" + matchId + "/resolution", data).then(response => response.data));
 }
 
+export function reopenCompletedSeasonMatch(seasonId: string, matchId: string, data: import("@/types/seasonMatch.types").ReopenCompletedMatchWrite) {
+  return run(() => USE_MOCK_API
+    ? seasonPreviewRepository.reopenCompletedSeasonMatch(seasonId, matchId, data)
+    : api.post<ApiResponse<SeasonMatch>>(`/seasons/${seasonId}/matches/${matchId}/reopen-completed`, data).then((response) => response.data));
+}
+
 export function reopenOfficialResult(seasonId: string, matchId: string, data: import("@/types/seasonMatch.types").ReopenOfficialResultWrite) {
   return run(() => USE_MOCK_API
     ? seasonPreviewRepository.reopenOfficialResult(seasonId, matchId, data)

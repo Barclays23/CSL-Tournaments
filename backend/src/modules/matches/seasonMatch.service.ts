@@ -644,6 +644,117 @@ export class SeasonMatchService implements ISeasonMatchService {
     return this.persistOperation(match, { status: "completed", phase: "full_time", clock: { ...match.clock, isRunning: false, clockStartedAt: null }, penaltyShootout: completedShootout, winnerSeasonTeamRef: winner }, "status_change", actor, "Match completed after all required stages were resolved.", false, false, undefined, changes);
   }
 
+
+  async reopenCompletedMatch(
+    id: string,
+    input: import("./seasonMatch.dto.js").ReopenCompletedMatchDto,
+    actor?: string,
+  ): Promise<SeasonMatchResponseDto> {
+    this.id(id, "match");
+    const match = await this.getExisting(id);
+    const actorRef = this.requireActor(actor);
+    const reason = input.reason.trim();
+    if (reason.length < 3 || reason.length > 200) {
+      throw new AppError("Enter a reopening reason between 3 and 200 characters.", 422, "COMPLETED_MATCH_REOPEN_REASON_REQUIRED", { reason: "A reopening reason is required" });
+    }
+    if (match.status !== "completed" || match.phase !== "full_time") {
+      throw new AppError("Only a normally completed Match can be reopened through this operation.", 409, "COMPLETED_MATCH_REOPEN_NOT_ALLOWED");
+    }
+    if (match.tossDecision) {
+      throw new AppError("This match was decided by Toss. Use Withdraw Toss Decision in Status & Clock before reopening the completed match.", 409, "COMPLETED_MATCH_TOSS_PROTECTED");
+    }
+    if (match.resolution?.decision === "official_result") {
+      throw new AppError("This match has an Official Match Decision. Use the dedicated Official Result withdrawal workflow before making ordinary match corrections.", 409, "COMPLETED_MATCH_OFFICIAL_RESULT_PROTECTED");
+    }
+    if (match.resolution) {
+      throw new AppError("This match has a committee resolution. Use its dedicated resolution workflow; generic completed-match reopening cannot bypass it.", 409, "COMPLETED_MATCH_RESOLUTION_PROTECTED");
+    }
+    await this.requireWritableSeason(match);
+    const season = await this._seasonMatchRepo.findSeason(String(match.seasonRef));
+    if (!season) throw new AppError("Season not found.", 404, "SEASON_NOT_FOUND");
+    this.assertGroupStageFixtureState(season, match.stage);
+
+    const completionAudit = (match.auditHistory ?? []).filter(entry =>
+      entry.action === "status_change"
+      && entry.previousValue.status === "live"
+      && entry.newValue.status === "completed"
+      && entry.newValue.phase === "full_time",
+    ).at(-1);
+    const previous = completionAudit?.previousValue;
+    const completed = completionAudit?.newValue;
+    const sameClock = (
+      left: MatchClock | undefined,
+      right: MatchClock | undefined,
+    ): boolean => Boolean(
+      left && right
+      && left.isRunning === right.isRunning
+      && (left.clockStartedAt?.getTime() ?? null) === (right.clockStartedAt?.getTime() ?? null)
+      && left.periodElapsedSecondsByPeriod.firstHalf === right.periodElapsedSecondsByPeriod.firstHalf
+      && left.periodElapsedSecondsByPeriod.secondHalf === right.periodElapsedSecondsByPeriod.secondHalf
+      && left.periodElapsedSecondsByPeriod.extraTimeFirstHalf === right.periodElapsedSecondsByPeriod.extraTimeFirstHalf
+      && left.periodElapsedSecondsByPeriod.extraTimeSecondHalf === right.periodElapsedSecondsByPeriod.extraTimeSecondHalf,
+    );
+    if (
+      !completionAudit
+      || !previous
+      || !completed
+      || previous.status !== "live"
+      || !previous.phase
+      || !["regular_full_time", "extra_time_completed", "penalty_shootout_completed"].includes(previous.phase ?? "")
+      || previous.actualStartedAt == null
+      || !previous.clock
+      || previous.clock.isRunning
+      || previous.clock.clockStartedAt
+      || !completed.clock
+      || !sameClock(match.clock, completed.clock)
+      || (match.actualStartedAt?.getTime() ?? null) !== (completed.actualStartedAt?.getTime() ?? null)
+      || (completed.kickoffAt?.getTime() ?? null) !== match.kickoffAt.getTime()
+      || !previous.tieBreakingRules
+      || !completed.tieBreakingRules
+      || previous.tieBreakingRules.extraTime.isAllowed !== completed.tieBreakingRules.extraTime.isAllowed
+      || previous.tieBreakingRules.extraTime.durationMinutes !== completed.tieBreakingRules.extraTime.durationMinutes
+      || previous.tieBreakingRules.penaltyShootout.isAllowed !== completed.tieBreakingRules.penaltyShootout.isAllowed
+      || previous.tieBreakingRules.extraTime.isAllowed !== match.tieBreakingRules.extraTime.isAllowed
+      || previous.tieBreakingRules.extraTime.durationMinutes !== match.tieBreakingRules.extraTime.durationMinutes
+      || previous.tieBreakingRules.penaltyShootout.isAllowed !== match.tieBreakingRules.penaltyShootout.isAllowed
+    ) {
+      throw new AppError("The original Live phase and stopped clock cannot be reliably restored from the completion audit snapshot. Reopening was blocked to protect this match.", 409, "COMPLETED_MATCH_REOPEN_SNAPSHOT_MISSING");
+    }
+    if (match.stage === "group" && previous.phase !== "regular_full_time") {
+      throw new AppError("A group-stage match can only be restored to Regular Full Time. Its completion snapshot is inconsistent.", 409, "COMPLETED_MATCH_REOPEN_PHASE_INVALID");
+    }
+    if (match.tieRef && match.legNumber === 1 && previous.phase !== "regular_full_time") {
+      throw new AppError("The first leg of a two-legged tie must be restored to Regular Full Time.", 409, "COMPLETED_MATCH_REOPEN_PHASE_INVALID");
+    }
+    if (previous.phase === "extra_time_completed" && !match.tieBreakingRules.extraTime.isAllowed) {
+      throw new AppError("The completion snapshot references Extra Time, but Extra Time is no longer configured for this match.", 409, "COMPLETED_MATCH_REOPEN_PHASE_INVALID");
+    }
+    if (previous.phase === "penalty_shootout_completed"
+      && (!match.tieBreakingRules.penaltyShootout.isAllowed || match.penaltyShootout?.status !== "completed")) {
+      throw new AppError("The completion snapshot references a completed Penalty Shootout, but its required shootout record is missing or disabled.", 409, "COMPLETED_MATCH_REOPEN_PHASE_INVALID");
+    }
+    const reopenedAt = new Date();
+    const reopenedMatch: SeasonMatchEntity = {
+      ...match,
+      status: "live",
+      phase: previous.phase,
+      actualStartedAt: previous.actualStartedAt,
+      clock: previous.clock,
+      winnerSeasonTeamRef: null,
+    };
+    const auditEntry: MatchAuditHistoryEntry = {
+      action: "completed_match_reopened",
+      actor: actorRef,
+      timestamp: reopenedAt,
+      previousValue: this.auditSnapshot(match),
+      newValue: this.auditSnapshot(reopenedMatch),
+      reason,
+    };
+    const saved = await this._seasonMatchRepo.reopenCompletedMatch(id, match.updatedAt, auditEntry);
+    if (!saved) throw new AppError("Match not found.", 404, "MATCH_NOT_FOUND");
+    return this.get(id);
+  }
+
   async updateTieBreakingRules(id: string, input: import("./seasonMatch.dto.js").UpdateMatchTieBreakingRulesDto, actor?: string): Promise<SeasonMatchResponseDto> {
     const match = await this.requireMatchAndActiveSeason(id);
     if (match.status === "completed") throw new AppError("Completed Match tie-breaking rules are read-only.", 409, "MATCH_TIE_BREAKING_RULES_LOCKED");
