@@ -10,7 +10,7 @@ Run commands from the `backend` directory with the same `.env` / `MONGODB_URI` u
    npm run migrate:manager-default-teams
    ```
 
-2. Review the terminal report. The script lists proposed `Manager.defaultTeamRef` values, profiles with no season assignment history, and managers with conflicting assignments in their latest applicable season. Conflicting records are deliberately left unchanged.
+2. Review the terminal report. The script lists proposed `Manager.defaultTeamRef` values, profiles with no season assignment history, and managers with conflicting assignments in their latest applicable season. Conflicting records are deliberately left unchanged. Affiliations pointing to inactive or missing permanent Teams are reported and left unchanged.
 
 3. After reviewing the report and taking the normal database backup, apply only unambiguous values:
 

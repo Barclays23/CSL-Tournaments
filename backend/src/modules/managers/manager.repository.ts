@@ -50,7 +50,9 @@ export class ManagerRepository implements IManagerRepository {
     return ManagerModel.findByIdAndUpdate(managerId, { $set: data }, {
       returnDocument: "after",
       runValidators: true,
-    }).lean<ManagerEntity>().exec();
+    })
+      .populate({ path: "defaultTeamRef", select: "name shortName logo" })
+      .lean<ManagerEntity>().exec();
   }
 
   async countSeasonTeamAssignments(managerId: string): Promise<number> {
