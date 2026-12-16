@@ -111,19 +111,19 @@ export function Footer2() {
             <ul className="grid gap-2">
               <li>
                 <Link to="/matches" className={linkRow("gold")}>
-                  Fixtures &amp; results
+                  Fixtures & Results
                   <ArrowUpRight className={arrow("gold")} />
                 </Link>
               </li>
               <li>
                 <Link to="/standings" className={linkRow("gold")}>
-                  Season standings
+                  Season Standings
                   <ArrowUpRight className={arrow("gold")} />
                 </Link>
               </li>
               <li>
                 <Link to="/news" className={linkRow("gold")}>
-                  Latest news
+                  Latest News
                   <ArrowUpRight className={arrow("gold")} />
                 </Link>
               </li>
@@ -133,7 +133,7 @@ export function Footer2() {
                   hash="active-sponsors"
                   className={linkRow("gold")}
                 >
-                  Our sponsors
+                  Our Sponsors
                   <ArrowUpRight className={arrow("gold")} />
                 </Link>
               </li>

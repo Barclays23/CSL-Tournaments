@@ -101,7 +101,7 @@ export function Footer() {
               </li>
               <li>
                 <Link to="/news" className={"text-fg transition-colors " + LINK_HOVER.gold}>
-                  Latest news
+                  Latest Nnews
                 </Link>
               </li>
               <li>
