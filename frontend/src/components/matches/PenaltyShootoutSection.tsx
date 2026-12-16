@@ -12,7 +12,10 @@ const iconBtnBase =
 const actionBtn =
   `group inline-flex items-center justify-center gap-2 rounded-full border py-1.5 pl-1.5 pr-4 text-sm font-semibold 
   backdrop-blur-md transition-all duration-200 hover:-translate-y-px active:translate-y-0 active:scale-[0.98] 
-  focus-visible:outline-2 focus-visible:outline-accent focus-visible:outline-offset- disabled:pointer-events-none disabled:opacity-50`;
+  focus-visible:outline-2 focus-visible:outline-accent focus-visible:outline-offset-2 disabled:pointer-events-none disabled:opacity-50`;
+
+/* A standard shootout is 5 kicks each; show empty slots until they are taken. */
+const MIN_KICK_SLOTS = 5;
 
 const PencilIcon = () => (
   <svg viewBox="0 0 24 24" className="h-3 w-3 @md:h-3.5 @md:w-3.5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -26,13 +29,14 @@ const TrashIcon = () => (
 );
 
 /* =====================================================================
- * PENALTY SHOOTOUT · FotMob style, built like the match event timeline
+ * PENALTY SHOOTOUT
  * ---------------------------------------------------------------------
- *  1. SUMMARY   numbered result dots per team  [ home dots | score | away dots ]
- *  2. KICK ROWS same 3-column grid + centre line as TimelineEventRow:
- *               [ home kick | result icon | away kick ]
- *               Kicks of both teams are merged by `sequence`, so rows alternate.
- *               Each kick shows  Player (home - away)  + Scored / Missed / Saved.
+ *  1. HEADER    title (left) + actions (right)
+ *  2. SUMMARY   [ home logo + dots | score | away logo + dots ]
+ *               Always shows at least 5 slots per team; untaken kicks are
+ *               dashed placeholders, the leading team's score is highlighted.
+ *  3. KICK ROWS [ home kick | result icon | away kick ] merged by `sequence`
+ *               Each kick shows  Player (home - away)  + result + kick number.
  * ===================================================================== */
 type ShootoutKick = ReturnType<typeof groupPenaltyShootoutKicks>["home"][number];
 
@@ -54,21 +58,21 @@ const KICK_META: Record<"scored" | "missed" | "saved", {
 }> = {
   scored: {
     label: "Scored",
-    pill: "border-success/30 bg-success/5 text-success",
+    pill: "border-success/40 bg-success/10 text-success",
     text: "text-success",
     dot: "bg-success text-success-fg",
     Icon: MdSportsSoccer,
   },
   missed: {
     label: "Missed",
-    pill: "border-danger/55 text-danger",
+    pill: "border-danger/50 bg-danger/10 text-danger",
     text: "text-danger",
     dot: "bg-danger text-danger-fg",
     Icon: MdClose,
   },
   saved: {
     label: "Saved",
-    pill: "border-danger/55 text-danger",
+    pill: "border-danger/50 bg-danger/10 text-danger",
     text: "text-danger",
     dot: "bg-danger text-danger-fg",
     Icon: MdBackHand,
@@ -93,33 +97,50 @@ function GoalNetIcon({ result, className = "h-3 w-5.5 @md:h-3.75 @md:w-6.5" }: {
   );
 }
 
-/* Numbered result dots for one team */
+/* Numbered result dots for one team, padded with empty slots up to MIN_KICK_SLOTS */
 function KickDots({ kicks, align }: { kicks: ShootoutKick[]; align: "start" | "center" | "end" }) {
-  if (!kicks.length) return <div className="h-5 @md:h-6" />;
+  const slots = Math.max(MIN_KICK_SLOTS, kicks.length);
   return (
     <div
       className={`flex flex-wrap gap-1 ${
         align === "end" ? "justify-end" : align === "center" ? "justify-center" : "justify-start"
       }`}
     >
-      {kicks.map((kick, i) => (
-        <span
-          key={kick._id}
-          title={`${i + 1}. ${kickMeta(kick.result).label}`}
-          className={`flex h-5 w-5 items-center justify-center rounded-full text-[10px] font-bold tabular @md:h-6 @md:w-6 @md:text-[11px] ${kickMeta(kick.result).dot}`}
-        >
-          {i + 1}
-        </span>
-      ))}
+      {Array.from({ length: slots }, (_, i) => {
+        const kick = kicks[i];
+        const base =
+          "flex h-5 w-5 items-center justify-center rounded-full text-[10px] font-bold tabular @md:h-6 @md:w-6 @md:text-[11px]";
+
+        if (!kick) {
+          return (
+            <span
+              key={`slot-${i}`}
+              aria-hidden="true"
+              className={`${base} border border-dashed border-line/70 font-medium text-faint`}
+            >
+              {i + 1}
+            </span>
+          );
+        }
+
+        return (
+          <span
+            key={kick._id}
+            title={`${i + 1}. ${kickMeta(kick.result).label}`}
+            className={`${base} shadow-sm ${kickMeta(kick.result).dot}`}
+          >
+            {i + 1}
+          </span>
+        );
+      })}
     </div>
   );
 }
 
-
 /* Split versus banner:
- * [ logo  name        PEN        name  logo ]
- * [       ● ● ● ●    3 - 4    ● ● ● ●       ]
- * Home half tinted green, away half tinted blue. */
+ * [ logo  name                       name  logo ]
+ * [       ● ● ● ● ●   PEN 3 - 4   ● ● ● ● ●     ]
+ * Home half tinted primary, away half tinted info. Leader gets an accent ring. */
 function ShootoutSummary({
   home,
   away,
@@ -139,17 +160,21 @@ function ShootoutSummary({
   const awayLead = awayScore > homeScore;
 
   return (
-    <div className="relative overflow-hidden rounded-xl border border-accent/20 bg-surface/40">
+    <div className="relative overflow-hidden rounded-2xl border border-accent/20 bg-surface/40 shadow-sm">
       {/* tinted halves */}
       <div aria-hidden="true" className="pointer-events-none absolute inset-0 grid grid-cols-2">
         <div className="bg-linear-to-r from-primary/25 to-transparent" />
         <div className="bg-linear-to-l from-info/25 to-transparent" />
       </div>
 
-      <div className="relative grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2 px-2.5 py-3 @sm:gap-3 @sm:px-4 @sm:py-4">
+      <div className="relative grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2 px-3 py-3.5 @sm:gap-4 @sm:px-5 @sm:py-5">
         {/* HOME: outer-left */}
         <div className="flex min-w-0 items-center gap-2 @sm:gap-3">
-          <span className="h-10 w-10 shrink-0 rounded-xl bg-primary/15 p-1 ring-1 ring-primary/40 @sm:h-12 @sm:w-12">
+          <span
+            className={`h-10 w-10 shrink-0 rounded-xl bg-primary/15 p-1 ring-1 transition-shadow @sm:h-12 @sm:w-12 ${
+              homeLead ? "ring-2 ring-accent shadow-glass" : "ring-primary/40"
+            }`}
+          >
             <Avatar
               name={home.name}
               asset={home.logo}
@@ -165,20 +190,24 @@ function ShootoutSummary({
         </div>
 
         {/* CENTER: score capsule */}
-        <div className="flex flex-col items-center gap-1">
-          <span className="text-[9px] font-bold uppercase tracking-[0.16em] text-muted @sm:text-[10px]">
+        <div className="flex flex-col items-center gap-1.5">
+          <span className="text-[9px] font-semibold uppercase tracking-[0.16em] text-muted @sm:text-[10px]">
             Penalties
           </span>
-          <span className="inline-flex items-center rounded-full border border-accent/35 bg-glass-strong px-3 py-1 font-display text-lg leading-none tabular shadow-sm @sm:px-4 @sm:text-2xl">
+          <span className="inline-flex items-center rounded-full border border-accent/35 bg-glass-strong px-3.5 py-1.5 font-display text-lg leading-none tabular shadow-sm @sm:px-5 @sm:text-2xl">
             <span className={homeLead ? "text-accent" : "text-fg"}>{homeScore}</span>
-            <span className="mx-1.5 text-faint @sm:mx-2">-</span>
+            <span className="mx-1.5 text-faint @sm:mx-2.5">-</span>
             <span className={awayLead ? "text-accent" : "text-fg"}>{awayScore}</span>
           </span>
         </div>
 
         {/* AWAY: outer-right (mirrored) */}
         <div className="flex min-w-0 flex-row-reverse items-center gap-2 text-right @sm:gap-3">
-          <span className="h-10 w-10 shrink-0 rounded-xl bg-info/15 p-1 ring-1 ring-info/40 @sm:h-12 @sm:w-12">
+          <span
+            className={`h-10 w-10 shrink-0 rounded-xl bg-info/15 p-1 ring-1 transition-shadow @sm:h-12 @sm:w-12 ${
+              awayLead ? "ring-2 ring-accent shadow-glass" : "ring-info/40"
+            }`}
+          >
             <Avatar
               name={away.name}
               asset={away.logo}
@@ -248,10 +277,17 @@ function ShootoutKickRow({
   const awayNumClass = side === "away" ? m.text : "text-muted";
 
   const card = (
-    <div className={`flex min-w-0 flex-col justify-center ${side === "home" ? "text-right" : "text-left"} min-h-5 @sm:min-h-6 @md:min-h-7`}>
+    <div className={`flex min-w-0 flex-col justify-center gap-0.5 ${side === "home" ? "text-right" : "text-left"} min-h-5 @sm:min-h-6 @md:min-h-7`}>
       <p className="line-clamp-2 wrap-break-word text-[11px] font-semibold leading-tight text-fg @sm:text-xs @md:text-sm">
         {playerName}
-        <span className="ml-1 text-[10px] font-semibold tabular @md:text-xs">
+      </p>
+      <p
+        className={`flex flex-wrap items-center gap-x-1.5 text-[10px] font-medium leading-tight @sm:text-[11px] @md:text-xs ${
+          side === "home" ? "justify-end" : "justify-start"
+        }`}
+      >
+        <span className={m.text}>{m.label}</span>
+        <span className="tabular font-semibold">
           <span className="text-faint">(</span>
           <span className={homeNumClass}>{homeScore}</span>
           <span className="text-faint"> - </span>
@@ -259,7 +295,6 @@ function ShootoutKickRow({
           <span className="text-faint">)</span>
         </span>
       </p>
-      <p className={`text-[10px] font-medium leading-tight @sm:text-[11px] @md:text-xs ${m.text}`}>{m.label}</p>
     </div>
   );
 
@@ -286,15 +321,18 @@ function ShootoutKickRow({
   );
 
   return (
-    <div className="group relative grid w-full grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-start gap-1 py-1 @md:gap-3 @md:py-1.5">
+    <div className="group relative grid w-full grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-start gap-1.5 rounded-lg px-1 py-1.5 transition-colors duration-200 @md:gap-3 @md:py-2 @2xl:hover:bg-surface/40">
       <div className="flex min-w-0 justify-end">{side === "home" ? sideContent : null}</div>
 
-      <div className="relative z-10 flex justify-center">
+      <div className="relative z-10 flex flex-col items-center gap-0.5">
         <span
           title={`Kick ${kick.sequence}: ${m.label}`}
-          className={`inline-flex h-7 w-7 items-center justify-center rounded-full border backdrop-blur-md @sm:h-8 @sm:w-8 @md:h-9 @md:w-9 ${m.pill}`}
+          className={`inline-flex h-7 w-7 items-center justify-center rounded-full border shadow-sm backdrop-blur-md @sm:h-8 @sm:w-8 @md:h-9 @md:w-9 ${m.pill}`}
         >
           <GoalNetIcon result={kick.result} />
+        </span>
+        <span className="rounded-full bg-surface/80 px-1.5 text-[9px] font-semibold leading-4 tabular text-faint @md:text-[10px]">
+          {kick.sequence}
         </span>
       </div>
 
@@ -361,85 +399,92 @@ export function PenaltyShootoutSection({
 
   return (
     <>
-            {/* Penalty shootout: round board. The totals below are deliberately
-                separate from the normal-time / extra-time match score above. */}
-            {match.penaltyShootout || canManageShootout ? (
-              <section
-                aria-label="Penalty Shootout"
-                className="mt-4 rounded-xl border border-accent/25 bg-info-fg/85 bg-linear-to-b from-accent/10 to-transparent p-3 shadow-glass backdrop-blur-md @sm:mt-6 @sm:p-4"
+      {/* Penalty shootout: round board. The totals below are deliberately
+          separate from the normal-time / extra-time match score above. */}
+      {match.penaltyShootout || canManageShootout ? (
+        <section
+          aria-label="Penalty Shootout"
+          className="mt-4 rounded-2xl border border-accent/25 bg-info-fg/85 bg-linear-to-b from-accent/10 to-transparent p-3 shadow-glass backdrop-blur-md @sm:mt-6 @sm:p-5"
+        >
+          {/* Header: title left, actions right */}
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-x-3 gap-y-2 @sm:mb-5">
+            <div className="flex items-center gap-2">
+              <span
+                aria-hidden="true"
+                className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full ${tShootout.checkOn}`}
               >
-                <div className="mb-3 @sm:mb-4">
-                  <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2">
-                    <span aria-hidden="true" />
+                <GoalNetIcon result="scored" className="h-3.5 w-6" />
+              </span>
+              <h3 className="text-xs font-semibold tracking-wide text-fg @sm:text-sm">
+                Penalty shootout
+              </h3>
+            </div>
 
-                    <p className="text-center text-[11px] font-semibold uppercase tracking-[0.14em] text-muted @sm:text-xs">
-                      Penalty Shootout
-                    </p>
+            {canManageShootout || canReopenShootout ? (
+              <div className="flex flex-wrap items-center justify-end gap-2">
+                {canReopenShootout ? (
+                  <button
+                    type="button"
+                    onClick={onReopenShootout}
+                    disabled={savingShootoutKick}
+                    className={`${actionBtn} !pl-3 pr-3 text-xs ${tShootout.cardOff} ${tShootout.text} disabled:opacity-50`}
+                  >
+                    Reopen shootout
+                  </button>
+                ) : null}
 
-                    <div className="flex justify-end">
-                      {canManageShootout ? (
-                        <button
-                          type="button"
-                          onClick={onAddShootoutKick}
-                          disabled={savingShootoutKick}
-                          className={`${actionBtn} ${tShootout.cardOff} ${tShootout.text} disabled:cursor-not-allowed disabled:opacity-50`}
-                        >
-                          <span className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full ${tShootout.checkOn}`}>
-                            <GoalNetIcon result="scored" className="h-3.5 w-6" />
-                          </span>
-                          Add Kick
-                        </button>
-                      ) : null}
-                    </div>
-                  </div>
-
-                  {canReopenShootout ? (
-                    <div className="mt-2 flex justify-center">
-                      <button
-                        type="button"
-                        onClick={onReopenShootout}
-                        disabled={savingShootoutKick}
-                        className={`${actionBtn} pr-3 text-xs ${tShootout.cardOff} ${tShootout.text} disabled:opacity-50`}
-                      >
-                        Reopen Penalty Shootout
-                      </button>
-                    </div>
-                  ) : null}
-                </div>
-
-                {/* Summary: numbered result dots + penalty score */}
-                <ShootoutSummary
-                  home={home}
-                  away={away}
-                  homeKicks={homeKicks}
-                  awayKicks={awayKicks}
-                  homeScore={match.penaltyShootout?.homeTeamScore ?? 0}
-                  awayScore={match.penaltyShootout?.awayTeamScore ?? 0}
-                />
-
-                {/* Kick timeline: same look as the match event timeline */}
-                {shootoutItems.length ? (
-                  <div className="relative mx-auto mt-3 max-w-2xl @sm:mt-4">
-                    <div aria-hidden="true" className="absolute inset-y-0 left-1/2 w-px -translate-x-1/2 bg-linear-to-b from-transparent via-line to-transparent" />
-                    <ul className="relative flex flex-col">
-                      {shootoutItems.map((item) => (
-                        <li key={item.kick._id}>
-                          <ShootoutKickRow
-                            item={item}
-                            canManage={canManageShootout}
-                            saving={savingShootoutKick}
-                            onEdit={onEditShootoutKick}
-                            onDelete={onDeleteShootoutKick}
-                          />
-                        </li>
-                      ))}
-                    </ul>
-                  </div>
-                ) : (
-                  <p className="mt-3 rounded-lg border border-dashed border-line px-2 py-4 text-center text-[10px] text-muted @sm:text-xs">No kicks recorded</p>
-                )}
-              </section>
+                {canManageShootout ? (
+                  <button
+                    type="button"
+                    onClick={onAddShootoutKick}
+                    disabled={savingShootoutKick}
+                    className={`${actionBtn} ${tShootout.cardOff} ${tShootout.text} disabled:cursor-not-allowed disabled:opacity-50`}
+                  >
+                    <span className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full ${tShootout.checkOn}`}>
+                      <GoalNetIcon result="scored" className="h-3.5 w-6" />
+                    </span>
+                    Add kick
+                  </button>
+                ) : null}
+              </div>
             ) : null}
+          </div>
+
+          {/* Summary: numbered result dots + penalty score */}
+          <ShootoutSummary
+            home={home}
+            away={away}
+            homeKicks={homeKicks}
+            awayKicks={awayKicks}
+            homeScore={match.penaltyShootout?.homeTeamScore ?? 0}
+            awayScore={match.penaltyShootout?.awayTeamScore ?? 0}
+          />
+
+          {/* Kick timeline: same look as the match event timeline */}
+          {shootoutItems.length ? (
+            <div className="relative mx-auto mt-4 max-w-2xl @sm:mt-5">
+              <div aria-hidden="true" className="absolute inset-y-0 left-1/2 w-px -translate-x-1/2 bg-linear-to-b from-transparent via-line to-transparent" />
+              <ul className="relative flex flex-col">
+                {shootoutItems.map((item) => (
+                  <li key={item.kick._id}>
+                    <ShootoutKickRow
+                      item={item}
+                      canManage={canManageShootout}
+                      saving={savingShootoutKick}
+                      onEdit={onEditShootoutKick}
+                      onDelete={onDeleteShootoutKick}
+                    />
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ) : (
+            <p className="mt-4 rounded-xl border border-dashed border-line px-3 py-5 text-center text-xs text-muted @sm:text-sm">
+              {canManageShootout ? "No kicks yet. Use Add kick to record the first one." : "No kicks recorded"}
+            </p>
+          )}
+        </section>
+      ) : null}
     </>
   );
 }

@@ -1064,7 +1064,7 @@ export function MatchStatusManager({
 
               {shouldShowShootoutScoreWarning ? (
                 <p
-                  className="rounded-lg border border-danger/25 bg-danger/5 px-3 py-2 text-xs text-danger"
+                  className="rounded-lg border border-accent/25 bg-danger/5 px-3 py-2 text-xs text-accent"
                   role="status"
                 >
                   Penalty Shootout operations remain locked because the on-field score or two-leg aggregate is not level. Correct the on-field goal events. Complete Match and Toss remain visible where applicable, and the backend will explain why either request cannot proceed yet.
