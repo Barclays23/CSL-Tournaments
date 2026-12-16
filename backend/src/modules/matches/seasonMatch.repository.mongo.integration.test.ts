@@ -776,6 +776,7 @@ test("MongoDB repository resolution and correction transactions", { skip: skipRe
 
     const completedMatch = await SeasonMatchModel.findById(ids.match).lean<SeasonMatchEntity>().exec();
     assert.ok(completedMatch?.penaltyShootout);
+    assert.ok(completedMatch.auditHistory);
     const completionAudit = completedMatch.auditHistory.at(-1);
     assert.equal(completionAudit?.action, "status_change");
     assert.equal(completionAudit?.previousValue.phase, "penalty_shootout_completed");
