@@ -322,8 +322,8 @@ test("a genuine in-play pause notice displays the current match minute and reaso
       previousValue: {}, newValue: {}, reason: "Player injury",
     }],
   }));
-  assert.equal(notice?.title, "Play Suspended");
-  assert.match(notice?.message ?? "", /suspended at the 22nd minute of the Second Half/);
+  assert.equal(notice?.title, "Play Paused");
+  assert.equal(notice?.message, "Play is paused at the 22nd minute of the Second Half.");
   assert.equal(notice?.reason, "Player injury");
 });
 
