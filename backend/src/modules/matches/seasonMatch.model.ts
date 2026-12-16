@@ -461,6 +461,7 @@ const auditHistorySchema = new Schema(
         "shootout_reopened",
         "official_result_reopened",
         "void_reopened",
+        "completed_match_reopened",
       ],
       required: true,
     },
