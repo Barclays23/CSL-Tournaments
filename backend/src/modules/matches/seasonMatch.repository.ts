@@ -654,6 +654,22 @@ export class SeasonMatchRepository {
         && previous.tieBreakingRules.extraTime.isAllowed === completed.tieBreakingRules.extraTime.isAllowed
         && previous.tieBreakingRules.extraTime.durationMinutes === completed.tieBreakingRules.extraTime.durationMinutes
         && previous.tieBreakingRules.penaltyShootout.isAllowed === completed.tieBreakingRules.penaltyShootout.isAllowed);
+      const sameShootout = (left: SeasonPenaltyShootout | null | undefined, right: SeasonPenaltyShootout | null | undefined): boolean => {
+        if (!left || !right) return !left && !right;
+        if (left.status !== right.status || left.homeTeamScore !== right.homeTeamScore || left.awayTeamScore !== right.awayTeamScore || left.kicks.length !== right.kicks.length) return false;
+        const leftKicks = [...left.kicks].sort((a, b) => a.sequence - b.sequence);
+        const rightKicks = [...right.kicks].sort((a, b) => a.sequence - b.sequence);
+        return leftKicks.every((kick, index) => {
+          const other = rightKicks[index];
+          return Boolean(other && String(kick._id ?? "") === String(other._id ?? "")
+            && kick.sequence === other.sequence
+            && String(kick.seasonTeamRef) === String(other.seasonTeamRef)
+            && String(kick.playerRef) === String(other.playerRef)
+            && kick.result === other.result
+            && (kick.createdAt?.getTime() ?? null) === (other.createdAt?.getTime() ?? null)
+            && (kick.updatedAt?.getTime() ?? null) === (other.updatedAt?.getTime() ?? null));
+        });
+      };
       const latestAudit = current.auditHistory?.at(-1);
       const completionScore = completed?.score;
       const actualHomeScore = current.goals.filter(goal => String(goal.scoringSeasonTeamRef) === String(current.homeSeasonTeamRef)).length;
@@ -667,6 +683,11 @@ export class SeasonMatchRepository {
         || (current.correctionHistory ?? []).some(entry => entry.correctedAt.getTime() > completionAudit.timestamp.getTime())
         || (completionScore && (completionScore.homeScore !== actualHomeScore || completionScore.awayScore !== actualAwayScore))
         || String(current.winnerSeasonTeamRef ?? "") !== String(completed.winnerSeasonTeamRef ?? "")
+        || !sameShootout(current.penaltyShootout, completed.penaltyShootout)
+        || !previous.kickoffAt
+        || previous.kickoffAt.getTime() !== current.kickoffAt.getTime()
+        || (previous.actualStartedAt?.getTime() ?? null) !== (completed.actualStartedAt?.getTime() ?? null)
+        || !sameClock(previous.clock, completed.clock)
         || previous.status !== "live"
         || !previous.phase
         || !["regular_full_time", "extra_time_completed", "penalty_shootout_completed"].includes(previous.phase ?? "")
