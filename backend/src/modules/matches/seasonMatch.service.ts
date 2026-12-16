@@ -700,7 +700,7 @@ export class SeasonMatchService implements ISeasonMatchService {
       || !completed
       || previous.status !== "live"
       || !previous.phase
-      || !["regular_full_time", "extra_time_completed", "penalty_shootout_completed"].includes(previous.phase)
+      || !["regular_full_time", "extra_time_completed", "penalty_shootout_completed"].includes(previous.phase ?? "")
       || previous.actualStartedAt == null
       || !previous.clock
       || previous.clock.isRunning
