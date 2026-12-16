@@ -409,7 +409,7 @@ export function MatchStatusNotice({
         >
           {notice.title}
         </span>
-        <p className="text-[11px] font-bold uppercase tracking-[0.08em] text-fg @sm:text-xs">
+        <p className="text-[9px] font-bold uppercase tracking-[0.08em] text-fg @sm:text-2xs">
           {displayMessage}
         </p>
       </div>
