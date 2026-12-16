@@ -235,10 +235,10 @@ export function getMatchStatusNoticeData(
   if (pause) {
     const position = matchIncidentPosition(match);
     return {
-      title: "Play Suspended",
+      title: "Play Paused",
       message: position
-        ? `Play suspended ${position}.`
-        : "Play has been suspended.",
+        ? `Play is paused ${position}.`
+        : "Play is currently paused.",
       reason: pause.reason,
       kind: "paused",
     };
