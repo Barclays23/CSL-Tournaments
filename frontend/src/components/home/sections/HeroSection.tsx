@@ -71,7 +71,11 @@ export function HeroSection({
           <GlassCard className="p-4">
             <div className="mb-3 flex items-center justify-between gap-2">
               <p className="text-xs font-semibold uppercase tracking-wide text-muted">
-                {featuredMatch?.status === "live" ? "Live match" : "Next match"}
+                {featuredMatch?.status === "live"
+                  ? "Live match"
+                  : featuredMatch?.status === "completed"
+                    ? "Last match"
+                    : "Next match"}
               </p>
               {featuredMatch?.status === "live" ? (
                 <span className="inline-flex items-center gap-1.5 text-xs font-bold text-danger">
@@ -96,7 +100,7 @@ export function HeroSection({
               </>
             ) : (
               <p className="py-8 text-center text-sm text-muted">
-                No live or upcoming match is available.
+                No match is available.
               </p>
             )}
           </GlassCard>

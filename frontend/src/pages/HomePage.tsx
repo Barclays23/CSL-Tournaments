@@ -26,6 +26,7 @@ import { getOrganizers } from "@/services/organizerService";
 import { getNews } from "@/services/newsService";
 import type { TopScorer, GroupStanding } from "@/types/statistics.types";
 import type { SeasonMatch } from "@/types/seasonMatch.types";
+import { selectHomeFeaturedMatch } from "@/utils/homeFeaturedMatch.js";
 
 function mapStandings(
   groups: NonNullable<
@@ -113,14 +114,10 @@ export function HomePage() {
   );
 
   const allMatches = matches.data?.data ?? [];
-  const liveMatch = allMatches
-    .filter((match) => match.status === "live")
-    .sort((a, b) => a.kickoffAt.localeCompare(b.kickoffAt))[0];
   const upcomingMatches = allMatches
     .filter((match) => match.status === "scheduled")
     .sort((a, b) => a.kickoffAt.localeCompare(b.kickoffAt));
-  const featuredMatch =
-    liveMatch ?? upcomingMatches[0];
+  const featuredMatch = selectHomeFeaturedMatch(allMatches);
   const recentResults = allMatches
     .filter((match) => match.status === "completed")
     .sort((a, b) => b.kickoffAt.localeCompare(a.kickoffAt))
