@@ -3449,6 +3449,200 @@ export const seasonPreviewRepository = {
     commitSeasonDb(db);
     return ok("Match rescheduled", populatedSeasonMatch(db, match));
   },
+  async reopenCompletedSeasonMatch(
+    seasonId: string,
+    matchId: string,
+    input: import("@/types/seasonMatch.types").ReopenCompletedMatchWrite,
+  ) {
+    requireAdmin();
+    const db = readSeasonDb();
+    const season = seasonById(db, seasonId);
+    assertActiveSeasonForMatchOperations(season, "Completed match reopening");
+    const match = db.matches.find(item => item._id === matchId && item.seasonRef === seasonId);
+    if (!match) return fail(404, "Season fixture not found", "MATCH_NOT_FOUND");
+    if (match.status !== "completed" || match.phase !== "full_time") {
+      fail(409, "Only a normally completed Match can be reopened through this operation.", "COMPLETED_MATCH_REOPEN_NOT_ALLOWED");
+    }
+    if (match.tossDecision) {
+      fail(409, "This match was decided by Toss. Use Withdraw Toss Decision in Status & Clock before reopening the completed match.", "COMPLETED_MATCH_TOSS_PROTECTED");
+    }
+    if (match.resolution?.decision === "official_result") {
+      fail(409, "This match has an Official Match Decision. Use the dedicated Official Result withdrawal workflow before making ordinary match corrections.", "COMPLETED_MATCH_OFFICIAL_RESULT_PROTECTED");
+    }
+    if (match.resolution) {
+      fail(409, "This match has a committee resolution. Use its dedicated resolution workflow; generic completed-match reopening cannot bypass it.", "COMPLETED_MATCH_RESOLUTION_PROTECTED");
+    }
+    const reason = input.reason.trim();
+    if (reason.length < 3 || reason.length > 200) {
+      fail(422, "Enter a completed-match reopening reason between 3 and 200 characters.", "COMPLETED_MATCH_REOPEN_REASON_REQUIRED");
+    }
+    assertMockGroupStageOpen(db, match);
+
+    const completionAudit = (match.auditHistory ?? []).filter(entry =>
+      entry.action === "status_change"
+      && entry.previousValue.status === "live"
+      && entry.newValue.status === "completed"
+      && entry.newValue.phase === "full_time",
+    ).at(-1);
+    const previous = completionAudit?.previousValue;
+    const completed = completionAudit?.newValue;
+    const sameClock = (left: typeof previous, right: typeof completed): boolean => Boolean(
+      left?.clock && right?.clock
+      && left.clock.isRunning === right.clock.isRunning
+      && left.clock.clockStartedAt === right.clock.clockStartedAt
+      && left.clock.periodElapsedSecondsByPeriod.firstHalf === right.clock.periodElapsedSecondsByPeriod.firstHalf
+      && left.clock.periodElapsedSecondsByPeriod.secondHalf === right.clock.periodElapsedSecondsByPeriod.secondHalf
+      && left.clock.periodElapsedSecondsByPeriod.extraTimeFirstHalf === right.clock.periodElapsedSecondsByPeriod.extraTimeFirstHalf
+      && left.clock.periodElapsedSecondsByPeriod.extraTimeSecondHalf === right.clock.periodElapsedSecondsByPeriod.extraTimeSecondHalf,
+    );
+    if (
+      !previous
+      || !completed
+      || previous.status !== "live"
+      || !previous.phase
+      || !["regular_full_time", "extra_time_completed", "penalty_shootout_completed"].includes(previous.phase)
+      || !previous.actualStartedAt
+      || !previous.clock
+      || previous.clock.isRunning
+      || previous.clock.clockStartedAt
+      || !completed.clock
+      || !sameClock(mockMatchAuditSnapshot(match), completed)
+      || match.actualStartedAt !== completed.actualStartedAt
+      || match.kickoffAt !== completed.kickoffAt
+      || !previous.tieBreakingRules
+      || !completed.tieBreakingRules
+      || previous.tieBreakingRules.extraTime.isAllowed !== completed.tieBreakingRules.extraTime.isAllowed
+      || previous.tieBreakingRules.extraTime.durationMinutes !== completed.tieBreakingRules.extraTime.durationMinutes
+      || previous.tieBreakingRules.penaltyShootout.isAllowed !== completed.tieBreakingRules.penaltyShootout.isAllowed
+      || previous.tieBreakingRules.extraTime.isAllowed !== match.tieBreakingRules.extraTime.isAllowed
+      || previous.tieBreakingRules.extraTime.durationMinutes !== match.tieBreakingRules.extraTime.durationMinutes
+      || previous.tieBreakingRules.penaltyShootout.isAllowed !== match.tieBreakingRules.penaltyShootout.isAllowed
+    ) {
+      fail(409, "The original Live phase and stopped clock cannot be reliably restored from the completion audit snapshot. Reopening was blocked to protect this match.", "COMPLETED_MATCH_REOPEN_SNAPSHOT_MISSING");
+    }
+    if (match.stage === "group" && previous.phase !== "regular_full_time") {
+      fail(409, "A group-stage match can only be restored to Regular Full Time.", "COMPLETED_MATCH_REOPEN_PHASE_INVALID");
+    }
+    if (match.tieRef && match.legNumber === 1 && previous.phase !== "regular_full_time") {
+      fail(409, "The first leg of a two-legged tie must be restored to Regular Full Time.", "COMPLETED_MATCH_REOPEN_PHASE_INVALID");
+    }
+    if (previous.phase === "extra_time_completed" && !match.tieBreakingRules.extraTime.isAllowed) {
+      fail(409, "The completion snapshot references Extra Time, but Extra Time is no longer configured.", "COMPLETED_MATCH_REOPEN_PHASE_INVALID");
+    }
+    if (previous.phase === "penalty_shootout_completed"
+      && (!match.tieBreakingRules.penaltyShootout.isAllowed || match.penaltyShootout?.status !== "completed")) {
+      fail(409, "The completed Penalty Shootout record is missing or disabled.", "COMPLETED_MATCH_REOPEN_PHASE_INVALID");
+    }
+
+    const participantIds = [match.homeSeasonTeamRef, match.awaySeasonTeamRef];
+    const conflictingLive = db.matches.find(item =>
+      item.seasonRef === seasonId
+      && item._id !== match._id
+      && item.status === "live"
+      && [item.homeSeasonTeamRef, item.awaySeasonTeamRef].some(id => participantIds.includes(id)),
+    );
+    if (conflictingLive) {
+      fail(409, "One of this match's teams already has another Live Match. Complete or resolve that match before reopening this fixture.", "COMPLETED_MATCH_REOPEN_LIVE_CONFLICT");
+    }
+
+    const stageSequence: MockSeasonMatch["stage"][] = [...(season.knockoutStages ?? ["round_of_16", "quarter_final", "semi_final", "final"])];
+    if (season.thirdPlaceMatchEnabled && stageSequence.includes("semi_final") && !stageSequence.includes("third_place")) {
+      stageSequence.splice(stageSequence.indexOf("semi_final") + 1, 0, "third_place");
+    }
+    if (match.stage === "group") {
+      if (db.matches.some(item => item.seasonRef === seasonId && stageSequence.includes(item.stage))) {
+        fail(409, "This group-stage result may affect qualification, but knockout fixtures already exist. Safely roll back the dependent knockout fixtures before reopening the group match.", "COMPLETED_MATCH_REOPEN_AFFECTS_KNOCKOUT_PROGRESSION");
+      }
+    } else {
+      const stageIndex = stageSequence.indexOf(match.stage);
+      const downstream = stageIndex >= 0 ? stageSequence.slice(stageIndex + 1) : [];
+      if (db.matches.some(item =>
+        item.seasonRef === seasonId
+        && item._id !== match._id
+        && downstream.includes(item.stage)
+        && [item.homeSeasonTeamRef, item.awaySeasonTeamRef].some(id => participantIds.includes(id)),
+      )) {
+        fail(409, "A later configured knockout fixture already depends on one of this match's teams. Resolve the dependent fixture first.", "COMPLETED_MATCH_REOPEN_AFFECTS_KNOCKOUT_PROGRESSION");
+      }
+    }
+    if (match.tieRef && match.legNumber === 1) {
+      const decidingLeg = db.matches.find(item => item.seasonRef === seasonId && item.tieRef === match.tieRef && item.legNumber === 2);
+      if (decidingLeg && (
+        decidingLeg.status !== "scheduled"
+        || decidingLeg.actualStartedAt
+        || decidingLeg.goals.length > 0
+        || (decidingLeg.cards?.length ?? 0) > 0
+        || decidingLeg.penaltyShootout
+      )) {
+        fail(409, "The deciding leg of this two-legged tie has already started or progressed. Resolve that leg before reopening the earlier leg.", "COMPLETED_MATCH_REOPEN_TIE_DEPENDENCY");
+      }
+    }
+    if (match.stage === "final" && db.awards.some(award =>
+      award.seasonRef === seasonId
+      && ["champions", "runner_up"].includes(award.awardType)
+      && (award.recipients ?? []).some(recipient => participantIds.includes(recipient.seasonTeamRef)),
+    )) {
+      fail(409, "Champion or Runner-up awards are assigned to one of the finalists. Reassign those awards before reopening the Final.", "COMPLETED_MATCH_REOPEN_AWARD_CONFLICT");
+    }
+
+    let restoreLoser: { team: MockSeasonTeam; status: "registered" | "active"; eliminationReason: string } | null = null;
+    if (match.stage !== "group" && match.winnerSeasonTeamRef) {
+      const loserId = mockKnockoutLoser(match, match.winnerSeasonTeamRef);
+      if (loserId) {
+        const loser = db.seasonTeams.find(team => team._id === loserId && team.seasonRef === seasonId);
+        const last = loser?.participationHistory?.at(-1);
+        const eliminationReason = mockKnockoutEliminationReason(match);
+        if (!loser || loser.status !== "eliminated" || last?.toStatus !== "eliminated"
+          || last.reason !== eliminationReason
+          || (last.fromStatus !== "registered" && last.fromStatus !== "active")) {
+          fail(409, "The eliminated team's latest participation history no longer matches this match. Its status cannot be safely restored.", "COMPLETED_MATCH_REOPEN_PARTICIPATION_CONFLICT");
+        }
+        restoreLoser = { team: loser, status: last.fromStatus, eliminationReason };
+      }
+    } else if (match.stage !== "group" && !(match.tieRef && match.legNumber === 1)) {
+      fail(409, "The completed knockout match has no recorded winner to validate its participation history.", "COMPLETED_MATCH_REOPEN_WINNER_MISSING");
+    }
+    const participantTeams = db.seasonTeams.filter(team => team.seasonRef === seasonId && participantIds.includes(team._id));
+    if (participantTeams.length !== 2) {
+      fail(409, "Both participating SeasonTeams must still belong to this Season.", "COMPLETED_MATCH_REOPEN_PARTICIPATION_CONFLICT");
+    }
+    if (participantTeams.some(team =>
+      (!restoreLoser || team._id !== restoreLoser.team._id)
+      && team.status !== "registered" && team.status !== "active",
+    )) {
+      fail(409, "A participating SeasonTeam has since been eliminated, withdrawn or completed. Reopening will not overwrite its participation state.", "COMPLETED_MATCH_REOPEN_PARTICIPATION_CONFLICT");
+    }
+
+    const actor = readSession()?._id;
+    if (!actor) fail(401, "An authenticated administrator is required.", "UNAUTHENTICATED");
+    const previousValue = mockMatchAuditSnapshot(match);
+    const timestamp = now();
+    const fromStatus = match.status;
+    match.status = "live";
+    match.phase = previous.phase;
+    match.actualStartedAt = previous.actualStartedAt;
+    match.clock = {
+      ...previous.clock,
+      periodElapsedSecondsByPeriod: { ...previous.clock.periodElapsedSecondsByPeriod },
+    };
+    match.winnerSeasonTeamRef = null;
+    appendMockStatusHistory(match, fromStatus, "live", reason, timestamp);
+    appendMockMatchAudit(match, "completed_match_reopened", previousValue, reason, timestamp);
+    if (restoreLoser) {
+      restoreLoser.team.status = restoreLoser.status;
+      restoreLoser.team.participationHistory ??= [];
+      restoreLoser.team.participationHistory.push({
+        fromStatus: "eliminated",
+        toStatus: restoreLoser.status,
+        reason: "Completed Match Reopened: " + reason,
+        changedAt: timestamp,
+      });
+      restoreLoser.team.updatedAt = timestamp;
+    }
+    match.updatedAt = timestamp;
+    commitSeasonDb(db);
+    return ok("Completed Match reopened", populatedSeasonMatch(db, match));
+  },
   async correctCompletedSeasonMatch(
     seasonId: string,
     matchId: string,
