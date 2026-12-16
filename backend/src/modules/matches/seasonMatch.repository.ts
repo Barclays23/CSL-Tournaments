@@ -767,7 +767,7 @@ export class SeasonMatchRepository {
         }
       }
 
-      let restoreTeam: { _id: Types.ObjectId; status: "registered" | "active"; eliminationReason: string } | null = null;
+      let restoreTeam: { _id: Types.ObjectId; status: "registered" | "active"; eliminationReason: string; changedAt: Date } | null = null;
       if (current.stage !== "group" && current.winnerSeasonTeamRef) {
         const loserId = getKnockoutLoserToEliminate(current.stage, current.homeSeasonTeamRef, current.awaySeasonTeamRef, current.winnerSeasonTeamRef);
         if (loserId) {
@@ -780,7 +780,7 @@ export class SeasonMatchRepository {
             || (lastParticipation.fromStatus !== "registered" && lastParticipation.fromStatus !== "active")) {
             throw new AppError("The eliminated team's latest participation history no longer matches the elimination caused by this match. Its status cannot be safely restored.", 409, "COMPLETED_MATCH_REOPEN_PARTICIPATION_CONFLICT");
           }
-          restoreTeam = { _id: loser._id, status: lastParticipation.fromStatus, eliminationReason: expectedReason };
+          restoreTeam = { _id: loser._id, status: lastParticipation.fromStatus, eliminationReason: expectedReason, changedAt: lastParticipation.changedAt };
         }
       } else if (current.stage !== "group" && !(current.tieRef && current.legNumber === 1)) {
         throw new AppError("The completed knockout match has no recorded winner to validate its participation history.", 409, "COMPLETED_MATCH_REOPEN_WINNER_MISSING");
@@ -839,6 +839,7 @@ export class SeasonMatchRepository {
               fromStatus: { $in: ["registered", "active"] },
               toStatus: "eliminated",
               reason: restoreTeam.eliminationReason,
+              changedAt: restoreTeam.changedAt,
             } },
           },
           {
