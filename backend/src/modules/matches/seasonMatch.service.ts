@@ -623,8 +623,8 @@ export class SeasonMatchService implements ISeasonMatchService {
       // The explicit Complete Penalty Shootout transition has already saved the
       // completed score and kicks. Revalidate that persisted record, but retain its
       // exact kick subdocuments and timestamps for the match-completion audit.
-      this.orderedShootoutKicks(match);
-      completedShootout = match.penaltyShootout;
+      const orderedKicks = this.orderedShootoutKicks(match);
+      completedShootout = { ...match.penaltyShootout, kicks: orderedKicks };
       assertPenaltyShootoutCanBeCompleted(match, completedShootout);
     }
     const resultMatch: SeasonMatchFields = { ...match, status: "completed", penaltyShootout: completedShootout };
