@@ -3,7 +3,7 @@ import { ApiResponse } from "../../utils/apiResponse.utils.js";
 import { getRequiredRouteParam } from "../../shared/utils/routeParams.js";
 import {
   seasonGoalSchema, seasonMatchCreateSchema, seasonMatchQuerySchema, seasonMatchUpdateSchema,
-  seasonMatchRescheduleSchema, seasonMatchCorrectionSchema, seasonMatchCardSchema,
+  seasonMatchRescheduleSchema, seasonMatchCorrectionSchema, seasonMatchCardSchema, reopenCompletedMatchSchema,
   tieBreakingRulesUpdateSchema, matchStatusActionSchema, actualKickoffCorrectionSchema,
   matchClockCorrectionSchema, shootoutKickCreateSchema, shootoutKickUpdateSchema, matchPhaseTransitionSchema,
   matchPhaseCorrectionSchema,
@@ -99,6 +99,12 @@ export class SeasonMatchController {
   withdrawTossDecision = async (req: Request, res: Response, next: NextFunction) => {
     try { const input = withdrawTossDecisionSchema.parse(req.body); res.status(200).json(ApiResponse.success("Toss decision withdrawn", await this.service.withdrawTossDecision(this.matchId(req), input, this.actor(req)))); }
     catch (error) { next(error); }
+  };
+  reopenCompletedMatch = async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const input = reopenCompletedMatchSchema.parse(req.body);
+      res.status(200).json(ApiResponse.success("Completed Match reopened", await this.service.reopenCompletedMatch(this.matchId(req), input, this.actor(req))));
+    } catch (error) { next(error); }
   };
   reopenOfficialResult = async (req: Request, res: Response, next: NextFunction) => {
     try {
