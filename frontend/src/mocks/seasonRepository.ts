@@ -3489,6 +3489,22 @@ export const seasonPreviewRepository = {
     ).at(-1);
     const previous = completionAudit?.previousValue;
     const completed = completionAudit?.newValue;
+    const sameShootout = (left: typeof match.penaltyShootout, right: typeof match.penaltyShootout): boolean => {
+      if (!left || !right) return !left && !right;
+      if (left.status !== right.status || left.homeTeamScore !== right.homeTeamScore || left.awayTeamScore !== right.awayTeamScore || left.kicks.length !== right.kicks.length) return false;
+      const leftKicks = [...left.kicks].sort((a, b) => a.sequence - b.sequence);
+      const rightKicks = [...right.kicks].sort((a, b) => a.sequence - b.sequence);
+      return leftKicks.every((kick, index) => {
+        const other = rightKicks[index];
+        return Boolean(other && kick._id === other._id && kick.sequence === other.sequence
+          && kick.seasonTeamRef === other.seasonTeamRef && kick.playerRef === other.playerRef
+          && kick.result === other.result && kick.createdAt === other.createdAt && kick.updatedAt === other.updatedAt);
+      });
+    };
+    const latestAudit = match.auditHistory?.at(-1);
+    const completedScore = completed?.score;
+    const actualHomeScore = match.goals.filter(goal => goal.scoringSeasonTeamRef === match.homeSeasonTeamRef).length;
+    const actualAwayScore = match.goals.filter(goal => goal.scoringSeasonTeamRef === match.awaySeasonTeamRef).length;
     const sameClock = (left: typeof previous, right: typeof completed): boolean => Boolean(
       left?.clock && right?.clock
       && left.clock.isRunning === right.clock.isRunning
@@ -3501,6 +3517,15 @@ export const seasonPreviewRepository = {
     if (
       !previous
       || !completed
+      || latestAudit !== completionAudit
+      || (match.eventAuditHistory ?? []).some(entry => new Date(entry.timestamp).getTime() > new Date(completionAudit.timestamp).getTime())
+      || (match.correctionHistory ?? []).some(entry => new Date(entry.correctedAt).getTime() > new Date(completionAudit.timestamp).getTime())
+      || (completedScore && (completedScore.homeScore !== actualHomeScore || completedScore.awayScore !== actualAwayScore))
+      || match.winnerSeasonTeamRef !== (completed.winnerSeasonTeamRef ?? null)
+      || !sameShootout(match.penaltyShootout, completed.penaltyShootout ?? null)
+      || previous.kickoffAt !== match.kickoffAt
+      || previous.actualStartedAt !== completed.actualStartedAt
+      || !sameClock(previous, completed)
       || previous.status !== "live"
       || !previous.phase
       || !["regular_full_time", "extra_time_completed", "penalty_shootout_completed"].includes(previous.phase ?? "")
@@ -3547,10 +3572,17 @@ export const seasonPreviewRepository = {
     if (conflictingLive) {
       fail(409, "One of this match's teams already has another Live Match. Complete or resolve that match before reopening this fixture.", "COMPLETED_MATCH_REOPEN_LIVE_CONFLICT");
     }
+    if (db.matches.some(item => item.seasonRef === seasonId && item._id !== match._id
+      && item.venueRef === match.venueRef && item.status === "live")) {
+      fail(409, "The venue already has another Live Match. Resolve that fixture before reopening this match.", "COMPLETED_MATCH_REOPEN_VENUE_CONFLICT");
+    }
 
     const stageSequence: MockSeasonMatch["stage"][] = [...(season.knockoutStages ?? ["round_of_16", "quarter_final", "semi_final", "final"])];
     if (season.thirdPlaceMatchEnabled && stageSequence.includes("semi_final") && !stageSequence.includes("third_place")) {
       stageSequence.splice(stageSequence.indexOf("semi_final") + 1, 0, "third_place");
+    }
+    if (match.stage !== "group" && !stageSequence.includes(match.stage)) {
+      fail(409, "This knockout stage is no longer configured for the Season.", "COMPLETED_MATCH_REOPEN_STAGE_NOT_CONFIGURED");
     }
     if (match.stage === "group") {
       if (db.matches.some(item => item.seasonRef === seasonId && stageSequence.includes(item.stage))) {
