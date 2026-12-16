@@ -2598,6 +2598,9 @@ test("mock workflow reopens a completed match before reopening its preserved pen
     },
     reason: "Completed after the deciding penalty shootout.",
   };
+  // Simulate the nested timestamp refresh from the former completion write path.
+  // Kick identity, order, team, player and result still match the audit snapshot.
+  match.penaltyShootout.kicks[0]!.updatedAt = "2026-12-15T08:40:00.000Z";
   match.auditHistory = [completionAudit];
   commitSeasonDb(db);
 

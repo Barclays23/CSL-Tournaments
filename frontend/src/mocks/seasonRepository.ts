@@ -3498,7 +3498,9 @@ export const seasonPreviewRepository = {
         const other = rightKicks[index];
         return Boolean(other && kick._id === other._id && kick.sequence === other.sequence
           && kick.seasonTeamRef === other.seasonTeamRef && kick.playerRef === other.playerRef
-          && kick.result === other.result && kick.createdAt === other.createdAt && kick.updatedAt === other.updatedAt);
+          && kick.result === other.result && kick.createdAt === other.createdAt);
+        // updatedAt is persistence metadata; eventAuditHistory is authoritative for
+        // actual kick edits after the completed-match snapshot.
       });
     };
     const latestAudit = match.auditHistory?.at(-1);
