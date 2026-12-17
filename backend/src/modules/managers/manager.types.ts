@@ -28,7 +28,12 @@ export interface ManagerEntity extends Omit<ManagerFields, "defaultTeamRef"> {
 }
 
 export interface ManagerListFilter {
-  name?: { $regex: string; $options: "i" };
+  $or?: Array<{
+    name?: { $regex: string; $options: "i" };
+    mobile?: { $regex: string; $options?: "i" };
+  }>;
+  defaultTeamRef?: Types.ObjectId | null;
+  role?: string | null;
   status?: ManagerStatus;
 }
 

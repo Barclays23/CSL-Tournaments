@@ -16,8 +16,16 @@ export class ManagerService implements IManagerService {
     const filter: ManagerListFilter = {};
     if (query.search) {
       const escapedSearch = query.search.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-      filter.name = { $regex: escapedSearch, $options: "i" };
+      const mobileSearch = query.search.replace(/\D/g, "");
+      filter.$or = [
+        { name: { $regex: escapedSearch, $options: "i" } },
+        ...(mobileSearch ? [{ mobile: { $regex: mobileSearch } }] : []),
+      ];
     }
+    if (query.defaultTeamRef === "none") filter.defaultTeamRef = null;
+    else if (query.defaultTeamRef) filter.defaultTeamRef = new Types.ObjectId(query.defaultTeamRef);
+    if (query.role === "none") filter.role = null;
+    else if (query.role) filter.role = query.role;
     if (isAdmin && query.status) filter.status = query.status;
     else if (!isAdmin) filter.status = "active";
 

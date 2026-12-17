@@ -18,6 +18,8 @@ export interface ManagerQueryDto {
   limit: number;
   search?: string;
   status?: ManagerStatus;
+  defaultTeamRef?: string;
+  role?: string;
 }
 
 export type ManagerCreateInput = CreateManagerDto;

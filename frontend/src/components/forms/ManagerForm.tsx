@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useServiceQuery } from "@/hooks/useServiceQuery";
 import { getTeams } from "@/services/teamService";
 import { getManagementRoles } from "@/services/managerService";
@@ -14,6 +14,19 @@ import type { Asset } from "@/types/api.types";
 import type { AdminManager, PublicManager } from "@/types/manager.types";
 import { applyFieldErrors, isAdminRecord } from "@/utils/forms";
 
+function getManagerFormDefaults(manager?: PublicManager | AdminManager | null): ManagerFormValues {
+  const admin = manager && isAdminRecord(manager) ? manager : null;
+  return {
+    name: manager?.name ?? "",
+    mobile: admin?.mobile ?? "",
+    email: admin?.email ?? "",
+    dateOfBirth: admin?.dateOfBirth ? admin.dateOfBirth.slice(0, 10) : "",
+    role: manager?.role ?? "",
+    defaultTeamRef: manager?.defaultTeamRef ?? manager?.defaultTeam?._id ?? "",
+    status: manager?.status ?? "active",
+  };
+}
+
 export function ManagerForm({
   manager,
   submitting,
@@ -23,7 +36,6 @@ export function ManagerForm({
   submitting: boolean;
   onSubmit: (values: ManagerFormValues, photo: Asset | null) => Promise<void>;
 }) {
-  const admin = manager && isAdminRecord(manager) ? manager : null;
   const [photo, setPhoto] = useState<Asset | null>(manager?.profilePic ?? null);
   const roleGroupsQuery = useServiceQuery(() => getManagementRoles(), []);
   const teamsQuery = useServiceQuery(() => getTeams(), []);
@@ -32,18 +44,19 @@ export function ManagerForm({
   const form = useForm<ManagerFormValues>({
     resolver: zodResolver(managerFormSchema) as Resolver<ManagerFormValues>,
     mode: "onTouched",
-    defaultValues: {
-      name: manager?.name ?? "",
-      mobile: admin?.mobile ?? "",
-      email: admin?.email ?? "",
-      dateOfBirth: admin?.dateOfBirth ? admin.dateOfBirth.slice(0, 10) : "",
-      role: manager?.role ?? "",
-      defaultTeamRef: manager?.defaultTeamRef ?? "",
-      status: manager?.status ?? "active",
-    },
+    defaultValues: getManagerFormDefaults(manager),
   });
 
-  const { register, handleSubmit, setError, formState } = form;
+  const { register, handleSubmit, setError, reset, setValue, formState } = form;
+
+  useEffect(() => {
+    reset(getManagerFormDefaults(manager));
+    setPhoto(manager?.profilePic ?? null);
+  }, [manager, reset]);
+
+  useEffect(() => {
+    setValue("defaultTeamRef", getManagerFormDefaults(manager).defaultTeamRef, { shouldDirty: false });
+  }, [manager, teamsQuery.data, setValue]);
 
   return (
     <form
