@@ -67,6 +67,7 @@ export function SeasonTeamsSection({
       team.name.toLowerCase().includes(teamSearch.trim().toLowerCase()),
   );
   const teamCap = selected.auctionSettings?.seasonTeamCount ?? 0;
+  const teamSquadSize = selected.auctionSettings?.teamSquadSize ?? 0;
   const slotsLeft = Math.max(teamCap - registeredTeams.length, 0);
   const activeTeamsTab = preActivation ? teamsTab : "registered";
 
@@ -299,6 +300,7 @@ export function SeasonTeamsSection({
                         ["registered", "active"].includes(team.status);
                       const canRecall =
                         selected.status === "active" && withdrawn;
+                      const managementPersonnelCount = team.managerRefs.length;
 
                       return (
                         <li
@@ -411,14 +413,34 @@ export function SeasonTeamsSection({
                               </div>
                             </div>
 
-                            <div className="mt-2 flex items-center justify-between gap-3 rounded-control border border-line bg-surface/40 px-3 py-2.5 backdrop-blur-md">
-                              <span className="text-xs text-muted">
-                                Players
-                              </span>
-                              <span className="tabular text-xs font-semibold text-fg">
-                                {team.playersCount}{" "}
-                                {team.playersCount === 1 ? "player" : "players"}
-                              </span>
+                            <div className="mt-2 grid grid-cols-2 gap-2">
+                              <div className="min-w-0 rounded-control border border-line bg-surface/40 px-3 py-2.5 backdrop-blur-md">
+                                <div className="flex items-center justify-between gap-2">
+                                  <span className="text-xs text-muted">Players</span>
+                                  <span className="tabular text-xs font-semibold text-fg">
+                                    {team.playersCount}{teamSquadSize > 0 ? ` / ${teamSquadSize}` : ""}
+                                  </span>
+                                </div>
+                                {teamSquadSize > 0 ? (
+                                  <>
+                                    <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-line">
+                                      <span
+                                        className="block h-full rounded-full bg-accent transition-all"
+                                        style={{ width: `${Math.min(100, Math.round((team.playersCount / teamSquadSize) * 100))}%` }}
+                                      />
+                                    </div>
+                                    <p className="mt-1 text-[10px] text-muted">
+                                      {Math.max(teamSquadSize - team.playersCount, 0)} squad slot(s) remaining
+                                    </p>
+                                  </>
+                                ) : null}
+                              </div>
+                              <div className="min-w-0 rounded-control border border-line bg-surface/40 px-3 py-2.5 backdrop-blur-md">
+                                <span className="block text-xs text-muted">Management Personnel</span>
+                                <span className="mt-1 block tabular text-sm font-semibold text-fg">
+                                  {managementPersonnelCount} {managementPersonnelCount === 1 ? "person" : "people"}
+                                </span>
+                              </div>
                             </div>
 
                             {/* Actions */}

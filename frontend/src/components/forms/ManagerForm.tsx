@@ -67,7 +67,11 @@ export function ManagerForm({
           return;
         }
         try {
-          await onSubmit(values, photo);
+          const currentRoleIsSupported = !manager?.role || roleGroups.some((group) => group.roles.includes(manager.role ?? ""));
+          const roleToSubmit = manager?.role && !currentRoleIsSupported && !values.role
+            ? manager.role
+            : values.role;
+          await onSubmit({ ...values, role: roleToSubmit }, photo);
         } catch (error) {
           applyFieldErrors(error, setError);
           throw error;
@@ -101,15 +105,15 @@ export function ManagerForm({
         <FormField label="Management position" required error={formState.errors.role?.message}>
           <Select {...register("role")}>
             <option value="">Select a management position</option>
-            {manager?.role && !roleGroups.some((group) => group.roles.includes(manager.role ?? ""))
-              ? <option value={manager.role}>Legacy position: {manager.role} (select a new position to convert)</option>
-              : null}
             {roleGroups.map((group) => (
               <optgroup key={group.category} label={group.category}>
                 {group.roles.map((role) => <option key={role} value={role}>{role}</option>)}
               </optgroup>
             ))}
           </Select>
+          {manager?.role && !roleGroups.some((group) => group.roles.includes(manager.role ?? "")) ? (
+            <p className="mt-1 text-xs text-muted">Current saved position: {manager.role}. Choose a supported position to replace it, or leave it unchanged.</p>
+          ) : null}
           {roleGroupsQuery.error ? <p className="mt-1 text-xs text-danger">Could not load management positions: {roleGroupsQuery.error}</p> : null}
         </FormField>
       </div>

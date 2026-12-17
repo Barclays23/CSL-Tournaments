@@ -1,13 +1,14 @@
 import { useMemo, useState, type Dispatch, type SetStateAction } from "react";
 import { Link } from "@tanstack/react-router";
 import { toast } from "sonner";
-import { ArrowLeftRight, UserMinus, UserPlus, Users } from "lucide-react";
+import { ArrowLeftRight, ChevronDown, ChevronUp, Search, UserMinus, UserPlus, Users } from "lucide-react";
 import { useConfirm } from "@/contexts/ConfirmContext";
 import { Avatar } from "@/components/ui/Avatar";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { ErrorState } from "@/components/ui/ErrorState";
 import { GlassCard } from "@/components/ui/GlassCard";
+import { Input } from "@/components/ui/Input";
 import { Select } from "@/components/ui/Select";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { useServiceQuery } from "@/hooks/useServiceQuery";
@@ -17,6 +18,191 @@ import { canEditSeasonTeamManagers } from "@/utils/seasonTeamPermissions";
 import { errorMessage } from "@/utils/errorHandler";
 import type { Season, SeasonTeam } from "@/types/season.types";
 import type { ManagerResponse } from "@/types/manager.types";
+
+function getPersonnelMobile(person: ManagerResponse): string {
+  return "mobile" in person ? person.mobile : "";
+}
+
+function PersonnelPicker({
+  personnel,
+  value,
+  onChange,
+  disabled,
+}: {
+  personnel: ManagerResponse[];
+  value: string;
+  onChange: (personId: string) => void;
+  disabled: boolean;
+}) {
+  const [open, setOpen] = useState(false);
+  const [search, setSearch] = useState("");
+  const selected = personnel.find((person) => person._id === value);
+  const needle = search.trim().toLowerCase();
+  const digits = search.replace(/\D/g, "");
+  const filtered = personnel.filter((person) => {
+    const mobile = getPersonnelMobile(person);
+    return !needle ||
+      person.name.toLowerCase().includes(needle) ||
+      Boolean(digits && mobile.replace(/\D/g, "").includes(digits));
+  });
+
+  return (
+    <div className="relative min-w-0">
+      <button
+        type="button"
+        aria-label="Select active unassigned personnel"
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        disabled={disabled}
+        onClick={() => { setOpen((current) => !current); setSearch(""); }}
+        className="flex min-h-11 w-full items-center gap-3 rounded-control border border-line bg-glass-strong px-3 py-2 text-left text-sm text-fg outline-none transition hover:border-accent focus-visible:ring-2 focus-visible:ring-accent disabled:cursor-not-allowed disabled:opacity-50"
+      >
+        {selected ? (
+          <>
+            <Avatar name={selected.name} asset={selected.profilePic} className="h-9 w-9 shrink-0" />
+            <span className="min-w-0 flex-1">
+              <span className="block truncate font-semibold">{selected.name}</span>
+              <span className="block truncate text-xs text-muted">{getPersonnelMobile(selected) || "Mobile unavailable"}</span>
+            </span>
+          </>
+        ) : (
+          <span className="min-w-0 flex-1 truncate text-muted">Select active unassigned personnel</span>
+        )}
+        <ChevronDown className="h-4 w-4 shrink-0 text-muted" />
+      </button>
+
+      {open ? (
+        <>
+          <button
+            type="button"
+            aria-label="Close personnel options"
+            className="fixed inset-0 z-40 cursor-default"
+            onClick={() => setOpen(false)}
+          />
+          <div className="absolute left-0 top-full z-50 mt-2 w-full overflow-hidden rounded-xl border border-line bg-glass-strong shadow-glass backdrop-blur-2xl">
+            <div className="border-b border-line p-2">
+              <div className="relative">
+                <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" />
+                <Input
+                  autoFocus
+                  value={search}
+                  onChange={(event) => setSearch(event.target.value)}
+                  placeholder="Search name or mobile"
+                  className="pl-9"
+                />
+              </div>
+            </div>
+            <div role="listbox" aria-label="Available personnel" className="max-h-64 overflow-y-auto p-1">
+              {filtered.length ? filtered.map((person) => (
+                <button
+                  type="button"
+                  role="option"
+                  aria-selected={person._id === value}
+                  key={person._id}
+                  onClick={() => { onChange(person._id); setOpen(false); setSearch(""); }}
+                  className="flex w-full items-center gap-3 rounded-lg px-2 py-2 text-left transition hover:bg-surface focus-visible:bg-surface focus-visible:outline-none"
+                >
+                  <Avatar name={person.name} asset={person.profilePic} className="h-10 w-10 shrink-0" />
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-sm font-semibold text-fg">{person.name}</span>
+                    <span className="block truncate text-xs text-muted">{getPersonnelMobile(person) || "Mobile unavailable"}</span>
+                    {person.role ? <span className="block truncate text-[11px] text-faint">{person.role}</span> : null}
+                  </span>
+                </button>
+              )) : (
+                <p className="px-3 py-5 text-center text-xs text-muted">No matching personnel found.</p>
+              )}
+            </div>
+          </div>
+        </>
+      ) : null}
+    </div>
+  );
+}
+
+function TeamDestinationPicker({
+  teams,
+  value,
+  onChange,
+  disabled,
+  personName,
+}: {
+  teams: SeasonTeam[];
+  value: string;
+  onChange: (teamId: string) => void;
+  disabled: boolean;
+  personName: string;
+}) {
+  const [open, setOpen] = useState(false);
+  const [search, setSearch] = useState("");
+  const selected = teams.find((team) => team._id === value);
+  const needle = search.trim().toLowerCase();
+  const filtered = teams.filter((team) => !needle || team.displayName.toLowerCase().includes(needle));
+
+  return (
+    <div className="relative min-w-0 flex-1">
+      <button
+        type="button"
+        aria-label={`Transfer ${personName} to another team`}
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        disabled={disabled}
+        onClick={() => { setOpen((current) => !current); setSearch(""); }}
+        className="flex min-h-9 w-full items-center gap-2 rounded-control border border-line bg-glass-strong px-2.5 py-1.5 text-left text-xs text-fg outline-none transition hover:border-accent focus-visible:ring-2 focus-visible:ring-accent disabled:cursor-not-allowed disabled:opacity-50"
+      >
+        {selected ? (
+          <>
+            <Avatar name={selected.displayName} asset={selected.team?.logo ?? selected.logoSnapshot} className="h-7 w-7 shrink-0 rounded-lg" />
+            <span className="min-w-0 flex-1 truncate font-semibold">{selected.displayName}</span>
+          </>
+        ) : (
+          <span className="min-w-0 flex-1 truncate text-muted">Transfer to…</span>
+        )}
+        <ChevronDown className="h-3.5 w-3.5 shrink-0 text-muted" />
+      </button>
+
+      {open ? (
+        <>
+          <button
+            type="button"
+            aria-label="Close team options"
+            className="fixed inset-0 z-40 cursor-default"
+            onClick={() => setOpen(false)}
+          />
+          <div className="absolute bottom-full left-0 z-50 mb-2 w-full overflow-hidden rounded-xl border border-line bg-glass-strong shadow-glass backdrop-blur-2xl">
+            <div className="border-b border-line p-2">
+              <Input
+                autoFocus
+                value={search}
+                onChange={(event) => setSearch(event.target.value)}
+                placeholder="Search teams"
+                className="h-9"
+              />
+            </div>
+            <div role="listbox" aria-label="Destination teams" className="max-h-56 overflow-y-auto p-1">
+              {filtered.length ? filtered.map((team) => (
+                <button
+                  type="button"
+                  role="option"
+                  aria-selected={team._id === value}
+                  key={team._id}
+                  onClick={() => { onChange(team._id); setOpen(false); setSearch(""); }}
+                  className="flex w-full items-center gap-2 rounded-lg px-2 py-2 text-left transition hover:bg-surface focus-visible:bg-surface focus-visible:outline-none"
+                >
+                  <Avatar name={team.displayName} asset={team.team?.logo ?? team.logoSnapshot} className="h-8 w-8 shrink-0 rounded-lg" />
+                  <span className="min-w-0 flex-1 truncate text-xs font-semibold text-fg">{team.displayName}</span>
+                  {team.group ? <span className="shrink-0 text-[10px] text-muted">{team.group.groupName}</span> : null}
+                </button>
+              )) : (
+                <p className="px-3 py-5 text-center text-xs text-muted">No matching teams found.</p>
+              )}
+            </div>
+          </div>
+        </>
+      ) : null}
+    </div>
+  );
+}
 
 interface SeasonManagerAssignmentsSectionProps {
   selected: Season;
@@ -36,6 +222,7 @@ export function SeasonManagerAssignmentsSection({
   const confirm = useConfirm();
   const [selectedPersonnelByTeam, setSelectedPersonnelByTeam] = useState<Record<string, string>>({});
   const [transferDestinations, setTransferDestinations] = useState<Record<string, string>>({});
+  const [showUnassignedPersonnel, setShowUnassignedPersonnel] = useState(false);
   const managersQuery = useServiceQuery(() => getAllManagers(), [selected._id]);
   const rolesQuery = useServiceQuery(() => getManagementRoles(), []);
   const personnel = managersQuery.data?.data ?? [];
@@ -161,18 +348,18 @@ export function SeasonManagerAssignmentsSection({
           <label className="grid gap-1 text-[11px] font-medium text-muted">
             Management position (master profile)
             <Select
-              value={person.role ?? ""}
+              value={currentRoleIsLegacy ? "" : person.role ?? ""}
               onChange={(event) => void changeGlobalRole(person, event.currentTarget.value)}
               disabled={saving || rolesQuery.loading}
             >
               <option value="">Select a position</option>
-              {currentRoleIsLegacy ? <option value={person.role ?? ""}>Legacy: {person.role}</option> : null}
               {roleGroups.map((group) => (
                 <optgroup key={group.category} label={group.category}>
                   {group.roles.map((role) => <option key={role} value={role}>{role}</option>)}
                 </optgroup>
               ))}
             </Select>
+            {currentRoleIsLegacy ? <p className="text-[11px] text-muted">Current saved position: {person.role}. Select a supported position to change it.</p> : null}
           </label>
           <div className="flex flex-wrap gap-2">
             <Button
@@ -185,18 +372,13 @@ export function SeasonManagerAssignmentsSection({
             </Button>
             {canTransfer ? (
               <div className="flex min-w-0 flex-1 gap-2">
-                <Select
+                <TeamDestinationPicker
+                  teams={otherTeams}
                   value={transferDestinations[person._id] ?? ""}
-                  onChange={(event) => {
-                    const value = event.currentTarget.value;
-                    setTransferDestinations((current) => ({ ...current, [person._id]: value }));
-                  }}
+                  onChange={(value) => setTransferDestinations((current) => ({ ...current, [person._id]: value }))}
                   disabled={saving}
-                  aria-label={`Transfer ${person.name} to another team`}
-                >
-                  <option value="">Transfer to…</option>
-                  {otherTeams.map((candidate) => <option key={candidate._id} value={candidate._id}>{candidate.displayName}</option>)}
-                </Select>
+                  personName={person.name}
+                />
                 <Button size="sm" variant="surface" disabled={saving || !transferDestinations[person._id]} onClick={() => void transferPersonnel(team, person)}>
                   <ArrowLeftRight className="h-3.5 w-3.5" /> Transfer
                 </Button>
@@ -253,19 +435,12 @@ export function SeasonManagerAssignmentsSection({
                 )}
               </div>
               <div className="mt-4 grid gap-2 sm:grid-cols-[minmax(0,1fr)_auto]">
-                <Select
+                <PersonnelPicker
+                  personnel={unassignedPersonnel}
                   value={selectedPersonnelByTeam[team._id] ?? ""}
-                  onChange={(event) => {
-                    const value = event.currentTarget.value;
-                    setSelectedPersonnelByTeam((current) => ({ ...current, [team._id]: value }));
-                  }}
+                  onChange={(value) => setSelectedPersonnelByTeam((current) => ({ ...current, [team._id]: value }))}
                   disabled={!assignmentsEditable || saving || unassignedPersonnel.length === 0}
-                >
-                  <option value="">Select active unassigned personnel</option>
-                  {unassignedPersonnel.map((person) => (
-                    <option key={person._id} value={person._id}>{person.name} · {person.role ?? "Position not set"}</option>
-                  ))}
-                </Select>
+                />
                 <Button
                   variant="surface"
                   disabled={!assignmentsEditable || saving || !selectedPersonnelByTeam[team._id]}
@@ -280,26 +455,40 @@ export function SeasonManagerAssignmentsSection({
       </div>
 
       <section className="mt-6 border-t border-line pt-5">
-        <div className="mb-3 flex items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h4 className="font-semibold text-fg">Unassigned Personnel</h4>
             <p className="text-xs text-muted">Active people who are not assigned to a team in this season.</p>
           </div>
-          <Badge>{unassignedPersonnel.length}</Badge>
+          <Button
+            size="sm"
+            variant="surface"
+            aria-expanded={showUnassignedPersonnel}
+            onClick={() => setShowUnassignedPersonnel((current) => !current)}
+          >
+            {showUnassignedPersonnel ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
+            {showUnassignedPersonnel ? "Hide unassigned" : "Show unassigned"}
+            <Badge>{unassignedPersonnel.length}</Badge>
+          </Button>
         </div>
-        {unassignedPersonnel.length ? (
-          <div className="grid gap-2 sm:grid-cols-2">
-            {unassignedPersonnel.map((person) => (
-              <div key={person._id} className="flex items-center gap-3 rounded-xl border border-line bg-surface/40 p-3">
-                <Avatar name={person.name} asset={person.profilePic} className="h-10 w-10" />
-                <div className="min-w-0">
-                  <p className="truncate text-sm font-semibold text-fg">{person.name}</p>
-                  <p className="truncate text-xs text-muted">{person.role ?? "Position not set"} · Default team: {person.defaultTeam?.name ?? "None"}</p>
+        {showUnassignedPersonnel ? (
+          unassignedPersonnel.length ? (
+            <div className="mt-3 grid gap-2 sm:grid-cols-2">
+              {unassignedPersonnel.map((person) => (
+                <div key={person._id} className="flex items-center gap-3 rounded-xl border border-line bg-surface/40 p-3">
+                  <Avatar name={person.name} asset={person.profilePic} className="h-10 w-10" />
+                  <div className="min-w-0">
+                    <p className="truncate text-sm font-semibold text-fg">{person.name}</p>
+                    <p className="truncate text-xs text-muted">{person.role ?? "Position not set"} · Default team: {person.defaultTeam?.name ?? "None"}</p>
+                    <p className="truncate text-xs text-faint">{getPersonnelMobile(person) || "Mobile unavailable"}</p>
+                  </div>
                 </div>
-              </div>
-            ))}
-          </div>
-        ) : <p className="text-xs text-muted">Every active person is currently assigned, or there are no active personnel profiles.</p>}
+              ))}
+            </div>
+          ) : (
+            <p className="mt-3 text-xs text-muted">Every active person is currently assigned, or there are no active personnel profiles.</p>
+          )
+        ) : null}
       </section>
     </GlassCard>
   );
