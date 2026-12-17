@@ -48,5 +48,9 @@ export const managerQuerySchema = z
       .union([z.enum(["active", "inactive"]), z.literal("")])
       .optional()
       .transform((value) => value || undefined),
+    defaultTeamRef: z
+      .union([z.string().regex(/^[a-fA-F0-9]{24}$/, "Select a valid default team"), z.literal("none")])
+      .optional(),
+    role: z.string().trim().max(60).optional(),
   })
   .strict();

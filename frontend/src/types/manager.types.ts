@@ -31,6 +31,8 @@ export interface ManagerQuery {
   limit?: number;
   search?: string;
   status?: PersonStatus | "";
+  defaultTeamRef?: string;
+  role?: string;
 }
 
 export interface ManagerWrite {

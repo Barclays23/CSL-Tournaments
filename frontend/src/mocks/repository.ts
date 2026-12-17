@@ -660,9 +660,17 @@ export const previewRepository = {
     const admin = isAdmin();
     let items = db.managers.filter((manager) => admin || manager.status === "active");
     if (query.search) {
-      const needle = query.search.trim().toLowerCase();
-      items = items.filter((manager) => manager.name.toLowerCase().includes(needle));
+      const nameNeedle = query.search.trim().toLowerCase();
+      const mobileNeedle = query.search.replace(/\D/g, "");
+      items = items.filter((manager) =>
+        manager.name.toLowerCase().includes(nameNeedle) ||
+        Boolean(mobileNeedle && manager.mobile.includes(mobileNeedle))
+      );
     }
+    if (query.defaultTeamRef === "none") items = items.filter((manager) => !manager.defaultTeamRef);
+    else if (query.defaultTeamRef) items = items.filter((manager) => manager.defaultTeamRef === query.defaultTeamRef);
+    if (query.role === "none") items = items.filter((manager) => !manager.role);
+    else if (query.role) items = items.filter((manager) => manager.role === query.role);
     if (admin && query.status) items = items.filter((manager) => manager.status === query.status);
     items.sort((a, b) => a.name.localeCompare(b.name));
     const page = paginate(items, query.page ?? 1, query.limit ?? 12);

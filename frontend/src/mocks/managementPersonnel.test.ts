@@ -6,6 +6,7 @@ import { readDb, commit as commitPrimaryDb, type StoredManager, type StoredTeam 
 import { commitSeasonDb, readSeasonDb } from "./seasonStore.js";
 import type { MockManager, MockTeam } from "./seasonSeed.js";
 import { seasonPreviewRepository } from "./seasonRepository.js";
+import { previewRepository } from "./repository.js";
 
 function addPermanentTeam(teamId: string, name: string): void {
   const primaryDb = readDb();
@@ -122,4 +123,52 @@ test("mock manual assignment updates the default Team, removal preserves it, and
   assert.equal(updatedSource.managerRefs.includes(transferredManager), false);
   assert.equal(updatedDestination.managerRefs.includes(transferredManager), true);
   assert.equal(readDb().managers.find((manager) => manager._id === transferredManager)?.defaultTeamRef, destinationTeamId);
+});
+
+
+test("mock Management Personnel listing searches names and mobile numbers and filters by team, position and status", async () => {
+  const teamId = createMockObjectId();
+  const otherTeamId = createMockObjectId();
+  addPermanentTeam(teamId, "Search Team FC");
+  addPermanentTeam(otherTeamId, "Other Search FC");
+
+  const targetId = addManager("active", teamId);
+  const otherId = addManager("active", otherTeamId);
+  const inactiveId = addManager("inactive", teamId);
+  const database = readDb();
+  const target = database.managers.find((manager) => manager._id === targetId);
+  const other = database.managers.find((manager) => manager._id === otherId);
+  const inactive = database.managers.find((manager) => manager._id === inactiveId);
+  assert.ok(target && other && inactive);
+
+  target.name = "Aisha Rahman";
+  target.mobile = "9876543210";
+  target.role = "Head Coach";
+  other.name = "Bilal Kareem";
+  other.mobile = "9123456780";
+  other.role = "Team Manager";
+  inactive.name = "Aisha Inactive";
+  inactive.mobile = "9000012345";
+  inactive.role = "Head Coach";
+  commitPrimaryDb(database);
+
+  const byName = await previewRepository.getManagers({ search: "Aisha Rahman" });
+  assert.ok(byName.data.some((manager) => manager._id === targetId));
+
+  const byMobile = await previewRepository.getManagers({ search: "765432" });
+  assert.ok(byMobile.data.some((manager) => manager._id === targetId));
+
+  const byTeam = await previewRepository.getManagers({ defaultTeamRef: teamId });
+  assert.ok(byTeam.data.some((manager) => manager._id === targetId));
+  assert.equal(byTeam.data.some((manager) => manager._id === otherId), false);
+
+  const byPosition = await previewRepository.getManagers({ role: "Head Coach" });
+  assert.ok(byPosition.data.some((manager) => manager._id === targetId));
+
+  const byStatus = await previewRepository.getManagers({ status: "inactive" });
+  assert.ok(byStatus.data.some((manager) => manager._id === inactiveId));
+  assert.equal(byStatus.data.some((manager) => manager._id === targetId), false);
+
+  const withoutDefaultTeam = await previewRepository.getManagers({ defaultTeamRef: "none" });
+  assert.ok(withoutDefaultTeam.data.every((manager) => manager.defaultTeamRef === null));
 });

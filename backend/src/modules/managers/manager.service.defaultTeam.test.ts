@@ -3,7 +3,7 @@ import test from "node:test";
 import { Types } from "mongoose";
 import { ManagerService } from "./manager.service.js";
 import type { IManagerRepository } from "./manager.interfaces.js";
-import type { ManagerEntity, ManagerFields } from "./manager.types.js";
+import type { ManagerEntity, ManagerFields, ManagerListFilter } from "./manager.types.js";
 import type { ITeamRepository } from "../teams/team.interfaces.js";
 import type { TeamEntity } from "../teams/team.types.js";
 
@@ -21,8 +21,12 @@ function fixture() {
   teams.set(String(inactiveTeamId), createTeam(inactiveTeamId, "Inactive Team", "inactive"));
 
   const managers = new Map<string, ManagerEntity>();
+  const capturedFilters: ManagerListFilter[] = [];
   const repository: IManagerRepository = {
-    findManagers: async () => ({ items: [...managers.values()], total: managers.size }),
+    findManagers: async (filter) => {
+      capturedFilters.push(filter);
+      return { items: [...managers.values()], total: managers.size };
+    },
     findManagerById: async (id) => managers.get(id) ?? null,
     findManagerByMobile: async (mobile) => [...managers.values()].find((manager) => manager.mobile === mobile) ?? null,
     findManagerByEmail: async (email) => [...managers.values()].find((manager) => manager.email === email) ?? null,
@@ -49,6 +53,7 @@ function fixture() {
   } as unknown as ITeamRepository;
   return {
     service: new ManagerService(repository, teamRepository),
+    capturedFilters,
     firstTeamId: String(firstTeamId),
     secondTeamId: String(secondTeamId),
     inactiveTeamId: String(inactiveTeamId),
@@ -92,4 +97,42 @@ test("Changing or clearing a profile default Team updates only that master profi
   assert.equal(changed.defaultTeamRef, secondTeamId);
   const cleared = await service.updateManager(created._id, { defaultTeamRef: null });
   assert.equal(cleared.defaultTeamRef, null);
+});
+
+
+test("manager listing combines name/mobile search with default-team, position and status filters", async () => {
+  const { service, firstTeamId, capturedFilters } = fixture();
+
+  await service.getManagers({
+    page: 1,
+    limit: 12,
+    search: "Coach 345",
+    status: "inactive",
+    defaultTeamRef: firstTeamId,
+    role: "Team Manager",
+  }, true);
+
+  const filter = capturedFilters[0];
+  assert.ok(filter);
+  assert.equal(filter.status, "inactive");
+  assert.equal(filter.role, "Team Manager");
+  assert.equal(String(filter.defaultTeamRef), firstTeamId);
+  assert.equal(filter.$or?.[0]?.name?.$regex, "Coach 345");
+  assert.equal(filter.$or?.[1]?.mobile?.$regex, "345");
+});
+
+test("manager listing supports explicit no-default-team and no-position filters", async () => {
+  const { service, capturedFilters } = fixture();
+
+  await service.getManagers({
+    page: 1,
+    limit: 12,
+    defaultTeamRef: "none",
+    role: "none",
+  }, true);
+
+  const filter = capturedFilters[0];
+  assert.ok(filter);
+  assert.equal(filter.defaultTeamRef, null);
+  assert.equal(filter.role, null);
 });
