@@ -37,7 +37,7 @@ export function StandingsPage() {
         : Promise.resolve({
             success: true,
             message: "Waiting for a season",
-            data: { season: undefined as never, groups: [] },
+            data: { season: undefined as never, groups: [], disciplineRankings: { summary: { participatingTeams: 0, totalRecordedCards: 0, lowestDisciplineScore: null }, groups: [] } },
           }),
     [seasonId],
   );

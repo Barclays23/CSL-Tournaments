@@ -5384,12 +5384,10 @@ export const seasonPreviewRepository = {
       auctionLifecycleStatus: "not_started",
       auctionSettings: input.auctionSettings,
       pointsRules: input.pointsRules ?? { win: 3, draw: 1, loss: 0 },
-      standingsTieBreakers: input.standingsTieBreakers ?? [
-        "points",
-        "goalDifference",
-        "goalsScored",
-        "teamNameAsc",
-      ],
+      standingsTieBreakers: normalizeSeasonTieBreakers(
+        input.standingsTieBreakers,
+        input.groupStageEnabled ?? true,
+      ),
       matchRules: input.matchRules ?? {
         defaultMatchDurationMinutes: 30,
         extraTime: { isAllowedByDefault: false, defaultDurationMinutes: 10 },
@@ -5539,6 +5537,12 @@ export const seasonPreviewRepository = {
       };
     if (input.pointsRules)
       patch.pointsRules = { ...season.pointsRules, ...input.pointsRules };
+    if (input.standingsTieBreakers !== undefined || input.groupStageEnabled !== undefined) {
+      patch.standingsTieBreakers = normalizeSeasonTieBreakers(
+        input.standingsTieBreakers ?? season.standingsTieBreakers,
+        input.groupStageEnabled ?? season.groupStageEnabled ?? true,
+      );
+    }
     Object.assign(season, patch);
     if (matchRules) {
       season.matchRules = {
