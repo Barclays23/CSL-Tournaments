@@ -6,6 +6,7 @@ import { TONES, ToneHeader, type Tone } from "@/components/ui/Tones";
 import { formatSeasonCurrency, SEASON_TIE_BREAKER_LABELS } from "@/components/seasons/SeasonDetailsPrimitives";
 import type { Season } from "@/types/season.types";
 import type { SeasonMatch, SeasonMatchStage } from "@/types/seasonMatch.types";
+import { normalizeSeasonTieBreakers } from "@/utils/fairPlayScoring";
 
 /** Save as: src/components/seasons/SeasonConfigurationSection.tsx */
 interface SeasonConfigurationSectionProps {
@@ -72,6 +73,10 @@ export function SeasonConfigurationSection({ selected, seasonFixtures }: SeasonC
 
   const a = selected.auctionSettings;
   const m = selected.matchRules;
+  const standingsTieBreakers = normalizeSeasonTieBreakers(
+    selected.standingsTieBreakers,
+    selected.groupStageEnabled !== false,
+  );
   const t = TONES.accent;
 
   return (
@@ -161,9 +166,9 @@ export function SeasonConfigurationSection({ selected, seasonFixtures }: SeasonC
             )}
             <div className={"mt-3 border-t pt-3 " + TONES.info.divider}>
               <p className="mb-2 text-xs font-semibold text-info">Standings tiebreaker order</p>
-              {selected.standingsTieBreakers?.length ? (
+              {standingsTieBreakers.length ? (
                 <ol className="space-y-1.5">
-                  {selected.standingsTieBreakers.map((rule, index) => (
+                  {standingsTieBreakers.map((rule, index) => (
                     <li key={rule} className="flex items-center gap-2 text-xs text-muted">
                       <span className={"flex h-5 w-5 shrink-0 items-center justify-center rounded-md font-semibold tabular " + TONES.info.chipOn}>
                         {index + 1}

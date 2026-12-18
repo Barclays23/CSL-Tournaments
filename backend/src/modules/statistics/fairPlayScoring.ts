@@ -18,9 +18,17 @@ export function getFairPlayCardPoints(counts: FairPlayCardCounts): FairPlayCardP
  return {...counts,yellowCardPoints,secondYellowPoints,directRedCardPoints,seasonDisciplineScore:yellowCardPoints+secondYellowPoints+directRedCardPoints};
 }
 export function getFairPlayScore(counts: FairPlayCardCounts): number { return getFairPlayCardPoints(counts).seasonDisciplineScore; }
-export function normalizeSeasonTieBreakers(tieBreakers: readonly SeasonTieBreaker[] | null | undefined,groupStageEnabled=true): SeasonTieBreaker[] {
- const normalized=[...(tieBreakers??["points","goalDifference","goalsScored","teamNameAsc"])];
- if(!groupStageEnabled)return normalized.filter(item=>item!=="fairPlayScore");
- if(!normalized.includes("fairPlayScore")){const index=normalized.indexOf("teamNameAsc");if(index>=0)normalized.splice(index,0,"fairPlayScore");else normalized.push("fairPlayScore");}
- return normalized;
+export function normalizeSeasonTieBreakers(tieBreakers: readonly SeasonTieBreaker[] | null | undefined, groupStageEnabled = true): SeasonTieBreaker[] {
+  const defaults: SeasonTieBreaker[] = groupStageEnabled
+    ? ["points", "goalDifference", "goalsScored", "fairPlayScore"]
+    : ["points", "goalDifference", "goalsScored"];
+  const source = tieBreakers ?? defaults;
+  const selected = new Set<SeasonTieBreaker>();
+
+  for (const tieBreaker of source) {
+    if (tieBreaker === "teamNameAsc" || (!groupStageEnabled && tieBreaker === "fairPlayScore")) continue;
+    selected.add(tieBreaker);
+  }
+
+  return [...selected, "teamNameAsc"];
 }

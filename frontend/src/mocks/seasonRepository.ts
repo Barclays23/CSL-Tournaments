@@ -1078,7 +1078,10 @@ function mockGroupQualifiers(db: SeasonMockDatabase, season: MockSeason) {
         b.goalsFor - a.goalsFor ||
         a.team.displayName.localeCompare(b.team.displayName),
     );
-    const tieBreakers = season.standingsTieBreakers ?? ["points", "goalDifference", "goalsScored", "teamNameAsc"];
+    const tieBreakers = normalizeSeasonTieBreakers(
+      season.standingsTieBreakers,
+      season.groupStageEnabled !== false,
+    );
     rows.sort((a, b) => {
       for (const key of tieBreakers) {
         const difference = key === "points" ? b.points - a.points
