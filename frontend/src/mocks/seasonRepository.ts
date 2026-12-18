@@ -1332,8 +1332,34 @@ function teamRecord(
           (scorerCounts.get(goal.scorerPlayerRef) ?? 0) + 1,
         );
     }
-  const top = [...scorerCounts.entries()].sort((a, b) => b[1] - a[1])[0];
-  const player = top ? db.players.find((p) => p._id === top[0]) : null;
+  const topScorers = [...scorerCounts.entries()]
+    .flatMap(([playerId, goals]) => {
+      const player = db.players.find((candidate) => candidate._id === playerId);
+      return player && goals > 0
+        ? [{
+            rank: 0,
+            player: {
+              _id: player._id,
+              name: player.name,
+              profilePic: player.profilePic,
+            },
+            goals,
+          }]
+        : [];
+    })
+    .sort((a, b) => b.goals - a.goals || a.player.name.localeCompare(b.player.name));
+  let previousGoals = -1;
+  let rank = 0;
+  topScorers.forEach((scorer, index) => {
+    if (scorer.goals !== previousGoals) {
+      rank = index + 1;
+      previousGoals = scorer.goals;
+    }
+    scorer.rank = rank;
+  });
+  const topScorer = topScorers[0]
+    ? { player: topScorers[0].player, goals: topScorers[0].goals }
+    : null;
   return {
     played,
     won,
@@ -1344,17 +1370,8 @@ function teamRecord(
     goalDifference: goalsScored - goalsConceded,
     cleanSheets,
     points,
-    topScorer:
-      top && player
-        ? {
-            player: {
-              _id: player._id,
-              name: player.name,
-              profilePic: player.profilePic,
-            },
-            goals: top[1],
-          }
-        : null,
+    topScorer,
+    topScorers,
   };
 }
 function groupStandings(db: SeasonMockDatabase, season: MockSeason) {
@@ -6853,6 +6870,7 @@ export const seasonPreviewRepository = {
       goalDifference: 0,
       cleanSheets: 0,
       topScorer: null,
+      topScorers: [],
     };
     if (!st)
       return ok("Team season dashboard loaded", {

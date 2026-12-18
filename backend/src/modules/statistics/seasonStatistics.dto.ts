@@ -123,6 +123,11 @@ export interface SeasonTeamDashboardDto {
     goalDifference: number;
     cleanSheets: number;
     topScorer: { player: { _id: string; name: string; profilePic: Asset | null }; goals: number } | null;
+    topScorers: Array<{
+      rank: number;
+      player: { _id: string; name: string; profilePic: Asset | null };
+      goals: number;
+    }>;
   };
   recentFixtures: SeasonFixtureDto[];
   upcomingFixtures: SeasonFixtureDto[];

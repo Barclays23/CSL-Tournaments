@@ -96,12 +96,12 @@ export class SeasonStatisticsService implements ISeasonStatisticsService{
   this.id(teamId,"team");this.id(seasonId,"season");const [season,team,participation]=await Promise.all([this.requireSeason(seasonId),this.repo.findTeam(teamId),this.repo.findSeasonTeam(seasonId,teamId)]);
   if(!team||team.status!=="active")throw new AppError("Team not found",404,"TEAM_NOT_FOUND");
   const teamInfo={_id:String(team._id),name:team.name,shortName:team.shortName,logo:team.logo};
-  if(!participation)return {participates:false,season:this.seasonBrief(season),team:teamInfo,seasonTeam:null,managers:[],squad:[],stats:{played:0,won:0,drawn:0,lost:0,goalsScored:0,goalsConceded:0,goalDifference:0,cleanSheets:0,topScorer:null},recentFixtures:[],upcomingFixtures:[]};
+  if(!participation)return {participates:false,season:this.seasonBrief(season),team:teamInfo,seasonTeam:null,managers:[],squad:[],stats:{played:0,won:0,drawn:0,lost:0,goalsScored:0,goalsConceded:0,goalDifference:0,cleanSheets:0,topScorer:null,topScorers:[]},recentFixtures:[],upcomingFixtures:[]};
   const [lots,matches]=await Promise.all([this.repo.findSquadLots(seasonId),this.repo.findMatchesForSeasonTeam(seasonId,String(participation._id))]);
   const teamLots=lots.filter(l=>l.seasonTeamRef&&this.refId(l.seasonTeamRef)===String(participation._id));
   const squad=teamLots.map(l=>({auctionLotId:String(l._id),player:{_id:String(l.playerRef._id),name:l.playerRef.name,profilePic:l.playerRef.profilePic},position:l.playerPosition,jerseyNo:l.jerseyNo,purchasePrice:l.purchasePrice,isIconPlayer:l.isIconPlayer,isGoalkeeper:l.isGoalkeeper,auctionStatus:l.auctionStatus as "sold"|"withdrawn"}));
   const stats:TeamTotals={played:0,won:0,drawn:0,lost:0,goalsScored:0,goalsConceded:0,cleanSheets:0};const playerGoals=new Map<string,number>();
-  const signedPlayers=new Map(teamLots.map(l=>[String(l.playerRef._id),l.playerRef]));
+  const teamPlayers=new Map(teamLots.map(l=>[String(l.playerRef._id),l.playerRef]));
   for(const match of matches.filter(m=>m.status==="completed" || m.status==="live" || ((m.status==="cancelled" || m.status==="abandoned") && m.resolution?.decision==="official_result"))){
    const id=String(participation._id),other=this.refId(match.homeSeasonTeamRef)===id?this.refId(match.awaySeasonTeamRef):this.refId(match.homeSeasonTeamRef);
    const scored=match.resolution?.decision==="official_result" ? (this.refId(match.homeSeasonTeamRef)===id ? match.resolution.officialResult?.homeScore ?? 0 : match.resolution.officialResult?.awayScore ?? 0) : this.score(match,id),conceded=match.resolution?.decision==="official_result" ? (this.refId(match.homeSeasonTeamRef)===id ? match.resolution.officialResult?.awayScore ?? 0 : match.resolution.officialResult?.homeScore ?? 0) : this.score(match,other);stats.played++;stats.goalsScored+=scored;stats.goalsConceded+=conceded;if(conceded===0)stats.cleanSheets++;
@@ -110,12 +110,17 @@ export class SeasonStatisticsService implements ISeasonStatisticsService{
    else{stats.drawn++;}
    for(const goal of match.goals){if(goal.goalType==="normal"&&goal.scorerPlayerRef&&goal.playerSeasonTeamRef&&this.refId(goal.playerSeasonTeamRef)===id){const pid=this.refId(goal.scorerPlayerRef);playerGoals.set(pid,(playerGoals.get(pid)??0)+1);}}
   }
-  const leader=[...playerGoals.entries()].sort((a,b)=>b[1]-a[1]||(signedPlayers.get(a[0])?.name??"").localeCompare(signedPlayers.get(b[0])?.name??""))[0];
-  const topScorer=leader&&signedPlayers.has(leader[0])?{player:{_id:leader[0],name:signedPlayers.get(leader[0])!.name,profilePic:signedPlayers.get(leader[0])!.profilePic},goals:leader[1]}:null;
+  const topScorers=[...playerGoals.entries()].flatMap(([playerId,goals])=>{
+   const player=teamPlayers.get(playerId);
+   return player&&goals>0?[{rank:0,player:{_id:playerId,name:player.name,profilePic:player.profilePic},goals}]:[];
+  }).sort((a,b)=>b.goals-a.goals||a.player.name.localeCompare(b.player.name));
+  let previousGoals=-1,scorerRank=0;
+  topScorers.forEach((scorer,index)=>{if(scorer.goals!==previousGoals){scorerRank=index+1;previousGoals=scorer.goals;}scorer.rank=scorerRank;});
+  const topScorer=topScorers[0]?{player:topScorers[0].player,goals:topScorers[0].goals}:null;
   const fixtures=matches.map(m=>this.fixture(m)).sort((a,b)=>a.kickoffAt.localeCompare(b.kickoffAt));const now=Date.now();
   const recentFixtures=fixtures.filter(f=>f.status==="completed" || f.status==="cancelled" || f.status==="abandoned").sort((a,b)=>b.kickoffAt.localeCompare(a.kickoffAt)).slice(0,5);
   const upcomingFixtures=fixtures.filter(f=>["scheduled","live"].includes(f.status)&&new Date(f.kickoffAt).getTime()>=now).slice(0,5);
-  return {participates:true,season:this.seasonBrief(season),team:teamInfo,seasonTeam:this.teamBrief(participation),managers:participation.managerRefs.flatMap(manager=>manager instanceof Types.ObjectId?[]:[{_id:String(manager._id),name:manager.name,role:manager.role,profilePic:manager.profilePic}]),squad,stats:{...stats,goalDifference:stats.goalsScored-stats.goalsConceded,topScorer},recentFixtures,upcomingFixtures};
+  return {participates:true,season:this.seasonBrief(season),team:teamInfo,seasonTeam:this.teamBrief(participation),managers:participation.managerRefs.flatMap(manager=>manager instanceof Types.ObjectId?[]:[{_id:String(manager._id),name:manager.name,role:manager.role,profilePic:manager.profilePic}]),squad,stats:{...stats,goalDifference:stats.goalsScored-stats.goalsConceded,topScorer,topScorers},recentFixtures,upcomingFixtures};
  }
  async getPlayerHistory(playerId:string):Promise<PlayerHistoryDto>{
   this.id(playerId,"player");const player=await this.repo.findPlayer(playerId);if(!player)throw new AppError("Player not found",404,"PLAYER_NOT_FOUND");
