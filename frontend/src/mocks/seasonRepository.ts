@@ -39,7 +39,7 @@ import type {
   SeasonMockDatabase,
 } from "@/mocks/seasonSeed";
 import type { SeasonAward, SeasonAwardInput } from "@/types/seasonAward.types";
-import { calculateFairPlayCardCounts, emptyFairPlayCardCounts, getFairPlayCardPoints, getFairPlayScore, normalizeSeasonTieBreakers } from "@/utils/fairPlayScoring";
+import { calculateFairPlayCardCounts, emptyFairPlayCardCounts, getFairPlayCardPoints, getFairPlayScore, normalizeSeasonTieBreakers } from "../utils/fairPlayScoring.js";
 import { ApiError } from "../utils/errorHandler.js";
 import { getMockAuctionSetupBlockers } from "./auctionCompletionRules.js";
 import { getMockMatchResolutionEligibility } from "./matchResolutionEligibility.js";

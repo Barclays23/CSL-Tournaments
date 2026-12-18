@@ -85,7 +85,18 @@ function SeasonDetailsBody({ seasonId }: { seasonId: string }) {
     () =>
       selectedSeasonId
         ? getSeasonStandings(selectedSeasonId)
-        : Promise.resolve({ success: true, message: "", data: null }),
+        : Promise.resolve({
+            success: true,
+            message: "No season selected",
+            data: {
+              season: null as never,
+              groups: [],
+              disciplineRankings: {
+                summary: { participatingTeams: 0, totalRecordedCards: 0, lowestDisciplineScore: null },
+                groups: [],
+              },
+            },
+          } as Awaited<ReturnType<typeof getSeasonStandings>>),
     [selectedSeasonId],
   );
   const lots = useServiceQuery(

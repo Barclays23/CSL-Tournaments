@@ -330,6 +330,7 @@ function emptyRow(team: StoredTeam): StandingRow {
     goalsAgainst: 0,
     goalDifference: 0,
     points: 0,
+    fairPlayScore: 0,
     qualified: false,
   };
 }
@@ -965,8 +966,9 @@ export const previewRepository = {
           goalsAgainst: standing.goalsAgainst,
           goalDifference: standing.goalDifference,
           points: standing.points,
+          fairPlayScore: standing.fairPlayScore,
         }
-      : { played: 0, won: 0, drawn: 0, lost: 0, goalsFor: 0, goalsAgainst: 0, goalDifference: 0, points: 0 };
+      : { played: 0, won: 0, drawn: 0, lost: 0, goalsFor: 0, goalsAgainst: 0, goalDifference: 0, points: 0, fairPlayScore: 0 };
     const stats: TeamStatistics = {
       team: briefTeam(team),
       group,
