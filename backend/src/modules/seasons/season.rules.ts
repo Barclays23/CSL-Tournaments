@@ -1,5 +1,12 @@
+import type { SeasonTieBreaker } from "./season.types.js";
 export type SeasonLifecycleState = "draft" | "upcoming" | "active" | "completed" | "archived";
 
+export function normalizeSeasonTieBreakers(tieBreakers: readonly SeasonTieBreaker[] | null | undefined,groupStageEnabled=true): SeasonTieBreaker[] {
+ const normalized=[...(tieBreakers??["points","goalDifference","goalsScored","teamNameAsc"])];
+ if(!groupStageEnabled)return normalized.filter(item=>item!=="fairPlayScore");
+ if(!normalized.includes("fairPlayScore")){const index=normalized.indexOf("teamNameAsc");if(index>=0)normalized.splice(index,0,"fairPlayScore");else normalized.push("fairPlayScore");}
+ return normalized;
+}
 export interface SeasonDateWindow {
   startDate: Date | null;
   endDate: Date | null;

@@ -63,7 +63,7 @@ const seasonSchema = new Schema<SeasonFields>({
   auctionSettings: { type: auctionSettingsSchema, default: null },
   auctionLifecycleStatus: { type: String, enum: ["not_started", "in_progress", "completed"], default: "not_started", required: true },
   pointsRules: { type: pointsRulesSchema, default: null },
-  standingsTieBreakers: { type: [{ type: String, enum: ["points", "goalDifference", "goalsScored", "teamNameAsc"] }], default: null },
+  standingsTieBreakers: { type: [{ type: String, enum: ["points", "goalDifference", "goalsScored", "fairPlayScore", "teamNameAsc"] }], default: null },
   matchRules: { type: matchRulesSchema, default: null },
   auctionRevision: { type: Number, default: 0, select: false },
   matchOperationRevision: { type: Number, default: 0, select: false },
