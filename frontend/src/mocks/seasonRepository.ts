@@ -1491,7 +1491,9 @@ export const seasonPreviewRepository = {
         (x) =>
           x._id === item.seasonTeamId &&
           x.seasonRef === seasonId &&
-          ["registered", "active"].includes(x.status),
+          (input.awardType === "best_discipline_team"
+            ? x.status !== "withdrawn"
+            : ["registered", "active"].includes(x.status)),
       );
       if (!st)
         return fail(422, "Recipient SeasonTeam is invalid for this season");
@@ -1511,13 +1513,15 @@ export const seasonPreviewRepository = {
           ))
       )
         fail(422, "Player is not rostered for this SeasonTeam");
+      if (input.awardType === "best_discipline_team" && player)
+        fail(422, "Best Discipline Team requires SeasonTeam recipients only");
       if (
         ["champions", "runner_up"].includes(input.awardType) &&
         (input.recipients.length !== 1 || player)
       )
         fail(422, "Team awards require exactly one SeasonTeam");
       if (
-        !["champions", "runner_up", "special"].includes(input.awardType) &&
+        !["champions", "runner_up", "best_discipline_team", "special"].includes(input.awardType) &&
         !player
       )
         fail(422, "This award requires a player recipient");
@@ -1532,8 +1536,8 @@ export const seasonPreviewRepository = {
         teamLogoSnapshot: null,
       };
     });
-    if (!recipients.length || recipients.length > 20)
-      fail(422, "An award must have one to twenty recipients");
+    if (!recipients.length || recipients.length > 64)
+      fail(422, "An award must have one to sixty-four recipients");
     if (
       new Set(
         recipients.map((r) =>
@@ -1544,6 +1548,12 @@ export const seasonPreviewRepository = {
       ).size !== recipients.length
     )
       fail(422, "Duplicate award recipients are not allowed");
+    if (input.awardType === "best_discipline_team") {
+      const submitted = new Set(recipients.map((recipient) => recipient.seasonTeamRef));
+      const leaders = new Set(getMockDisciplineLeaderIds(db, seasonId));
+      if (!leaders.size || submitted.size !== leaders.size || [...leaders].some((id) => !submitted.has(id)))
+        fail(422, "Best Discipline Team recipients must include every team tied for the lowest season-wide Discipline Score", "INVALID_DISCIPLINE_AWARD_WINNERS");
+    }
     if (["champions", "runner_up"].includes(input.awardType)) {
       const other = db.awards.find(
         (a) =>
@@ -1557,6 +1567,7 @@ export const seasonPreviewRepository = {
     const labels: Record<SeasonAwardInput["awardType"], string> = {
       champions: "Champions",
       runner_up: "Runner-up",
+      best_discipline_team: "Best Discipline Team",
       golden_boot: "Golden Boot / Top Scorer",
       golden_glove: "Golden Glove",
       player_of_the_season: "Player of the Season",
@@ -1571,7 +1582,7 @@ export const seasonPreviewRepository = {
       seasonRef: seasonId,
       awardType: input.awardType,
       title: input.title?.trim() || labels[input.awardType],
-      description: input.description?.trim() || null,
+      description: input.description?.trim() || (input.awardType === "best_discipline_team" ? "Awarded to the team with the lowest Season Discipline Score across the entire tournament season." : null),
       recipients,
       createdAt: stamp,
       updatedAt: stamp,
@@ -1608,14 +1619,16 @@ export const seasonPreviewRepository = {
     )
       fail(409, "This award category already exists");
     if (input.recipients) {
-      if (!input.recipients.length || input.recipients.length > 20)
-        fail(422, "An award must have one to twenty recipients");
+      if (!input.recipients.length || input.recipients.length > 64)
+        fail(422, "An award must have one to sixty-four recipients");
       const replacement = input.recipients.map((item) => {
         const st = db.seasonTeams.find(
           (x) =>
             x._id === item.seasonTeamId &&
             x.seasonRef === seasonId &&
-            ["registered", "active"].includes(x.status),
+            (nextType === "best_discipline_team"
+              ? x.status !== "withdrawn"
+              : ["registered", "active"].includes(x.status)),
         );
         if (!st)
           return fail(422, "Recipient SeasonTeam is invalid for this season");
@@ -1635,13 +1648,15 @@ export const seasonPreviewRepository = {
             ))
         )
           fail(422, "Player is not rostered for this SeasonTeam");
+        if (nextType === "best_discipline_team" && player)
+          fail(422, "Best Discipline Team requires SeasonTeam recipients only");
         if (
           ["champions", "runner_up"].includes(nextType) &&
           (input.recipients!.length !== 1 || player)
         )
           fail(422, "Team awards require exactly one SeasonTeam");
         if (
-          !["champions", "runner_up", "special"].includes(nextType) &&
+          !["champions", "runner_up", "best_discipline_team", "special"].includes(nextType) &&
           !player
         )
           fail(422, "This award requires a player recipient");
@@ -1668,6 +1683,12 @@ export const seasonPreviewRepository = {
         ).size !== replacement.length
       )
         fail(422, "Duplicate award recipients are not allowed");
+      if (nextType === "best_discipline_team") {
+        const submitted = new Set(replacement.map((recipient) => recipient.seasonTeamRef));
+        const leaders = new Set(getMockDisciplineLeaderIds(db, seasonId));
+        if (!leaders.size || submitted.size !== leaders.size || [...leaders].some((id) => !submitted.has(id)))
+          fail(422, "Best Discipline Team recipients must include every team tied for the lowest season-wide Discipline Score", "INVALID_DISCIPLINE_AWARD_WINNERS");
+      }
       if (["champions", "runner_up"].includes(nextType)) {
         const other = db.awards.find(
           (a) =>
@@ -1681,6 +1702,12 @@ export const seasonPreviewRepository = {
           fail(422, "Champion and Runner-up must be different teams");
       }
       award.recipients = replacement;
+    }
+    if (nextType === "best_discipline_team" && !input.recipients) {
+      const submitted = new Set(award.recipients.map((recipient) => recipient.seasonTeamRef));
+      const leaders = new Set(getMockDisciplineLeaderIds(db, seasonId));
+      if (!leaders.size || submitted.size !== leaders.size || [...leaders].some((id) => !submitted.has(id)))
+        fail(409, "The saved Best Discipline Team is outdated. Select the current lowest-scoring team or joint winners.", "DISCIPLINE_AWARD_OUTDATED");
     }
     if (input.awardType) award.awardType = input.awardType;
     if (input.title !== undefined) award.title = input.title;
