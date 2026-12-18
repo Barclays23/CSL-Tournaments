@@ -7,10 +7,10 @@ import { Avatar } from "@/components/ui/Avatar";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { ErrorState } from "@/components/ui/ErrorState";
-import { GlassCard } from "@/components/ui/GlassCard";
 import { Input } from "@/components/ui/Input";
 import { Select } from "@/components/ui/Select";
 import { Skeleton } from "@/components/ui/Skeleton";
+import { TONES, ToneHeader, fieldClass } from "@/components/ui/Tones";
 import { useServiceQuery } from "@/hooks/useServiceQuery";
 import { getAllManagers, getManagementRoles, updateManager } from "@/services/managerService";
 import { transferSeasonTeamManager, updateSeasonTeam } from "@/services/seasonService";
@@ -18,6 +18,13 @@ import { canEditSeasonTeamManagers } from "@/utils/seasonTeamPermissions";
 import { errorMessage } from "@/utils/errorHandler";
 import type { Season, SeasonTeam } from "@/types/season.types";
 import type { ManagerResponse } from "@/types/manager.types";
+
+/** Section tone: info (blue). Unassigned list uses accent for variation. */
+const info = TONES.info;
+const accent = TONES.accent;
+
+const DROPDOWN_PANEL =
+  "absolute z-50 w-full overflow-hidden rounded-xl border border-info/40 bg-glass-strong shadow-glass backdrop-blur-2xl";
 
 function getPersonnelMobile(person: ManagerResponse): string {
   return "mobile" in person ? person.mobile : "";
@@ -41,9 +48,7 @@ function PersonnelPicker({
   const digits = search.replace(/\D/g, "");
   const filtered = personnel.filter((person) => {
     const mobile = getPersonnelMobile(person);
-    return !needle ||
-      person.name.toLowerCase().includes(needle) ||
-      Boolean(digits && mobile.replace(/\D/g, "").includes(digits));
+    return !needle || person.name.toLowerCase().includes(needle) || Boolean(digits && mobile.replace(/\D/g, "").includes(digits));
   });
 
   return (
@@ -55,7 +60,7 @@ function PersonnelPicker({
         aria-expanded={open}
         disabled={disabled}
         onClick={() => { setOpen((current) => !current); setSearch(""); }}
-        className="flex min-h-11 w-full items-center gap-3 rounded-control border border-line bg-glass-strong px-3 py-2 text-left text-sm text-fg outline-none transition hover:border-accent focus-visible:ring-2 focus-visible:ring-accent disabled:cursor-not-allowed disabled:opacity-50"
+        className={fieldClass("info", "flex min-h-11 w-full items-center gap-3 text-left disabled:cursor-not-allowed disabled:opacity-50")}
       >
         {selected ? (
           <>
@@ -68,21 +73,16 @@ function PersonnelPicker({
         ) : (
           <span className="min-w-0 flex-1 truncate text-muted">Select active unassigned personnel</span>
         )}
-        <ChevronDown className="h-4 w-4 shrink-0 text-muted" />
+        <ChevronDown className="h-4 w-4 shrink-0 text-info" />
       </button>
 
       {open ? (
         <>
-          <button
-            type="button"
-            aria-label="Close personnel options"
-            className="fixed inset-0 z-40 cursor-default"
-            onClick={() => setOpen(false)}
-          />
-          <div className="absolute left-0 top-full z-50 mt-2 w-full overflow-hidden rounded-xl border border-line bg-glass-strong shadow-glass backdrop-blur-2xl">
-            <div className="border-b border-line p-2">
+          <button type="button" aria-label="Close personnel options" className="fixed inset-0 z-40 cursor-default" onClick={() => setOpen(false)} />
+          <div className={DROPDOWN_PANEL + " left-0 top-full mt-2"}>
+            <div className={"border-b p-2 " + info.divider}>
               <div className="relative">
-                <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" />
+                <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-info" />
                 <Input
                   autoFocus
                   value={search}
@@ -100,7 +100,7 @@ function PersonnelPicker({
                   aria-selected={person._id === value}
                   key={person._id}
                   onClick={() => { onChange(person._id); setOpen(false); setSearch(""); }}
-                  className="flex w-full items-center gap-3 rounded-lg px-2 py-2 text-left transition hover:bg-surface focus-visible:bg-surface focus-visible:outline-none"
+                  className="flex w-full items-center gap-3 rounded-lg px-2 py-2 text-left transition hover:bg-info/15 focus-visible:bg-info/15 focus-visible:outline-none aria-selected:bg-info/20"
                 >
                   <Avatar name={person.name} asset={person.profilePic} className="h-10 w-10 shrink-0" />
                   <span className="min-w-0 flex-1">
@@ -148,7 +148,7 @@ function TeamDestinationPicker({
         aria-expanded={open}
         disabled={disabled}
         onClick={() => { setOpen((current) => !current); setSearch(""); }}
-        className="flex min-h-9 w-full items-center gap-2 rounded-control border border-line bg-glass-strong px-2.5 py-1.5 text-left text-xs text-fg outline-none transition hover:border-accent focus-visible:ring-2 focus-visible:ring-accent disabled:cursor-not-allowed disabled:opacity-50"
+        className={fieldClass("info", "flex min-h-9 w-full items-center gap-2 px-2.5 py-1.5 text-left text-xs disabled:cursor-not-allowed disabled:opacity-50")}
       >
         {selected ? (
           <>
@@ -158,26 +158,15 @@ function TeamDestinationPicker({
         ) : (
           <span className="min-w-0 flex-1 truncate text-muted">Transfer to…</span>
         )}
-        <ChevronDown className="h-3.5 w-3.5 shrink-0 text-muted" />
+        <ChevronDown className="h-3.5 w-3.5 shrink-0 text-info" />
       </button>
 
       {open ? (
         <>
-          <button
-            type="button"
-            aria-label="Close team options"
-            className="fixed inset-0 z-40 cursor-default"
-            onClick={() => setOpen(false)}
-          />
-          <div className="absolute bottom-full left-0 z-50 mb-2 w-full overflow-hidden rounded-xl border border-line bg-glass-strong shadow-glass backdrop-blur-2xl">
-            <div className="border-b border-line p-2">
-              <Input
-                autoFocus
-                value={search}
-                onChange={(event) => setSearch(event.target.value)}
-                placeholder="Search teams"
-                className="h-9"
-              />
+          <button type="button" aria-label="Close team options" className="fixed inset-0 z-40 cursor-default" onClick={() => setOpen(false)} />
+          <div className={DROPDOWN_PANEL + " bottom-full left-0 mb-2"}>
+            <div className={"border-b p-2 " + info.divider}>
+              <Input autoFocus value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search teams" className="h-9" />
             </div>
             <div role="listbox" aria-label="Destination teams" className="max-h-56 overflow-y-auto p-1">
               {filtered.length ? filtered.map((team) => (
@@ -187,7 +176,7 @@ function TeamDestinationPicker({
                   aria-selected={team._id === value}
                   key={team._id}
                   onClick={() => { onChange(team._id); setOpen(false); setSearch(""); }}
-                  className="flex w-full items-center gap-2 rounded-lg px-2 py-2 text-left transition hover:bg-surface focus-visible:bg-surface focus-visible:outline-none"
+                  className="flex w-full items-center gap-2 rounded-lg px-2 py-2 text-left transition hover:bg-info/15 focus-visible:bg-info/15 focus-visible:outline-none aria-selected:bg-info/20"
                 >
                   <Avatar name={team.displayName} asset={team.team?.logo ?? team.logoSnapshot} className="h-8 w-8 shrink-0 rounded-lg" />
                   <span className="min-w-0 flex-1 truncate text-xs font-semibold text-fg">{team.displayName}</span>
@@ -228,13 +217,8 @@ export function SeasonManagerAssignmentsSection({
   const personnel = managersQuery.data?.data ?? [];
   const roleGroups = rolesQuery.data?.data ?? [];
   const assignmentsEditable = canEditSeasonTeamManagers(selected.status);
-  const assignedIds = useMemo(
-    () => new Set(registeredTeams.flatMap((team) => team.managerRefs)),
-    [registeredTeams],
-  );
-  const unassignedPersonnel = personnel.filter(
-    (person) => person.status === "active" && !assignedIds.has(person._id),
-  );
+  const assignedIds = useMemo(() => new Set(registeredTeams.flatMap((team) => team.managerRefs)), [registeredTeams]);
+  const unassignedPersonnel = personnel.filter((person) => person.status === "active" && !assignedIds.has(person._id));
   const roleOptions = roleGroups.flatMap((group) => group.roles);
 
   const assignPersonnel = async (team: SeasonTeam) => {
@@ -242,9 +226,7 @@ export function SeasonManagerAssignmentsSection({
     if (!managerId) return;
     setSaving(true);
     try {
-      await updateSeasonTeam(selected._id, team._id, {
-        managerIds: [...team.managerRefs, managerId],
-      });
+      await updateSeasonTeam(selected._id, team._id, { managerIds: [...team.managerRefs, managerId] });
       setSelectedPersonnelByTeam((current) => ({ ...current, [team._id]: "" }));
       toast.success("Management Personnel assigned. Their default team affiliation was updated.");
       onRefresh();
@@ -332,22 +314,26 @@ export function SeasonManagerAssignmentsSection({
     const otherTeams = registeredTeams.filter((candidate) => candidate._id !== team._id);
     const currentRoleIsLegacy = Boolean(person.role && !roleOptions.includes(person.role));
     return (
-      <div key={person._id} className="grid gap-3 rounded-xl border border-line bg-surface/40 p-3 sm:grid-cols-[minmax(0,1fr)_minmax(12rem,0.8fr)]">
+      <div
+        key={person._id}
+        className={"grid gap-3 rounded-xl border p-3 sm:grid-cols-[minmax(0,1fr)_minmax(12rem,0.8fr)] " + info.cardOff}
+      >
         <div className="flex min-w-0 items-center gap-3">
           <Avatar name={person.name} asset={person.profilePic} className="h-11 w-11 shrink-0" />
           <div className="min-w-0">
             <p className="truncate text-sm font-semibold text-fg">{person.name}</p>
             <div className="mt-1 flex flex-wrap items-center gap-1.5">
-              <Badge>{person.role || "Position not set"}</Badge>
+              <Badge tone="info">{person.role || "Position not set"}</Badge>
               {person.status === "inactive" ? <Badge tone="danger">Inactive</Badge> : null}
               <span className="text-[11px] text-muted">Default team: {person.defaultTeam?.name ?? "None"}</span>
             </div>
           </div>
         </div>
         <div className="grid gap-2">
-          <label className="grid gap-1 text-[11px] font-medium text-muted">
+          <label className="grid gap-1 text-[11px]">
             Management position (master profile)
             <Select
+              className={info.input}
               value={currentRoleIsLegacy ? "" : person.role ?? ""}
               onChange={(event) => void changeGlobalRole(person, event.currentTarget.value)}
               disabled={saving || rolesQuery.loading}
@@ -359,15 +345,12 @@ export function SeasonManagerAssignmentsSection({
                 </optgroup>
               ))}
             </Select>
-            {currentRoleIsLegacy ? <p className="text-[11px] text-muted">Current saved position: {person.role}. Select a supported position to change it.</p> : null}
+            {currentRoleIsLegacy ? (
+              <span className="font-normal text-muted">Current saved position: {person.role}. Select a supported position to change it.</span>
+            ) : null}
           </label>
           <div className="flex flex-wrap gap-2">
-            <Button
-              size="sm"
-              variant="danger"
-              disabled={!assignmentsEditable || saving}
-              onClick={() => void removePersonnel(team, person)}
-            >
+            <Button size="sm" variant="danger" disabled={!assignmentsEditable || saving} onClick={() => void removePersonnel(team, person)}>
               <UserMinus className="h-3.5 w-3.5" /> Remove
             </Button>
             {canTransfer ? (
@@ -391,105 +374,117 @@ export function SeasonManagerAssignmentsSection({
   };
 
   return (
-    <GlassCard className="p-5 sm:p-6">
-      <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
-        <div className="flex items-start gap-3">
-          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-line bg-surface/60 text-accent">
-            <Users className="h-5 w-5" />
-          </span>
-          <div>
-            <h3 className="font-display text-xl text-fg">Management Personnel</h3>
-            <p className="mt-0.5 text-xs text-muted">Manage season assignments, personnel transfers and global management positions.</p>
-          </div>
+    <section className={"relative overflow-hidden rounded-2xl border p-5 sm:p-6 " + info.glass + " " + info.labels}>
+      <div aria-hidden="true" className={"pointer-events-none absolute inset-0 " + info.glow} />
+      <div className="relative">
+        <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
+          <ToneHeader
+            tone="info"
+            as="h2"
+            icon={<Users className="h-5 w-5" />}
+            title="Management Personnel"
+            description="Manage season assignments, personnel transfers and global management positions."
+          />
+          <Link to="/admin/managers" className="text-xs font-semibold text-info underline underline-offset-4">
+            Management Personnel directory
+          </Link>
         </div>
-        <Link to="/admin/managers" className="text-xs font-semibold text-accent underline underline-offset-4">Management Personnel directory</Link>
-      </div>
 
-      {!assignmentsEditable ? (
-        <p className="mb-4 rounded-xl border border-line bg-surface/40 px-3 py-2 text-xs text-muted">Assignments are read-only because this season is {selected.status}. Master profile positions can still be maintained.</p>
-      ) : null}
-      {managersQuery.loading || rolesQuery.loading ? <Skeleton className="h-24 rounded-xl" /> : null}
-      {managersQuery.error ? <ErrorState message={managersQuery.error} onRetry={managersQuery.reload} /> : null}
-      {rolesQuery.error ? <ErrorState message={rolesQuery.error} onRetry={rolesQuery.reload} /> : null}
-
-      <div className="grid gap-4">
-        {registeredTeams.map((team) => {
-          const assignedPersonnel = team.managerRefs
-            .map((managerId) => personnel.find((person) => person._id === managerId))
-            .filter((person): person is ManagerResponse => Boolean(person));
-          return (
-            <section key={team._id} className="rounded-2xl border border-line bg-surface/30 p-4">
-              <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
-                <div className="flex items-center gap-3">
-                  <Avatar name={team.displayName} asset={team.team?.logo ?? team.logoSnapshot} className="h-12 w-12 rounded-xl" />
-                  <div>
-                    <h4 className="font-semibold text-fg">{team.displayName}</h4>
-                    <p className="text-xs text-muted">{assignedPersonnel.length} assigned personnel</p>
-                  </div>
-                </div>
-                <Badge tone={assignedPersonnel.length ? "accent" : "info"}>{assignedPersonnel.length ? "Staff assigned" : "No personnel assigned"}</Badge>
-              </div>
-              <div className="grid gap-2">
-                {assignedPersonnel.length ? assignedPersonnel.map((person) => renderPerson(team, person)) : (
-                  <p className="rounded-xl border border-dashed border-line px-3 py-4 text-center text-xs text-muted">No Management Personnel assigned to this team.</p>
-                )}
-              </div>
-              <div className="mt-4 grid gap-2 sm:grid-cols-[minmax(0,1fr)_auto]">
-                <PersonnelPicker
-                  personnel={unassignedPersonnel}
-                  value={selectedPersonnelByTeam[team._id] ?? ""}
-                  onChange={(value) => setSelectedPersonnelByTeam((current) => ({ ...current, [team._id]: value }))}
-                  disabled={!assignmentsEditable || saving || unassignedPersonnel.length === 0}
-                />
-                <Button
-                  variant="surface"
-                  disabled={!assignmentsEditable || saving || !selectedPersonnelByTeam[team._id]}
-                  onClick={() => void assignPersonnel(team)}
-                >
-                  <UserPlus className="h-4 w-4" /> Assign personnel
-                </Button>
-              </div>
-            </section>
-          );
-        })}
-      </div>
-
-      <section className="mt-6 border-t border-line pt-5">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <h4 className="font-semibold text-fg">Unassigned Personnel</h4>
-            <p className="text-xs text-muted">Active people who are not assigned to a team in this season.</p>
-          </div>
-          <Button
-            size="sm"
-            variant="surface"
-            aria-expanded={showUnassignedPersonnel}
-            onClick={() => setShowUnassignedPersonnel((current) => !current)}
-          >
-            {showUnassignedPersonnel ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
-            {showUnassignedPersonnel ? "Hide unassigned" : "Show unassigned"}
-            <Badge>{unassignedPersonnel.length}</Badge>
-          </Button>
-        </div>
-        {showUnassignedPersonnel ? (
-          unassignedPersonnel.length ? (
-            <div className="mt-3 grid gap-2 sm:grid-cols-2">
-              {unassignedPersonnel.map((person) => (
-                <div key={person._id} className="flex items-center gap-3 rounded-xl border border-line bg-surface/40 p-3">
-                  <Avatar name={person.name} asset={person.profilePic} className="h-10 w-10" />
-                  <div className="min-w-0">
-                    <p className="truncate text-sm font-semibold text-fg">{person.name}</p>
-                    <p className="truncate text-xs text-muted">{person.role ?? "Position not set"} · Default team: {person.defaultTeam?.name ?? "None"}</p>
-                    <p className="truncate text-xs text-faint">{getPersonnelMobile(person) || "Mobile unavailable"}</p>
-                  </div>
-                </div>
-              ))}
-            </div>
-          ) : (
-            <p className="mt-3 text-xs text-muted">Every active person is currently assigned, or there are no active personnel profiles.</p>
-          )
+        {!assignmentsEditable ? (
+          <p className={"mb-4 rounded-xl border px-3 py-2 text-xs text-muted " + info.note.split(" ").slice(0, 2).join(" ")}>
+            Assignments are read-only because this season is {selected.status}. Master profile positions can still be maintained.
+          </p>
         ) : null}
-      </section>
-    </GlassCard>
+        {managersQuery.loading || rolesQuery.loading ? <Skeleton className="h-24 rounded-xl" /> : null}
+        {managersQuery.error ? <ErrorState message={managersQuery.error} onRetry={managersQuery.reload} /> : null}
+        {rolesQuery.error ? <ErrorState message={rolesQuery.error} onRetry={rolesQuery.reload} /> : null}
+
+        <div className="grid gap-4">
+          {registeredTeams.map((team) => {
+            const assignedPersonnel = team.managerRefs
+              .map((managerId) => personnel.find((person) => person._id === managerId))
+              .filter((person): person is ManagerResponse => Boolean(person));
+            return (
+              <section key={team._id} className={"rounded-2xl border p-4 " + info.section}>
+                <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
+                  <div className="flex items-center gap-3">
+                    <Avatar name={team.displayName} asset={team.team?.logo ?? team.logoSnapshot} className="h-12 w-12 rounded-xl" />
+                    <div>
+                      <h3 className="font-semibold text-fg">{team.displayName}</h3>
+                      <p className="text-xs text-muted">{assignedPersonnel.length} assigned personnel</p>
+                    </div>
+                  </div>
+                  <Badge tone={assignedPersonnel.length ? "accent" : "info"}>
+                    {assignedPersonnel.length ? "Staff assigned" : "No personnel assigned"}
+                  </Badge>
+                </div>
+                <div className="grid gap-2">
+                  {assignedPersonnel.length ? assignedPersonnel.map((person) => renderPerson(team, person)) : (
+                    <p className={"rounded-xl border border-dashed px-3 py-4 text-center text-xs text-muted " + info.divider}>
+                      No Management Personnel assigned to this team.
+                    </p>
+                  )}
+                </div>
+                <div className="mt-4 grid gap-2 sm:grid-cols-[minmax(0,1fr)_auto]">
+                  <PersonnelPicker
+                    personnel={unassignedPersonnel}
+                    value={selectedPersonnelByTeam[team._id] ?? ""}
+                    onChange={(value) => setSelectedPersonnelByTeam((current) => ({ ...current, [team._id]: value }))}
+                    disabled={!assignmentsEditable || saving || unassignedPersonnel.length === 0}
+                  />
+                  <Button
+                    variant="surface"
+                    disabled={!assignmentsEditable || saving || !selectedPersonnelByTeam[team._id]}
+                    onClick={() => void assignPersonnel(team)}
+                  >
+                    <UserPlus className="h-4 w-4" /> Assign personnel
+                  </Button>
+                </div>
+              </section>
+            );
+          })}
+        </div>
+
+        {/* Unassigned personnel – accent tone for contrast */}
+        <section className={"mt-6 rounded-2xl border p-4 " + accent.section + " " + accent.labels}>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h3 className={"font-semibold " + accent.text}>Unassigned Personnel</h3>
+              <p className="text-xs text-muted">Active people who are not assigned to a team in this season.</p>
+            </div>
+            <Button
+              size="sm"
+              variant="surface"
+              aria-expanded={showUnassignedPersonnel}
+              onClick={() => setShowUnassignedPersonnel((current) => !current)}
+            >
+              {showUnassignedPersonnel ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
+              {showUnassignedPersonnel ? "Hide unassigned" : "Show unassigned"}
+              <Badge tone="accent">{unassignedPersonnel.length}</Badge>
+            </Button>
+          </div>
+          {showUnassignedPersonnel ? (
+            unassignedPersonnel.length ? (
+              <div className="mt-3 grid gap-2 sm:grid-cols-2">
+                {unassignedPersonnel.map((person) => (
+                  <div key={person._id} className={"flex items-center gap-3 rounded-xl border p-3 " + accent.cardOff}>
+                    <Avatar name={person.name} asset={person.profilePic} className="h-10 w-10" />
+                    <div className="min-w-0">
+                      <p className="truncate text-sm font-semibold text-fg">{person.name}</p>
+                      <p className="truncate text-xs text-muted">
+                        {person.role ?? "Position not set"} · Default team: {person.defaultTeam?.name ?? "None"}
+                      </p>
+                      <p className="truncate text-xs text-faint">{getPersonnelMobile(person) || "Mobile unavailable"}</p>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <p className="mt-3 text-xs text-muted">Every active person is currently assigned, or there are no active personnel profiles.</p>
+            )
+          ) : null}
+        </section>
+      </div>
+    </section>
   );
 }
