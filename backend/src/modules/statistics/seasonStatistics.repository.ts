@@ -12,7 +12,7 @@ import type {SeasonTeamEntity} from "../seasonTeams/seasonTeam.types.js";
 import type {AuctionLotEntity} from "../auctionLots/auctionLot.types.js";
 import type {PlayerEntity} from "../players/player.types.js";
 import type {TeamEntity} from "../teams/team.types.js";
-import type {PopulatedSeasonMatch} from "../matches/seasonMatch.types.js";
+import type {PopulatedSeasonMatch, SeasonMatchStage} from "../matches/seasonMatch.types.js";
 const teamPopulation=[{path:"teamRef",select:"name shortName logo status"},{path:"groupRef",select:"groupName displayOrder"},{path:"managerRefs",select:"name role profilePic status"}];
 const matchPopulation=[
  {path:"homeSeasonTeamRef",select:"displayName logoSnapshot teamRef",populate:{path:"teamRef",select:"name shortName logo"}},
@@ -31,9 +31,9 @@ export class SeasonStatisticsRepository{
  async findSeasonTeams(id:string):Promise<PopulatedSeasonTeam[]>{return SeasonTeamModel.find({seasonRef:new Types.ObjectId(id),status:{$ne:"withdrawn"}}).sort({displayName:1}).populate(teamPopulation).lean<PopulatedSeasonTeam[]>().exec();}
  async findSeasonTeam(seasonId:string,teamId:string):Promise<PopulatedSeasonTeam|null>{return SeasonTeamModel.findOne({seasonRef:new Types.ObjectId(seasonId),teamRef:new Types.ObjectId(teamId)}).populate(teamPopulation).lean<PopulatedSeasonTeam>().exec();}
  async findGroups(id:string):Promise<any[]>{return GroupModel.find({seasonRef:new Types.ObjectId(id)}).sort({displayOrder:1,groupName:1}).lean().exec();}
- async findMatchesForDiscipline(id:string):Promise<Array<{stage:"group"|"round_of_16"|"quarter_final"|"semi_final"|"third_place"|"final";cards?:Array<{seasonTeamRef:Types.ObjectId;cardType:"yellow_card"|"second_yellow"|"red_card"}>}>>{
+ async findMatchesForDiscipline(id:string):Promise<Array<{stage:SeasonMatchStage;cards?:Array<{seasonTeamRef:Types.ObjectId;cardType:"yellow_card"|"second_yellow"|"red_card"}>}>>{
   return SeasonMatchModel.find({seasonRef:new Types.ObjectId(id)}).select("stage cards")
-   .lean<Array<{stage:"group"|"round_of_16"|"quarter_final"|"semi_final"|"third_place"|"final";cards?:Array<{seasonTeamRef:Types.ObjectId;cardType:"yellow_card"|"second_yellow"|"red_card"}>}>>().exec();
+   .lean<Array<{stage:SeasonMatchStage;cards?:Array<{seasonTeamRef:Types.ObjectId;cardType:"yellow_card"|"second_yellow"|"red_card"}>}>>().exec();
  }
  async findGroupStandingsMatches(id:string):Promise<PopulatedSeasonMatch[]>{return SeasonMatchModel.find({seasonRef:new Types.ObjectId(id),stage:"group",$or:[{status:{$in:["completed","live"]}},{status:{$in:["cancelled","abandoned"]},"resolution.decision":"official_result"}]}).sort({kickoffAt:1}).populate(matchPopulation).lean<PopulatedSeasonMatch[]>().exec();}
  async findMatchesForTopScorers(id:string):Promise<PopulatedSeasonMatch[]>{return SeasonMatchModel.find({seasonRef:new Types.ObjectId(id),$or:[{status:{$in:["completed","live"]}},{status:{$in:["cancelled","abandoned"]},"resolution.decision":"official_result"}]}).sort({kickoffAt:1}).populate(matchPopulation).lean<PopulatedSeasonMatch[]>().exec();}
