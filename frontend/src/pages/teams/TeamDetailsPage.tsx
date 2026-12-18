@@ -118,10 +118,12 @@ function GroupStandingsCard({
   group,
   teamId,
   adminMode,
+  fairPlayApplicable,
 }: {
   group: SeasonStandings["groups"][number];
   teamId: string;
   adminMode: boolean;
+  fairPlayApplicable: boolean;
 }) {
   return (
     <GlassCard className="p-4 sm:p-5">
@@ -133,8 +135,14 @@ function GroupStandingsCard({
         <table className="w-full min-w-2xl text-left text-sm">
           <thead className="border-b border-line text-xs uppercase tracking-wide text-muted">
             <tr>
-              {["#", "Team", "P", "W", "D", "L", "GF", "GA", "GD", "Pts"].map((column) => (
-                <th key={column} className="px-3 py-2.5 font-semibold">{column}</th>
+              {["#", "Team", "P", "W", "D", "L", "GF", "GA", "GD", "FP", "Pts"].map((column) => (
+                <th
+                  key={column}
+                  title={column === "FP" ? "Group Stage Fair Play Score; lower is better" : undefined}
+                  className="px-3 py-2.5 font-semibold"
+                >
+                  {column}
+                </th>
               ))}
             </tr>
           </thead>
@@ -169,6 +177,12 @@ function GroupStandingsCard({
                   ].map((value, index) => (
                     <td key={index} className="px-3 py-3 tabular text-fg">{value}</td>
                   ))}
+                  <td
+                    className="px-3 py-3 tabular text-muted"
+                    title="Group Stage Fair Play Score; lower is better"
+                  >
+                    {fairPlayApplicable ? (row.fairPlayScore ?? 0) : "—"}
+                  </td>
                   <td className="px-3 py-3 font-display text-xl tabular text-accent">{row.points}</td>
                 </tr>
               );
@@ -375,6 +389,7 @@ export function TeamDetailsPage({ teamId, adminMode = false }: { teamId: string;
                     group={group}
                     teamId={teamId}
                     adminMode={adminMode}
+                    fairPlayApplicable={standings.data?.data.season.groupStageEnabled !== false}
                   />
                 ))}
               </div>
