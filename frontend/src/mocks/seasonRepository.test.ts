@@ -2754,3 +2754,95 @@ test("mock standings keep group Fair Play separate from all-stage discipline ran
   ).length);
   assert.equal(response.data.season.groupStageEnabled, true);
 });
+
+
+function prepareDisciplineAwardSeason() {
+  const db = readSeasonDb();
+  const season = db.seasons.find((item) => item.status === "active");
+  assert.ok(season, "an active season is required");
+  const teams = db.seasonTeams.filter(
+    (team) => team.seasonRef === season._id && team.status !== "withdrawn",
+  );
+  assert.ok(teams.length > 1, "multiple participating teams are required");
+  for (const match of db.matches.filter((item) => item.seasonRef === season._id)) {
+    match.status = "cancelled";
+    match.cards = [];
+    match.resolutionHistory = [{
+      status: "cancelled",
+      reason: "Closed for discipline award testing",
+      decidedAt: "2026-11-27T12:00:00.000Z",
+    }];
+  }
+  for (const lot of db.auctionLots.filter((item) => item.seasonRef === season._id)) {
+    if (lot.auctionStatus === "pending") lot.auctionStatus = "unsold";
+  }
+  commitSeasonDb(db);
+  return { seasonId: season._id, teamIds: teams.map((team) => team._id) };
+}
+
+test("Best Discipline Team accepts every team tied at zero, including eliminated teams", async () => {
+  const { seasonId, teamIds } = prepareDisciplineAwardSeason();
+  const db = readSeasonDb();
+  const eliminated = db.seasonTeams.find((team) => team._id === teamIds[0]);
+  assert.ok(eliminated);
+  eliminated.status = "eliminated";
+  commitSeasonDb(db);
+
+  const response = await seasonPreviewRepository.createSeasonAward(seasonId, {
+    awardType: "best_discipline_team",
+    recipients: teamIds.map((seasonTeamId) => ({ seasonTeamId })),
+  });
+
+  assert.equal(response.data.awardType, "best_discipline_team");
+  assert.equal(response.data.recipients.length, teamIds.length);
+  assert.equal(response.data.isOutdated, false);
+  assert.ok(response.data.recipients.some((recipient) => recipient.seasonTeamRef === eliminated._id));
+});
+
+test("Best Discipline Team rejects an arbitrary team when another team has the lowest score", async () => {
+  const { seasonId, teamIds } = prepareDisciplineAwardSeason();
+  const db = readSeasonDb();
+  const fixture = db.matches.find((match) => match.seasonRef === seasonId);
+  assert.ok(fixture);
+  fixture.cards = [card({ _id: "c10000000000000000000011", seasonTeamRef: teamIds[0], cardType: "yellow_card" })];
+  commitSeasonDb(db);
+
+  await expectCode(
+    () => seasonPreviewRepository.createSeasonAward(seasonId, {
+      awardType: "best_discipline_team",
+      recipients: [{ seasonTeamId: teamIds[0] }],
+    }),
+    "INVALID_DISCIPLINE_AWARD_WINNERS",
+  );
+});
+
+test("Best Discipline Team detects card-correction staleness and accepts reassignment", async () => {
+  const { seasonId, teamIds } = prepareDisciplineAwardSeason();
+  const created = await seasonPreviewRepository.createSeasonAward(seasonId, {
+    awardType: "best_discipline_team",
+    recipients: teamIds.map((seasonTeamId) => ({ seasonTeamId })),
+  });
+  const db = readSeasonDb();
+  const fixture = db.matches.find((match) => match.seasonRef === seasonId);
+  assert.ok(fixture);
+  fixture.cards = [card({ _id: "c10000000000000000000012", seasonTeamRef: teamIds[0], cardType: "red_card" })];
+  commitSeasonDb(db);
+
+  const listed = await seasonPreviewRepository.getSeasonAwards(seasonId);
+  const saved = listed.data.find((award) => award._id === created.data._id);
+  assert.equal(saved?.isOutdated, true);
+  await expectCode(
+    () => seasonPreviewRepository.updateSeasonAward(seasonId, created.data._id, {}),
+    "DISCIPLINE_AWARD_OUTDATED",
+  );
+
+  const currentLeaders = teamIds.slice(1);
+  const updated = await seasonPreviewRepository.updateSeasonAward(seasonId, created.data._id, {
+    recipients: currentLeaders.map((seasonTeamId) => ({ seasonTeamId })),
+  });
+  assert.equal(updated.data.isOutdated, false);
+  assert.deepEqual(
+    updated.data.recipients.map((recipient) => recipient.seasonTeamRef).sort(),
+    [...currentLeaders].sort(),
+  );
+});
