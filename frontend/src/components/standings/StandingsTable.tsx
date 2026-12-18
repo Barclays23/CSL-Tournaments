@@ -163,7 +163,7 @@ export function StandingsTable({ group, fairPlayApplicable = true }: { group: Gr
 
                 {/* Group Stage Fair Play Score */}
                 <span role="cell" className="text-center text-sm font-semibold tabular text-muted" title="Group Stage Fair Play Score; lower is better">
-                  {fairPlayApplicable ? row.fairPlayScore : "—"}
+                  {fairPlayApplicable ? (row.fairPlayScore ?? 0) : "—"}
                 </span>
 
                 {/* Points */}

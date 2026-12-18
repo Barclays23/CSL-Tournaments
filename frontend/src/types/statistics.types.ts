@@ -14,7 +14,7 @@ export interface StandingRow {
   goalsAgainst: number;
   goalDifference: number;
   points: number;
-  fairPlayScore: number;
+  fairPlayScore?: number;
   qualified: boolean;
 }
 
