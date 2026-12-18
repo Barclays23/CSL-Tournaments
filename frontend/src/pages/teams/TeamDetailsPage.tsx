@@ -1,10 +1,13 @@
 import { useEffect, useState } from "react";
-import type { FormEvent, ReactNode } from "react";
+import type { ReactNode } from "react";
+import { useForm, type Resolver } from "react-hook-form";
+import { zodResolver } from "@hookform/resolvers/zod";
 import { Shirt } from "lucide-react";
 import { toast } from "sonner";
 import { Link } from "@tanstack/react-router";
 import { PageContainer } from "@/components/layout/PageContainer";
 import { AdminPageBanner } from "@/components/admin/AdminPageBanner";
+import { FieldError } from "@/components/forms/FieldError";
 import { Avatar } from "@/components/ui/Avatar";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
@@ -26,6 +29,10 @@ import type { SeasonStandings, SeasonTeamDashboard } from "@/types/seasonStatist
 import type { SeasonAward } from "@/types/seasonAward.types";
 import { getDefaultSeason } from "@/utils/defaultSeason";
 import { errorMessage } from "@/utils/errorHandler";
+import {
+  seasonTeamJerseyNumbersFormSchema,
+  type SeasonTeamJerseyNumbersFormValues,
+} from "@/schemas/seasonTeamJerseyNumber.schema";
 
 const EMPTY_DASHBOARD: ApiResponse<SeasonTeamDashboard> = {
   success: true,
@@ -185,8 +192,18 @@ export function TeamDetailsPage({ teamId, adminMode = false }: { teamId: string;
   const seasons = useServiceQuery(() => getSeasons(), []);
   const [seasonId, setSeasonId] = useState("");
   const [jerseyManagementOpen, setJerseyManagementOpen] = useState(false);
-  const [jerseyDraft, setJerseyDraft] = useState<Record<string, string>>({});
   const [jerseySaving, setJerseySaving] = useState(false);
+  const {
+    register: registerJersey,
+    handleSubmit: handleJerseySubmit,
+    reset: resetJerseyForm,
+    trigger: triggerJerseyValidation,
+    formState: { errors: jerseyErrors },
+  } = useForm<SeasonTeamJerseyNumbersFormValues>({
+    resolver: zodResolver(seasonTeamJerseyNumbersFormSchema) as Resolver<SeasonTeamJerseyNumbersFormValues>,
+    mode: "onChange",
+    defaultValues: { players: [] },
+  });
 
   useEffect(() => {
     if (!seasonId && seasons.data?.data.length) {
@@ -218,39 +235,24 @@ export function TeamDetailsPage({ teamId, adminMode = false }: { teamId: string;
   const jerseyPlayers = data?.squad.filter((player) => player.auctionStatus === "sold") ?? [];
 
   const openJerseyManagement = () => {
-    setJerseyDraft(Object.fromEntries(
-      jerseyPlayers.map((player) => [
-        player.auctionLotId,
-        player.jerseyNo === null ? "" : String(player.jerseyNo),
-      ]),
-    ));
+    resetJerseyForm({
+      players: jerseyPlayers.map((player) => ({
+        auctionLotId: player.auctionLotId,
+        playerName: player.player.name,
+        jerseyNo: player.jerseyNo === null ? "" : String(player.jerseyNo),
+      })),
+    });
+    void triggerJerseyValidation("players");
     setJerseyManagementOpen(true);
   };
 
-  const saveJerseyNumbers = async (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
+  const saveJerseyNumbers = async (values: SeasonTeamJerseyNumbersFormValues) => {
     if (!seasonId || !data?.seasonTeam?._id) return;
 
-    const items = jerseyPlayers.map((player) => {
-      const value = (jerseyDraft[player.auctionLotId] ?? "").trim();
-      return {
-        auctionLotId: player.auctionLotId,
-        jerseyNo: value ? Number(value) : null,
-      };
-    });
-    const invalidNumber = items.find((item) =>
-      item.jerseyNo !== null &&
-      (!Number.isInteger(item.jerseyNo) || item.jerseyNo < 1 || item.jerseyNo > 99),
-    );
-    if (invalidNumber) {
-      toast.error("Jersey numbers must be whole numbers between 1 and 99.");
-      return;
-    }
-    const numbers = items.flatMap((item) => item.jerseyNo === null ? [] : [item.jerseyNo]);
-    if (new Set(numbers).size !== numbers.length) {
-      toast.error("Each player in a team must have a unique jersey number.");
-      return;
-    }
+    const items = values.players.map((player) => ({
+      auctionLotId: player.auctionLotId,
+      jerseyNo: player.jerseyNo === "" ? null : Number(player.jerseyNo),
+    }));
 
     setJerseySaving(true);
     try {
@@ -558,9 +560,12 @@ export function TeamDetailsPage({ teamId, adminMode = false }: { teamId: string;
         description="Assign or change numbers for this season's current squad. Numbers must be unique within this team; leave a field blank when a player has no number."
         onClose={() => setJerseyManagementOpen(false)}
       >
-        <form className="grid gap-4" onSubmit={saveJerseyNumbers}>
+        <form className="grid gap-4" onSubmit={handleJerseySubmit(saveJerseyNumbers)}>
           <div className="grid gap-2">
-            {jerseyPlayers.map((player) => (
+            {jerseyPlayers.map((player, index) => {
+              const fieldError = jerseyErrors.players?.[index]?.jerseyNo?.message;
+              const jerseyField = registerJersey(`players.${index}.jerseyNo`);
+              return (
               <div key={player.auctionLotId} className="flex items-center gap-3 rounded-2xl border border-line bg-glass p-3">
                 <Avatar
                   name={player.player.name}
@@ -571,7 +576,7 @@ export function TeamDetailsPage({ teamId, adminMode = false }: { teamId: string;
                   <p className="truncate text-sm font-semibold text-fg">{player.player.name}</p>
                   <p className="mt-0.5 text-xs text-muted">{POSITION_LABEL[player.position]}</p>
                 </div>
-                <div className="w-24 shrink-0">
+                <div className="w-32 shrink-0">
                   <label htmlFor={`jersey-${player.auctionLotId}`} className="mb-1 block text-[11px] font-semibold text-muted">
                     Jersey no.
                   </label>
@@ -583,16 +588,19 @@ export function TeamDetailsPage({ teamId, adminMode = false }: { teamId: string;
                     step="1"
                     inputMode="numeric"
                     placeholder="—"
-                    value={jerseyDraft[player.auctionLotId] ?? ""}
-                    onChange={(event) => setJerseyDraft((current) => ({
-                      ...current,
-                      [player.auctionLotId]: event.target.value,
-                    }))}
                     aria-label={`Jersey number for ${player.player.name}`}
+                    aria-invalid={Boolean(fieldError)}
+                    {...jerseyField}
+                    onChange={async (event) => {
+                      await jerseyField.onChange(event);
+                      await triggerJerseyValidation("players");
+                    }}
                   />
+                  <FieldError message={fieldError} />
                 </div>
               </div>
-            ))}
+              );
+            })}
           </div>
           <p className="text-xs text-muted">
             Saving jersey numbers does not reopen or modify the auction, purchase prices, player designations or team assignments.
