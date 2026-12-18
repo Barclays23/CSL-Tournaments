@@ -69,9 +69,16 @@ const mapSeasonToForm = (season: Season): SeasonFormState => ({
   knockoutStages: season.knockoutStages ?? ["round_of_16", "quarter_final", "semi_final", "final"],
   thirdPlaceMatchEnabled: season.thirdPlaceMatchEnabled ?? true,
   homeAndAwayFixtures: season.homeAndAwayFixtures ?? false,
-  fixtureFormats: season.fixtureFormats ?? {
-    groupStage: season.homeAndAwayFixtures ? "two_leg" : "single_leg",
-    knockoutStages: {}, thirdPlace: "single_leg",
+  fixtureFormats: {
+    groupStage:
+      season.fixtureFormats?.groupStage ??
+      (season.homeAndAwayFixtures ? "two_leg" : "single_leg"),
+
+    knockoutStages: {
+      ...(season.fixtureFormats?.knockoutStages ?? {}),
+    },
+
+    thirdPlace: season.fixtureFormats?.thirdPlace ?? "single_leg",
   },
   budgetPerTeam: season.auctionSettings?.budgetPerTeam ?? 10000,
   playersCount: season.auctionSettings?.playersCount ?? 54,
