@@ -20,7 +20,7 @@ const seasonAwardSchema = new Schema<SeasonAwardFields>({
   seasonRef: { type: Schema.Types.ObjectId, ref: "Season", required: true, immutable: true },
   awardType: {
     type: String,
-    enum: ["champions", "runner_up", "golden_boot", "golden_glove", "player_of_the_season", "best_young_player", "best_defender", "best_midfielder", "special"],
+    enum: ["champions", "runner_up", "best_discipline_team", "golden_boot", "golden_glove", "player_of_the_season", "best_young_player", "best_defender", "best_midfielder", "special"],
     required: true,
   },
   title: { type: String, required: true, trim: true, minlength: 2, maxlength: 100 },
@@ -28,7 +28,7 @@ const seasonAwardSchema = new Schema<SeasonAwardFields>({
   recipients: {
     type: [recipientSchema],
     required: true,
-    validate: { validator: (value: unknown[]) => Array.isArray(value) && value.length >= 1 && value.length <= 20, message: "An award must have between one and twenty recipients" },
+    validate: { validator: (value: unknown[]) => Array.isArray(value) && value.length >= 1 && value.length <= 64, message: "An award must have between one and sixty-four recipients" },
   },
 }, { timestamps: true, versionKey: false });
 

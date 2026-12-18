@@ -33,6 +33,7 @@ export interface SeasonAwardResponseDto {
   title: string;
   description: string | null;
   recipients: SeasonAwardRecipientResponseDto[];
+  isOutdated?: boolean;
   createdAt: string;
   updatedAt: string;
 }

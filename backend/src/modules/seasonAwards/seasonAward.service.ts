@@ -13,7 +13,17 @@ export class SeasonAwardService implements ISeasonAwardService {
   async list(seasonId: string): Promise<SeasonAwardResponseDto[]> {
     this.ensureId(seasonId, "season");
     if (!await this.repository.findSeasonStatus(seasonId)) throw new AppError("Season not found", 404, "SEASON_NOT_FOUND");
-    return (await this.repository.findBySeason(seasonId)).map((award) => this.map(award));
+    const awards = await this.repository.findBySeason(seasonId);
+    const disciplineAward = awards.find((award) => award.awardType === "best_discipline_team");
+    const leaders = disciplineAward ? new Set(await this.repository.findSeasonDisciplineLeaderIds(seasonId)) : new Set<string>();
+    return awards.map((award) => {
+      if (award.awardType !== "best_discipline_team") return this.map(award);
+      const saved = new Set(award.recipients.map((recipient) => {
+        const populated = recipient.seasonTeamRef as unknown as { _id?: Types.ObjectId };
+        return String(populated?._id ?? recipient.seasonTeamRef);
+      }));
+      return this.map(award, saved.size !== leaders.size || [...saved].some((id) => !leaders.has(id)));
+    });
   }
 
   async create(seasonId: string, input: CreateSeasonAwardDto): Promise<SeasonAwardResponseDto> {
@@ -42,6 +52,13 @@ export class SeasonAwardService implements ISeasonAwardService {
     const recipients = input.recipients
       ? await this.buildRecipients(seasonId, awardType, input.recipients)
       : current.recipients;
+    if (awardType === "best_discipline_team" && !input.recipients) {
+      const submitted = new Set(recipients.map((recipient) => String(recipient.seasonTeamRef)));
+      const leaders = new Set(await this.repository.findSeasonDisciplineLeaderIds(seasonId));
+      if (!leaders.size || submitted.size !== leaders.size || [...leaders].some((id) => !submitted.has(id))) {
+        throw new AppError("The saved Best Discipline Team is outdated. Select the current lowest-scoring team or joint winners.", 409, "DISCIPLINE_AWARD_OUTDATED");
+      }
+    }
     this.validateRecipientRules(awardType, recipients);
     this.ensureMandatoryAwardsDiffer(seasonId, awardType, recipients, awardId);
     const patch: Partial<SeasonAwardFields> = {};
@@ -96,7 +113,7 @@ export class SeasonAwardService implements ISeasonAwardService {
       seasonRef: new Types.ObjectId(seasonId),
       awardType,
       title: resolvedTitle,
-      description: description?.trim() || null,
+      description: description?.trim() || (awardType === "best_discipline_team" ? "Awarded to the team with the lowest Season Discipline Score across the entire tournament season." : null),
       recipients,
     };
   }
@@ -114,7 +131,8 @@ export class SeasonAwardService implements ISeasonAwardService {
       const team = await this.repository.findSeasonTeam(seasonId, recipient.seasonTeamId);
       if (!team) throw new AppError("Every award recipient must reference a SeasonTeam from this season", 422, "INVALID_AWARD_SEASON_TEAM");
       const verifiedRunnerUp = awardType === "runner_up" && team.status === "eliminated" && await this.repository.isCompletedFinalLoser(seasonId, recipient.seasonTeamId);
-      if (!ELIGIBLE_TEAM_STATUSES.has(team.status) && !verifiedRunnerUp) {
+      const eligibleForDiscipline = awardType === "best_discipline_team" && team.status !== "withdrawn";
+      if (!ELIGIBLE_TEAM_STATUSES.has(team.status) && !verifiedRunnerUp && !eligibleForDiscipline) {
         throw new AppError("Award recipients must belong to an eligible participating team; an eliminated team is eligible only when it is the verified loser of the completed Final and is assigned Runner-up.", 422, "INELIGIBLE_AWARD_TEAM");
       }
       const populatedTeam = team.teamRef instanceof Types.ObjectId ? null : team.teamRef;
@@ -145,10 +163,20 @@ export class SeasonAwardService implements ISeasonAwardService {
         });
       }
     }
+    if (awardType === "best_discipline_team") {
+      const submitted = new Set(results.map((recipient) => String(recipient.seasonTeamRef)));
+      const leaders = new Set(await this.repository.findSeasonDisciplineLeaderIds(seasonId));
+      if (!leaders.size || submitted.size !== leaders.size || [...leaders].some((id) => !submitted.has(id))) {
+        throw new AppError("Best Discipline Team recipients must include every team tied for the lowest season-wide Discipline Score", 422, "INVALID_DISCIPLINE_AWARD_WINNERS");
+      }
+    }
     return results;
   }
 
   private validateRecipientInputs(awardType: SeasonAwardType, recipients: CreateSeasonAwardDto["recipients"]): void {
+    if (awardType === "best_discipline_team" && recipients.some((recipient) => recipient.playerId)) {
+      throw new AppError("Best Discipline Team requires SeasonTeam recipients only", 422, "INVALID_TEAM_AWARD");
+    }
     if ((awardType === "champions" || awardType === "runner_up") && (recipients.length !== 1 || recipients[0]?.playerId)) {
       throw new AppError("Champions and Runner-up require exactly one SeasonTeam recipient", 422, "INVALID_TEAM_AWARD");
     }
@@ -159,6 +187,9 @@ export class SeasonAwardService implements ISeasonAwardService {
   }
 
   private validateRecipientRules(awardType: SeasonAwardType, recipients: SeasonAwardFields["recipients"]): void {
+    if (awardType === "best_discipline_team" && recipients.some((recipient) => recipient.recipientType !== "season_team" || recipient.playerRef)) {
+      throw new AppError("Best Discipline Team requires SeasonTeam recipients only", 422, "INVALID_TEAM_AWARD");
+    }
     if ((awardType === "champions" || awardType === "runner_up") && (recipients.length !== 1 || recipients[0]?.recipientType !== "season_team")) {
       throw new AppError("Champions and Runner-up require exactly one SeasonTeam recipient", 422, "INVALID_TEAM_AWARD");
     }
@@ -200,7 +231,7 @@ export class SeasonAwardService implements ISeasonAwardService {
     }
   }
 
-  private map(award: SeasonAwardEntity): SeasonAwardResponseDto {
+  private map(award: SeasonAwardEntity, isOutdated = false): SeasonAwardResponseDto {
     return {
       _id: String(award._id),
       seasonRef: String(award.seasonRef),
@@ -226,6 +257,7 @@ export class SeasonAwardService implements ISeasonAwardService {
           teamLogoSnapshot: currentTeam?.logo ?? recipient.teamLogoSnapshot,
         };
       }),
+      isOutdated: award.awardType === "best_discipline_team" ? isOutdated : false,
       createdAt: award.createdAt.toISOString(),
       updatedAt: award.updatedAt.toISOString(),
     };

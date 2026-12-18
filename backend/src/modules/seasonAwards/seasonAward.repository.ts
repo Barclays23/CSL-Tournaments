@@ -1,3 +1,4 @@
+import { calculateFairPlayCardCounts, emptyFairPlayCardCounts, getFairPlayScore } from "../statistics/fairPlayScoring.js";
 import mongoose, { Types, type ClientSession } from "mongoose";
 import { SeasonAwardModel } from "./seasonAward.model.js";
 import type { SeasonAwardEntity, SeasonAwardFields, SeasonAwardType } from "./seasonAward.types.js";
@@ -14,6 +15,27 @@ type PopulatedAwardTeam = Omit<SeasonTeamEntity, "teamRef"> & {
 };
 
 export class SeasonAwardRepository {
+  async findSeasonDisciplineLeaderIds(seasonId: string): Promise<string[]> {
+    const seasonRef = new Types.ObjectId(seasonId);
+    const [teams, matches] = await Promise.all([
+      SeasonTeamModel.find({ seasonRef, status: { $ne: "withdrawn" } }).select("_id")
+        .lean<Array<{ _id: Types.ObjectId }>>().exec(),
+      SeasonMatchModel.find({ seasonRef }).select("cards")
+        .lean<Array<{ cards?: Array<{ seasonTeamRef: Types.ObjectId; cardType: "yellow_card" | "second_yellow" | "red_card" }> }>>().exec(),
+    ]);
+    if (!teams.length) return [];
+    const ids = new Set(teams.map((team) => String(team._id)));
+    const events = matches.flatMap((match) => (match.cards ?? [])
+      .filter((card) => ids.has(String(card.seasonTeamRef)))
+      .map((card) => ({ seasonTeamRef: String(card.seasonTeamRef), cardType: card.cardType })));
+    const counts = calculateFairPlayCardCounts(events);
+    const scores = teams.map((team) => ({
+      id: String(team._id),
+      score: getFairPlayScore(counts.get(String(team._id)) ?? emptyFairPlayCardCounts()),
+    }));
+    const lowest = Math.min(...scores.map((team) => team.score));
+    return scores.filter((team) => team.score === lowest).map((team) => team.id).sort();
+  }
   async getAwardReadinessSnapshot(seasonId: string) {
     const seasonRef = new Types.ObjectId(seasonId);
     const [matches, seasonTeams, pendingAuctionLots] = await Promise.all([
