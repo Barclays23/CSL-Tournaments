@@ -48,8 +48,6 @@ interface EditAuctionLotModalProps {
   onTeamChange: (value: string) => void;
   editPrice: string;
   onPriceChange: (value: string) => void;
-  editJersey: string;
-  onJerseyChange: (value: string) => void;
   selectedTeam: AuctionTeamSummary | null;
   estimatedBalance: number | null;
   saving: boolean;
@@ -248,8 +246,6 @@ export function EditAuctionLotModal({
   onTeamChange,
   editPrice,
   onPriceChange,
-  editJersey,
-  onJerseyChange,
   selectedTeam,
   estimatedBalance,
   saving,
@@ -289,7 +285,12 @@ export function EditAuctionLotModal({
                 ? selectedTeam?.logoSnapshot ?? null
                 : null
             }
-            jerseyNo={editStatus === "sold" ? editJersey : null}
+            jerseyNo={
+              editStatus === "sold" &&
+              (typeof lot.seasonTeamRef === "string" ? lot.seasonTeamRef : lot.seasonTeamRef?._id) === editTeamId
+                ? lot.jerseyNo
+                : null
+            }
             iconPlayer={editIconPlayer}
             goalkeeper={editGoalkeeper}
             price={editStatus === "sold" ? editPrice : null}
@@ -547,48 +548,20 @@ export function EditAuctionLotModal({
               </p>
             </ToneSection>
 
-            {/* Purchase Price + Jersey Number */}
-            <div className="grid gap-3 sm:grid-cols-2">
-              <div
-                className={
-                  "rounded-2xl border p-3 " + TONES.gold.section
-                }
-              >
-                <Field label="Purchase Price (INR)" tone="gold">
-                  <Input
-                    className={"h-12 text-base " + TONES.gold.input}
-                    type="number"
-                    min="0"
-                    step="1"
-                    required
-                    value={editPrice}
-                    onChange={(event) =>
-                      onPriceChange(event.target.value)
-                    }
-                    placeholder="Enter purchase price"
-                  />
-                </Field>
-              </div>
-
-              <div
-                className={
-                  "rounded-2xl border p-3 " + TONES.info.section
-                }
-              >
-                <Field label="Jersey Number (optional)" tone="info">
-                  <Input
-                    className={"h-12 text-base " + TONES.info.input}
-                    type="number"
-                    min="1"
-                    max="99"
-                    value={editJersey}
-                    onChange={(event) =>
-                      onJerseyChange(event.target.value)
-                    }
-                    placeholder="e.g. 10"
-                  />
-                </Field>
-              </div>
+            {/* Purchase Price */}
+            <div className={"rounded-2xl border p-3 " + TONES.gold.section}>
+              <Field label="Purchase Price (INR)" tone="gold">
+                <Input
+                  className={"h-12 text-base " + TONES.gold.input}
+                  type="number"
+                  min="0"
+                  step="1"
+                  required
+                  value={editPrice}
+                  onChange={(event) => onPriceChange(event.target.value)}
+                  placeholder="Enter purchase price"
+                />
+              </Field>
             </div>
 
             {/* Estimated Balance */}

@@ -68,18 +68,20 @@ export function getAuctionCompletionBlockers(
     blockers.push("Configured playersCount must equal seasonTeamCount multiplied by teamSquadSize");
   }
 
-  const eligibleTeams = teams.filter((team) => ELIGIBLE_TEAM_STATUSES.has(team.status));
-  const eligibleIds = new Set(eligibleTeams.map((team) => id(team._id)));
+  // Completion validates persisted season-team records, not mutable participation status.
+  // Teams commonly become eliminated/completed after fixtures while their auction history remains valid.
+  const seasonTeams = teams.filter((team) => team.status !== "withdrawn");
+  const seasonTeamIds = new Set(seasonTeams.map((team) => id(team._id)));
   const allTeamIds = new Set(teams.map((team) => id(team._id)));
   if (groupReadiness?.groupStageEnabled) {
     const validGroupIds = new Set(groupReadiness.groupIds.map((groupId) => id(groupId)).filter(Boolean));
-    const unassignedTeams = eligibleTeams.filter((team) => !id(team.groupRef) || !validGroupIds.has(id(team.groupRef)));
+    const unassignedTeams = seasonTeams.filter((team) => !id(team.groupRef) || !validGroupIds.has(id(team.groupRef)));
     if (unassignedTeams.length) {
       const labels = unassignedTeams.map((team) => team.displayName?.trim() || ("Team " + id(team._id)));
       blockers.push("Assign every participating team to a valid Season Group before completing the auction: " + labels.join(", "));
     }
   }
-  if (eligibleTeams.length !== settings.seasonTeamCount) blockers.push("Registered eligible teams must exactly match the configured season team count");
+  if (seasonTeams.length !== settings.seasonTeamCount) blockers.push("Registered eligible teams must exactly match the configured season team count");
   const currentLots = lots.filter((lot) => lot.auctionStatus !== "withdrawn");
   if (currentLots.length !== settings.playersCount) blockers.push("Current non-withdrawn auction lots must exactly match the configured player count");
   const unsupported = currentLots.filter((lot) => !["pending", "sold", "unsold"].includes(lot.auctionStatus));
@@ -92,7 +94,7 @@ export function getAuctionCompletionBlockers(
   if (sold.length !== settings.playersCount) blockers.push("Every current non-withdrawn auction lot must be Sold");
 
   const soldByTeam = new Map<string, AuctionCompletionLot[]>();
-  const invalidAssignments = sold.filter((lot) => !id(lot.seasonTeamRef) || !eligibleIds.has(id(lot.seasonTeamRef)));
+  const invalidAssignments = sold.filter((lot) => !id(lot.seasonTeamRef) || !seasonTeamIds.has(id(lot.seasonTeamRef)));
   if (invalidAssignments.length) blockers.push(invalidAssignments.length + " sold auction lot(s) have an invalid team assignment");
   for (const lot of sold) {
     if (!id(lot.seasonTeamRef) || !eligibleIds.has(id(lot.seasonTeamRef))) continue;
@@ -105,7 +107,7 @@ export function getAuctionCompletionBlockers(
   if (lots.some((lot) => lot.auctionStatus === "withdrawn" && (!id(lot.seasonTeamRef) || !allTeamIds.has(id(lot.seasonTeamRef)) || lot.purchasePrice === null || lot.purchasePrice === undefined || !lot.soldAt))) {
     blockers.push("Withdrawn sold players must retain their original team, purchase price and soldAt history");
   }
-  for (const team of eligibleTeams) {
+  for (const team of seasonTeams) {
     const roster = soldByTeam.get(id(team._id)) ?? [];
     const label = team.displayName?.trim() || ("Team " + id(team._id));
     if (roster.length !== settings.teamSquadSize) blockers.push(label + " must have exactly " + settings.teamSquadSize + " Sold players");

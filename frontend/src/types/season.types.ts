@@ -117,7 +117,6 @@ export interface UpdateAuctionLotInput {
   auctionStatus: AuctionLotStatus;
   seasonTeamId?: string | null;
   purchasePrice?: number | null;
-  jerseyNo?: number | null;
   playerPosition?: SeasonPlayerPosition;
   isIconPlayer?: boolean;
   isGoalkeeper?: boolean;
@@ -170,6 +169,11 @@ export interface AuctionSummary {
   };
   nominatedPlayerIds: string[];
   teams: AuctionTeamSummary[];
+}
+
+export interface SeasonTeamJerseyNumberChange {
+  auctionLotId: string;
+  jerseyNo: number | null;
 }
 
 export interface SeasonTeam {

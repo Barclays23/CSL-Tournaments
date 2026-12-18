@@ -104,6 +104,7 @@ export interface SeasonTeamDashboardDto {
   seasonTeam: SeasonTeamBriefDto | null;
   managers: Array<{ _id: string; name: string; role: string | null; profilePic: Asset | null }>;
   squad: Array<{
+    auctionLotId: string;
     player: { _id: string; name: string; profilePic: Asset | null };
     position: SeasonPlayerPosition;
     jerseyNo: number | null;

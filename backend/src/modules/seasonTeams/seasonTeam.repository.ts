@@ -55,6 +55,30 @@ export class SeasonTeamRepository {
     ]).exec();
   }
 
+  async findSoldLotIdsForJerseyManagement(seasonId: string, seasonTeamId: string, session: ClientSession): Promise<Array<{ _id: Types.ObjectId }>> {
+    return AuctionLotModel.find({
+      seasonRef: new Types.ObjectId(seasonId),
+      seasonTeamRef: new Types.ObjectId(seasonTeamId),
+      auctionStatus: "sold",
+    }).select("_id").session(session).lean<Array<{ _id: Types.ObjectId }>>().exec();
+  }
+
+  async updateSoldLotJerseyNumber(
+    seasonId: string,
+    seasonTeamId: string,
+    auctionLotId: string,
+    jerseyNo: number | null,
+    session: ClientSession,
+  ): Promise<boolean> {
+    const result = await AuctionLotModel.updateOne({
+      _id: new Types.ObjectId(auctionLotId),
+      seasonRef: new Types.ObjectId(seasonId),
+      seasonTeamRef: new Types.ObjectId(seasonTeamId),
+      auctionStatus: "sold",
+    }, { $set: { jerseyNo } }, { session, runValidators: true }).exec();
+    return result.matchedCount === 1;
+  }
+
   async countSoldLotsForTeam(seasonId: string, seasonTeamId: string): Promise<number> {
     return AuctionLotModel.countDocuments({
       seasonRef: new Types.ObjectId(seasonId),

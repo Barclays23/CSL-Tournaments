@@ -27,6 +27,32 @@ test("auction completion accepts exactly full valid team squads", () => {
   assert.deepEqual(getAuctionCompletionBlockers(settings, teams, validLots()), []);
 });
 
+test("auction re-completion accepts completed and eliminated teams with unchanged sold rosters", () => {
+  const progressedTeams = teams.map((team, index) => ({
+    ...team,
+    status: (["completed", "eliminated", "active", "completed"] as const)[index],
+  }));
+  assert.deepEqual(getAuctionCompletionBlockers(settings, progressedTeams, validLots()), []);
+});
+
+test("auction completion continues to exclude withdrawn teams from the participating team count", () => {
+  const withdrawnTeams = teams.map((team, index) => ({
+    ...team,
+    status: index === 3 ? "withdrawn" : team.status,
+  }));
+  const blockers = getAuctionCompletionBlockers(settings, withdrawnTeams, validLots());
+  assert.ok(blockers.some((message) => message.includes("season team count")));
+  assert.ok(blockers.some((message) => message.includes("invalid team assignment")));
+});
+
+test("auction completion still rejects sold lots without a SeasonTeam in this season", () => {
+  const progressedTeams = teams.map((team) => ({ ...team, status: "completed" }));
+  const lots = validLots();
+  lots[0] = lot("team-from-another-season");
+  const blockers = getAuctionCompletionBlockers(settings, progressedTeams, lots);
+  assert.ok(blockers.some((message) => message.includes("invalid team assignment")));
+});
+
 test("auction completion blocks pending and unsold current lots", () => {
   const lots = validLots();
   lots[0] = lot("team-a", { auctionStatus: "pending", seasonTeamRef: null, purchasePrice: null });
