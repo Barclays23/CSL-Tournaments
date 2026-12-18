@@ -9,6 +9,7 @@ import { Skeleton } from "@/components/ui/Skeleton";
 import { ErrorState } from "@/components/ui/ErrorState";
 import { useServiceQuery } from "@/hooks/useServiceQuery";
 import { getSeasonAwards } from "@/services/seasonAwardService";
+import { getSeasonStandings } from "@/services/seasonStatisticsService";
 import {
   getAllAuctionLots,
   getSeasonById,
@@ -78,6 +79,13 @@ function SeasonDetailsBody({ seasonId }: { seasonId: string }) {
         : Promise.resolve({ success: true, message: "", data: [] } as Awaited<
             ReturnType<typeof getSeasonAwards>
           >),
+    [selectedSeasonId],
+  );
+  const disciplineStats = useServiceQuery(
+    () =>
+      selectedSeasonId
+        ? getSeasonStandings(selectedSeasonId)
+        : Promise.resolve({ success: true, message: "", data: null }),
     [selectedSeasonId],
   );
   const lots = useServiceQuery(
@@ -392,6 +400,8 @@ function SeasonDetailsBody({ seasonId }: { seasonId: string }) {
                 reload: awardsQuery.reload,
               }}
               seasonAwards={seasonAwards}
+              disciplineRankings={disciplineStats.data?.data?.disciplineRankings ?? null}
+              disciplineRankingsLoading={disciplineStats.loading}
               awardsEditable={awardsEditable}
               registeredTeams={registeredTeams}
               seasonLots={seasonLots}
