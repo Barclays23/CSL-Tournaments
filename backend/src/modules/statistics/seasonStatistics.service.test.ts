@@ -13,6 +13,9 @@ const ids = {
   awayTeam: "507f1f77bcf86cd799439016",
   homePlayer: "507f1f77bcf86cd799439017",
   awayPlayer: "507f1f77bcf86cd799439018",
+  secondHomePlayer: "507f1f77bcf86cd799439019",
+  reserveHomePlayer: "507f1f77bcf86cd799439020",
+  unregisteredPlayer: "507f1f77bcf86cd799439021",
 };
 
 const group = { _id: new Types.ObjectId(ids.group), groupName: "Group A", displayOrder: 1 };
@@ -214,4 +217,72 @@ test("Official Score Adjustments count toward standings and draw points without 
   }
   const scorers = await statistics.getTopScorers(ids.season);
   assert.equal(scorers.items.length, 0);
+});
+
+test("team dashboard lists every roster player with a normal goal, ordered by goals scored", async () => {
+  const makeLot = (playerId: string, name: string, jerseyNo: number) => ({
+    _id: new Types.ObjectId(),
+    seasonRef: new Types.ObjectId(ids.season),
+    seasonTeamRef: new Types.ObjectId(ids.homeSeasonTeam),
+    playerRef: { _id: new Types.ObjectId(playerId), name, profilePic: null },
+    playerPosition: "forward" as const,
+    jerseyNo,
+    purchasePrice: 100,
+    isIconPlayer: false,
+    isGoalkeeper: false,
+    auctionStatus: "sold" as const,
+  });
+  const lots = [
+    makeLot(ids.homePlayer, "Home Scorer", 9),
+    makeLot(ids.secondHomePlayer, "Second Scorer", 10),
+    makeLot(ids.reserveHomePlayer, "Reserve Scorer", 11),
+  ];
+  const matches = [
+    match("completed", "group", [
+      goal(ids.homeSeasonTeam, ids.homePlayer, home),
+      goal(ids.homeSeasonTeam, ids.homePlayer, home),
+      goal(ids.homeSeasonTeam, ids.secondHomePlayer, home),
+    ]),
+    match("live", "final", [
+      goal(ids.homeSeasonTeam, ids.homePlayer, home),
+      goal(ids.homeSeasonTeam, ids.secondHomePlayer, home),
+      goal(ids.homeSeasonTeam, ids.reserveHomePlayer, home),
+      goal(ids.homeSeasonTeam, ids.reserveHomePlayer, home, "own_goal"),
+      goal(ids.homeSeasonTeam, null, home),
+      goal(ids.homeSeasonTeam, ids.unregisteredPlayer, home),
+      goal(ids.awaySeasonTeam, ids.awayPlayer, away),
+    ]),
+  ];
+  const repository = {
+    findSeason: async () => season,
+    findTeam: async () => ({
+      _id: new Types.ObjectId(ids.homeTeam),
+      name: "Home FC",
+      shortName: "HFC",
+      logo: null,
+      status: "active",
+    }),
+    findSeasonTeam: async () => home,
+    findSquadLots: async () => lots,
+    findMatchesForSeasonTeam: async () => matches,
+  };
+  const result = await new SeasonStatisticsService(
+    repository as unknown as SeasonStatisticsRepository,
+  ).getTeamDashboard(ids.homeTeam, ids.season);
+
+  assert.equal(result.participates, true);
+  assert.deepEqual(
+    result.stats.topScorers.map((scorer) => ({
+      rank: scorer.rank,
+      playerId: scorer.player._id,
+      goals: scorer.goals,
+    })),
+    [
+      { rank: 1, playerId: ids.homePlayer, goals: 3 },
+      { rank: 2, playerId: ids.secondHomePlayer, goals: 2 },
+      { rank: 3, playerId: ids.reserveHomePlayer, goals: 1 },
+    ],
+  );
+  assert.equal(result.stats.topScorer?.player._id, ids.homePlayer);
+  assert.equal(result.stats.topScorer?.goals, 3);
 });

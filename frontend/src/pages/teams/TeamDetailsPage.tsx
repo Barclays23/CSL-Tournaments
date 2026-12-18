@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import type { ReactNode } from "react";
 import { useForm, type Resolver } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { Shirt } from "lucide-react";
+import { Shirt, Trophy, UsersRound } from "lucide-react";
 import { toast } from "sonner";
 import { Link } from "@tanstack/react-router";
 import { PageContainer } from "@/components/layout/PageContainer";
@@ -194,6 +194,86 @@ function GroupStandingsCard({
         Points and positions are calculated from completed group-stage matches only.
       </p>
     </GlassCard>
+  );
+}
+
+function TeamTopScorersSection({
+  topScorers,
+  squad,
+  adminMode,
+}: {
+  topScorers: SeasonTeamDashboard["stats"]["topScorers"];
+  squad: SeasonTeamDashboard["squad"];
+  adminMode: boolean;
+}) {
+  return (
+    <section className="mt-10">
+      <GlassCard className="relative overflow-hidden p-5 sm:p-6">
+        <div aria-hidden="true" className="pointer-events-none absolute -right-14 -top-16 h-52 w-52 rounded-full bg-gold/15 blur-3xl" />
+        <div className="relative">
+          <SectionHeader
+            title="Team top scorers"
+            description="Players who have scored at least one goal for this team in the selected season, ranked by goals."
+            action={<Badge tone="gold">{topScorers.length} {topScorers.length === 1 ? "player" : "players"}</Badge>}
+          />
+          {topScorers.length ? (
+            <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+              {topScorers.map((scorer) => {
+                const squadPlayer = squad.find((player) => player.player._id === scorer.player._id);
+                const isLeader = scorer.rank === 1;
+                return (
+                  <Link
+                    key={scorer.player._id}
+                    to={adminMode ? "/admin/players/$playerId" : "/players/$playerId"}
+                    params={{ playerId: scorer.player._id }}
+                    className={
+                      "group flex min-w-0 items-center gap-3 rounded-2xl border p-3.5 backdrop-blur-md transition " +
+                      (isLeader
+                        ? "border-gold/40 bg-linear-to-br from-gold/15 via-gold/5 to-accent/5 hover:border-gold hover:shadow-glass"
+                        : "border-line bg-glass hover:-translate-y-0.5 hover:border-accent hover:bg-glass-strong hover:shadow-glass")
+                    }
+                  >
+                    <span
+                      className={
+                        "flex h-10 w-10 shrink-0 items-center justify-center rounded-xl font-display text-base tabular " +
+                        (isLeader ? "bg-gold/20 text-gold" : "bg-surface text-muted")
+                      }
+                      aria-label={isLeader ? "Top scorer" : `Rank ${scorer.rank}`}
+                    >
+                      {isLeader ? <Trophy className="h-5 w-5" /> : `#${scorer.rank}`}
+                    </span>
+                    <Avatar
+                      name={scorer.player.name}
+                      asset={scorer.player.profilePic}
+                      className="h-12 w-12 shrink-0 rounded-2xl ring-2 ring-line transition group-hover:ring-accent"
+                    />
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate font-semibold text-fg transition-colors group-hover:text-accent">
+                        {scorer.player.name}
+                      </p>
+                      <p className="mt-0.5 truncate text-xs text-muted">
+                        {squadPlayer ? POSITION_LABEL[squadPlayer.position] : "Team player"}
+                        {squadPlayer?.jerseyNo ? ` · #${squadPlayer.jerseyNo}` : ""}
+                      </p>
+                    </div>
+                    <div className="shrink-0 text-right">
+                      <p className={`font-display text-2xl tabular ${isLeader ? "text-gold" : "text-accent"}`}>
+                        {scorer.goals}
+                      </p>
+                      <p className="text-[10px] font-semibold uppercase tracking-wide text-muted">
+                        {scorer.goals === 1 ? "Goal" : "Goals"}
+                      </p>
+                    </div>
+                  </Link>
+                );
+              })}
+            </div>
+          ) : (
+            <EmptyNote>No players have scored a goal for this team in the selected season yet.</EmptyNote>
+          )}
+        </div>
+      </GlassCard>
+    </section>
   );
 }
 
@@ -455,9 +535,17 @@ export function TeamDetailsPage({ teamId, adminMode = false }: { teamId: string;
             </GlassCard>
           </section>
 
-          {/* ---------------------- Squad & staff ---------------------- */}
-          <section className="mt-10 grid gap-5 lg:grid-cols-3">
-            <GlassCard className="p-5 sm:p-6 lg:col-span-2">
+          <TeamTopScorersSection
+            topScorers={data.stats.topScorers ?? (data.stats.topScorer
+              ? [{ rank: 1, player: data.stats.topScorer.player, goals: data.stats.topScorer.goals }]
+              : [])}
+            squad={data.squad}
+            adminMode={adminMode}
+          />
+
+          {/* ------------------------- Squad ------------------------- */}
+          <section className="mt-10">
+            <GlassCard className="p-5 sm:p-6">
               <SectionHeader
                 title="Season Team Squad"
                 description={`${soldCount} current player(s) · ${withdrawnCount} withdrawn player(s) in history`}
@@ -468,7 +556,7 @@ export function TeamDetailsPage({ teamId, adminMode = false }: { teamId: string;
                   </Button>
                 ) : undefined}
               />
-              <div className="grid gap-3 sm:grid-cols-2">
+              <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
                 {data.squad.map((player) => {
                   const withdrawn = player.auctionStatus === "withdrawn";
                   return (
@@ -514,35 +602,48 @@ export function TeamDetailsPage({ teamId, adminMode = false }: { teamId: string;
               </div>
               {!data.squad.length ? <EmptyNote>No players purchased yet.</EmptyNote> : null}
             </GlassCard>
+          </section>
 
-            <GlassCard className="p-5 sm:p-6">
-              <SectionHeader title="Managers" />
-              {data.managers.length ? (
-                <div className="space-y-2">
-                  {data.managers.map((manager) => (
-                    <div key={manager._id} className="flex items-center gap-3 rounded-2xl border border-line bg-glass p-3 backdrop-blur-md">
-                      <Avatar name={manager.name} asset={manager.profilePic} className="h-10 w-10 rounded-xl" />
-                      <div className="min-w-0">
-                        <p className="truncate font-semibold text-fg">{manager.name}</p>
-                        <p className="text-xs text-muted">{manager.role ?? "Manager"}</p>
+          {/* ---------------- Team management & support staff ---------------- */}
+          <section className="mt-10">
+            <GlassCard className="relative overflow-hidden p-5 sm:p-6">
+              <div aria-hidden="true" className="pointer-events-none absolute -right-12 -top-16 h-48 w-48 rounded-full bg-info/10 blur-3xl" />
+              <div className="relative">
+                <SectionHeader
+                  title="Team Management & Support Staff"
+                  description="Leadership, management, coaching and support personnel assigned to this team for the selected season."
+                  action={
+                    <span className="inline-flex items-center gap-2 rounded-full border border-info/20 bg-info/10 px-3 py-1.5 text-xs font-semibold text-info">
+                      <UsersRound className="h-3.5 w-3.5" />
+                      {data.managers.length} personnel
+                    </span>
+                  }
+                />
+                {data.managers.length ? (
+                  <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+                    {data.managers.map((manager) => (
+                      <div
+                        key={manager._id}
+                        className="group flex min-w-0 items-center gap-3 rounded-2xl border border-line bg-glass p-3.5 backdrop-blur-md transition hover:border-info/40 hover:bg-glass-strong"
+                      >
+                        <Avatar
+                          name={manager.name}
+                          asset={manager.profilePic}
+                          className="h-12 w-12 shrink-0 rounded-2xl ring-2 ring-line transition group-hover:ring-info/50"
+                        />
+                        <div className="min-w-0 flex-1">
+                          <p className="truncate font-semibold text-fg">{manager.name}</p>
+                          <p className="mt-1 truncate text-xs font-medium text-info">
+                            {manager.role ?? "Team Personnel"}
+                          </p>
+                        </div>
                       </div>
-                    </div>
-                  ))}
-                </div>
-              ) : (
-                <EmptyNote>No managers assigned to this season team.</EmptyNote>
-              )}
-
-              {data.stats.topScorer ? (
-                <div className="mt-6 rounded-2xl bg-linear-to-br from-primary/25 to-accent/10 p-4 ring-1 ring-line">
-                  <p className="text-xs font-semibold text-muted">Team top scorer</p>
-                  <p className="mt-1 font-display text-xl text-fg">{data.stats.topScorer.player.name}</p>
-                  <p className="mt-1 text-sm text-muted">
-                    <span className="font-display text-2xl tabular text-accent">{data.stats.topScorer.goals}</span>{" "}
-                    normal-time goals
-                  </p>
-                </div>
-              ) : null}
+                    ))}
+                  </div>
+                ) : (
+                  <EmptyNote>No management or support personnel have been assigned to this team for this season.</EmptyNote>
+                )}
+              </div>
             </GlassCard>
           </section>
 

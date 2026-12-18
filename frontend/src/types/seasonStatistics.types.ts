@@ -103,6 +103,11 @@ export interface SeasonTeamDashboard {
     goalDifference: number;
     cleanSheets: number;
     topScorer: { player: { _id: string; name: string; profilePic: Asset | null }; goals: number } | null;
+    topScorers: Array<{
+      rank: number;
+      player: { _id: string; name: string; profilePic: Asset | null };
+      goals: number;
+    }>;
   };
   recentFixtures: SeasonFixture[];
   upcomingFixtures: SeasonFixture[];
