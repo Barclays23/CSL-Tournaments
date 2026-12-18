@@ -291,7 +291,7 @@ export function SeasonConfigurationFields({
             {tieBreakers.filter(([key]) => key !== "fairPlayScore" || value.groupStageEnabled).map(([key, label, description]) => {
               const isFixedFinalTieBreaker = key === "teamNameAsc";
               const movableTieBreakers = value.standingsTieBreakers.filter((item) => item !== "teamNameAsc");
-              const selectedIndex = movableTieBreakers.indexOf(key);
+              const selectedIndex = key === "teamNameAsc" ? -1 : movableTieBreakers.indexOf(key);
               const selected = isFixedFinalTieBreaker || selectedIndex >= 0;
               const priorityNumber = isFixedFinalTieBreaker ? value.standingsTieBreakers.length : selectedIndex + 1;
               const movePriority = (direction: -1 | 1) => {
