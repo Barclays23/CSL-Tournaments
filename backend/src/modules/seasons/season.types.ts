@@ -4,7 +4,7 @@ export type SeasonStatus = "draft" | "upcoming" | "active" | "completed" | "arch
 export type SeasonHistoryCompleteness = "not_applicable" | "metadata_only" | "partial" | "full";
 export type AuctionLifecycleStatus = "not_started" | "in_progress" | "completed";
 export type SeasonPlayerPosition = "goalkeeper" | "defender" | "midfielder" | "forward";
-export type SeasonTieBreaker = "points" | "goalDifference" | "goalsScored" | "teamNameAsc";
+export type SeasonTieBreaker = "points" | "goalDifference" | "goalsScored" | "fairPlayScore" | "teamNameAsc";
 export type SeasonKnockoutStage = "round_of_16" | "quarter_final" | "semi_final" | "final";
 export type SeasonFixtureLegFormat = "single_leg" | "two_leg";
 export interface SeasonFixtureFormats {

@@ -8,6 +8,7 @@ export interface SeasonFixtureFormats {
   thirdPlace: SeasonFixtureLegFormat;
 }
 export type SeasonStatus = "draft" | "upcoming" | "active" | "completed" | "archived";
+export type SeasonTieBreaker = "points" | "goalDifference" | "goalsScored" | "fairPlayScore" | "teamNameAsc";
 export type AuctionLifecycleStatus = "not_started" | "in_progress" | "completed";
 export type SeasonPlayerPosition = "goalkeeper" | "defender" | "midfielder" | "forward";
 export type AuctionLotStatus = "pending" | "sold" | "unsold" | "withdrawn";
@@ -43,7 +44,7 @@ export interface Season {
   fixtureFormats?: SeasonFixtureFormats;
   historyCompleteness?: "not_applicable" | "metadata_only" | "partial" | "full";
   pointsRules?: { win: number; draw: number; loss: number } | null;
-  standingsTieBreakers?: Array<"points" | "goalDifference" | "goalsScored" | "teamNameAsc"> | null;
+  standingsTieBreakers?: SeasonTieBreaker[] | null;
   matchRules?:SeasonMatchDefaults|null;
   auctionSettings: SeasonAuctionSettings | null;
   auctionLifecycleStatus: AuctionLifecycleStatus;
@@ -66,7 +67,7 @@ export interface SeasonWrite {
   fixtureFormats?: SeasonFixtureFormats;
   auctionSettings: SeasonAuctionSettings;
   pointsRules?: { win: number; draw: number; loss: number };
-  standingsTieBreakers?: Array<"points" | "goalDifference" | "goalsScored" | "teamNameAsc">;
+  standingsTieBreakers?: SeasonTieBreaker[];
   matchRules?:SeasonMatchDefaults;
 }
 
@@ -193,6 +194,7 @@ export interface SeasonBriefDto {
   seasonNumber: number;
   year: number;
   status: SeasonStatus;
+  groupStageEnabled?: boolean;
   isGroupStageCompleted?: boolean;
   knockoutQualifiersPerGroup?: number;
 }

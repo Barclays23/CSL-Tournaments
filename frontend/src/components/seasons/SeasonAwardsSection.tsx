@@ -1,7 +1,7 @@
 import { useState, type Dispatch, type SetStateAction } from "react";
 import { toast } from "sonner";
 import { useConfirm } from "@/contexts/ConfirmContext";
-import { Award, Medal, Trophy } from "lucide-react";
+import { Award, Medal, ShieldCheck, Trophy } from "lucide-react";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { ErrorState } from "@/components/ui/ErrorState";
@@ -20,6 +20,7 @@ import { createSeasonAward, deleteSeasonAward, updateSeasonAward } from "@/servi
 import { errorMessage } from "@/utils/errorHandler";
 import type { AuctionLot, Season, SeasonTeam } from "@/types/season.types";
 import type { SeasonAward, SeasonAwardType } from "@/types/seasonAward.types";
+import type { SeasonDisciplineRankings } from "@/types/seasonStatistics.types";
 
 interface AwardsQueryState {
   loading: boolean;
@@ -34,6 +35,8 @@ interface SeasonAwardsSectionProps {
   setSaving: Dispatch<SetStateAction<boolean>>;
   awardsQuery: AwardsQueryState;
   seasonAwards: SeasonAward[];
+  disciplineRankings: SeasonDisciplineRankings | null;
+  disciplineRankingsLoading: boolean;
   awardsEditable: boolean;
   registeredTeams: SeasonTeam[];
   seasonLots: AuctionLot[];
@@ -48,6 +51,8 @@ export function SeasonAwardsSection({
   setSaving,
   awardsQuery,
   seasonAwards,
+  disciplineRankings,
+  disciplineRankingsLoading,
   awardsEditable,
   registeredTeams,
   seasonLots,
@@ -67,6 +72,14 @@ export function SeasonAwardsSection({
   const teamHonoursComplete =
     seasonAwards.some((award) => award.awardType === "champions") &&
     seasonAwards.some((award) => award.awardType === "runner_up");
+  const bestDisciplineAward = seasonAwards.find(
+    (award) => award.awardType === "best_discipline_team",
+  );
+  const lowestDisciplineScore = disciplineRankings?.summary.lowestDisciplineScore ?? null;
+  const currentDisciplineLeaders = lowestDisciplineScore === null
+    ? []
+    : disciplineRankings?.groups.flatMap((group) => group.rows)
+        .filter((row) => row.seasonDisciplineScore === lowestDisciplineScore) ?? [];
 
   const toggleOptionalAwardLot = (lotId: string) =>
     setOptionalAwardLotIds((current) =>
@@ -136,6 +149,34 @@ export function SeasonAwardsSection({
     }
   };
 
+  const assignBestDisciplineAward = async () => {
+    if (!currentDisciplineLeaders.length) return;
+    const recipients = currentDisciplineLeaders.map((row) => ({
+      seasonTeamId: row.team._id,
+    }));
+    const body = {
+      awardType: "best_discipline_team" as const,
+      title: "Best Discipline Team",
+      description: "Awarded to the team with the lowest Season Discipline Score across the entire tournament season.",
+      recipients,
+    };
+    setSaving(true);
+    try {
+      if (bestDisciplineAward) {
+        await updateSeasonAward(selected._id, bestDisciplineAward._id, body);
+      } else {
+        await createSeasonAward(selected._id, body);
+      }
+      toast.success("Best Discipline Team award saved");
+      awardsQuery.reload();
+    } catch (error) {
+      toast.error(errorMessage(error));
+      awardsQuery.reload();
+    } finally {
+      setSaving(false);
+    }
+  };
+
   const removeAward = async (awardId: string) => {
     const yes = await confirm({
       title: "Remove optional award?",
@@ -177,6 +218,65 @@ export function SeasonAwardsSection({
                     </Badge>
                   }
                 />
+
+                <section className={SEASON_PANEL_CLASS + " mb-5 p-4 sm:p-5"}>
+                  <div className="flex flex-wrap items-start justify-between gap-3">
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-2">
+                        <ShieldCheck className="h-5 w-5 text-accent" />
+                        <h4 className="font-display text-lg text-fg">Best Discipline Team</h4>
+                      </div>
+                      <p className="mt-1 max-w-2xl text-xs leading-relaxed text-muted">
+                        Awarded to every team tied for the lowest Season Discipline Score across the entire tournament season, including knockout matches.
+                      </p>
+                    </div>
+                    {bestDisciplineAward?.isOutdated ? (
+                      <Badge tone="danger">Winner outdated</Badge>
+                    ) : bestDisciplineAward ? (
+                      <Badge tone="gold">Award recorded</Badge>
+                    ) : (
+                      <Badge tone="neutral">Optional award</Badge>
+                    )}
+                  </div>
+                  {disciplineRankingsLoading ? (
+                    <Skeleton className="mt-4 h-20" />
+                  ) : currentDisciplineLeaders.length ? (
+                    <div className="mt-4 flex flex-wrap gap-2">
+                      {currentDisciplineLeaders.map((leader) => (
+                        <div key={leader.team._id} className="flex min-w-0 items-center gap-2 rounded-xl border border-line bg-surface/60 px-3 py-2">
+                          <Trophy className="h-4 w-4 shrink-0 text-gold" />
+                          <span className="max-w-48 truncate text-sm font-semibold text-fg">{leader.team.displayName}</span>
+                          <span className="rounded-md bg-primary/10 px-2 py-0.5 text-xs font-bold tabular text-accent">
+                            {leader.seasonDisciplineScore} FP
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  ) : (
+                    <p className="mt-3 text-sm text-muted">No eligible participating teams are available for this discipline award yet.</p>
+                  )}
+                  {bestDisciplineAward?.isOutdated ? (
+                    <SeasonDetailsNote tone="warning">
+                      Card events have changed since this award was saved. Confirm the current overall leader or joint leaders to update the recorded award.
+                    </SeasonDetailsNote>
+                  ) : null}
+                  <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
+                    <p className="text-xs text-muted">
+                      {currentDisciplineLeaders.length > 1
+                        ? "All teams tied at the lowest score are joint winners."
+                        : currentDisciplineLeaders.length === 1
+                          ? "The lowest score is compared across every group."
+                          : "The award will be available when participating teams are present."}
+                    </p>
+                    <Button
+                      size="sm"
+                      disabled={saving || !awardsEditable || disciplineRankingsLoading || !currentDisciplineLeaders.length}
+                      onClick={() => void assignBestDisciplineAward()}
+                    >
+                      {bestDisciplineAward ? "Confirm / update winner(s)" : "Confirm winner(s)"}
+                    </Button>
+                  </div>
+                </section>
 
                 {awardsQuery.loading ? (
                   <div className="grid gap-3 sm:grid-cols-2">

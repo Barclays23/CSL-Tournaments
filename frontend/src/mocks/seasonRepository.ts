@@ -39,6 +39,7 @@ import type {
   SeasonMockDatabase,
 } from "@/mocks/seasonSeed";
 import type { SeasonAward, SeasonAwardInput } from "@/types/seasonAward.types";
+import { calculateFairPlayCardCounts, emptyFairPlayCardCounts, getFairPlayCardPoints, getFairPlayScore, normalizeSeasonTieBreakers } from "../utils/fairPlayScoring.js";
 import { ApiError } from "../utils/errorHandler.js";
 import { getMockAuctionSetupBlockers } from "./auctionCompletionRules.js";
 import { getMockMatchResolutionEligibility } from "./matchResolutionEligibility.js";
@@ -153,12 +154,107 @@ function assertActiveSeasonForMatchOperations(
     );
   }
 }
+function mockDisciplineCounts(db: SeasonMockDatabase, seasonId: string, groupStageOnly = false) {
+  const participatingIds = new Set(
+    db.seasonTeams
+      .filter((team) => team.seasonRef === seasonId && team.status !== "withdrawn")
+      .map((team) => team._id),
+  );
+  const events = db.matches
+    .filter((match) => match.seasonRef === seasonId && (!groupStageOnly || match.stage === "group"))
+    .flatMap((match) => (match.cards ?? [])
+      .filter((card) => participatingIds.has(card.seasonTeamRef))
+      .map((card) => ({ seasonTeamRef: card.seasonTeamRef, cardType: card.cardType })));
+  return calculateFairPlayCardCounts(events);
+}
+
+function getMockDisciplineLeaderIds(db: SeasonMockDatabase, seasonId: string): string[] {
+  const teams = db.seasonTeams.filter(
+    (team) => team.seasonRef === seasonId && team.status !== "withdrawn",
+  );
+  if (!teams.length) return [];
+  const counts = mockDisciplineCounts(db, seasonId);
+  const scores = teams.map((team) => ({
+    id: team._id,
+    score: getFairPlayScore(counts.get(team._id) ?? emptyFairPlayCardCounts()),
+  }));
+  const lowest = Math.min(...scores.map((item) => item.score));
+  return scores.filter((item) => item.score === lowest).map((item) => item.id).sort();
+}
+
+function buildMockDisciplineRankings(db: SeasonMockDatabase, season: MockSeason) {
+  const participating = db.seasonTeams.filter(
+    (team) => team.seasonRef === season._id && team.status !== "withdrawn",
+  );
+  const counts = mockDisciplineCounts(db, season._id);
+  const rows = participating.map((seasonTeam) => ({
+    seasonTeam,
+    team: teamBrief(db, seasonTeam),
+    ...getFairPlayCardPoints(counts.get(seasonTeam._id) ?? emptyFairPlayCardCounts()),
+  })).sort((a, b) =>
+    a.seasonDisciplineScore - b.seasonDisciplineScore ||
+    a.team.displayName.localeCompare(b.team.displayName),
+  );
+
+  const groups = new Map<string, typeof rows>();
+  if (season.groupStageEnabled === false) {
+    groups.set("overall", rows);
+  } else {
+    for (const row of rows) {
+      const key = row.seasonTeam.groupRef ?? "ungrouped";
+      const current = groups.get(key) ?? [];
+      current.push(row);
+      groups.set(key, current);
+    }
+  }
+
+  const rankingGroups = [...groups.entries()].map(([key, groupRows]) => ({
+    groupRef: key === "overall" || key === "ungrouped" ? null : key,
+    groupName: key === "overall"
+      ? "Overall"
+      : key === "ungrouped"
+        ? "Ungrouped"
+        : groupById(db, key)?.groupName ?? "Ungrouped",
+    rows: groupRows.map((row, index) => ({
+      rank: index + 1,
+      team: row.team,
+      yellowCards: row.yellowCards,
+      secondYellowCards: row.secondYellowCards,
+      directRedCards: row.directRedCards,
+      yellowCardPoints: row.yellowCardPoints,
+      secondYellowPoints: row.secondYellowPoints,
+      directRedCardPoints: row.directRedCardPoints,
+      seasonDisciplineScore: row.seasonDisciplineScore,
+    })),
+  })).sort((a, b) => a.groupName.localeCompare(b.groupName));
+
+  const totalRecordedCards = rows.reduce(
+    (sum, row) => sum + row.yellowCards + row.secondYellowCards + row.directRedCards,
+    0,
+  );
+  return {
+    summary: {
+      participatingTeams: participating.length,
+      totalRecordedCards,
+      lowestDisciplineScore: rows[0]?.seasonDisciplineScore ?? null,
+    },
+    groups: rankingGroups,
+  };
+}
+
 function presentAward(
   db: SeasonMockDatabase,
   award: MockSeasonAward,
 ): SeasonAward {
+  const leaders = award.awardType === "best_discipline_team"
+    ? new Set(getMockDisciplineLeaderIds(db, award.seasonRef))
+    : null;
+  const savedRecipients = new Set(award.recipients.map((recipient) => recipient.seasonTeamRef));
   return {
     ...award,
+    isOutdated: leaders
+      ? savedRecipients.size !== leaders.size || [...savedRecipients].some((id) => !leaders.has(id))
+      : false,
     recipients: (Array.isArray(award?.recipients) ? award.recipients : [])
       .filter(Boolean)
       .map((recipient) => {
@@ -185,6 +281,7 @@ function seasonBrief(season: MockSeason) {
     seasonNumber: season.seasonNumber,
     year: season.year,
     status: season.status,
+    groupStageEnabled: season.groupStageEnabled ?? true,
     isGroupStageCompleted: season.isGroupStageCompleted ?? false,
     knockoutQualifiersPerGroup: season.knockoutQualifiersPerGroup ?? 1,
   };
@@ -1263,6 +1360,7 @@ function groupStandings(db: SeasonMockDatabase, season: MockSeason) {
     (seasonTeam) =>
       seasonTeam.seasonRef === season._id && seasonTeam.status !== "withdrawn",
   );
+  const groupCardCounts = mockDisciplineCounts(db, season._id, true);
   const teamsByGroup = new Map<string, typeof participatingTeams>();
 
   for (const seasonTeam of participatingTeams) {
@@ -1272,17 +1370,18 @@ function groupStandings(db: SeasonMockDatabase, season: MockSeason) {
     teamsByGroup.set(groupKey, entries);
   }
 
-  const tieBreakers = season.standingsTieBreakers ?? [
-    "points",
-    "goalDifference",
-    "goalsScored",
-    "teamNameAsc",
-  ];
+  const tieBreakers = normalizeSeasonTieBreakers(
+    season.standingsTieBreakers,
+    season.groupStageEnabled !== false,
+  );
   return [...teamsByGroup.entries()]
     .map(([groupKey, seasonTeams]) => {
       const rows = seasonTeams.map((seasonTeam) => ({
         team: teamBrief(db, seasonTeam),
         ...teamRecord(db, season._id, seasonTeam._id, true),
+        fairPlayScore: season.groupStageEnabled === false
+          ? 0
+          : getFairPlayScore(groupCardCounts.get(seasonTeam._id) ?? emptyFairPlayCardCounts()),
       }));
 
       rows.sort((a, b) => {
@@ -1294,7 +1393,9 @@ function groupStandings(db: SeasonMockDatabase, season: MockSeason) {
                 ? b.goalDifference - a.goalDifference
                 : tieBreaker === "goalsScored"
                   ? b.goalsScored - a.goalsScored
-                  : a.team.displayName.localeCompare(b.team.displayName);
+                  : tieBreaker === "fairPlayScore"
+                    ? a.fairPlayScore - b.fairPlayScore
+                    : a.team.displayName.localeCompare(b.team.displayName);
           if (difference !== 0) return difference;
         }
         return a.team.displayName.localeCompare(b.team.displayName);
@@ -1390,7 +1491,9 @@ export const seasonPreviewRepository = {
         (x) =>
           x._id === item.seasonTeamId &&
           x.seasonRef === seasonId &&
-          ["registered", "active"].includes(x.status),
+          (input.awardType === "best_discipline_team"
+            ? x.status !== "withdrawn"
+            : ["registered", "active"].includes(x.status)),
       );
       if (!st)
         return fail(422, "Recipient SeasonTeam is invalid for this season");
@@ -1410,13 +1513,15 @@ export const seasonPreviewRepository = {
           ))
       )
         fail(422, "Player is not rostered for this SeasonTeam");
+      if (input.awardType === "best_discipline_team" && player)
+        fail(422, "Best Discipline Team requires SeasonTeam recipients only");
       if (
         ["champions", "runner_up"].includes(input.awardType) &&
         (input.recipients.length !== 1 || player)
       )
         fail(422, "Team awards require exactly one SeasonTeam");
       if (
-        !["champions", "runner_up", "special"].includes(input.awardType) &&
+        !["champions", "runner_up", "best_discipline_team", "special"].includes(input.awardType) &&
         !player
       )
         fail(422, "This award requires a player recipient");
@@ -1431,8 +1536,8 @@ export const seasonPreviewRepository = {
         teamLogoSnapshot: null,
       };
     });
-    if (!recipients.length || recipients.length > 20)
-      fail(422, "An award must have one to twenty recipients");
+    if (!recipients.length || recipients.length > 64)
+      fail(422, "An award must have one to sixty-four recipients");
     if (
       new Set(
         recipients.map((r) =>
@@ -1443,6 +1548,12 @@ export const seasonPreviewRepository = {
       ).size !== recipients.length
     )
       fail(422, "Duplicate award recipients are not allowed");
+    if (input.awardType === "best_discipline_team") {
+      const submitted = new Set(recipients.map((recipient) => recipient.seasonTeamRef));
+      const leaders = new Set(getMockDisciplineLeaderIds(db, seasonId));
+      if (!leaders.size || submitted.size !== leaders.size || [...leaders].some((id) => !submitted.has(id)))
+        fail(422, "Best Discipline Team recipients must include every team tied for the lowest season-wide Discipline Score", "INVALID_DISCIPLINE_AWARD_WINNERS");
+    }
     if (["champions", "runner_up"].includes(input.awardType)) {
       const other = db.awards.find(
         (a) =>
@@ -1456,6 +1567,7 @@ export const seasonPreviewRepository = {
     const labels: Record<SeasonAwardInput["awardType"], string> = {
       champions: "Champions",
       runner_up: "Runner-up",
+      best_discipline_team: "Best Discipline Team",
       golden_boot: "Golden Boot / Top Scorer",
       golden_glove: "Golden Glove",
       player_of_the_season: "Player of the Season",
@@ -1470,7 +1582,7 @@ export const seasonPreviewRepository = {
       seasonRef: seasonId,
       awardType: input.awardType,
       title: input.title?.trim() || labels[input.awardType],
-      description: input.description?.trim() || null,
+      description: input.description?.trim() || (input.awardType === "best_discipline_team" ? "Awarded to the team with the lowest Season Discipline Score across the entire tournament season." : null),
       recipients,
       createdAt: stamp,
       updatedAt: stamp,
@@ -1507,14 +1619,16 @@ export const seasonPreviewRepository = {
     )
       fail(409, "This award category already exists");
     if (input.recipients) {
-      if (!input.recipients.length || input.recipients.length > 20)
-        fail(422, "An award must have one to twenty recipients");
+      if (!input.recipients.length || input.recipients.length > 64)
+        fail(422, "An award must have one to sixty-four recipients");
       const replacement = input.recipients.map((item) => {
         const st = db.seasonTeams.find(
           (x) =>
             x._id === item.seasonTeamId &&
             x.seasonRef === seasonId &&
-            ["registered", "active"].includes(x.status),
+            (nextType === "best_discipline_team"
+              ? x.status !== "withdrawn"
+              : ["registered", "active"].includes(x.status)),
         );
         if (!st)
           return fail(422, "Recipient SeasonTeam is invalid for this season");
@@ -1534,13 +1648,15 @@ export const seasonPreviewRepository = {
             ))
         )
           fail(422, "Player is not rostered for this SeasonTeam");
+        if (nextType === "best_discipline_team" && player)
+          fail(422, "Best Discipline Team requires SeasonTeam recipients only");
         if (
           ["champions", "runner_up"].includes(nextType) &&
           (input.recipients!.length !== 1 || player)
         )
           fail(422, "Team awards require exactly one SeasonTeam");
         if (
-          !["champions", "runner_up", "special"].includes(nextType) &&
+          !["champions", "runner_up", "best_discipline_team", "special"].includes(nextType) &&
           !player
         )
           fail(422, "This award requires a player recipient");
@@ -1567,6 +1683,12 @@ export const seasonPreviewRepository = {
         ).size !== replacement.length
       )
         fail(422, "Duplicate award recipients are not allowed");
+      if (nextType === "best_discipline_team") {
+        const submitted = new Set(replacement.map((recipient) => recipient.seasonTeamRef));
+        const leaders = new Set(getMockDisciplineLeaderIds(db, seasonId));
+        if (!leaders.size || submitted.size !== leaders.size || [...leaders].some((id) => !submitted.has(id)))
+          fail(422, "Best Discipline Team recipients must include every team tied for the lowest season-wide Discipline Score", "INVALID_DISCIPLINE_AWARD_WINNERS");
+      }
       if (["champions", "runner_up"].includes(nextType)) {
         const other = db.awards.find(
           (a) =>
@@ -1580,6 +1702,12 @@ export const seasonPreviewRepository = {
           fail(422, "Champion and Runner-up must be different teams");
       }
       award.recipients = replacement;
+    }
+    if (nextType === "best_discipline_team" && !input.recipients) {
+      const submitted = new Set(award.recipients.map((recipient) => recipient.seasonTeamRef));
+      const leaders = new Set(getMockDisciplineLeaderIds(db, seasonId));
+      if (!leaders.size || submitted.size !== leaders.size || [...leaders].some((id) => !submitted.has(id)))
+        fail(409, "The saved Best Discipline Team is outdated. Select the current lowest-scoring team or joint winners.", "DISCIPLINE_AWARD_OUTDATED");
     }
     if (input.awardType) award.awardType = input.awardType;
     if (input.title !== undefined) award.title = input.title;
@@ -5256,12 +5384,10 @@ export const seasonPreviewRepository = {
       auctionLifecycleStatus: "not_started",
       auctionSettings: input.auctionSettings,
       pointsRules: input.pointsRules ?? { win: 3, draw: 1, loss: 0 },
-      standingsTieBreakers: input.standingsTieBreakers ?? [
-        "points",
-        "goalDifference",
-        "goalsScored",
-        "teamNameAsc",
-      ],
+      standingsTieBreakers: normalizeSeasonTieBreakers(
+        input.standingsTieBreakers,
+        input.groupStageEnabled ?? true,
+      ),
       matchRules: input.matchRules ?? {
         defaultMatchDurationMinutes: 30,
         extraTime: { isAllowedByDefault: false, defaultDurationMinutes: 10 },
@@ -5411,6 +5537,12 @@ export const seasonPreviewRepository = {
       };
     if (input.pointsRules)
       patch.pointsRules = { ...season.pointsRules, ...input.pointsRules };
+    if (input.standingsTieBreakers !== undefined || input.groupStageEnabled !== undefined) {
+      patch.standingsTieBreakers = normalizeSeasonTieBreakers(
+        input.standingsTieBreakers ?? season.standingsTieBreakers,
+        input.groupStageEnabled ?? season.groupStageEnabled ?? true,
+      );
+    }
     Object.assign(season, patch);
     if (matchRules) {
       season.matchRules = {
@@ -6880,6 +7012,7 @@ export const seasonPreviewRepository = {
     return ok("Season standings loaded", {
       season: seasonBrief(season),
       groups: groupStandings(db, season),
+      disciplineRankings: buildMockDisciplineRankings(db, season),
     });
   },
   async getSeasonTopScorers(seasonId: string) {

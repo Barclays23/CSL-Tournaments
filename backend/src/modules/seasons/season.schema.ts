@@ -36,7 +36,7 @@ const matchRules = z.object({
   shootoutCountsForPlayerGoals: z.literal(false),
 }).strict();
 
-const tieBreakers = z.array(z.enum(["points", "goalDifference", "goalsScored", "teamNameAsc"])).min(1).max(4)
+const tieBreakers = z.array(z.enum(["points", "goalDifference", "goalsScored", "fairPlayScore", "teamNameAsc"])).min(1).max(5)
   .refine((values) => new Set(values).size === values.length, "Tiebreakers must not contain duplicates");
 
 const knockoutStages = z.array(z.enum(["round_of_16", "quarter_final", "semi_final", "final"])).min(1).max(4);
@@ -83,7 +83,7 @@ export const seasonCreateSchema = z.object({
   fixtureFormats: fixtureFormats.optional(),
   auctionSettings,
   pointsRules: pointsRules.default({ win: 3, draw: 1, loss: 0 }),
-  standingsTieBreakers: tieBreakers.default(["points", "goalDifference", "goalsScored", "teamNameAsc"]),
+  standingsTieBreakers: tieBreakers.default(["points", "goalDifference", "goalsScored", "fairPlayScore", "teamNameAsc"]),
   matchRules: matchRules.default({
     defaultMatchDurationMinutes:30,
     extraTime: { isAllowedByDefault: false, defaultDurationMinutes: 10 },

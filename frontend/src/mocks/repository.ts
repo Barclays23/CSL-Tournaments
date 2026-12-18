@@ -1,7 +1,7 @@
 import type { ApiResponse, Pagination } from "@/types/api.types";
 import type { AdminUser } from "@/types/auth.types";
 import type { AdminManager, ManagerQuery, ManagerWrite, ManagerPatch, PublicManager } from "@/types/manager.types";
-import { MANAGEMENT_ROLE_GROUPS } from "@/constants/managementRoles";
+import { MANAGEMENT_ROLE_GROUPS } from "../constants/managementRoles.js";
 import type { GoalWrite, Match, MatchQuery, MatchWrite } from "@/types/match.types";
 import type { PlayerBrief } from "@/types/match.types";
 import type { AdminPlayer, PlayerQuery, PlayerWrite, PublicPlayer } from "@/types/player.types";
@@ -9,7 +9,7 @@ import type { SettingsUpdate } from "@/types/settings.types";
 import type { AdminSponsor, PublicSponsor, SponsorQuery, SponsorWrite } from "@/types/sponsor.types";
 import type { DashboardSummary, GroupStanding, StandingRow, TeamStatistics, TopScorer } from "@/types/statistics.types";
 import type { Team, TeamBrief, TeamWrite } from "@/types/team.types";
-import { isKnockout } from "@/constants/football.constants";
+import { isKnockout } from "../constants/football.constants.js";
 import {
   commit,
   isAdmin,
@@ -26,12 +26,12 @@ import {
   type StoredPlayer,
   type StoredSponsor,
   type StoredTeam,
-} from "@/mocks/store";
-import { ApiError } from "@/utils/errorHandler";
-import { getMatchScore } from "@/utils/getMatchScore";
-import type { MockManager, MockPlayer, MockTeam } from "@/mocks/seasonSeed";
-import { createMockObjectId as generateMockObjectId } from "@/mocks/objectId";
-import { commitSeasonDb, readSeasonDb } from "@/mocks/seasonStore";
+} from "./store.js";
+import { ApiError } from "../utils/errorHandler.js";
+import { getMatchScore } from "../utils/getMatchScore.js";
+import type { MockManager, MockPlayer, MockTeam } from "./seasonSeed.js";
+import { createMockObjectId as generateMockObjectId } from "./objectId.js";
+import { commitSeasonDb, readSeasonDb } from "./seasonStore.js";
 
 const PREVIEW_EMAIL = "admin@csl.local";
 const PREVIEW_PASSWORD = "Admin@12345";
@@ -330,6 +330,7 @@ function emptyRow(team: StoredTeam): StandingRow {
     goalsAgainst: 0,
     goalDifference: 0,
     points: 0,
+    fairPlayScore: 0,
     qualified: false,
   };
 }
@@ -965,8 +966,9 @@ export const previewRepository = {
           goalsAgainst: standing.goalsAgainst,
           goalDifference: standing.goalDifference,
           points: standing.points,
+          fairPlayScore: standing.fairPlayScore,
         }
-      : { played: 0, won: 0, drawn: 0, lost: 0, goalsFor: 0, goalsAgainst: 0, goalDifference: 0, points: 0 };
+      : { played: 0, won: 0, drawn: 0, lost: 0, goalsFor: 0, goalsAgainst: 0, goalDifference: 0, points: 0, fairPlayScore: 0 };
     const stats: TeamStatistics = {
       team: briefTeam(team),
       group,

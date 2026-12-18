@@ -52,6 +52,7 @@ function mapStandings(
       goalsAgainst: row.goalsConceded,
       goalDifference: row.goalDifference,
       points: row.points,
+      fairPlayScore: row.fairPlayScore,
       qualified: row.qualified,
     })),
   }));
@@ -85,7 +86,7 @@ export function HomePage() {
         : Promise.resolve({
             success: true,
             message: "No season",
-            data: { season: undefined as never, groups: [] },
+            data: { season: undefined as never, groups: [], disciplineRankings: { summary: { participatingTeams: 0, totalRecordedCards: 0, lowestDisciplineScore: null }, groups: [] } },
           }),
     [seasonId],
   );

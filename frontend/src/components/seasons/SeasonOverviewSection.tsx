@@ -1,3 +1,4 @@
+import { normalizeSeasonTieBreakers } from "@/utils/fairPlayScoring";
 import { useState, type Dispatch, type SetStateAction, type FormEvent } from "react";
 import { toast } from "sonner";
 import { useNavigate } from "@tanstack/react-router";
@@ -63,7 +64,7 @@ const defaultSeasonForm = (seasonNumber = 1): SeasonFormState => ({
   iconPlayerLimit: 1, goalkeeperLimit: 1, win: 3, draw: 1, loss: 0,
   defaultMatchDurationMinutes: 30, extraTimeAllowedByDefault: false,
   extraTimeDurationMinutes: 10, penaltyShootoutAllowedByDefault: true,
-  standingsTieBreakers: ["points", "goalDifference", "goalsScored", "teamNameAsc"],
+  standingsTieBreakers: ["points", "goalDifference", "goalsScored", "fairPlayScore", "teamNameAsc"],
 });
 
 const toDateInput = (value: string | null | undefined) => value ? value.slice(0, 10) : "";
@@ -93,7 +94,7 @@ const mapSeasonToForm = (season: Season): SeasonFormState => ({
   extraTimeAllowedByDefault: season.matchRules?.extraTime.isAllowedByDefault ?? false,
   extraTimeDurationMinutes: season.matchRules?.extraTime.defaultDurationMinutes ?? 10,
   penaltyShootoutAllowedByDefault: season.matchRules?.penaltyShootout.isAllowedByDefault ?? true,
-  standingsTieBreakers: season.standingsTieBreakers ? [...season.standingsTieBreakers] : ["points", "goalDifference", "goalsScored", "teamNameAsc"],
+  standingsTieBreakers: normalizeSeasonTieBreakers(season.standingsTieBreakers, season.groupStageEnabled !== false),
 });
 
 const toSeasonWritePayload = (form: SeasonFormState): SeasonWrite => ({

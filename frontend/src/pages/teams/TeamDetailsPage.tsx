@@ -29,7 +29,7 @@ const EMPTY_DASHBOARD: ApiResponse<SeasonTeamDashboard> = {
 const EMPTY_STANDINGS: ApiResponse<SeasonStandings> = {
   success: true,
   message: "",
-  data: { season: null as never, groups: [] },
+  data: { season: null as never, groups: [], disciplineRankings: { summary: { participatingTeams: 0, totalRecordedCards: 0, lowestDisciplineScore: null }, groups: [] } },
 };
 const POSITION_LABEL: Record<string, string> = {
   goalkeeper: "Goalkeeper",

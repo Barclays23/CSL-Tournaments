@@ -4,6 +4,7 @@ import type { Asset } from "../../shared/types/common.types.js";
 export const SEASON_AWARD_CATEGORIES = [
   { awardType: "champions", label: "Champions", recipientType: "season_team", mandatory: true, allowMultiple: false },
   { awardType: "runner_up", label: "Runner-up", recipientType: "season_team", mandatory: true, allowMultiple: false },
+  { awardType: "best_discipline_team", label: "Best Discipline Team", recipientType: "season_team", mandatory: false, allowMultiple: true },
   { awardType: "golden_boot", label: "Golden Boot / Top Scorer", recipientType: "player", mandatory: false, allowMultiple: true },
   { awardType: "golden_glove", label: "Golden Glove / Best Goalkeeper", recipientType: "player", mandatory: false, allowMultiple: true },
   { awardType: "player_of_the_season", label: "Player of the Season / Best Player", recipientType: "player", mandatory: false, allowMultiple: true },

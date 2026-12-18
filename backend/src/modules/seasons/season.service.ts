@@ -1,6 +1,6 @@
 import { Types } from "mongoose";
 import { AppError } from "../../shared/errors/appError.js";
-import { isAllowedSeasonTransition, isSeasonIdentityEditable, normalizeSeasonName } from "./season.rules.js";
+import { isAllowedSeasonTransition, isSeasonIdentityEditable, normalizeSeasonName, normalizeSeasonTieBreakers } from "./season.rules.js";
 import { DEFAULT_KNOCKOUT_STAGES, DEFAULT_THIRD_PLACE_MATCH_ENABLED, getKnockoutFormatIssues } from "./season.knockoutRules.js";
 import type { ITeamRepository } from "../teams/team.interfaces.js";
 import { SeasonTeamRepository } from "../seasonTeams/seasonTeam.repository.js";
@@ -46,7 +46,7 @@ export class SeasonService implements ISeasonService {
       throw new AppError("A season with this name already exists", 409, "DUPLICATE_SEASON_NAME", { name: "Season name must be unique" });
     }
     try {
-      return this.map(await this.repo.createSeason({ ...input, homeAndAwayFixtures: fixtureFormats.groupStage === "two_leg", fixtureFormats }, name));
+      return this.map(await this.repo.createSeason({ ...input, standingsTieBreakers: normalizeSeasonTieBreakers(input.standingsTieBreakers, input.groupStageEnabled ?? true), homeAndAwayFixtures: fixtureFormats.groupStage === "two_leg", fixtureFormats }, name));
     } catch (error) {
       if ((error as { code?: number }).code === 11000) this.throwDuplicateKey(error);
       throw error;
@@ -197,7 +197,7 @@ export class SeasonService implements ISeasonService {
     }
     if (input.auctionSettings) update.auctionSettings = { ...current.auctionSettings!, ...input.auctionSettings };
     if (input.pointsRules) update.pointsRules = { ...current.pointsRules!, ...input.pointsRules };
-    if (input.standingsTieBreakers) update.standingsTieBreakers = input.standingsTieBreakers;
+    if (input.standingsTieBreakers !== undefined || input.groupStageEnabled !== undefined) update.standingsTieBreakers = normalizeSeasonTieBreakers(input.standingsTieBreakers ?? current.standingsTieBreakers, input.groupStageEnabled ?? current.groupStageEnabled ?? true);
     if (input.matchRules) {
       const currentRules = current.matchRules;
       if (!currentRules) throw new AppError("Match rules are unavailable for this historical season", 409, "SEASON_RULES_UNAVAILABLE");
@@ -461,7 +461,7 @@ export class SeasonService implements ISeasonService {
       auctionSettings: season.auctionSettings,
       auctionLifecycleStatus: season.auctionLifecycleStatus,
       pointsRules: season.pointsRules,
-      standingsTieBreakers: season.standingsTieBreakers,
+      standingsTieBreakers: normalizeSeasonTieBreakers(season.standingsTieBreakers, season.groupStageEnabled ?? true),
       matchRules: season.matchRules ? {
         defaultMatchDurationMinutes: season.matchRules.defaultMatchDurationMinutes ?? 30,
         extraTime: season.matchRules.extraTime ?? { isAllowedByDefault: false, defaultDurationMinutes: 10 },

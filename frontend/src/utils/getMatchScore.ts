@@ -1,5 +1,5 @@
 import type { Match } from "@/types/match.types";
-import { refId } from "@/utils/refs";
+import { refId } from "./refs.js";
 
 export interface MatchScore {
   team1: number;

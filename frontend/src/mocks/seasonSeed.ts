@@ -12,7 +12,7 @@ export interface MockSeason {
   auctionLifecycleStatus: "not_started" | "in_progress" | "completed";
   auctionSettings: { currency: "INR"; budgetPerTeam: number; playersCount: number; seasonTeamCount: number; teamSquadSize: number; iconPlayerLimit: number; goalkeeperLimit: number };
   pointsRules: { win: number; draw: number; loss: number };
-  standingsTieBreakers: Array<"points" | "goalDifference" | "goalsScored" | "teamNameAsc">;
+  standingsTieBreakers: import("@/types/season.types").SeasonTieBreaker[];
   matchRules:{defaultMatchDurationMinutes:number;extraTime:{isAllowedByDefault:boolean;defaultDurationMinutes:number};penaltyShootout:{isAllowedByDefault:boolean};shootoutCountsForMatchScore:false;shootoutCountsForPlayerGoals:false};
   auctionRevision: number; createdAt: string; updatedAt: string;
 }
@@ -91,7 +91,7 @@ export interface MockSeasonMatch {
 }
 export interface MockVenue { _id:string; name:string; location:string|null; notes:string|null; image?:Asset|null; status:"active"|"inactive"; createdAt:string; updatedAt:string; }
 export interface MockSeasonAwardRecipient { _id:string; recipientType:"season_team"|"player"; seasonTeamRef:string; playerRef:string|null; displayNameSnapshot:string; profileImageSnapshot:Asset|null; teamNameSnapshot:string; teamLogoSnapshot:Asset|null; }
-export interface MockSeasonAward { _id:string; seasonRef:string; awardType:"champions"|"runner_up"|"golden_boot"|"golden_glove"|"player_of_the_season"|"best_young_player"|"best_defender"|"best_midfielder"|"special"; title:string; description:string|null; recipients:MockSeasonAwardRecipient[]; createdAt:string; updatedAt:string; }
+export interface MockSeasonAward { _id:string; seasonRef:string; awardType:"champions"|"runner_up"|"best_discipline_team"|"golden_boot"|"golden_glove"|"player_of_the_season"|"best_young_player"|"best_defender"|"best_midfielder"|"special"; title:string; description:string|null; recipients:MockSeasonAwardRecipient[]; isOutdated?:boolean; createdAt:string; updatedAt:string; }
 export interface MockUser {
   _id: string; name: string; email: string; username?: string; mobile?: string;
   passwordHash: string; role: "user" | "admin"; profilePic: Asset | null;
