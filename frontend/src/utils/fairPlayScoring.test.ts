@@ -34,9 +34,34 @@ test("teams without card events have a zero Fair Play score", () => {
   assert.equal(getFairPlayScore(emptyFairPlayCardCounts()), 0);
 });
 
-test("legacy season tie-breakers gain Fair Play before Team Name without changing earlier custom order", () => {
+test("Team name is always present as the final tiebreaker", () => {
+  assert.deepEqual(
+    normalizeSeasonTieBreakers(["teamNameAsc", "goalDifference", "points"]),
+    ["goalDifference", "points", "teamNameAsc"],
+  );
+});
+
+test("Fair Play remains optional while Group Stage is enabled", () => {
   assert.deepEqual(
     normalizeSeasonTieBreakers(["goalDifference", "points", "teamNameAsc"]),
-    ["goalDifference", "points", "fairPlayScore", "teamNameAsc"],
+    ["goalDifference", "points", "teamNameAsc"],
+  );
+});
+
+test("Fair Play is removed when Group Stage is disabled without removing the final Team name rule", () => {
+  assert.deepEqual(
+    normalizeSeasonTieBreakers(["fairPlayScore", "teamNameAsc", "points"], false),
+    ["points", "teamNameAsc"],
+  );
+});
+
+test("default tiebreakers include Fair Play only when Group Stage is enabled", () => {
+  assert.deepEqual(
+    normalizeSeasonTieBreakers(undefined, true),
+    ["points", "goalDifference", "goalsScored", "fairPlayScore", "teamNameAsc"],
+  );
+  assert.deepEqual(
+    normalizeSeasonTieBreakers(undefined, false),
+    ["points", "goalDifference", "goalsScored", "teamNameAsc"],
   );
 });

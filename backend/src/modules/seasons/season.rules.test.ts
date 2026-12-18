@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { ELIGIBLE_SEASON_TEAM_STATUSES, isAllowedSeasonTransition, isEligibleSeasonTeamStatus, isKickoffWithinSeasonDateWindow, isSeasonReadOnly, isSeasonIdentityEditable, isWinnerOfMatch, normalizeSeasonName } from "./season.rules.js";
+import { ELIGIBLE_SEASON_TEAM_STATUSES, isAllowedSeasonTransition, isEligibleSeasonTeamStatus, isKickoffWithinSeasonDateWindow, isSeasonReadOnly, isSeasonIdentityEditable, isWinnerOfMatch, normalizeSeasonName, normalizeSeasonTieBreakers } from "./season.rules.js";
 import { seasonCreateSchema, seasonUpdateSchema } from "./season.schema.js";
 import { normalizeGroupName } from "../groups/group.repository.js";
 import { getKnockoutFormatIssues } from "./season.knockoutRules.js";
@@ -154,4 +154,19 @@ test("season creation accepts each supported knockout format and rejects invalid
     auctionSettings: { currency: "INR", budgetPerTeam: 10000, playersCount: 50, seasonTeamCount: 6, teamSquadSize: 9, iconPlayerLimit: 1, goalkeeperLimit: 1 },
   }).success, false);
   assert.deepEqual(getKnockoutFormatIssues(["semi_final", "quarter_final"], false), []);
+});
+
+test("season tiebreaker normalization keeps Team name checked and last", () => {
+  assert.deepEqual(
+    normalizeSeasonTieBreakers(["teamNameAsc", "goalDifference", "points"]),
+    ["goalDifference", "points", "teamNameAsc"],
+  );
+  assert.deepEqual(
+    normalizeSeasonTieBreakers(["points", "fairPlayScore", "teamNameAsc"], false),
+    ["points", "teamNameAsc"],
+  );
+  assert.deepEqual(
+    normalizeSeasonTieBreakers(["points", "teamNameAsc"]),
+    ["points", "teamNameAsc"],
+  );
 });

@@ -4,6 +4,7 @@ import { Input } from "@/components/ui/Input";
 import { Button } from "@/components/ui/Button";
 import { Select } from "@/components/ui/Select";
 import type { SeasonTieBreaker } from "@/types/season.types";
+import { normalizeSeasonTieBreakers } from "@/utils/fairPlayScoring";
 
 export type SeasonFormState = {
   seasonNumber: number;
@@ -166,15 +167,7 @@ export function SeasonConfigurationFields({
           <ToggleField label="Group stage enabled" description="Organise participating teams into groups before knockout rounds." checked={value.groupStageEnabled} disabled={matchDisabled}
             onChange={(next) => {
               onChange("groupStageEnabled", next);
-              const current = value.standingsTieBreakers;
-              if (next && !current.includes("fairPlayScore")) {
-                const copy = [...current];
-                const nameIndex = copy.indexOf("teamNameAsc");
-                copy.splice(nameIndex < 0 ? copy.length : nameIndex, 0, "fairPlayScore");
-                onChange("standingsTieBreakers", copy);
-              } else if (!next && current.includes("fairPlayScore")) {
-                onChange("standingsTieBreakers", current.filter((item) => item !== "fairPlayScore"));
-              }
+              onChange("standingsTieBreakers", normalizeSeasonTieBreakers(value.standingsTieBreakers, next));
             }} />
           {value.groupStageEnabled ? <NumberField label="Teams qualifying from each group" value={value.knockoutQualifiersPerGroup} min={1} max={64} step={1} required disabled={matchDisabled} onChange={(next) => onChange("knockoutQualifiersPerGroup", next)} /> : null}
           <div className="sm:col-span-2 rounded-xl border border-line p-3">
@@ -287,7 +280,7 @@ export function SeasonConfigurationFields({
           <div className="mb-3 flex flex-wrap items-start justify-between gap-2">
             <div>
               <h4 className="text-sm font-semibold text-fg">Standings tiebreaker priority</h4>
-              <p className="mt-0.5 text-xs leading-relaxed text-muted">Selected criteria are applied from top to bottom. Use the arrows to change their priority.</p>
+              <p className="mt-0.5 text-xs leading-relaxed text-muted">Selected criteria are applied from top to bottom. Team name (A–Z) is always applied last.</p>
             </div>
             <span className="rounded-full bg-surface px-2.5 py-1 text-xs font-medium text-muted">
               {value.standingsTieBreakers.length} selected
@@ -296,32 +289,41 @@ export function SeasonConfigurationFields({
 
           <div className="grid gap-2 sm:grid-cols-2">
             {tieBreakers.filter(([key]) => key !== "fairPlayScore" || value.groupStageEnabled).map(([key, label, description]) => {
-              const selectedIndex = value.standingsTieBreakers.indexOf(key);
-              const selected = selectedIndex >= 0;
+              const isFixedFinalTieBreaker = key === "teamNameAsc";
+              const movableTieBreakers = value.standingsTieBreakers.filter((item) => item !== "teamNameAsc");
+              const selectedIndex = movableTieBreakers.indexOf(key);
+              const selected = isFixedFinalTieBreaker || selectedIndex >= 0;
+              const priorityNumber = isFixedFinalTieBreaker ? value.standingsTieBreakers.length : selectedIndex + 1;
               const movePriority = (direction: -1 | 1) => {
+                if (isFixedFinalTieBreaker || selectedIndex < 0) return;
                 const targetIndex = selectedIndex + direction;
-                if (selectedIndex < 0 || targetIndex < 0 || targetIndex >= value.standingsTieBreakers.length) return;
-                const next = [...value.standingsTieBreakers];
+                if (targetIndex < 0 || targetIndex >= movableTieBreakers.length) return;
+                const next = [...movableTieBreakers];
                 [next[selectedIndex], next[targetIndex]] = [next[targetIndex], next[selectedIndex]];
-                onChange("standingsTieBreakers", next);
+                onChange("standingsTieBreakers", normalizeSeasonTieBreakers(next, value.groupStageEnabled));
               };
 
               return (
                 <div key={key} className={`flex min-w-0 items-center gap-2 rounded-xl border p-3 transition-colors ${selected ? "border-accent/40 bg-primary/5" : "border-line hover:bg-surface"}`}>
-                  <label className="flex min-w-0 flex-1 cursor-pointer items-start gap-3">
-                    <input className="mt-1 h-4 w-4 shrink-0 accent-accent" type="checkbox" checked={selected} disabled={matchDisabled}
-                      onChange={(event) => onChange("standingsTieBreakers", event.target.checked
-                        ? [...value.standingsTieBreakers, key]
-                        : value.standingsTieBreakers.filter((item) => item !== key))} />
+                  <label className={`flex min-w-0 flex-1 items-start gap-3 ${isFixedFinalTieBreaker ? "cursor-default" : "cursor-pointer"}`}>
+                    <input className="mt-1 h-4 w-4 shrink-0 accent-accent" type="checkbox" checked={selected}
+                      disabled={isFixedFinalTieBreaker || matchDisabled}
+                      onChange={(event) => {
+                        if (isFixedFinalTieBreaker) return;
+                        const next = event.target.checked
+                          ? [...movableTieBreakers, key]
+                          : movableTieBreakers.filter((item) => item !== key);
+                        onChange("standingsTieBreakers", normalizeSeasonTieBreakers(next, value.groupStageEnabled));
+                      }} />
                     <span className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-xs font-semibold tabular-nums ${selected ? "bg-primary/15 text-accent" : "bg-surface text-muted"}`}>
-                      {selected ? selectedIndex + 1 : "–"}
+                      {selected ? priorityNumber : "–"}
                     </span>
                     <span className="min-w-0">
                       <span className="block text-sm font-medium text-fg">{label}</span>
                       <span className="mt-0.5 block text-xs text-muted">{description}</span>
                     </span>
                   </label>
-                  {selected ? (
+                  {selected && !isFixedFinalTieBreaker ? (
                     <div className="flex shrink-0 flex-col gap-1">
                       <button type="button" aria-label={`Move ${label} up`} title="Move up"
                         className="flex h-7 w-7 items-center justify-center rounded-md border border-line text-muted transition hover:bg-surface hover:text-fg disabled:cursor-not-allowed disabled:opacity-35"
@@ -330,7 +332,7 @@ export function SeasonConfigurationFields({
                       </button>
                       <button type="button" aria-label={`Move ${label} down`} title="Move down"
                         className="flex h-7 w-7 items-center justify-center rounded-md border border-line text-muted transition hover:bg-surface hover:text-fg disabled:cursor-not-allowed disabled:opacity-35"
-                        disabled={matchDisabled || selectedIndex === value.standingsTieBreakers.length - 1} onClick={() => movePriority(1)}>
+                        disabled={matchDisabled || selectedIndex === movableTieBreakers.length - 1} onClick={() => movePriority(1)}>
                         <ArrowDown className="h-3.5 w-3.5" />
                       </button>
                     </div>
