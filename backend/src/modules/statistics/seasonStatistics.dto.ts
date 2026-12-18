@@ -10,6 +10,7 @@ export interface SeasonBriefDto {
   seasonNumber: number;
   year: number;
   status: SeasonStatus;
+  groupStageEnabled?: boolean;
   isGroupStageCompleted?: boolean;
   knockoutQualifiersPerGroup?: number;
 }
@@ -35,6 +36,7 @@ export interface SeasonStandingRowDto {
   goalsConceded: number;
   goalDifference: number;
   points: number;
+  fairPlayScore: number;
   qualified: boolean;
 }
 export interface SeasonGroupStandingDto {
@@ -42,9 +44,30 @@ export interface SeasonGroupStandingDto {
   groupName: string;
   rows: SeasonStandingRowDto[];
 }
+export interface SeasonDisciplineRankingRowDto {
+  rank: number;
+  team: SeasonTeamBriefDto;
+  yellowCards: number;
+  secondYellowCards: number;
+  directRedCards: number;
+  yellowCardPoints: number;
+  secondYellowPoints: number;
+  directRedCardPoints: number;
+  seasonDisciplineScore: number;
+}
+export interface SeasonDisciplineRankingGroupDto {
+  groupRef: string | null;
+  groupName: string;
+  rows: SeasonDisciplineRankingRowDto[];
+}
+export interface SeasonDisciplineRankingsDto {
+  summary: { participatingTeams: number; totalRecordedCards: number; lowestDisciplineScore: number | null };
+  groups: SeasonDisciplineRankingGroupDto[];
+}
 export interface SeasonStandingsDto {
   season: SeasonBriefDto;
   groups: SeasonGroupStandingDto[];
+  disciplineRankings: SeasonDisciplineRankingsDto;
 }
 
 export interface SeasonTopScorerDto {
