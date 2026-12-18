@@ -445,9 +445,9 @@ export function TeamDetailsPage({ teamId, adminMode = false }: { teamId: string;
                 title="Season Team Squad"
                 description={`${soldCount} current player(s) · ${withdrawnCount} withdrawn player(s) in history`}
                 action={adminMode && soldCount > 0 && ["upcoming", "active"].includes(data.season.status) ? (
-                  <Button type="button" size="sm" variant="surface" onClick={openJerseyManagement}>
+                  <Button type="button" size="sm" variant="gold" onClick={openJerseyManagement}>
                     <Shirt className="mr-1.5 h-4 w-4" />
-                    Manage jersey numbers
+                    Manage Jersey Numbers
                   </Button>
                 ) : undefined}
               />
@@ -554,7 +554,7 @@ export function TeamDetailsPage({ teamId, adminMode = false }: { teamId: string;
       ) : null}
       <Modal
         open={jerseyManagementOpen}
-        title="Manage jersey numbers"
+        title="Manage Jersey Numbers"
         description="Assign or change numbers for this season's current squad. Numbers must be unique within this team; leave a field blank when a player has no number."
         onClose={() => setJerseyManagementOpen(false)}
       >
