@@ -48,18 +48,18 @@ const TIERS: Record<
 };
 
 // Container-query based, so columns follow the card width, not the viewport.
-// Narrow:  # | Team | GD | Pts
-// ≥ 24rem: # | Team | P | GD | Pts
-// ≥ 28rem: # | Team | P W D L | GD | Pts
-// ≥ 36rem: # | Team | P W D L GF GA | GD | Pts
+// Narrow:  # | Team | GD | FP | Pts
+// ≥ 24rem: # | Team | P | GD | FP | Pts
+// ≥ 28rem: # | Team | P W D L | GD | FP | Pts
+// ≥ 36rem: # | Team | P W D L GF GA | GD | FP | Pts
 const GRID =
-  "grid items-center gap-x-1 grid-cols-[1.5rem_minmax(0,1fr)_2.5rem_2.5rem] @sm:grid-cols-[1.75rem_minmax(0,1fr)_2rem_2.5rem_2.5rem] @md:grid-cols-[1.75rem_minmax(0,1fr)_repeat(4,1.75rem)_2.25rem_2.75rem] @xl:grid-cols-[2rem_minmax(0,1fr)_repeat(7,2.75rem)_3.5rem]";
+  "grid items-center gap-x-1 grid-cols-[1.5rem_minmax(0,1fr)_2.5rem_2.25rem_2.5rem] @sm:grid-cols-[1.75rem_minmax(0,1fr)_2rem_2.5rem_2.25rem_2.5rem] @md:grid-cols-[1.75rem_minmax(0,1fr)_repeat(4,1.75rem)_2.25rem_2.25rem_2.75rem] @xl:grid-cols-[2rem_minmax(0,1fr)_repeat(7,2.75rem)_2.75rem_3.5rem]";
 
 const HIDE_BELOW_SM = "hidden @sm:block"; // P
 const HIDE_BELOW_MD = "hidden @md:block"; // W D L
 const HIDE_BELOW_XL = "hidden @xl:block"; // GF GA
 
-export function StandingsTable({ group }: { group: GroupStanding }) {
+export function StandingsTable({ group, fairPlayApplicable = true }: { group: GroupStanding; fairPlayApplicable?: boolean }) {
   const tierOf = (row: GroupStanding["rows"][number]): RowTier =>
     row.qualified ? (row.position === 1 ? "champion" : "qualified") : "eliminated";
 
@@ -85,6 +85,7 @@ export function StandingsTable({ group }: { group: GroupStanding }) {
             <span role="columnheader" className={`${HIDE_BELOW_XL} text-center`}>GF</span>
             <span role="columnheader" className={`${HIDE_BELOW_XL} text-center`}>GA</span>
             <span role="columnheader" className="text-center">GD</span>
+            <span role="columnheader" className="text-center" title="Group Stage Fair Play Score; lower is better">FP</span>
             <span role="columnheader" className="text-center">Pts</span>
           </div>
         </div>
@@ -158,6 +159,11 @@ export function StandingsTable({ group }: { group: GroupStanding }) {
                   }`}
                 >
                   {gd > 0 ? `+${gd}` : gd}
+                </span>
+
+                {/* Group Stage Fair Play Score */}
+                <span role="cell" className="text-center text-sm font-semibold tabular text-muted" title="Group Stage Fair Play Score; lower is better">
+                  {fairPlayApplicable ? row.fairPlayScore : "—"}
                 </span>
 
                 {/* Points */}

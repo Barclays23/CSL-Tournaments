@@ -3,6 +3,7 @@ import { PageContainer } from "@/components/layout/PageContainer";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { StandingsTable } from "@/components/standings/StandingsTable";
 import { TopScorerCard } from "@/components/standings/TopScorerCard";
+import { FairPlayRankings } from "@/components/standings/FairPlayRankings";
 import { ErrorState } from "@/components/ui/ErrorState";
 import { GlassCard } from "@/components/ui/GlassCard";
 import { Select } from "@/components/ui/Select";
@@ -71,6 +72,7 @@ export function StandingsPage() {
         goalsFor: row.goalsScored,
         goalsAgainst: row.goalsConceded,
         goalDifference: row.goalDifference,
+        fairPlayScore: row.fairPlayScore,
         points: row.points,
         qualified: row.qualified,
       })),
@@ -99,7 +101,7 @@ export function StandingsPage() {
       <PageHeader
         eyebrow="Table"
         title="Standings"
-        description="View group standings and top scorers for each tournament season."
+        description="View group tables, top scorers and season-wide discipline rankings."
       />
       <div className="my-4 max-w-sm">
         <Select
@@ -127,6 +129,7 @@ export function StandingsPage() {
         tabs={[
           { value: "groups", label: "Groups Point Table" },
           { value: "scorers", label: "Top Scorers" },
+          { value: "fair-play", label: "Fair Play Rankings" },
         ]}
       />
       <div className="mt-5">
@@ -152,7 +155,7 @@ export function StandingsPage() {
                       teams qualify from this group
                     </p>
                   </div>
-                  <StandingsTable group={group} />
+                  <StandingsTable group={group} fairPlayApplicable={standings.data?.data.season.groupStageEnabled !== false} />
                 </GlassCard>
               ))}
             </div>
@@ -161,21 +164,29 @@ export function StandingsPage() {
               No standings are available for this season yet.
             </p>
           )
-        ) : scorers.loading ? (
+        ) : tab === "scorers" ? (
+          scorers.loading ? (
+            <Skeleton className="h-64" />
+          ) : scorers.error ? (
+            <ErrorState message={scorers.error} onRetry={scorers.reload} />
+          ) : (
+            <div className="grid min-w-0 gap-3">
+              {topScorers.map((scorer) => (
+                <TopScorerCard key={scorer.player._id} scorer={scorer} />
+              ))}
+              {!topScorers.length ? (
+                <p className="py-8 text-center text-sm text-muted">
+                  No goals have been recorded for this season yet.
+                </p>
+              ) : null}
+            </div>
+          )
+        ) : standings.loading ? (
           <Skeleton className="h-64" />
-        ) : scorers.error ? (
-          <ErrorState message={scorers.error} onRetry={scorers.reload} />
+        ) : standings.error ? (
+          <ErrorState message={standings.error} onRetry={standings.reload} />
         ) : (
-          <div className="grid min-w-0 gap-3">
-            {topScorers.map((scorer) => (
-              <TopScorerCard key={scorer.player._id} scorer={scorer} />
-            ))}
-            {!topScorers.length ? (
-              <p className="py-8 text-center text-sm text-muted">
-                No goals have been recorded for this season yet.
-              </p>
-            ) : null}
-          </div>
+          <FairPlayRankings rankings={standings.data?.data.disciplineRankings} />
         )}
       </div>
     </PageContainer>
