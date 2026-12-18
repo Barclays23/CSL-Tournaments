@@ -21,7 +21,6 @@ import { SeasonManagerAssignmentsSection } from "@/components/seasons/SeasonMana
 import { SeasonGroupManagementSection } from "@/components/seasons/SeasonGroupManagementSection";
 import { SeasonAwardsSection } from "@/components/seasons/SeasonAwardsSection";
 
-/* ΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇ page ΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇ */
 
 export function SeasonDetailsPage({ seasonId }: { seasonId: string }) {
   return <SeasonDetailsBody seasonId={seasonId} />;
