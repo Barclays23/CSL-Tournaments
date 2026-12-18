@@ -3,6 +3,7 @@ import { ArrowDown, ArrowUp, CalendarDays, Coins, Flag, ShieldCheck, Trophy, typ
 import { Input } from "@/components/ui/Input";
 import { Button } from "@/components/ui/Button";
 import { Select } from "@/components/ui/Select";
+import type { SeasonTieBreaker } from "@/types/season.types";
 
 export type SeasonFormState = {
   seasonNumber: number;
@@ -29,7 +30,7 @@ export type SeasonFormState = {
   extraTimeAllowedByDefault:boolean;
   extraTimeDurationMinutes:number;
   penaltyShootoutAllowedByDefault:boolean;
-  standingsTieBreakers: Array<"points" | "goalDifference" | "goalsScored" | "teamNameAsc">;
+  standingsTieBreakers: SeasonTieBreaker[];
 };
 
 type Props = {
@@ -47,6 +48,7 @@ const tieBreakers = [
   ["points", "Points", "Total points earned"],
   ["goalDifference", "Goal difference", "Goals scored minus goals conceded"],
   ["goalsScored", "Goals scored", "Total goals scored"],
+  ["fairPlayScore", "Fair Play Score", "Lower Group Stage card score ranks higher"],
   ["teamNameAsc", "Team name (A–Z)", "Alphabetical order as the final tie-breaker"],
 ] as const;
 
@@ -162,7 +164,18 @@ export function SeasonConfigurationFields({
       <Section icon={Flag} title="Competition format" description="Choose how the competition is structured and how often teams can meet.">
         <div className="grid gap-3 sm:grid-cols-2">
           <ToggleField label="Group stage enabled" description="Organise participating teams into groups before knockout rounds." checked={value.groupStageEnabled} disabled={matchDisabled}
-            onChange={(next) => onChange("groupStageEnabled", next)} />
+            onChange={(next) => {
+              onChange("groupStageEnabled", next);
+              const current = value.standingsTieBreakers;
+              if (next && !current.includes("fairPlayScore")) {
+                const copy = [...current];
+                const nameIndex = copy.indexOf("teamNameAsc");
+                copy.splice(nameIndex < 0 ? copy.length : nameIndex, 0, "fairPlayScore");
+                onChange("standingsTieBreakers", copy);
+              } else if (!next && current.includes("fairPlayScore")) {
+                onChange("standingsTieBreakers", current.filter((item) => item !== "fairPlayScore"));
+              }
+            }} />
           {value.groupStageEnabled ? <NumberField label="Teams qualifying from each group" value={value.knockoutQualifiersPerGroup} min={1} max={64} step={1} required disabled={matchDisabled} onChange={(next) => onChange("knockoutQualifiersPerGroup", next)} /> : null}
           <div className="sm:col-span-2 rounded-xl border border-line p-3">
             <p className="text-sm font-semibold text-fg">Knockout stages (in progression order)</p>
@@ -282,7 +295,7 @@ export function SeasonConfigurationFields({
           </div>
 
           <div className="grid gap-2 sm:grid-cols-2">
-            {tieBreakers.map(([key, label, description]) => {
+            {tieBreakers.filter(([key]) => key !== "fairPlayScore" || value.groupStageEnabled).map(([key, label, description]) => {
               const selectedIndex = value.standingsTieBreakers.indexOf(key);
               const selected = selectedIndex >= 0;
               const movePriority = (direction: -1 | 1) => {

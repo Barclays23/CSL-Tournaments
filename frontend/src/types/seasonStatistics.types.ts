@@ -13,6 +13,7 @@ export interface SeasonStandingRow {
   goalsConceded: number;
   goalDifference: number;
   points: number;
+  fairPlayScore: number;
   qualified: boolean;
 }
 
@@ -22,9 +23,30 @@ export interface SeasonGroupStanding {
   rows: SeasonStandingRow[];
 }
 
+export interface SeasonDisciplineRankingRow {
+  rank: number;
+  team: SeasonTeamBriefDto;
+  yellowCards: number;
+  secondYellowCards: number;
+  directRedCards: number;
+  yellowCardPoints: number;
+  secondYellowPoints: number;
+  directRedCardPoints: number;
+  seasonDisciplineScore: number;
+}
+export interface SeasonDisciplineRankingGroup {
+  groupRef: string | null;
+  groupName: string;
+  rows: SeasonDisciplineRankingRow[];
+}
+export interface SeasonDisciplineRankings {
+  summary: { participatingTeams: number; totalRecordedCards: number; lowestDisciplineScore: number | null };
+  groups: SeasonDisciplineRankingGroup[];
+}
 export interface SeasonStandings {
   season: SeasonBriefDto;
   groups: SeasonGroupStanding[];
+  disciplineRankings: SeasonDisciplineRankings;
 }
 
 export interface SeasonTopScorer {

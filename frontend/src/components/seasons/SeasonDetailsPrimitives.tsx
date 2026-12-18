@@ -33,6 +33,7 @@ export const SEASON_TIE_BREAKER_LABELS: Record<
   points: "Points",
   goalDifference: "Goal difference",
   goalsScored: "Goals scored",
+  fairPlayScore: "Fair Play Score (lower is better)",
   teamNameAsc: "Team name (A–Z)",
 };
 
