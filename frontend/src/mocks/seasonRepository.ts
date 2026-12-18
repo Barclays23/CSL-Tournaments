@@ -9,6 +9,7 @@ import type {
   SeasonWrite,
   SeasonPatch,
   UpdateAuctionLotInput,
+  SeasonTeamJerseyNumberChange,
 } from "@/types/season.types";
 import type {
   PlayerHistory,
@@ -5725,9 +5726,10 @@ export const seasonPreviewRepository = {
         "AUCTION_COMPLETE_NOT_ALLOWED",
       );
     const settings = season.auctionSettings;
+    // Completion validates the season's persisted team records regardless of
+    // their current participation status; completed/eliminated teams retain their auction history.
     const teams = db.seasonTeams.filter(
-      (team) =>
-        team.seasonRef === id && ["registered", "active"].includes(team.status),
+      (team) => team.seasonRef === id && team.status !== "withdrawn",
     );
     const allLots = db.auctionLots.filter((lot) => lot.seasonRef === id);
     const lots = allLots.filter((lot) => lot.auctionStatus !== "withdrawn");
@@ -6124,6 +6126,54 @@ export const seasonPreviewRepository = {
     team.updatedAt = now();
     commitSeasonDb(db);
     return ok("SeasonTeam updated", populatedSeasonTeam(db, team));
+  },
+  async updateSeasonTeamJerseyNumbers(
+    seasonId: string,
+    seasonTeamId: string,
+    input: { items: SeasonTeamJerseyNumberChange[] },
+  ) {
+    requireAdmin();
+    const db = readSeasonDb();
+    const season = seasonById(db, seasonId);
+    if (!["upcoming", "active"].includes(season.status)) {
+      fail(409, "Jersey numbers can only be managed before a season is completed or archived", "SEASON_JERSEY_MANAGEMENT_CLOSED");
+    }
+    const team = db.seasonTeams.find((item) => item._id === seasonTeamId && item.seasonRef === seasonId);
+    if (!team) fail(404, "Season team not found in this season", "SEASON_TEAM_NOT_FOUND");
+
+    const currentLots = db.auctionLots.filter((lot) =>
+      lot.seasonRef === seasonId && lot.seasonTeamRef === seasonTeamId && lot.auctionStatus === "sold",
+    );
+    const submittedIds = input.items.map((item) => item.auctionLotId);
+    const currentIds = new Set(currentLots.map((lot) => lot._id));
+    if (
+      new Set(submittedIds).size !== submittedIds.length ||
+      submittedIds.length !== currentIds.size ||
+      submittedIds.some((lotId) => !currentIds.has(lotId))
+    ) {
+      fail(409, "The current squad changed. Refresh the team details page and try again.", "SEASON_TEAM_SQUAD_CHANGED");
+    }
+
+    const numbers = input.items.flatMap((item) => item.jerseyNo === null ? [] : [item.jerseyNo]);
+    if (input.items.some((item) => item.jerseyNo !== null &&
+      (!Number.isInteger(item.jerseyNo) || item.jerseyNo < 1 || item.jerseyNo > 99))) {
+      fail(422, "Jersey numbers must be whole numbers between 1 and 99", "INVALID_SEASON_TEAM_JERSEY_NUMBERS");
+    }
+    if (new Set(numbers).size !== numbers.length) {
+      fail(422, "Each player in a team must have a unique jersey number", "INVALID_SEASON_TEAM_JERSEY_NUMBERS");
+    }
+
+    const lotsById = new Map(currentLots.map((lot) => [lot._id, lot]));
+    for (const item of input.items) {
+      const lot = lotsById.get(item.auctionLotId);
+      if (!lot) fail(409, "The current squad changed. Refresh the team details page and try again.", "SEASON_TEAM_SQUAD_CHANGED");
+      lot.jerseyNo = item.jerseyNo;
+      lot.updatedAt = now();
+    }
+    season.auctionRevision += 1;
+    season.updatedAt = now();
+    commitSeasonDb(db);
+    return ok("Season team jersey numbers updated", { updatedCount: input.items.length });
   },
   async transferSeasonTeamManager(seasonId: string, destinationSeasonTeamId: string, input: { managerId: string; sourceSeasonTeamId: string }) {
     requireAdmin();
@@ -6557,7 +6607,6 @@ export const seasonPreviewRepository = {
     input: {
       seasonTeamId: string;
       purchasePrice: number;
-      jerseyNo?: number | null;
     },
   ) {
     requireAdmin();
@@ -6611,21 +6660,11 @@ export const seasonPreviewRepository = {
         settings.goalkeeperLimit
     )
       fail(422, "Goalkeeper limit reached");
-    if (
-      input.jerseyNo != null &&
-      (!Number.isInteger(input.jerseyNo) || input.jerseyNo < 1)
-    )
-      fail(422, "Jersey number must be a positive whole number");
-    if (
-      input.jerseyNo != null &&
-      existing.some((item) => item.jerseyNo === input.jerseyNo)
-    )
-      fail(409, "Jersey number is already used by this team in this season");
     const date = now();
     lot.seasonTeamRef = st._id;
     lot.auctionStatus = "sold";
     lot.purchasePrice = input.purchasePrice;
-    lot.jerseyNo = input.jerseyNo ?? null;
+    lot.jerseyNo = null;
     lot.soldAt = date;
     lot.updatedAt = date;
     season.auctionRevision += 1;
@@ -6761,29 +6800,11 @@ export const seasonPreviewRepository = {
         fail(422, "Goalkeeper limit reached");
       }
 
-      const jerseyNo =
-        input.jerseyNo !== undefined
-          ? input.jerseyNo
-          : lot.auctionStatus === "sold" && lot.seasonTeamRef === seasonTeam._id
-            ? lot.jerseyNo
-            : null;
-      if (
-        jerseyNo !== null &&
-        (!Number.isInteger(jerseyNo) || jerseyNo < 1 || jerseyNo > 99)
-      ) {
-        fail(422, "Jersey number must be between 1 and 99");
-      }
-      if (
-        jerseyNo !== null &&
-        existing.some((item) => item.jerseyNo === jerseyNo)
-      ) {
-        fail(409, "Jersey number is already used by this team in this season");
-      }
-
+      const sameSeasonTeam = lot.auctionStatus === "sold" && lot.seasonTeamRef === seasonTeam._id;
       lot.auctionStatus = "sold";
       lot.seasonTeamRef = seasonTeam._id;
       lot.purchasePrice = purchasePrice;
-      lot.jerseyNo = jerseyNo;
+      if (!sameSeasonTeam) lot.jerseyNo = null;
       lot.soldAt = previousStatus === "sold" && lot.soldAt ? lot.soldAt : now();
     } else {
       lot.auctionStatus = input.auctionStatus;
@@ -6863,6 +6884,7 @@ export const seasonPreviewRepository = {
       .map((lot) => {
         const player = playerById(db, lot.playerRef);
         return {
+          auctionLotId: lot._id,
           player: {
             _id: player._id,
             name: player.name,

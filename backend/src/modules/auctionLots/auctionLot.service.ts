@@ -130,14 +130,13 @@ export class AuctionLotService implements IAuctionLotService{
    if(!season||!["upcoming","active"].includes(season.status)||season.auctionLifecycleStatus !== "in_progress")throw new AppError("Auction sales are available only while an Upcoming or Active season auction is open",409,"SEASON_NOT_AUCTION_READY");
    if(!season||!team||String(team.seasonRef)!==String(lot.seasonRef)||["withdrawn","eliminated","completed"].includes(team.status))throw new AppError("Winning team must participate in the same season",422,"INVALID_SEASON_TEAM");
    if(!season.auctionSettings)throw new AppError("Auction settings are unavailable for this season",409,"SEASON_RULES_UNAVAILABLE");
-   const [soldCount,spent,icons,gks,outfieldPlayers,player,jerseyCount]=await Promise.all([
+   const [soldCount,spent,icons,gks,outfieldPlayers,player]=await Promise.all([
     AuctionLotModel.countDocuments({seasonTeamRef:team._id,auctionStatus:"sold"}).session(session),
     AuctionLotModel.aggregate([{$match:{seasonTeamRef:team._id,auctionStatus:"sold"}},{$group:{_id:null,total:{$sum:"$purchasePrice"}}}]).session(session),
     AuctionLotModel.countDocuments({seasonTeamRef:team._id,auctionStatus:"sold",isIconPlayer:true}).session(session),
     AuctionLotModel.countDocuments({seasonTeamRef:team._id,auctionStatus:"sold",isGoalkeeper:true}).session(session),
     AuctionLotModel.countDocuments({seasonTeamRef:team._id,auctionStatus:"sold",isGoalkeeper:false}).session(session),
-    PlayerModel.findById(lot.playerRef).session(session).lean().exec(),
-    input.jerseyNo==null?Promise.resolve(0):AuctionLotModel.countDocuments({seasonTeamRef:team._id,jerseyNo:input.jerseyNo,auctionStatus:"sold"}).session(session)
+    PlayerModel.findById(lot.playerRef).session(session).lean().exec()
    ]);
    if(!player||player.status!=="active")throw new AppError("Player is no longer active",409,"PLAYER_UNAVAILABLE");
    const total=Number(spent[0]?.total??0);if(total+input.purchasePrice>season.auctionSettings.budgetPerTeam)throw new AppError("Sale exceeds the team's remaining budget",422,"AUCTION_BUDGET_EXCEEDED");
@@ -154,9 +153,8 @@ export class AuctionLotService implements IAuctionLotService{
     const message = teamQuotaBlockers[0];
     throw new AppError(message,422,message.includes("Icon Player")?"ICON_LIMIT":"GOALKEEPER_LIMIT");
    }
-   if(jerseyCount)throw new AppError("Jersey number already exists in this season team",409,"DUPLICATE_JERSEY");
    await SeasonModel.updateOne({_id:season._id},{$inc:{auctionRevision:1}},{session});
-   lot.seasonTeamRef=team._id;lot.purchasePrice=input.purchasePrice;lot.jerseyNo=input.jerseyNo??null;lot.auctionStatus="sold";lot.soldAt=new Date();await lot.save({session});saved=lot.toObject() as unknown as AuctionLotEntity;
+   lot.seasonTeamRef=team._id;lot.purchasePrice=input.purchasePrice;lot.jerseyNo=null;lot.auctionStatus="sold";lot.soldAt=new Date();await lot.save({session});saved=lot.toObject() as unknown as AuctionLotEntity;
   });}finally{await session.endSession();}
   if(!saved)throw new AppError("Auction sale failed",500,"AUCTION_SALE_FAILED");return this.map(saved);
  }
@@ -227,18 +225,14 @@ export class AuctionLotService implements IAuctionLotService{
      if(!team||String(team.seasonRef)!==String(lot.seasonRef)||["withdrawn","eliminated","completed"].includes(team.status)){
       throw new AppError("Select an eligible team registered in this season",422,"INVALID_SEASON_TEAM");
      }
-     const jerseyNo=input.jerseyNo!==undefined?input.jerseyNo:lot.auctionStatus==="sold"&&String(lot.seasonTeamRef)===String(team._id)?lot.jerseyNo:null;
-     if(jerseyNo!==null&&(!Number.isInteger(jerseyNo)||jerseyNo<1||jerseyNo>99))throw new AppError("Jersey number must be between 1 and 99",422,"INVALID_JERSEY");
-
-     const otherSold:QueryFilter<AuctionLotFields>={seasonTeamRef:team._id,auctionStatus:"sold",_id:{$ne:lot._id}};
-     const [soldCount,spent,icons,goalkeepers,outfieldPlayers,player,jerseyCount]=await Promise.all([
+      const otherSold:QueryFilter<AuctionLotFields>={seasonTeamRef:team._id,auctionStatus:"sold",_id:{$ne:lot._id}};
+     const [soldCount,spent,icons,goalkeepers,outfieldPlayers,player]=await Promise.all([
       AuctionLotModel.countDocuments(otherSold).session(session),
       AuctionLotModel.aggregate([{$match:otherSold},{$group:{_id:null,total:{$sum:"$purchasePrice"}}}]).session(session),
       AuctionLotModel.countDocuments({...otherSold,isIconPlayer:true}).session(session),
       AuctionLotModel.countDocuments({...otherSold,isGoalkeeper:true}).session(session),
       AuctionLotModel.countDocuments({...otherSold,isGoalkeeper:false}).session(session),
-      PlayerModel.findById(lot.playerRef).session(session).lean().exec(),
-      jerseyNo===null?Promise.resolve(0):AuctionLotModel.countDocuments({...otherSold,jerseyNo}).session(session)
+      PlayerModel.findById(lot.playerRef).session(session).lean().exec()
      ]);
      if(!player||player.status!=="active")throw new AppError("Player is no longer active",409,"PLAYER_UNAVAILABLE");
      const total=Number(spent[0]?.total??0);
@@ -256,11 +250,10 @@ export class AuctionLotService implements IAuctionLotService{
       const message = teamQuotaBlockers[0];
       throw new AppError(message,422,message.includes("Icon Player")?"ICON_LIMIT":"GOALKEEPER_LIMIT");
      }
-     if(jerseyCount)throw new AppError("Jersey number already exists in this season team",409,"DUPLICATE_JERSEY");
-
+     const sameSeasonTeam = lot.auctionStatus === "sold" && String(lot.seasonTeamRef) === String(team._id);
      lot.seasonTeamRef=team._id;
      lot.purchasePrice=purchasePrice;
-     lot.jerseyNo=jerseyNo;
+     if (!sameSeasonTeam) lot.jerseyNo=null;
      lot.soldAt=lot.auctionStatus==="sold"&&lot.soldAt?lot.soldAt:new Date();
     }else if (nextStatus !== "withdrawn") {
      lot.seasonTeamRef=null;

@@ -1,10 +1,11 @@
 import mongoose, { Types } from "mongoose";
 import { AppError } from "../../shared/errors/appError.js";
 import type { ISeasonTeamService } from "./seasonTeam.interfaces.js";
-import type { SeasonTeamResponseDto, UpdateSeasonTeamDto, TransferSeasonTeamManagerDto } from "./seasonTeam.dto.js";
+import type { SeasonTeamResponseDto, UpdateSeasonTeamDto, UpdateSeasonTeamJerseyNumbersDto, TransferSeasonTeamManagerDto } from "./seasonTeam.dto.js";
 import { SeasonTeamRepository } from "./seasonTeam.repository.js";
 import { getSeasonTeamWithdrawalBlockers } from "./seasonTeam.withdrawal.rules.js";
 import { canAssignSeasonTeamManagers, canAssignSeasonTeamGroups, MANAGER_ASSIGNMENT_SEASON_STATUSES } from "./seasonTeam.assignment.rules.js";
+import { getSeasonTeamJerseyNumberBlockers } from "./seasonTeam.jerseyNumber.rules.js";
 
 export class SeasonTeamService implements ISeasonTeamService {
   constructor(private readonly repository: SeasonTeamRepository) {}
@@ -96,6 +97,56 @@ export class SeasonTeamService implements ISeasonTeamService {
     const updated = await this.repository.findPopulatedInSeason(seasonId, id);
     if (!updated) throw new AppError("Season team not found", 404, "SEASON_TEAM_NOT_FOUND");
     return this.map(updated, await this.repository.countSoldLotsForTeam(seasonId, id));
+  }
+
+  async updateJerseyNumbers(seasonId: string, id: string, input: UpdateSeasonTeamJerseyNumbersDto): Promise<{ updatedCount: number }> {
+    this.id(seasonId);
+    this.id(id);
+    for (const item of input.items) this.id(item.auctionLotId);
+
+    const session = await mongoose.startSession();
+    let updatedCount = 0;
+    try {
+      await session.withTransaction(async () => {
+        const season = await this.repository.findSeasonState(seasonId, session);
+        if (!season) throw new AppError("Season not found", 404, "SEASON_NOT_FOUND");
+        if (!["upcoming", "active"].includes(season.status)) {
+          throw new AppError("Jersey numbers can only be managed before a season is completed or archived", 409, "SEASON_JERSEY_MANAGEMENT_CLOSED");
+        }
+        if (!await this.repository.lockSeason(seasonId, ["upcoming", "active"], session)) {
+          throw new AppError("Season state changed while saving jersey numbers. Refresh and try again.", 409, "SEASON_STATE_CONFLICT");
+        }
+        const current = await this.repository.findInSeason(seasonId, id, session);
+        if (!current) throw new AppError("Season team not found in this season", 404, "SEASON_TEAM_NOT_FOUND");
+
+        const soldLots = await this.repository.findSoldLotIdsForJerseyManagement(seasonId, id, session);
+        const blockers = getSeasonTeamJerseyNumberBlockers(
+          soldLots.map((lot) => String(lot._id)),
+          input.items,
+        );
+        if (blockers.length) {
+          const squadChanged = blockers.some((message) => message.includes("squad changed"));
+          throw new AppError(
+            blockers.join(" "),
+            squadChanged ? 409 : 422,
+            squadChanged ? "SEASON_TEAM_SQUAD_CHANGED" : "INVALID_SEASON_TEAM_JERSEY_NUMBERS",
+          );
+        }
+
+        for (const item of input.items) {
+          const updated = await this.repository.updateSoldLotJerseyNumber(
+            seasonId, id, item.auctionLotId, item.jerseyNo, session,
+          );
+          if (!updated) {
+            throw new AppError("The current squad changed while saving jersey numbers. Refresh and try again.", 409, "SEASON_TEAM_SQUAD_CHANGED");
+          }
+        }
+        updatedCount = input.items.length;
+      });
+    } finally {
+      await session.endSession();
+    }
+    return { updatedCount };
   }
 
   async transfer(seasonId: string, destinationId: string, input: TransferSeasonTeamManagerDto): Promise<SeasonTeamResponseDto> {

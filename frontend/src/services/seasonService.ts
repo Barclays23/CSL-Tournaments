@@ -2,7 +2,7 @@ import { USE_MOCK_API } from "@/config/env";
 import { seasonPreviewRepository } from "@/mocks/seasonRepository";
 import { api, run } from "@/services/api";
 import type { ApiResponse } from "@/types/api.types";
-import type { AuctionLot, AuctionLotsQuery, AuctionLotStatus, AuctionSummary, NominatePlayerInput, Season, SeasonTeam, SeasonWrite, SeasonPatch, UpdateAuctionLotInput, SeasonStatus } from "@/types/season.types";
+import type { AuctionLot, AuctionLotsQuery, AuctionLotStatus, AuctionSummary, NominatePlayerInput, Season, SeasonTeam, SeasonWrite, SeasonPatch, UpdateAuctionLotInput, SeasonTeamJerseyNumberChange, SeasonStatus } from "@/types/season.types";
 
 export function getSeasons() {
   return run(() => USE_MOCK_API ? seasonPreviewRepository.getSeasons() : api.get<ApiResponse<Season[]>>("/seasons").then((r) => r.data));
@@ -70,6 +70,12 @@ export function getSeasonTeams(id: string) {
 export function updateSeasonTeam(seasonId: string, id: string, data: { groupId?: string | null; managerIds?: string[] }) {
   return run(() => USE_MOCK_API ? seasonPreviewRepository.updateSeasonTeam(id, data) : api.patch<ApiResponse<SeasonTeam>>("/seasons/" + seasonId + "/teams/" + id, data).then((r) => r.data));
 }
+export function updateSeasonTeamJerseyNumbers(seasonId: string, seasonTeamId: string, items: SeasonTeamJerseyNumberChange[]) {
+  const payload = { items };
+  return run(() => USE_MOCK_API
+    ? seasonPreviewRepository.updateSeasonTeamJerseyNumbers(seasonId, seasonTeamId, payload)
+    : api.patch<ApiResponse<{ updatedCount: number }>>("/seasons/" + seasonId + "/teams/" + seasonTeamId + "/jersey-numbers", payload).then((r) => r.data));
+}
 export function transferSeasonTeamManager(seasonId: string, destinationSeasonTeamId: string, managerId: string, sourceSeasonTeamId: string) {
   const body = { managerId, sourceSeasonTeamId };
   return run(() => USE_MOCK_API
@@ -128,7 +134,7 @@ export async function getAllAuctionLots(seasonId: string) {
 export function nominatePlayer(data: NominatePlayerInput) {
   return run(() => USE_MOCK_API ? seasonPreviewRepository.nominatePlayer(data) : api.post<ApiResponse<AuctionLot>>("/auction-lots", data).then((r) => r.data));
 }
-export function sellAuctionLot(id: string, data: { seasonTeamId: string; purchasePrice: number; jerseyNo?: number | null }) {
+export function sellAuctionLot(id: string, data: { seasonTeamId: string; purchasePrice: number }) {
   return run(() => USE_MOCK_API ? seasonPreviewRepository.sellAuctionLot(id, data) : api.patch<ApiResponse<AuctionLot>>("/auction-lots/" + id + "/sell", data).then((r) => r.data));
 }
 export function updateAuctionLot(id: string, data: UpdateAuctionLotInput) {

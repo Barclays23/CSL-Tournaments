@@ -10,13 +10,12 @@ export interface NominatePlayerDto {
   isIconPlayer?: boolean;
   isGoalkeeper?: boolean;
 }
-export interface SellAuctionLotDto { seasonTeamId: string; purchasePrice: number; jerseyNo?: number | null; }
+export interface SellAuctionLotDto { seasonTeamId: string; purchasePrice: number; }
 export interface UpdateAuctionLotStatusDto { auctionStatus: "pending" | "unsold" | "withdrawn"; }
 export interface UpdateAuctionLotDto {
   auctionStatus: AuctionLotStatus;
   seasonTeamId?: string | null;
   purchasePrice?: number | null;
-  jerseyNo?: number | null;
   playerPosition?: SeasonPlayerPosition;
   isIconPlayer?: boolean;
   isGoalkeeper?: boolean;

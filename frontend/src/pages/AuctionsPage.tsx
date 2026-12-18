@@ -202,7 +202,6 @@ export function AuctionsPage() {
   const [editGoalkeeper, setEditGoalkeeper] = useState(false);
   const [editTeamId, setEditTeamId] = useState("");
   const [editPrice, setEditPrice] = useState("");
-  const [editJersey, setEditJersey] = useState("");
   const [saving, setSaving] = useState(false);
   const [auctionSection, setAuctionSection] = useState<"lots" | "squads">("lots");
 
@@ -244,14 +243,12 @@ export function AuctionsPage() {
     setEditGoalkeeper(lot.playerPosition === "goalkeeper");
     setEditTeamId(lot.auctionStatus === "sold" ? assignedTeamId : "");
     setEditPrice(lot.purchasePrice === null ? "" : String(lot.purchasePrice));
-    setEditJersey(lot.jerseyNo === null ? "" : String(lot.jerseyNo));
   };
 
   const closeEdit = () => {
     setEditingLot(null);
     setEditTeamId("");
     setEditPrice("");
-    setEditJersey("");
   };
 
   const selectedEditTeam = data?.teams.find((team) => team.seasonTeamId === editTeamId);
@@ -282,7 +279,6 @@ export function AuctionsPage() {
           ? {
               seasonTeamId: editTeamId,
               purchasePrice: Number(editPrice),
-              jerseyNo: editJersey.trim() ? Number(editJersey) : null,
             }
           : {}),
       });
@@ -808,8 +804,6 @@ export function AuctionsPage() {
         onTeamChange={setEditTeamId}
         editPrice={editPrice}
         onPriceChange={setEditPrice}
-        editJersey={editJersey}
-        onJerseyChange={setEditJersey}
         selectedTeam={selectedEditTeam ?? null}
         estimatedBalance={selectedEditTeam
           ? selectedEditTeam.balance + previousPriceOnSelectedTeam - (Number(editPrice) || 0)
