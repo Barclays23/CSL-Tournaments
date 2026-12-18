@@ -97,7 +97,7 @@ export function getAuctionCompletionBlockers(
   const invalidAssignments = sold.filter((lot) => !id(lot.seasonTeamRef) || !seasonTeamIds.has(id(lot.seasonTeamRef)));
   if (invalidAssignments.length) blockers.push(invalidAssignments.length + " sold auction lot(s) have an invalid team assignment");
   for (const lot of sold) {
-    if (!id(lot.seasonTeamRef) || !eligibleIds.has(id(lot.seasonTeamRef))) continue;
+    if (!id(lot.seasonTeamRef) || !seasonTeamIds.has(id(lot.seasonTeamRef))) continue;
     const teamId = id(lot.seasonTeamRef);
     const roster = soldByTeam.get(teamId) ?? [];
     roster.push(lot);
