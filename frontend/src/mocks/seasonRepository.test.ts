@@ -2713,10 +2713,14 @@ test("mock standings keep group Fair Play separate from all-stage discipline ran
   const group = seedMockSeasonMatch({ stage: "group", status: "abandoned", cards: [] });
   const homeId = group.match.homeSeasonTeamRef;
   const awayId = group.match.awaySeasonTeamRef;
-  group.match.cards = [
+  const groupDb = readSeasonDb();
+  const persistedGroup = groupDb.matches.find((match) => match._id === group.match._id);
+  assert.ok(persistedGroup);
+  persistedGroup.cards = [
     card({ _id: "c10000000000000000000001", seasonTeamRef: homeId, cardType: "yellow_card" }),
     card({ _id: "c10000000000000000000002", seasonTeamRef: awayId, cardType: "second_yellow" }),
   ];
+  commitSeasonDb(groupDb);
 
   const knockout = seedMockSeasonMatch({
     stage: "semi_final",
