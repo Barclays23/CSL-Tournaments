@@ -2707,3 +2707,46 @@ test("mock individual shootout kick APIs reject invalid teams, wrong-team player
     "SHOOTOUT_ALREADY_COMPLETED",
   );
 });
+
+
+test("mock standings keep group Fair Play separate from all-stage discipline rankings", async () => {
+  const group = seedMockSeasonMatch({ stage: "group", status: "abandoned", cards: [] });
+  const homeId = group.match.homeSeasonTeamRef;
+  const awayId = group.match.awaySeasonTeamRef;
+  group.match.cards = [
+    card({ _id: "c10000000000000000000001", seasonTeamRef: homeId, cardType: "yellow_card" }),
+    card({ _id: "c10000000000000000000002", seasonTeamRef: awayId, cardType: "second_yellow" }),
+  ];
+
+  const knockout = seedMockSeasonMatch({
+    stage: "semi_final",
+    status: "cancelled",
+    cards: [card({ _id: "c10000000000000000000003", seasonTeamRef: homeId, cardType: "red_card" })],
+  });
+  const db = readSeasonDb();
+  db.matches = db.matches.filter((match) =>
+    match.seasonRef !== group.seasonId ||
+    match._id === group.match._id ||
+    match._id === knockout.match._id
+  );
+  commitSeasonDb(db);
+
+  const response = await seasonPreviewRepository.getSeasonStandings(group.seasonId);
+  const groupRows = response.data.groups.flatMap((item) => item.rows);
+  const homeStanding = groupRows.find((row) => row.team._id === homeId);
+  const awayStanding = groupRows.find((row) => row.team._id === awayId);
+  assert.equal(homeStanding?.fairPlayScore, 1);
+  assert.equal(awayStanding?.fairPlayScore, 2);
+
+  const disciplineRows = response.data.disciplineRankings.groups.flatMap((item) => item.rows);
+  const homeDiscipline = disciplineRows.find((row) => row.team._id === homeId);
+  const awayDiscipline = disciplineRows.find((row) => row.team._id === awayId);
+  assert.equal(homeDiscipline?.seasonDisciplineScore, 4);
+  assert.equal(homeDiscipline?.directRedCards, 1);
+  assert.equal(awayDiscipline?.seasonDisciplineScore, 2);
+  assert.equal(response.data.disciplineRankings.summary.totalRecordedCards, 3);
+  assert.equal(disciplineRows.length, readSeasonDb().seasonTeams.filter((team) =>
+    team.seasonRef === group.seasonId && team.status !== "withdrawn"
+  ).length);
+  assert.equal(response.data.season.groupStageEnabled, true);
+});
