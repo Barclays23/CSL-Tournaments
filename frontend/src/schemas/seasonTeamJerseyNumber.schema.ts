@@ -35,7 +35,7 @@ export const seasonTeamJerseyNumbersFormSchema = z.object({
       context.addIssue({
         code: "custom",
         path: ["players", index, "jerseyNo"],
-        message: `${number} is already assigned to ${otherPlayerNames.join(", ")}. Choose a different number.`,
+        message: `Jersey number ${number} is already assigned to ${otherPlayerNames.join(", ")}. Choose a different number.`,
       });
     }
   }

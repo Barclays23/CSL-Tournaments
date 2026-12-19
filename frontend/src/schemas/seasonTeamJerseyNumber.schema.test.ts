@@ -28,10 +28,10 @@ test("duplicate jersey numbers create a clear field error on every conflicting p
   );
   assert.equal(duplicateErrors.length, 2);
   assert.ok(duplicateErrors.some((issue) =>
-    issue.path[1] === 0 && issue.message === "5 is already assigned to Player B. Choose a different number.",
+    issue.path[1] === 0 && issue.message === "Jersey number 5 is already assigned to Player B. Choose a different number.",
   ));
   assert.ok(duplicateErrors.some((issue) =>
-    issue.path[1] === 1 && issue.message === "5 is already assigned to Player A. Choose a different number.",
+    issue.path[1] === 1 && issue.message === "Jersey number 5 is already assigned to Player A. Choose a different number.",
   ));
 });
 
