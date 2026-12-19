@@ -5,7 +5,7 @@ import { PageContainer } from "@/components/layout/PageContainer";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { PredictionPagination, PredictionTeam, ProfileAvatar, SectionHeading } from "@/components/predictions/PredictionUi";
 import { GlassCard } from "@/components/ui/GlassCard";
-import { getAllPredictionFixtures, getMatchPredictionResults, getPredictionFixtures } from "@/services/predictionService";
+import { getAllPredictionFixtures, getMatchPredictionResults } from "@/services/predictionService";
 import { getSeasonMatchScoreboard } from "@/services/seasonMatchService";
 import { getSeasons } from "@/services/seasonService";
 import { getDefaultSeason } from "@/utils/defaultSeason";
@@ -103,7 +103,6 @@ export function PredictionResultsPage() {
     totalPages: Math.ceil(fixtures.length / MATCHES_PER_PAGE),
   }), [matchPage, fixtures.length]);
   const visibleFixtures = fixtures.slice((matchPage - 1) * MATCHES_PER_PAGE, matchPage * MATCHES_PER_PAGE);
-  const selectedFixture = fixtures.find((item) => item._id === selectedMatchId);
   const selectedSeason = seasons.find((item) => item._id === seasonId);
   const actualScore = results?.actualScore
     ? { homeScore: results.actualScore.homeScore, awayScore: results.actualScore.awayScore }

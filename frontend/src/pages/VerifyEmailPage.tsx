@@ -10,6 +10,7 @@ import * as authService from "@/services/authService";
 import { useAuth } from "@/contexts/AuthContext";
 import { errorMessage, toApiError } from "@/utils/errorHandler";
 import { Route } from "@/routes/verify-email";
+import { safeReturnPath } from "@/utils/predictionRules";
 
 function formatCountdown(seconds: number): string {
   const minutes = Math.floor(seconds / 60).toString().padStart(2, "0");
@@ -18,7 +19,8 @@ function formatCountdown(seconds: number): string {
 }
 
 export function VerifyEmailPage() {
-  const { email } = Route.useSearch();
+  const { email, returnTo: requestedReturnTo } = Route.useSearch();
+  const returnTo = safeReturnPath(requestedReturnTo);
   const navigate = useNavigate();
   const { loadCurrentUser } = useAuth();
   const [otp, setOtp] = useState<string[]>(["", "", "", "", "", ""]);
@@ -91,7 +93,13 @@ export function VerifyEmailPage() {
       await authService.verifyEmail(email, otp.join(""));
       await loadCurrentUser();
       toast.success("Email verified. Your CSL account is ready.");
-      await navigate({ to: "/" });
+      if (returnTo) {
+        const target = new URL(returnTo, "https://csl.invalid");
+        const search = Object.fromEntries(target.searchParams.entries());
+        await navigate({ to: target.pathname as never, search: search as never });
+      } else {
+        await navigate({ to: "/" });
+      }
     } catch (error) {
       setPageError(errorMessage(error));
       setOtp(["", "", "", "", "", ""]);
@@ -142,7 +150,7 @@ export function VerifyEmailPage() {
         ) : verified ? (
           <div className="mt-6 grid gap-3">
             <p className="rounded-control border border-line bg-surface px-3 py-3 text-center text-sm text-muted">Your account is active. You can sign in now.</p>
-            <Link to="/login" className="text-center text-sm font-semibold text-accent hover:underline">Go to sign in</Link>
+            <Link to="/login" search={{ returnTo }} className="text-center text-sm font-semibold text-accent hover:underline">Go to sign in</Link>
           </div>
         ) : email ? (
           <>

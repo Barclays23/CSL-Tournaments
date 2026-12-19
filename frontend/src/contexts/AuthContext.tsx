@@ -4,6 +4,7 @@ import * as authService from "@/services/authService";
 import type { AdminUser } from "@/types/auth.types";
 import { errorMessage } from "@/utils/errorHandler";
 import { toast } from "sonner";
+import { safeReturnPath } from "@/utils/predictionRules";
 
 
 
@@ -12,7 +13,7 @@ interface AuthState {
   isAuthenticated: boolean;
   isAdmin: boolean;
   isLoading: boolean;
-  login: (email: string, password: string) => Promise<void>;
+  login: (email: string, password: string, returnTo?: string) => Promise<void>;
   logout: () => Promise<void>;
   loadCurrentUser: () => Promise<void>;
 }
@@ -69,12 +70,23 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       isAdmin: user?.role === "admin",
       isLoading,
       loadCurrentUser,
-      login: async (email, password) => {
+      login: async (email, password, returnTo) => {
         const response = await authService.login(email, password);
         sessionExpiryHandled.current = false;
         setUser(response.data);
         toast.success(response.message);
-        void navigate({ to: response.data.role === "admin" ? "/admin/dashboard" : "/" });
+        if (response.data.role === "admin") {
+          void navigate({ to: "/admin/dashboard" });
+        } else {
+          const destination = safeReturnPath(returnTo);
+          if (destination) {
+            const target = new URL(destination, "https://csl.invalid");
+            const search = Object.fromEntries(target.searchParams.entries());
+            void navigate({ to: target.pathname as never, search: search as never });
+          } else {
+            void navigate({ to: "/" });
+          }
+        }
       },
       logout: async () => {
         try {

@@ -14,9 +14,13 @@ import { USE_MOCK_API } from "@/config/env";
 import * as authService from "@/services/authService";
 import { registrationFormSchema, type RegistrationFormValues } from "@/schemas/auth.schema";
 import { errorMessage, toApiError } from "@/utils/errorHandler";
+import { Route } from "@/routes/register";
+import { safeReturnPath } from "@/utils/predictionRules";
 
 export function RegisterPage() {
   const navigate = useNavigate();
+  const { returnTo: requestedReturnTo } = Route.useSearch();
+  const returnTo = safeReturnPath(requestedReturnTo);
   const [submitting, setSubmitting] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
@@ -51,7 +55,7 @@ export function RegisterPage() {
 
       const response = await authService.register(payload);
       toast.success("Registration details saved. Check your email for the verification code.");
-      await navigate({ to: "/verify-email", search: { email: response.data.email } });
+      await navigate({ to: "/verify-email", search: { email: response.data.email, returnTo } });
     } catch (error) {
       const apiError = toApiError(error);
       const fieldErrors = apiError.fieldErrors ?? {};
@@ -165,7 +169,7 @@ export function RegisterPage() {
         </form>
 
         <p className="mt-6 text-center text-sm text-muted">
-          Already have an account? <Link to="/login" className="font-semibold text-accent hover:underline">Sign in</Link>
+          Already have an account? <Link to="/login" search={{ returnTo }} className="font-semibold text-accent hover:underline">Sign in</Link>
         </p>
       </GlassCard>
     </PageContainer>

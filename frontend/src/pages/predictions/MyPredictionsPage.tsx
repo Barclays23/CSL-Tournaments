@@ -3,7 +3,7 @@ import { Link } from "@tanstack/react-router";
 import { BarChart3, CalendarDays, Trophy } from "lucide-react";
 import { PageContainer } from "@/components/layout/PageContainer";
 import { PageHeader } from "@/components/layout/PageHeader";
-import { PredictionPagination, ProfileAvatar, SectionHeading } from "@/components/predictions/PredictionUi";
+import { SectionHeading } from "@/components/predictions/PredictionUi";
 import { Button } from "@/components/ui/Button";
 import { GlassCard } from "@/components/ui/GlassCard";
 import { useAuth } from "@/contexts/AuthContext";
@@ -15,7 +15,6 @@ import { errorMessage } from "@/utils/errorHandler";
 import { formatPredictionDateTime } from "@/utils/predictionRules";
 import type { Season } from "@/types/season.types";
 import type { PredictionResponse, PredictionStanding } from "@/types/prediction.types";
-import type { Pagination } from "@/types/api.types";
 
 interface MatchScore { homeScore: number; awayScore: number; }
 
@@ -34,7 +33,6 @@ export function MyPredictionsPage() {
   const [scores, setScores] = useState<Record<string, MatchScore>>({});
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
-  const [pagination, setPagination] = useState<Pagination | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -76,7 +74,6 @@ export function MyPredictionsPage() {
         new Date(a.match?.kickoffAt ?? a.submittedAt).getTime() - new Date(b.match?.kickoffAt ?? b.submittedAt).getTime(),
       ));
       setRank(matched);
-      setPagination({ page: 1, limit: rows.length || 100, total: rows.length, totalPages: 1 });
       const kickoffs = rows.filter((row) => row.match && (
         new Date(row.match.kickoffAt).getTime() <= Date.now()
         || row.match.status === "live"
@@ -159,7 +156,7 @@ export function MyPredictionsPage() {
         <GlassCard className="p-4">
           <div className="flex items-center justify-between"><p className="text-xs font-semibold uppercase tracking-wide text-muted">Your rank</p><Trophy className="h-5 w-5 text-accent" /></div>
           <p className="mt-2 font-display text-4xl text-accent">{rank ? `#${rank.rank}` : "—"}</p>
-          <p className="mt-1 text-xs text-muted">{rank ? `Among ${rank.predictionsSubmitted >= 0 ? "season participants" : "participants"}` : "No ranking available yet"}</p>
+          <p className="mt-1 text-xs text-muted">{rank ? "Season competition rank" : "No ranking available yet"}</p>
         </GlassCard>
         <GlassCard className="p-4">
           <div className="flex items-center justify-between"><p className="text-xs font-semibold uppercase tracking-wide text-muted">Total points</p><BarChart3 className="h-5 w-5 text-accent" /></div>
@@ -251,7 +248,6 @@ export function MyPredictionsPage() {
                   );
                 })}
               </div>
-              <PredictionPagination pagination={pagination} onPageChange={() => undefined} />
               <div className="mt-5 flex items-center justify-between border-t border-line pt-4">
                 <span className="text-sm font-semibold text-muted">Overall points total</span>
                 <span className="font-display text-3xl text-accent">{totals.total}</span>

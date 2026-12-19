@@ -14,11 +14,15 @@ import { useAuth } from "@/contexts/AuthContext";
 import { PREVIEW_LOGIN } from "@/mocks/repository";
 import { loginSchema, type LoginValues } from "@/schemas/auth.schema";
 import { errorMessage, toApiError } from "@/utils/errorHandler";
+import { Route } from "@/routes/login";
+import { safeReturnPath } from "@/utils/predictionRules";
 
 export function LoginPage() {
   const { login, isAuthenticated, isLoading, user } = useAuth();
   const navigate = useNavigate();
   const pathname = useRouterState({ select: (state) => state.location.pathname });
+  const { returnTo: requestedReturnTo } = Route.useSearch();
+  const returnTo = safeReturnPath(requestedReturnTo);
   const [submitting, setSubmitting] = useState(false);
   const [pendingVerificationEmail, setPendingVerificationEmail] = useState<string | null>(null);
 
@@ -28,8 +32,19 @@ export function LoginPage() {
   });
 
   useEffect(() => {
-    if (!isLoading && isAuthenticated) void navigate({ to: user?.role === "admin" ? "/admin/dashboard" : "/" });
-  }, [isAuthenticated, isLoading, navigate, user?.role]);
+    if (isLoading || !isAuthenticated) return;
+    if (user?.role === "admin") {
+      void navigate({ to: "/admin/dashboard" });
+      return;
+    }
+    if (returnTo) {
+      const target = new URL(returnTo, "https://csl.invalid");
+      const search = Object.fromEntries(target.searchParams.entries());
+      void navigate({ to: target.pathname as never, search: search as never });
+    } else {
+      void navigate({ to: "/" });
+    }
+  }, [isAuthenticated, isLoading, navigate, user?.role, returnTo]);
 
   return (
     <PageContainer className="max-w-lg">
@@ -49,7 +64,7 @@ export function LoginPage() {
             setSubmitting(true);
             setPendingVerificationEmail(null);
             try {
-              await login(values.identifier, values.password);
+              await login(values.identifier, values.password, returnTo);
             } catch (error) {
               const apiError = toApiError(error);
               if (apiError.errorCode === "EMAIL_NOT_VERIFIED") {
@@ -85,14 +100,14 @@ export function LoginPage() {
         {pendingVerificationEmail ? (
           <div className="mt-4 rounded-control border border-line bg-surface px-3 py-3 text-sm">
             <p className="text-muted">This account has not verified its email address yet.</p>
-            <Link to="/verify-email" search={{ email: pendingVerificationEmail }} className="mt-1 inline-flex font-semibold text-accent hover:underline">
+            <Link to="/verify-email" search={{ email: pendingVerificationEmail, returnTo }} className="mt-1 inline-flex font-semibold text-accent hover:underline">
               Continue email verification
             </Link>
           </div>
         ) : null}
         {pathname === "/login" ? (
           <p className="mt-6 text-center text-sm text-muted">
-            New to CSL? <Link to="/register" className="font-semibold text-accent hover:underline">Create an account</Link>
+            New to CSL? <Link to="/register" search={{ returnTo }} className="font-semibold text-accent hover:underline">Create an account</Link>
           </p>
         ) : null}
       </GlassCard>
