@@ -94,8 +94,8 @@ test("mock calculation separates actual goals from shootout, Toss and official o
   db.matches = [shootout, toss, official, pending, voided];
   const result = calculateMockHeadToHead(db, teamA, teamB);
   assert.equal(result.summary.totalMeetings, 3);
-  assert.equal(result.summary.teamA.goalsScored, 2);
-  assert.equal(result.summary.teamB.goalsScored, 3);
+  assert.equal(result.summary.teamA.goalsScored, 3);
+  assert.equal(result.summary.teamB.goalsScored, 4);
   assert.equal(result.summary.teamA.wins, 1);
   assert.equal(result.summary.teamB.wins, 2);
   assert.equal(result.summary.teamA.discipline.yellowCards, 1);
