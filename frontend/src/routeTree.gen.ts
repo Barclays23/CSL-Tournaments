@@ -136,6 +136,7 @@ export interface FileRoutesByTo {
   '/login': typeof LoginRoute
   '/register': typeof RegisterRoute
   '/verify-email': typeof VerifyEmailRoute
+  '/set-password': typeof SetPasswordRoute
   '/profile': typeof ProfileRoute
   '/news': typeof NewsIndexRoute
   '/news/$slug': typeof NewsSlugRoute
@@ -251,6 +252,7 @@ export interface FileRouteTypes {
     | '/login'
     | '/register'
     | '/verify-email'
+    | '/set-password'
     | '/profile'
     | '/news'
     | '/news/$slug'
