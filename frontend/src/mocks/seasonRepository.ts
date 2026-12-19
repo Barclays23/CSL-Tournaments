@@ -15,6 +15,8 @@ import type {
   PlayerHistory,
   SeasonTeamDashboard,
 } from "@/types/seasonStatistics.types";
+import type { HeadToHeadResponse } from "@/types/headToHead.types";
+import { calculateMockHeadToHead } from "./headToHeadCalculations.js";
 import type {
   SeasonGroup,
   SeasonMatch,
@@ -7048,6 +7050,39 @@ export const seasonPreviewRepository = {
         0,
       ),
     } as PlayerHistory);
+  },
+  async getHeadToHead(teamAId: string, teamBId: string, page = 1, limit = 10) {
+    const db = readSeasonDb();
+    if (!/^[a-f\d]{24}$/i.test(teamAId) || !/^[a-f\d]{24}$/i.test(teamBId)) {
+      fail(400, "Enter two valid permanent Team IDs", "INVALID_ID");
+    }
+    if (teamAId.toLowerCase() === teamBId.toLowerCase()) {
+      fail(422, "Choose two different permanent teams", "HEAD_TO_HEAD_TEAMS_MUST_DIFFER");
+    }
+    if (!Number.isInteger(page) || page < 1 || !Number.isInteger(limit) || limit < 1 || limit > 50) {
+      fail(400, "Invalid Head-to-Head pagination values", "INVALID_PAGINATION");
+    }
+    const teamA = teamById(db, teamAId);
+    const teamB = teamById(db, teamBId);
+    const calculated = calculateMockHeadToHead(db, teamA, teamB);
+    const offset = (page - 1) * limit;
+    const result: HeadToHeadResponse = {
+      teams: calculated.teams,
+      completeness: calculated.completeness,
+      summary: calculated.summary,
+      recentMeetings: calculated.recentMeetings,
+      seasonBreakdown: calculated.seasonBreakdown,
+      history: {
+        items: calculated.allHistory.slice(offset, offset + limit),
+        pagination: {
+          page,
+          limit,
+          total: calculated.allHistory.length,
+          totalPages: Math.ceil(calculated.allHistory.length / limit),
+        },
+      },
+    };
+    return ok("Head-to-Head comparison fetched", result);
   },
   async getSeasonStandings(seasonId: string) {
     const db = readSeasonDb();

@@ -10,6 +10,7 @@ import { MatchScoreboard } from "@/components/matches/MatchScoreboard";
 import { MatchDetailDrawers } from "@/components/matches/MatchDetailDrawers";
 import { MatchFixtureEditDrawer } from "@/components/matches/MatchFixtureEditDrawer";
 import { MatchOperationsPanel } from "@/components/matches/MatchOperationsPanel";
+import { HeadToHeadSection } from "@/components/matches/HeadToHeadSection";
 import { useServiceQuery } from "@/hooks/useServiceQuery";
 import { useLiveScoreboardRefresh } from "@/hooks/useLiveScoreboardRefresh";
 import { isScoreboardPollingEligible } from "@/utils/scoreboardPolling";
@@ -873,6 +874,8 @@ export function SeasonMatchDetailsPage(props: {
         onAddGoal={openGoalDrawer}
         onAddCard={openCardDrawer}
       />
+
+      <HeadToHeadSection teamAId={home.teamId} teamBId={away.teamId} />
 
       {/* For Match Events Manipulation (Add/Edit Goal, Card) */}
       {canAccessAdminTools ? (

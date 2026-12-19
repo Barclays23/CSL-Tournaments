@@ -138,9 +138,15 @@ export const seasonMatchController = new SeasonMatchController(seasonMatchServic
 import { SeasonStatisticsRepository } from "../modules/statistics/seasonStatistics.repository.js";
 import { SeasonStatisticsService } from "../modules/statistics/seasonStatistics.service.js";
 import { SeasonStatisticsController } from "../modules/statistics/seasonStatistics.controller.js";
+import { HeadToHeadRepository } from "../modules/statistics/headToHead.repository.js";
+import { HeadToHeadService } from "../modules/statistics/headToHead.service.js";
+import { HeadToHeadController } from "../modules/statistics/headToHead.controller.js";
 const seasonStatisticsRepository = new SeasonStatisticsRepository();
 const seasonStatisticsService = new SeasonStatisticsService(seasonStatisticsRepository);
 export const seasonStatisticsController = new SeasonStatisticsController(seasonStatisticsService);
+const headToHeadRepository = new HeadToHeadRepository();
+const headToHeadService = new HeadToHeadService(headToHeadRepository);
+export const headToHeadController = new HeadToHeadController(headToHeadService);
 
 import { SeasonAwardRepository } from "../modules/seasonAwards/seasonAward.repository.js";
 import { SeasonAwardService } from "../modules/seasonAwards/seasonAward.service.js";
