@@ -8,13 +8,19 @@ interface RedisRestResponse<T> {
 }
 
 export class EmailVerificationStore {
+  constructor(private readonly request: typeof fetch = fetch) {}
+
   isConfigured(): boolean {
     return Boolean(appConfig.UPSTASH_REDIS_REST_URL && appConfig.UPSTASH_REDIS_REST_TOKEN);
   }
 
   assertConfigured(): void {
     if (!this.isConfigured()) {
-      throw new AppError("Email verification storage is not configured. Set the Upstash Redis REST URL and token.", 503, "VERIFICATION_STORAGE_NOT_CONFIGURED");
+      throw new AppError(
+        "Email verification storage is not configured. Set the Upstash Redis REST URL and token.",
+        503,
+        "VERIFICATION_STORAGE_NOT_CONFIGURED",
+      );
     }
   }
 
@@ -85,26 +91,48 @@ export class EmailVerificationStore {
 
   private async command<T = string | number | null>(...command: string[]): Promise<T> {
     this.assertConfigured();
-    let response: Response;
+
+    let httpStatus: number | undefined;
     try {
-      response = await fetch(appConfig.UPSTASH_REDIS_REST_URL!, {
+      const response = await this.request(appConfig.UPSTASH_REDIS_REST_URL!, {
         method: "POST",
         headers: {
           Authorization: "Bearer " + appConfig.UPSTASH_REDIS_REST_TOKEN!,
           "Content-Type": "application/json",
         },
         body: JSON.stringify(command),
+        signal: AbortSignal.timeout(appConfig.UPSTASH_REDIS_REST_TIMEOUT_MS),
       });
-    } catch {
-      throw new AppError("Email verification storage is temporarily unavailable", 503, "VERIFICATION_STORAGE_UNAVAILABLE");
+      httpStatus = response.status;
+
+      if (!response.ok) {
+        throw new Error(`Upstash Redis REST returned HTTP ${response.status}`);
+      }
+
+      const payload = await response.json() as RedisRestResponse<T>;
+      if (payload.error) {
+        throw new Error(payload.error);
+      }
+      return payload.result;
+    } catch (error) {
+      const errorDetails = error instanceof Error
+        ? error as Error & { code?: unknown }
+        : null;
+      const message = error instanceof Error ? error.message : String(error);
+
+      console.error("[UPSTASH_REDIS_COMMAND_FAILED]", {
+        operation: command[0],
+        httpStatus,
+        name: error instanceof Error ? error.name : "UnknownError",
+        code: typeof errorDetails?.code === "string" ? errorDetails.code : undefined,
+        message: message.slice(0, 200),
+      });
+
+      throw new AppError(
+        "Email verification storage is temporarily unavailable. Please try again.",
+        503,
+        "VERIFICATION_STORAGE_UNAVAILABLE",
+      );
     }
-    if (!response.ok) {
-      throw new AppError("Email verification storage is temporarily unavailable", 503, "VERIFICATION_STORAGE_UNAVAILABLE");
-    }
-    const payload = await response.json() as RedisRestResponse<T>;
-    if (payload.error) {
-      throw new AppError("Email verification storage is temporarily unavailable", 503, "VERIFICATION_STORAGE_UNAVAILABLE");
-    }
-    return payload.result;
   }
 }

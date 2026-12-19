@@ -1,6 +1,6 @@
 import { appConfig } from "./config/env.config.js";
 import { connectDatabase, disconnectDatabase } from "./config/database.config.js";
-import { settingsService } from "./container/dependencies.js";
+import { emailService, settingsService } from "./container/dependencies.js";
 import app from "./app.js";
 
 
@@ -25,6 +25,12 @@ async function startServer(): Promise<void> {
     server.close(async (error) => {
       if (error) {
         console.error("HTTP shutdown error", error);
+        process.exitCode = 1;
+      }
+      try {
+        emailService.close();
+      } catch (emailError: unknown) {
+        console.error("Email transporter shutdown error", emailError);
         process.exitCode = 1;
       }
       try {
