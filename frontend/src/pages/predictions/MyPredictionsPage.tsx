@@ -234,7 +234,7 @@ export function MyPredictionsPage() {
               <div className="grid gap-3 md:hidden">
                 {predictions.map((item) => {
                   const fixture = item.match;
-                  const kickoffPassed = fixture ? Date.now() >= new Date(fixture.kickoffAt).getTime() : false;
+                  const kickoffPassed = fixture ? now.getTime() >= new Date(fixture.kickoffAt).getTime() : false;
                   const actual = scores[item.matchRef];
                   const description = !fixture ? "Fixture details unavailable" : kickoffPassed && actual
                     ? `${fixture.homeTeam.name} ${actual.homeScore}–${actual.awayScore} ${fixture.awayTeam.name}`

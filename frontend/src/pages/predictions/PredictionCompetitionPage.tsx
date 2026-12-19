@@ -110,8 +110,10 @@ export function PredictionCompetitionPage() {
   }, [selectedSeasonId, isAuthenticated, authLoading]);
 
   const matchDay = useMemo(() => selectPredictionMatchDay(fixtures), [fixtures]);
-  const visiblePredictions = isAuthenticated ? predictions : [];
-  const predictionByMatch = useMemo(() => new Map(visiblePredictions.map((item) => [item.matchRef, item])), [visiblePredictions]);
+  const predictionByMatch = useMemo(
+    () => new Map((isAuthenticated ? predictions : []).map((item) => [item.matchRef, item])),
+    [predictions, isAuthenticated],
+  );
   const selectedSeason = seasons.find((season) => season._id === selectedSeasonId) ?? null;
 
   const requireLogin = () => {

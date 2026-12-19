@@ -25,7 +25,7 @@ export function VerifyEmailPage() {
   const { loadCurrentUser } = useAuth();
   const [otp, setOtp] = useState<string[]>(["", "", "", "", "", ""]);
   const [countdown, setCountdown] = useState(0);
-  const [loadingStatus, setLoadingStatus] = useState(true);
+  const [loadingStatus, setLoadingStatus] = useState(Boolean(email));
   const [verifying, setVerifying] = useState(false);
   const [resending, setResending] = useState(false);
   const [verified, setVerified] = useState(false);
@@ -40,11 +40,7 @@ export function VerifyEmailPage() {
 
   useEffect(() => {
     let cancelled = false;
-    if (!email) {
-      setLoadingStatus(false);
-      setPageError("The verification email address is missing. Please register or return to the login page.");
-      return;
-    }
+    if (!email) return;
     authService.getVerificationStatus(email)
       .then((response) => {
         if (cancelled) return;
@@ -189,8 +185,8 @@ export function VerifyEmailPage() {
           </>
         ) : (
           <div className="mt-6 grid gap-3">
-            {pageError ? <p role="alert" className="text-center text-sm text-danger">{pageError}</p> : null}
-            <Link to="/register" className="text-center text-sm font-semibold text-accent hover:underline">Create an account</Link>
+            <p role="alert" className="text-center text-sm text-danger">The verification email address is missing. Please register or return to the login page.</p>
+            <Link to="/register" search={{ returnTo }} className="text-center text-sm font-semibold text-accent hover:underline">Create an account</Link>
           </div>
         )}
       </GlassCard>

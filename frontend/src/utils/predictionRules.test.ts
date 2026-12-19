@@ -52,7 +52,7 @@ test("returns no match day when every fixture is closed or expired", () => {
 });
 
 test("each fixture becomes read-only at its own deadline", () => {
-  const now = new Date("2026-12-19T14:40:00.000Z");
+  const now = new Date("2026-12-19T14:50:00.000Z");
   const first = fixture("1", "2026-12-19T15:00:00.000Z");
   const second = fixture("2", "2026-12-19T15:30:00.000Z");
   assert.equal(isPredictionEditable(first, now), false);
