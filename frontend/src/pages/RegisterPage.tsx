@@ -171,7 +171,7 @@ export function RegisterPage() {
           type={showPassword ? "text" : "password"}
           autoComplete="new-password"
           placeholder="Create a strong password"
-          hint="8+ characters with upper and lower case and a number"
+          hint="8+ characters with upper and lower case, a number and a special character"
           error={errors.password?.message}
           trailing={
             <button type="button" aria-label={showPassword ? "Hide password" : "Show password"} onClick={() => setShowPassword((v) => !v)} className={eyeButton}>

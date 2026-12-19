@@ -10,6 +10,27 @@ const usernameBase = z
     "Enter a valid email, mobile number, or username",
   );
 
+const registrationNameBase = z
+  .string()
+  .trim()
+  .min(1, "Full name is required")
+  .min(5, "Full name must contain at least 5 characters")
+  .max(20, "Name cannot exceed 20 characters")
+  .regex(
+    /^[\p{L}\p{M}]+(?:[ .'-][\p{L}\p{M}]+)*\.?$/u,
+    "Enter a real name using letters. Spaces, dots, apostrophes and hyphens are allowed.",
+  );
+
+const registrationPasswordBase = z
+  .string()
+  .min(1, "Password is required")
+  .min(8, "Password must be at least 8 characters")
+  .max(128, "Password cannot exceed 128 characters")
+  .regex(/[a-z]/, "Include at least one lowercase letter")
+  .regex(/[A-Z]/, "Include at least one uppercase letter")
+  .regex(/\d/, "Include at least one number")
+  .regex(/[^\p{L}\p{N}\s]/u, "Include at least one special character");
+
 export const loginSchema = z.object({
   identifier: z
     .string()
@@ -49,15 +70,10 @@ const profilePhotoSchema = z
 
 export const registrationFormSchema = z
   .object({
-    name: z
-      .string()
-      .trim()
-      .min(1, "Full name is required")
-      .min(5, "Full name must contain at least 5 characters")
-      .max(20, "Name cannot exceed 20 characters"),
+    name: registrationNameBase,
     email: emailBase,
     mobile: mobileBase,
-    password: passwordBase.max(128),
+    password: registrationPasswordBase,
     confirmPassword: z.string().min(1, "Confirm your password"),
     profilePhoto: profilePhotoSchema,
   })
