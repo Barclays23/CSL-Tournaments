@@ -72,7 +72,7 @@ export const mobileBase = z
     if (!/^[6-9]/.test(digitsOnly)) {
       ctx.addIssue({
         code: "custom",
-        message: "Enter a valid Indian mobile number starting with 6, 7, 8, or 9",
+        message: "Enter a valid Indian mobile number (without country code +91)",
       });
     }
   })
@@ -106,7 +106,7 @@ export const optionalMobile = z
     if (!/^[6-9]/.test(digitsOnly)) {
       ctx.addIssue({
         code: "custom",
-        message: "Enter a valid Indian mobile number starting with 6, 7, 8, or 9",
+        message: "Enter a valid Indian mobile number (without country code +91)",
       });
     }
   })
@@ -117,6 +117,7 @@ export const optionalMobile = z
 
 export const passwordBase = z
   .string()
+  .min(1, "Password is required")
   .min(8, "Password must be at least 8 characters")
   .regex(/[a-z]/, "Include at least one lowercase letter")
   .regex(/[A-Z]/, "Include at least one uppercase letter")

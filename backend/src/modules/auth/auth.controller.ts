@@ -36,7 +36,7 @@ export class AuthController implements IAuthController {
         password: parsed.password,
       };
       if (!request.file) {
-        throw new AppError("A profile photo is required", HTTP_STATUS.BAD_REQUEST, "PROFILE_PHOTO_REQUIRED", { profilePhoto: "Upload a profile photo" });
+        throw new AppError("A profile photo is required. And the photo should contain your clear face.", HTTP_STATUS.BAD_REQUEST, "PROFILE_PHOTO_REQUIRED", { profilePhoto: "Upload a profile photo" });
       }
       const profilePhoto: ImageUploadFile = {
         buffer: request.file.buffer,
