@@ -2,11 +2,37 @@ import mongoose from "mongoose";
 import { PlayerModel } from "../modules/players/player.model.js";
 import { SeasonModel } from "../modules/seasons/season.model.js";
 import { AuctionLotModel } from "../modules/auctionLots/auctionLot.model.js";
+import { PredictionModel } from "../modules/predictions/prediction.model.js";
 import type { SeasonMatchFields } from "../modules/matches/seasonMatch.types.js";
+
+async function ensurePredictionIndexes(): Promise<void> {
+  // Mongoose's automatic index creation may be disabled in deployment. Ensure
+  // the unique participant/fixture constraint exists before accepting writes.
+  await PredictionModel.createCollection().catch((error: unknown) => {
+    if ((error as { code?: number }).code !== 48) throw error;
+  });
+  await PredictionModel.collection.createIndex(
+    { userRef: 1, matchRef: 1 },
+    { unique: true, name: "one_prediction_per_user_match" },
+  );
+  await PredictionModel.collection.createIndex(
+    { seasonRef: 1, userRef: 1, createdAt: -1 },
+    { name: "season_user_submissions" },
+  );
+  await PredictionModel.collection.createIndex(
+    { seasonRef: 1, matchRef: 1 },
+    { name: "season_match_predictions" },
+  );
+  await PredictionModel.collection.createIndex(
+    { matchRef: 1, points: -1, createdAt: 1 },
+    { name: "match_prediction_results" },
+  );
+}
 
 export async function connectDatabase(uri: string): Promise<void> {
   mongoose.set("strictQuery", true);
   await mongoose.connect(uri);
+  await ensurePredictionIndexes();
   await ensureOptionalPlayerMobileIndex();
   await migrateAuctionLifecycleStatus();
   await migrateMatchTimingFields();
