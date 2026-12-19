@@ -41,6 +41,9 @@ import { Route as MatchesMatchIdRouteImport } from './routes/matches/$matchId'
 import { Route as StandingsIndexRouteImport } from './routes/standings/index'
 import { Route as PlayersPlayerIdRouteImport } from './routes/players/$playerId'
 import { Route as TeamsTeamIdRouteImport } from './routes/teams/$teamId'
+import { Route as PredictionsRouteImport } from './routes/predictions'
+import { Route as MyPredictionsRouteImport } from './routes/my-predictions'
+import { Route as PredictionResultsRouteImport } from './routes/prediction-results'
 
 const UserLayoutRoute = createRoute({
   getParentRoute: () => rootRouteImport,
@@ -66,6 +69,9 @@ const MatchesMatchIdRoute = MatchesMatchIdRouteImport.update({ id: '/matches/$ma
 const StandingsIndexRoute = StandingsIndexRouteImport.update({ id: '/standings/', path: '/standings/', getParentRoute: () => UserLayoutRoute } as any)
 const PlayersPlayerIdRoute = PlayersPlayerIdRouteImport.update({ id: '/players/$playerId', path: '/players/$playerId', getParentRoute: () => UserLayoutRoute } as any)
 const TeamsTeamIdRoute = TeamsTeamIdRouteImport.update({ id: '/teams/$teamId', path: '/teams/$teamId', getParentRoute: () => UserLayoutRoute } as any)
+const PredictionsRoute = PredictionsRouteImport.update({ id: '/predictions', path: '/predictions', getParentRoute: () => UserLayoutRoute } as any)
+const MyPredictionsRoute = MyPredictionsRouteImport.update({ id: '/my-predictions', path: '/my-predictions', getParentRoute: () => UserLayoutRoute } as any)
+const PredictionResultsRoute = PredictionResultsRouteImport.update({ id: '/prediction-results', path: '/prediction-results', getParentRoute: () => UserLayoutRoute } as any)
 
 const AdminDashboardRoute = AdminDashboardRouteImport.update({ id: '/admin/dashboard', path: '/admin/dashboard', getParentRoute: () => AdminLayoutRoute } as any)
 const AdminAuctionsRoute = AdminAuctionsRouteImport.update({ id: '/admin/auctions', path: '/admin/auctions', getParentRoute: () => AdminLayoutRoute } as any)
@@ -100,6 +106,9 @@ export interface FileRoutesByFullPath {
   '/standings/': typeof StandingsIndexRoute
   '/players/$playerId': typeof PlayersPlayerIdRoute
   '/teams/$teamId': typeof TeamsTeamIdRoute
+  '/predictions': typeof PredictionsRoute
+  '/my-predictions': typeof MyPredictionsRoute
+  '/prediction-results': typeof PredictionResultsRoute
   '/admin/dashboard': typeof AdminDashboardRoute
   '/admin/auctions': typeof AdminAuctionsRoute
   '/admin/managers': typeof AdminManagersRoute
@@ -134,6 +143,9 @@ export interface FileRoutesByTo {
   '/standings': typeof StandingsIndexRoute
   '/players/$playerId': typeof PlayersPlayerIdRoute
   '/teams/$teamId': typeof TeamsTeamIdRoute
+  '/predictions': typeof PredictionsRoute
+  '/my-predictions': typeof MyPredictionsRoute
+  '/prediction-results': typeof PredictionResultsRoute
   '/admin/dashboard': typeof AdminDashboardRoute
   '/admin/auctions': typeof AdminAuctionsRoute
   '/admin/managers': typeof AdminManagersRoute
@@ -171,6 +183,9 @@ export interface FileRoutesById {
   '/standings/': typeof StandingsIndexRoute
   '/players/$playerId': typeof PlayersPlayerIdRoute
   '/teams/$teamId': typeof TeamsTeamIdRoute
+  '/predictions': typeof PredictionsRoute
+  '/my-predictions': typeof MyPredictionsRoute
+  '/prediction-results': typeof PredictionResultsRoute
   '/admin/dashboard': typeof AdminDashboardRoute
   '/admin/auctions': typeof AdminAuctionsRoute
   '/admin/managers': typeof AdminManagersRoute
@@ -206,6 +221,9 @@ export interface FileRouteTypes {
     | '/standings/'
     | '/players/$playerId'
     | '/teams/$teamId'
+    | '/predictions'
+    | '/my-predictions'
+    | '/prediction-results'
     | '/admin/dashboard'
     | '/admin/auctions'
     | '/admin/managers'
@@ -239,6 +257,9 @@ export interface FileRouteTypes {
     | '/standings'
     | '/players/$playerId'
     | '/teams/$teamId'
+    | '/predictions'
+    | '/my-predictions'
+    | '/prediction-results'
     | '/admin/dashboard'
     | '/admin/auctions'
     | '/admin/managers'
@@ -274,6 +295,9 @@ export interface FileRouteTypes {
     | '/standings/'
     | '/players/$playerId'
     | '/teams/$teamId'
+    | '/predictions'
+    | '/my-predictions'
+    | '/prediction-results'
     | '/admin/dashboard'
     | '/admin/auctions'
     | '/admin/managers'
@@ -313,6 +337,9 @@ export interface UserLayoutRouteChildren {
   StandingsIndexRoute: typeof StandingsIndexRoute
   PlayersPlayerIdRoute: typeof PlayersPlayerIdRoute
   TeamsTeamIdRoute: typeof TeamsTeamIdRoute
+  PredictionsRoute: typeof PredictionsRoute
+  MyPredictionsRoute: typeof MyPredictionsRoute
+  PredictionResultsRoute: typeof PredictionResultsRoute
 }
 export interface AdminLayoutRouteChildren {
   AdminDashboardRoute: typeof AdminDashboardRoute
@@ -349,6 +376,9 @@ declare module '@tanstack/react-router' {
     '/standings/': { id: '/standings/'; path: '/standings'; fullPath: '/standings/'; preLoaderRoute: typeof StandingsIndexRouteImport; parentRoute: typeof UserLayoutRoute }
     '/players/$playerId': { id: '/players/$playerId'; path: '/players/$playerId'; fullPath: '/players/$playerId'; preLoaderRoute: typeof PlayersPlayerIdRouteImport; parentRoute: typeof UserLayoutRoute }
     '/teams/$teamId': { id: '/teams/$teamId'; path: '/teams/$teamId'; fullPath: '/teams/$teamId'; preLoaderRoute: typeof TeamsTeamIdRouteImport; parentRoute: typeof UserLayoutRoute }
+    '/predictions': { id: '/predictions'; path: '/predictions'; fullPath: '/predictions'; preLoaderRoute: typeof PredictionsRouteImport; parentRoute: typeof UserLayoutRoute }
+    '/my-predictions': { id: '/my-predictions'; path: '/my-predictions'; fullPath: '/my-predictions'; preLoaderRoute: typeof MyPredictionsRouteImport; parentRoute: typeof UserLayoutRoute }
+    '/prediction-results': { id: '/prediction-results'; path: '/prediction-results'; fullPath: '/prediction-results'; preLoaderRoute: typeof PredictionResultsRouteImport; parentRoute: typeof UserLayoutRoute }
     '/logout': { id: '/logout'; path: '/logout'; fullPath: '/logout'; preLoaderRoute: typeof LogoutRouteImport; parentRoute: typeof UserLayoutRoute }
     '/admin/dashboard': { id: '/admin/dashboard'; path: '/admin/dashboard'; fullPath: '/admin/dashboard'; preLoaderRoute: typeof AdminDashboardRouteImport; parentRoute: typeof AdminLayoutRoute }
     '/admin/auctions': { id: '/admin/auctions'; path: '/admin/auctions'; fullPath: '/admin/auctions'; preLoaderRoute: typeof AdminAuctionsRouteImport; parentRoute: typeof AdminLayoutRoute }
@@ -386,6 +416,9 @@ const userLayoutRouteChildren: UserLayoutRouteChildren = {
   StandingsIndexRoute,
   PlayersPlayerIdRoute,
   TeamsTeamIdRoute,
+  PredictionsRoute,
+  MyPredictionsRoute,
+  PredictionResultsRoute,
 }
 const adminLayoutRouteChildren: AdminLayoutRouteChildren = {
   AdminDashboardRoute,
