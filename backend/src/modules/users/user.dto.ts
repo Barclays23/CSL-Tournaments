@@ -12,6 +12,19 @@ export interface CreateAdminUserRequestDto {
 export type AdminUserCreateInput = CreateAdminUserRequestDto;
 export type AdminUserCreateDTO = Omit<CreateAdminUserRequestDto, "password"> & { passwordHash: string };
 
+export interface RegisteredUserCreateDTO {
+  name: string;
+  email: string;
+  mobile: string;
+  passwordHash: string;
+  profilePic: Asset;
+}
+export interface UpdateMyProfileDto {
+  name: string;
+  mobile: string;
+  profilePic?: Asset | null;
+}
+
 export interface CreateUserDto {
   name: string;
   email: string;

@@ -10,6 +10,8 @@ import { NewsService } from "../modules/news/news.service.js";
 import { NewsController } from "../modules/news/news.controller.js";
 
 import { AuthService } from "../modules/auth/auth.service.js";
+import { EmailService } from "../modules/auth/email.service.js";
+import { EmailVerificationStore } from "../modules/auth/emailVerification.store.js";
 import { UserService } from "../modules/users/user.service.js";
 import { UserController } from "../modules/users/user.controller.js";
 import { OrganizerRepository } from "../modules/organizers/organizer.repository.js";
@@ -70,7 +72,9 @@ export const userController = new UserController(userService);
 const organizerRepository = new OrganizerRepository();
 const organizerService = new OrganizerService(organizerRepository);
 export const organizerController = new OrganizerController(organizerService);
-const authService: IAuthService         = new AuthService(userRepo);
+const emailService = new EmailService();
+const emailVerificationStore = new EmailVerificationStore();
+const authService: IAuthService         = new AuthService(userRepo, uploadService, emailService, emailVerificationStore);
 const sponsorService: ISponsorService   = new SponsorService(sponsorRepo);
 
 

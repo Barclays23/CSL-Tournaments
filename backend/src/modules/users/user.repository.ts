@@ -5,7 +5,7 @@ import type { SafeUserEntity, UserEntity } from "./user.types.js";
 import type { AdminUserCreateDTO, CreateUserDto, UserListFilter } from "./user.dto.js";
 import type { Asset } from "../../shared/types/common.types.js";
 
-const safeProjection = "name email username mobile role profilePic status lastLoginAt createdAt updatedAt";
+const safeProjection = "name email username mobile role profilePic status lastLoginAt emailVerified emailVerifiedAt createdAt updatedAt";
 
 export class UserRepository implements IUserRepository {
   async findUserByEmail(email: string): Promise<UserEntity | null> {
@@ -38,6 +38,14 @@ export class UserRepository implements IUserRepository {
     return UserModel.countDocuments({ role: "admin", status: "active" }).exec();
   }
 
+  async markEmailVerified(email: string, verifiedAt: Date): Promise<UserEntity | null> {
+    return UserModel.findOneAndUpdate(
+      { email, emailVerified: false },
+      { $set: { emailVerified: true, emailVerifiedAt: verifiedAt } },
+      { returnDocument: "after", runValidators: true },
+    ).select("+passwordHash").lean<UserEntity>().exec();
+  }
+
   async updateLastLoginAt(userId: string, at: Date): Promise<void> {
     await UserModel.updateOne({ _id: userId, status: "active" }, { $set: { lastLoginAt: at } }).exec();
   }
@@ -51,11 +59,31 @@ export class UserRepository implements IUserRepository {
       passwordHash: data.passwordHash,
       role: "admin",
       profilePic: null,
+      emailVerified: true,
+      emailVerifiedAt: null,
       status: "active",
       lastLoginAt: null,
     });
     const savedUser = await this.findUserById(String(createdUser._id));
     if (!savedUser) throw new Error("Created administrator could not be retrieved");
+    return savedUser;
+  }
+
+  async createRegisteredUser(data: import("./user.dto.js").RegisteredUserCreateDTO): Promise<SafeUserEntity> {
+    const createdUser = await UserModel.create({
+      name: data.name,
+      email: data.email,
+      mobile: data.mobile,
+      passwordHash: data.passwordHash,
+      role: "user",
+      profilePic: data.profilePic,
+      emailVerified: false,
+      emailVerifiedAt: null,
+      status: "active",
+      lastLoginAt: null,
+    });
+    const savedUser = await this.findUserById(String(createdUser._id));
+    if (!savedUser) throw new Error("Created user could not be retrieved");
     return savedUser;
   }
 
@@ -68,6 +96,8 @@ export class UserRepository implements IUserRepository {
       passwordHash: data.passwordHash,
       role: data.role ?? "user",
       profilePic: data.profilePic,
+      emailVerified: true,
+      emailVerifiedAt: null,
       status: data.status ?? "active",
       lastLoginAt: null,
     });

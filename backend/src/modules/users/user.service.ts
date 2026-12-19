@@ -90,6 +90,27 @@ export class UserService implements IUserService {
     }
   }
 
+  async updateMyProfile(userId: string, input: import("./user.dto.js").UpdateMyProfileDto): Promise<UserResponseDTO> {
+    this.ensureId(userId);
+    const existing = await this._userRepository.findUserById(userId);
+    if (!existing) throw new AppError("User account not found", 404, "USER_NOT_FOUND");
+    const mobile = input.mobile.trim().replace(/^\+?91(?=\d{10}$)/, "");
+    if (mobile !== existing.mobile) await this.assertUnique("", mobile, null, userId);
+
+    const update: Partial<{ name: string; mobile: string; profilePic: import("../../shared/types/common.types.js").Asset | null }> = {
+      name: input.name.trim(),
+      mobile,
+    };
+    if (input.profilePic !== undefined) update.profilePic = input.profilePic;
+    try {
+      const updated = await this._userRepository.updateUser(userId, update);
+      if (!updated) throw new AppError("User account not found", 404, "USER_NOT_FOUND");
+      return this.mapUser(updated);
+    } catch (error) {
+      this.rethrowDuplicate(error);
+    }
+  }
+
   async updateUser(userId: string, input: UpdateUserDto, actorId: string): Promise<UserResponseDTO> {
     this.ensureId(userId);
     const existing = await this._userRepository.findUserById(userId);

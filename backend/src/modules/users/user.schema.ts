@@ -32,6 +32,17 @@ export const userUpdateSchema = z.object({
   status: z.union([z.enum(["active", "blocked"]), z.literal("")]).optional().transform((value) => value || undefined),
 }).strict().refine((value) => Object.keys(value).length > 0, "At least one user field is required");
 
+const profileMobileSchema = z.string().trim().min(1).max(20)
+  .transform((value) => value.replace(/[\s()-]/g, ""))
+  .refine((value) => /^(?:\+91)?[6-9]\d{9}$/.test(value), "Enter a valid 10-digit Indian mobile number")
+  .transform((value) => value.startsWith("+91") ? value.slice(3) : value);
+
+export const myProfileUpdateSchema = z.object({
+  name: z.string().trim().min(2, "Name must contain at least 2 characters").max(80),
+  mobile: profileMobileSchema,
+  profilePic: assetSchema.optional(),
+}).strict();
+
 export const userStatusSchema = z.object({ status: z.enum(["active", "blocked"]) }).strict();
 
 export const userQuerySchema = z.object({

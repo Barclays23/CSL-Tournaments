@@ -12,6 +12,9 @@ import { UserLayout } from './components/layout/UserLayout'
 import { AdminRouteLayout } from './components/layout/AdminRouteLayout'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as LoginRouteImport } from './routes/login'
+import { Route as RegisterRouteImport } from './routes/register'
+import { Route as VerifyEmailRouteImport } from './routes/verify-email'
+import { Route as ProfileRouteImport } from './routes/profile'
 import { Route as NewsIndexRouteImport } from './routes/news/index'
 import { Route as NewsSlugRouteImport } from './routes/news/$slug'
 import { Route as AdminDashboardRouteImport } from './routes/admin/dashboard'
@@ -52,6 +55,9 @@ const AdminLayoutRoute = createRoute({
 
 const IndexRoute = IndexRouteImport.update({ id: '/', path: '/', getParentRoute: () => UserLayoutRoute } as any)
 const LoginRoute = LoginRouteImport.update({ id: '/login', path: '/login', getParentRoute: () => UserLayoutRoute } as any)
+const RegisterRoute = RegisterRouteImport.update({ id: '/register', path: '/register', getParentRoute: () => UserLayoutRoute } as any)
+const VerifyEmailRoute = VerifyEmailRouteImport.update({ id: '/verify-email', path: '/verify-email', getParentRoute: () => UserLayoutRoute } as any)
+const ProfileRoute = ProfileRouteImport.update({ id: '/profile', path: '/profile', getParentRoute: () => UserLayoutRoute } as any)
 const NewsIndexRoute = NewsIndexRouteImport.update({ id: '/news/', path: '/news/', getParentRoute: () => UserLayoutRoute } as any)
 const NewsSlugRoute = NewsSlugRouteImport.update({ id: '/news/$slug', path: '/news/$slug', getParentRoute: () => UserLayoutRoute } as any)
 const AdminLoginRoute = AdminLoginRouteImport.update({ id: '/admin/login', path: '/admin/login', getParentRoute: () => UserLayoutRoute } as any)
@@ -82,6 +88,9 @@ const LogoutRoute = LogoutRouteImport.update({ id: '/logout', path: '/logout', g
 
 export interface FileRoutesByFullPath {
   '/login': typeof LoginRoute
+  '/register': typeof RegisterRoute
+  '/verify-email': typeof VerifyEmailRoute
+  '/profile': typeof ProfileRoute
   '/news/': typeof NewsIndexRoute
   '/news/$slug': typeof NewsSlugRoute
   '/': typeof IndexRoute
@@ -113,6 +122,9 @@ export interface FileRoutesByFullPath {
 
 export interface FileRoutesByTo {
   '/login': typeof LoginRoute
+  '/register': typeof RegisterRoute
+  '/verify-email': typeof VerifyEmailRoute
+  '/profile': typeof ProfileRoute
   '/news': typeof NewsIndexRoute
   '/news/$slug': typeof NewsSlugRoute
   '/': typeof IndexRoute
@@ -144,6 +156,9 @@ export interface FileRoutesByTo {
 
 export interface FileRoutesById {
   '/login': typeof LoginRoute
+  '/register': typeof RegisterRoute
+  '/verify-email': typeof VerifyEmailRoute
+  '/profile': typeof ProfileRoute
   '/news/': typeof NewsIndexRoute
   '/news/$slug': typeof NewsSlugRoute
   __root__: typeof rootRouteImport
@@ -179,6 +194,9 @@ export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/login'
+    | '/register'
+    | '/verify-email'
+    | '/profile'
     | '/news/'
     | '/news/$slug'
     | '/'
@@ -209,6 +227,9 @@ export interface FileRouteTypes {
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/login'
+    | '/register'
+    | '/verify-email'
+    | '/profile'
     | '/news'
     | '/news/$slug'
     | '/'
@@ -238,6 +259,9 @@ export interface FileRouteTypes {
     | '/logout'
   id:
     | '/login'
+    | '/register'
+    | '/verify-email'
+    | '/profile'
     | '/news/'
     | '/news/$slug'
     | '__root__'
@@ -276,6 +300,9 @@ export interface RootRouteChildren {
 }
 export interface UserLayoutRouteChildren {
   LoginRoute: typeof LoginRoute
+  RegisterRoute: typeof RegisterRoute
+  VerifyEmailRoute: typeof VerifyEmailRoute
+  ProfileRoute: typeof ProfileRoute
   NewsIndexRoute: typeof NewsIndexRoute
   NewsSlugRoute: typeof NewsSlugRoute
   LogoutRoute: typeof LogoutRoute
@@ -311,6 +338,9 @@ declare module '@tanstack/react-router' {
   interface FileRoutesByPath {
     '/': { id: '/'; path: '/'; fullPath: '/'; preLoaderRoute: typeof IndexRouteImport; parentRoute: typeof UserLayoutRoute }
     '/login': { id: '/login'; path: '/login'; fullPath: '/login'; preLoaderRoute: typeof LoginRouteImport; parentRoute: typeof UserLayoutRoute }
+    '/register': { id: '/register'; path: '/register'; fullPath: '/register'; preLoaderRoute: typeof RegisterRouteImport; parentRoute: typeof UserLayoutRoute }
+    '/verify-email': { id: '/verify-email'; path: '/verify-email'; fullPath: '/verify-email'; preLoaderRoute: typeof VerifyEmailRouteImport; parentRoute: typeof UserLayoutRoute }
+    '/profile': { id: '/profile'; path: '/profile'; fullPath: '/profile'; preLoaderRoute: typeof ProfileRouteImport; parentRoute: typeof UserLayoutRoute }
     '/news/': { id: '/news/'; path: '/news'; fullPath: '/news/'; preLoaderRoute: typeof NewsIndexRouteImport; parentRoute: typeof UserLayoutRoute }
     '/news/$slug': { id: '/news/$slug'; path: '/news/$slug'; fullPath: '/news/$slug'; preLoaderRoute: typeof NewsSlugRouteImport; parentRoute: typeof UserLayoutRoute }
     '/admin/login': { id: '/admin/login'; path: '/admin/login'; fullPath: '/admin/login'; preLoaderRoute: typeof AdminLoginRouteImport; parentRoute: typeof UserLayoutRoute }
@@ -344,6 +374,9 @@ declare module '@tanstack/react-router' {
 const userLayoutRouteChildren: UserLayoutRouteChildren = {
   IndexRoute,
   LoginRoute,
+  RegisterRoute,
+  VerifyEmailRoute,
+  ProfileRoute,
   NewsIndexRoute,
   NewsSlugRoute,
   LogoutRoute,

@@ -15,6 +15,8 @@ export interface UserFields {
   profilePic: Asset | null;
   status: UserStatus;
   lastLoginAt: Date | null;
+  emailVerified?: boolean;
+  emailVerifiedAt?: Date | null;
 }
 
 export interface UserEntity extends UserFields {

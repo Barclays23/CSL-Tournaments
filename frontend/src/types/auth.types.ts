@@ -12,3 +12,22 @@ export interface AdminUser {
   status: "active" | "blocked";
   profilePic?: Asset | null;
 }
+
+export interface RegistrationResponse {
+  email: string;
+  expiresInSeconds: number;
+}
+
+export interface VerificationStatus {
+  email: string;
+  isVerified: boolean;
+  otpExpiresInSeconds: number;
+  resendAfterSeconds: number;
+}
+
+export interface ResendVerificationResponse {
+  email: string;
+  resendAfterSeconds: number;
+}
+
+// Email verification client contracts.

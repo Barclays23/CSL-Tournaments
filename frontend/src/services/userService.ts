@@ -3,6 +3,7 @@ import { userPreviewRepository } from "@/mocks/userRepository";
 import { api, run } from "@/services/api";
 import type { ApiResponse } from "@/types/api.types";
 import type { User, UserQuery, UserWrite } from "@/types/user.types";
+import type { Asset } from "@/types/api.types";
 
 export function getUsers(params: UserQuery = {}) {
   return run(() => USE_MOCK_API
@@ -28,4 +29,8 @@ export function deleteUser(id: string) {
   return run(() => USE_MOCK_API
     ? userPreviewRepository.deleteUser(id)
     : api.delete<ApiResponse<null>>(`/users/${id}`).then((response) => response.data));
+}
+
+export function updateMyProfile(data: { name: string; mobile: string; profilePic?: Asset | null }) {
+  return run(() => api.patch<ApiResponse<User>>("/users/me/profile", data).then((response) => response.data));
 }
