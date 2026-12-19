@@ -67,11 +67,6 @@ function MethodBadge({ method }: { method: string }) {
   return <Badge tone={method === "penalty_shootout" || method === "toss" ? "gold" : method === "official_result" ? "info" : "neutral"}>{METHOD_LABEL[method] ?? method}</Badge>;
 }
 
-function OutcomeBadge({ outcome }: { outcome: HeadToHeadOutcome }) {
-  const tone = outcome === "W" ? "accent" : outcome === "D" ? "neutral" : "danger";
-  return <Badge tone={tone}>{outcome === "W" ? "Win" : outcome === "D" ? "Draw" : "Loss"}</Badge>;
-}
-
 function RecordLink({ record, label }: { record: HeadToHeadRecord | null; label: string }) {
   if (!record) {
     return (

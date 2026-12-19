@@ -1,6 +1,6 @@
 import type { HeadToHeadMatchHistory, HeadToHeadOutcome, HeadToHeadRecord, HeadToHeadResponse, HeadToHeadTeamSummary } from "@/types/headToHead.types";
 import type { MockSeasonMatch, MockTeam, SeasonMockDatabase } from "@/mocks/seasonSeed";
-import { emptyFairPlayCardCounts, getFairPlayCardPoints } from "@/utils/fairPlayScoring";
+import { emptyFairPlayCardCounts, getFairPlayCardPoints } from "../utils/fairPlayScoring.js";
 
 interface MockMeeting {
   history: HeadToHeadMatchHistory;
