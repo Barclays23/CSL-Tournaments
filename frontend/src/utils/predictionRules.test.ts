@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import type { PredictionFixture } from "@/types/prediction.types";
+import type { PredictionFixture } from "../types/prediction.types.js";
 import {
   getPredictionCountdown,
   isPredictionEditable,
   safeReturnPath,
   selectPredictionMatchDay,
-} from "@/utils/predictionRules";
+} from "./predictionRules.js";
 
 function fixture(id: string, kickoffAt: string, open = true): PredictionFixture {
   const kickoff = new Date(kickoffAt);

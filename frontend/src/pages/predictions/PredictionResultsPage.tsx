@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { Activity, CalendarDays, ShieldAlert } from "lucide-react";
 import { PageContainer } from "@/components/layout/PageContainer";
@@ -21,6 +21,7 @@ const MATCHES_PER_PAGE = 8;
 export function PredictionResultsPage() {
   const { seasonId: requestedSeasonId, matchId: requestedMatchId } = Route.useSearch();
   const navigate = useNavigate();
+  const initialRequestedMatchId = useRef(requestedMatchId);
   const [seasons, setSeasons] = useState<Season[]>([]);
   const [seasonId, setSeasonId] = useState(requestedSeasonId ?? "");
   const [fixtures, setFixtures] = useState<PredictionFixture[]>([]);
@@ -29,7 +30,7 @@ export function PredictionResultsPage() {
   const [results, setResults] = useState<PredictionMatchResults | null>(null);
   const [userPage, setUserPage] = useState(1);
   const [matchLoading, setMatchLoading] = useState(true);
-  const [resultLoading, setResultLoading] = useState(false);
+  const [resultLoading, setResultLoading] = useState(Boolean(requestedMatchId));
   const [error, setError] = useState("");
   const [resultError, setResultError] = useState("");
   const [liveScore, setLiveScore] = useState<{ homeScore: number; awayScore: number } | null>(null);
@@ -40,7 +41,9 @@ export function PredictionResultsPage() {
       if (!active) return;
       setSeasons(response.data);
       const defaultSeason = getDefaultSeason(response.data)?._id ?? "";
-      setSeasonId(requestedSeasonId && response.data.some((item) => item._id === requestedSeasonId) ? requestedSeasonId : defaultSeason);
+      const selectedSeasonId = requestedSeasonId && response.data.some((item) => item._id === requestedSeasonId) ? requestedSeasonId : defaultSeason;
+      setSeasonId(selectedSeasonId);
+      if (!selectedSeasonId) setMatchLoading(false);
     }).catch((cause: unknown) => { if (active) setError(errorMessage(cause)); });
     return () => { active = false; };
   }, [requestedSeasonId]);
@@ -48,8 +51,6 @@ export function PredictionResultsPage() {
   useEffect(() => {
     if (!seasonId) return;
     let active = true;
-    setMatchLoading(true);
-    setError("");
     getAllPredictionFixtures(seasonId).then((rows) => {
       if (!active) return;
       const visible = rows.filter((item) =>
@@ -58,9 +59,15 @@ export function PredictionResultsPage() {
       ).sort((a, b) => new Date(b.kickoffAt).getTime() - new Date(a.kickoffAt).getTime());
       setFixtures(visible);
       setMatchLoading(false);
-      if (!selectedMatchId || !visible.some((item) => item._id === selectedMatchId)) {
-        setSelectedMatchId(visible[0]?._id ?? requestedMatchId ?? "");
-      }
+      const preferredMatchId = initialRequestedMatchId.current;
+      const nextMatchId = preferredMatchId && visible.some((item) => item._id === preferredMatchId)
+        ? preferredMatchId
+        : visible[0]?._id ?? "";
+      setSelectedMatchId(nextMatchId);
+      setResults(null);
+      setResultError("");
+      setLiveScore(null);
+      setResultLoading(Boolean(nextMatchId));
     }).catch((cause: unknown) => {
       if (active) { setError(errorMessage(cause)); setMatchLoading(false); }
     });
@@ -68,11 +75,8 @@ export function PredictionResultsPage() {
   }, [seasonId]);
 
   useEffect(() => {
-    if (!selectedMatchId) { setResults(null); return; }
+    if (!selectedMatchId) return;
     let active = true;
-    setResultLoading(true);
-    setResultError("");
-    setLiveScore(null);
     getMatchPredictionResults(selectedMatchId, userPage, 10).then(async (response) => {
       if (!active) return;
       setResults(response.data);
@@ -112,6 +116,10 @@ export function PredictionResultsPage() {
 
   const selectMatch = (fixture: PredictionFixture) => {
     setSelectedMatchId(fixture._id);
+    setResults(null);
+    setResultError("");
+    setLiveScore(null);
+    setResultLoading(true);
     setUserPage(1);
     void navigate({ to: "/prediction-results", search: { seasonId, matchId: fixture._id } });
   };
@@ -124,6 +132,9 @@ export function PredictionResultsPage() {
         <label className="grid min-w-48 gap-1 text-xs font-semibold text-muted">
           Select season
           <select value={seasonId} onChange={(event) => {
+            initialRequestedMatchId.current = undefined;
+            setMatchLoading(true); setError(""); setFixtures([]);
+            setResults(null); setResultError(""); setLiveScore(null); setResultLoading(false);
             setSeasonId(event.target.value); setMatchPage(1); setUserPage(1); setSelectedMatchId("");
             void navigate({ to: "/prediction-results", search: event.target.value ? { seasonId: event.target.value } : {} });
           }} className="min-h-11 rounded-control border border-line bg-surface px-3 text-sm font-medium text-fg outline-none focus:border-accent">
@@ -221,7 +232,7 @@ export function PredictionResultsPage() {
                         </article>
                       ))}
                     </div>
-                    <PredictionPagination pagination={results.pagination} onPageChange={setUserPage} />
+                    <PredictionPagination pagination={results.pagination} onPageChange={(page) => { setResultLoading(true); setResultError(""); setUserPage(page); }} />
                   </>
                 )}
               </>

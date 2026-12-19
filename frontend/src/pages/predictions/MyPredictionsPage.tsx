@@ -33,11 +33,11 @@ export function MyPredictionsPage() {
   const [scores, setScores] = useState<Record<string, MatchScore>>({});
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [now, setNow] = useState(() => new Date());
 
   useEffect(() => {
     let active = true;
-    if (authLoading) return;
-    if (!isAuthenticated) { setLoading(false); return; }
+    if (authLoading || !isAuthenticated) return;
     getSeasons().then((response) => {
       if (!active) return;
       setSeasons(response.data);
@@ -53,11 +53,6 @@ export function MyPredictionsPage() {
   useEffect(() => {
     if (!seasonId || !isAuthenticated) return;
     let active = true;
-    setLoading(true);
-    setError("");
-    setPredictions([]);
-    setRank(null);
-    setScores({});
     Promise.all([
       getAllMyPredictions(seasonId),
       getPredictionStandings(seasonId, 1, 100),
@@ -100,6 +95,11 @@ export function MyPredictionsPage() {
     return () => { active = false; };
   }, [seasonId, isAuthenticated, user?._id]);
 
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(new Date()), 30_000);
+    return () => window.clearInterval(timer);
+  }, []);
+
   const totals = useMemo(() => predictions.reduce((sum, item) => {
     const breakdown = item.scoreBreakdown;
     if (!breakdown) return sum;
@@ -113,7 +113,7 @@ export function MyPredictionsPage() {
     };
   }, { exact: 0, oneTeam: 0, result: 0, goalDifference: 0, total: 0, settled: 0 }), [predictions]);
 
-  if (authLoading || loading && !seasonId) {
+  if (authLoading) {
     return <PageContainer><div className="h-32 animate-pulse rounded-card border border-line bg-surface/70" /></PageContainer>;
   }
   if (!isAuthenticated) {
@@ -132,6 +132,10 @@ export function MyPredictionsPage() {
     );
   }
 
+  if (loading && !seasonId) {
+    return <PageContainer><div className="h-32 animate-pulse rounded-card border border-line bg-surface/70" /></PageContainer>;
+  }
+
   const season = seasons.find((item) => item._id === seasonId);
 
   return (
@@ -144,7 +148,14 @@ export function MyPredictionsPage() {
         </div>
         <label className="grid min-w-48 gap-1 text-xs font-semibold text-muted">
           Season
-          <select value={seasonId} onChange={(event) => setSeasonId(event.target.value)} className="min-h-11 rounded-control border border-line bg-surface px-3 text-sm font-medium text-fg outline-none focus:border-accent">
+          <select value={seasonId} onChange={(event) => {
+            setPredictions([]);
+            setRank(null);
+            setScores({});
+            setError("");
+            setLoading(true);
+            setSeasonId(event.target.value);
+          }} className="min-h-11 rounded-control border border-line bg-surface px-3 text-sm font-medium text-fg outline-none focus:border-accent">
             {seasons.map((item) => <option key={item._id} value={item._id}>{item.name}</option>)}
           </select>
         </label>
@@ -198,7 +209,7 @@ export function MyPredictionsPage() {
                   <tbody>
                     {predictions.map((item) => {
                       const fixture = item.match;
-                      const kickoffPassed = fixture ? Date.now() >= new Date(fixture.kickoffAt).getTime() : false;
+                      const kickoffPassed = fixture ? now.getTime() >= new Date(fixture.kickoffAt).getTime() : false;
                       const actual = scores[item.matchRef];
                       const fixtureText = !fixture ? "Fixture details unavailable" : kickoffPassed && actual
                         ? `${fixture.homeTeam.name} ${actual.homeScore}–${actual.awayScore} ${fixture.awayTeam.name}`

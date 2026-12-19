@@ -33,8 +33,8 @@ export function PredictionCompetitionPage() {
   const [standingsPagination, setStandingsPagination] = useState<Pagination | null>(null);
   const [standingsPage, setStandingsPage] = useState(1);
   const [loadingSeasons, setLoadingSeasons] = useState(true);
-  const [loadingFixtures, setLoadingFixtures] = useState(false);
-  const [loadingStandings, setLoadingStandings] = useState(false);
+  const [loadingFixtures, setLoadingFixtures] = useState(true);
+  const [loadingStandings, setLoadingStandings] = useState(true);
   const [loadError, setLoadError] = useState("");
   const [savingMatchIds, setSavingMatchIds] = useState<string[]>([]);
   const [bulkSaving, setBulkSaving] = useState(false);
@@ -51,6 +51,10 @@ export function PredictionCompetitionPage() {
         : getDefaultSeason(response.data)?._id ?? "";
       setSelectedSeasonId(selected);
       setLoadingSeasons(false);
+      if (!selected) {
+        setLoadingFixtures(false);
+        setLoadingStandings(false);
+      }
     }).catch((error: unknown) => {
       if (active) {
         setLoadError(errorMessage(error));
@@ -63,12 +67,6 @@ export function PredictionCompetitionPage() {
   useEffect(() => {
     if (!selectedSeasonId) return;
     let active = true;
-    setLoadingFixtures(true);
-    setLoadingStandings(true);
-    setLoadError("");
-    setFixtures([]);
-    setPredictions([]);
-    setDrafts({});
     Promise.all([
       getAllPredictionFixtures(selectedSeasonId),
       getPredictionStandings(selectedSeasonId, standingsPage, 10),
@@ -90,10 +88,7 @@ export function PredictionCompetitionPage() {
   }, [selectedSeasonId, standingsPage]);
 
   useEffect(() => {
-    if (!selectedSeasonId || !isAuthenticated || authLoading) {
-      setPredictions([]);
-      return;
-    }
+    if (!selectedSeasonId || !isAuthenticated || authLoading) return;
     let active = true;
     getAllMyPredictions(selectedSeasonId).then((rows) => {
       if (!active) return;
@@ -115,7 +110,8 @@ export function PredictionCompetitionPage() {
   }, [selectedSeasonId, isAuthenticated, authLoading]);
 
   const matchDay = useMemo(() => selectPredictionMatchDay(fixtures), [fixtures]);
-  const predictionByMatch = useMemo(() => new Map(predictions.map((item) => [item.matchRef, item])), [predictions]);
+  const visiblePredictions = isAuthenticated ? predictions : [];
+  const predictionByMatch = useMemo(() => new Map(visiblePredictions.map((item) => [item.matchRef, item])), [visiblePredictions]);
   const selectedSeason = seasons.find((season) => season._id === selectedSeasonId) ?? null;
 
   const requireLogin = () => {
@@ -209,6 +205,16 @@ export function PredictionCompetitionPage() {
   const changeSeason = (value: string) => {
     setSelectedSeasonId(value);
     setStandingsPage(1);
+    setLoadingFixtures(true);
+    setLoadingStandings(true);
+    setLoadError("");
+    setFixtures([]);
+    setStandings([]);
+    setStandingsPagination(null);
+    setPredictions([]);
+    setDrafts({});
+    setSaveMessages({});
+    setSaveErrors({});
     void navigate({ to: "/predictions", search: value ? { seasonId: value } : {} });
   };
 

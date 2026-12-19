@@ -1,4 +1,4 @@
-import type { PredictionFixture } from "@/types/prediction.types";
+import type { PredictionFixture } from "../types/prediction.types.js";
 
 export interface PredictionMatchDay {
   dateKey: string;
