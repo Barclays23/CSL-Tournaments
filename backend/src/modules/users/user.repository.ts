@@ -40,7 +40,7 @@ export class UserRepository implements IUserRepository {
 
   async markEmailVerified(email: string, verifiedAt: Date): Promise<UserEntity | null> {
     return UserModel.findOneAndUpdate(
-      { email, $or: [{ emailVerified: false }, { emailVerified: { $exists: false } }] },
+      { email, $or: [{ emailVerified: { $ne: true } }, { emailVerifiedAt: null }, { emailVerifiedAt: { $exists: false } }] },
       { $set: { emailVerified: true, emailVerifiedAt: verifiedAt } },
       { returnDocument: "after", runValidators: true },
     ).select("+passwordHash").lean<UserEntity>().exec();
@@ -59,7 +59,7 @@ export class UserRepository implements IUserRepository {
       passwordHash: data.passwordHash,
       role: "admin",
       profilePic: null,
-      emailVerified: true,
+      emailVerified: false,
       emailVerifiedAt: null,
       status: "active",
       lastLoginAt: null,

@@ -277,7 +277,7 @@ export class PredictionService implements IPredictionService {
           name: prediction.userRef.name,
           email: prediction.userRef.email,
           profilePic: prediction.userRef.profilePic ?? null,
-          emailVerified: prediction.userRef.emailVerified === true,
+          emailVerified: prediction.userRef.emailVerified === true && prediction.userRef.emailVerifiedAt instanceof Date,
         },
         predictedHomeScore: prediction.predictedHomeScore,
         predictedAwayScore: prediction.predictedAwayScore,

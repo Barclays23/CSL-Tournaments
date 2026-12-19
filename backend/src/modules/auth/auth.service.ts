@@ -29,6 +29,10 @@ type ParsedIdentifier =
   | { type: "mobile"; value: string }
   | { type: "username"; value: string };
 
+function hasVerifiedEmail(user: { emailVerified?: boolean; emailVerifiedAt?: Date | null }): boolean {
+  return user.emailVerified === true && user.emailVerifiedAt instanceof Date;
+}
+
 export class AuthService implements IAuthService {
   constructor(
     private readonly _userRepository: IUserRepository,
@@ -110,7 +114,7 @@ export class AuthService implements IAuthService {
     const email = normalizeEmail(input.email)!;
     const user = await this._userRepository.findUserByEmail(email);
     if (!user) throw new AppError("The verification code is invalid or expired", 400, "INVALID_OTP");
-    if (user.emailVerified === true) {
+    if (hasVerifiedEmail(user)) {
       throw new AppError("This email address is already verified", 409, "EMAIL_ALREADY_VERIFIED");
     }
 
@@ -147,7 +151,7 @@ export class AuthService implements IAuthService {
     this._emailService.assertConfigured();
     const email = normalizeEmail(input.email)!;
     const user = await this._userRepository.findUserByEmail(email);
-    if (!user || user.emailVerified === true) return { email, resendAfterSeconds: 0 };
+    if (!user || hasVerifiedEmail(user)) return { email, resendAfterSeconds: 0 };
 
     const cooldownStarted = await this._verificationStore.tryStartResendCooldown(email);
     if (!cooldownStarted) {
@@ -169,7 +173,7 @@ export class AuthService implements IAuthService {
     const email = normalizeEmail(input.email)!;
     const user = await this._userRepository.findUserByEmail(email);
     if (!user) throw new AppError("No account found with this email address", 404, "USER_NOT_FOUND");
-    if (user.emailVerified === true) {
+    if (hasVerifiedEmail(user)) {
       return { email, isVerified: true, otpExpiresInSeconds: 0, resendAfterSeconds: 0 };
     }
     const [otpExpiresInSeconds, resendAfterSeconds] = await Promise.all([
@@ -266,7 +270,7 @@ export class AuthService implements IAuthService {
       _id: String(user._id), name: user.name, email: user.email,
       mobile: user.mobile ?? null, username: user.username ?? null,
       role: user.role, status: user.status, profilePic: user.profilePic ?? null,
-      emailVerified: user.emailVerified === true,
+      emailVerified: hasVerifiedEmail(user),
     };
   }
 

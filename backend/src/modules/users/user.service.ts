@@ -203,7 +203,7 @@ export class UserService implements IUserService {
     return {
       _id: String(user._id), name: user.name, email: user.email, mobile: user.mobile ?? null,
       username: user.username ?? null, role: user.role, profilePic: user.profilePic ?? null,
-      emailVerified: user.emailVerified === true,
+      emailVerified: user.emailVerified === true && user.emailVerifiedAt instanceof Date,
       status: user.status, lastLoginAt: user.lastLoginAt?.toISOString() ?? null,
       createdAt: user.createdAt.toISOString(), updatedAt: user.updatedAt.toISOString(),
     };

@@ -51,6 +51,7 @@ export interface PopulatedMatchPrediction extends Omit<PredictionEntity, "userRe
 export interface AdminPredictionUserSnapshot extends PredictionUserSnapshot {
   email: string;
   emailVerified?: boolean;
+  emailVerifiedAt?: Date | null;
 }
 export interface PopulatedAdminSeasonPrediction extends Omit<PredictionEntity, "userRef" | "matchRef"> {
   userRef: Types.ObjectId | AdminPredictionUserSnapshot | null;

@@ -29,7 +29,12 @@ export class PredictionRepository implements IPredictionRepository {
     return SeasonModel.findById(seasonId).lean<SeasonEntity>().exec();
   }
   async findVerifiedActiveUser(userId: string): Promise<boolean> {
-    return Boolean(await UserModel.exists({ _id: new Types.ObjectId(userId), status: "active", emailVerified: true }).exec());
+    return Boolean(await UserModel.exists({
+      _id: new Types.ObjectId(userId),
+      status: "active",
+      emailVerified: true,
+      emailVerifiedAt: { $type: "date" },
+    }).exec());
   }
   async findActiveUser(userId: string): Promise<boolean> {
     return Boolean(await UserModel.exists({ _id: new Types.ObjectId(userId), status: "active" }).exec());
@@ -86,7 +91,7 @@ export class PredictionRepository implements IPredictionRepository {
     return PredictionModel.find({ seasonRef: new Types.ObjectId(seasonId) })
       .sort({ createdAt: 1, _id: 1 })
       .populate(predictionMatchPopulation)
-      .populate({ path: "userRef", select: "name email profilePic emailVerified" })
+      .populate({ path: "userRef", select: "name email profilePic emailVerified emailVerifiedAt" })
       .lean<PopulatedAdminSeasonPrediction[]>()
       .exec();
   }
@@ -108,7 +113,7 @@ export class PredictionRepository implements IPredictionRepository {
       metadata: Array<{ total: number }>;
       items: PredictionStandingRecord[];
     }>([
-      { $match: { status: "active", emailVerified: true } },
+      { $match: { status: "active", emailVerified: true, emailVerifiedAt: { $type: "date" } } },
       {
         $lookup: {
           from: PredictionModel.collection.name,
