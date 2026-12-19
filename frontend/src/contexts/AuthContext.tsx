@@ -1,3 +1,4 @@
+/* eslint-disable react-refresh/only-export-components -- This module intentionally exports its provider and matching context hook. */
 import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useNavigate, useRouterState } from "@tanstack/react-router";
 import * as authService from "@/services/authService";
@@ -92,7 +93,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         try {
           await authService.logout();
         } catch (error) {
-          throw new Error(errorMessage(error));
+          throw new Error(errorMessage(error), { cause: error });
         } finally {
           setUser(null);
           void navigate({ to: "/" });
