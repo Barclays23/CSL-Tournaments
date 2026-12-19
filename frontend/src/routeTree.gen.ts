@@ -177,6 +177,7 @@ export interface FileRoutesById {
   '/login': typeof LoginRoute
   '/register': typeof RegisterRoute
   '/verify-email': typeof VerifyEmailRoute
+  '/set-password': typeof SetPasswordRoute
   '/profile': typeof ProfileRoute
   '/news/': typeof NewsIndexRoute
   '/news/$slug': typeof NewsSlugRoute
@@ -205,6 +206,7 @@ export interface FileRoutesById {
   '/admin/seasons/$seasonId': typeof AdminSeasonsSeasonIdRoute
   '/admin/sponsors': typeof AdminSponsorsRoute
   '/admin/users': typeof AdminUsersRoute
+  '/admin/predictions': typeof AdminPredictionsRoute
   '/admin/teams/': typeof AdminTeamsIndexRoute
   '/admin/teams/$teamId': typeof AdminTeamsTeamIdRoute
   '/admin/venues': typeof AdminVenuesRoute
@@ -283,6 +285,7 @@ export interface FileRouteTypes {
     | '/admin/seasons/$seasonId'
     | '/admin/sponsors'
     | '/admin/users'
+    | '/admin/predictions'
     | '/admin/teams'
     | '/admin/teams/$teamId'
     | '/admin/venues'
@@ -292,6 +295,7 @@ export interface FileRouteTypes {
     | '/login'
     | '/register'
     | '/verify-email'
+    | '/set-password'
     | '/profile'
     | '/news/'
     | '/news/$slug'
@@ -320,6 +324,7 @@ export interface FileRouteTypes {
     | '/admin/seasons/$seasonId'
     | '/admin/sponsors'
     | '/admin/users'
+    | '/admin/predictions'
     | '/admin/teams/'
     | '/admin/teams/$teamId'
     | '/admin/venues'
