@@ -92,8 +92,9 @@ export class UserService implements IUserService {
         initialPasswordSetupTokenHash: setupTokenHash,
         initialPasswordSetupExpiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000),
       });
-      const setupUrl = `${appConfig.CLIENT_URL.replace(/\\/+$/, "")}/set-password?token=${encodeURIComponent(setupToken)}`;
-      await this._emailService.sendWelcomeEmail(created.email, created.name, setupUrl);
+      const setupUrl = new URL("/set-password", appConfig.CLIENT_URL);
+      setupUrl.searchParams.set("token", setupToken);
+      await this._emailService.sendWelcomeEmail(created.email, created.name, setupUrl.toString());
       return this.mapUser(created);
     } catch (error) {
       if (created) await this._userRepository.deleteUser(String(created._id)).catch(() => false);
@@ -131,11 +132,15 @@ export class UserService implements IUserService {
       throw new AppError("You cannot block or demote your own account", 409, "SELF_ACCOUNT_CHANGE");
     }
 
-    const update: Partial<{ name: string; email: string; mobile?: string | null; username?: string | null; passwordHash: string; role: UserRole; profilePic: import("../../shared/types/common.types.js").Asset | null; status: UserStatus }> = {};
+    const update: Partial<{ name: string; email: string; mobile?: string | null; username?: string | null; passwordHash: string; emailVerified: boolean; emailVerifiedAt: Date | null; role: UserRole; profilePic: import("../../shared/types/common.types.js").Asset | null; status: UserStatus }> = {};
     if (input.name !== undefined) update.name = input.name.trim();
     if (input.email !== undefined) {
       const email = normalizeEmail(input.email)!;
-      if (email !== existing.email) await this.assertUnique(email, null, null, userId);
+      if (email !== existing.email) {
+        await this.assertUnique(email, null, null, userId);
+        update.emailVerified = false;
+        update.emailVerifiedAt = null;
+      }
       update.email = email;
     }
     if (input.mobile !== undefined) {
@@ -208,6 +213,7 @@ export class UserService implements IUserService {
     return {
       _id: String(user._id), name: user.name, email: user.email, mobile: user.mobile ?? null,
       username: user.username ?? null, role: user.role, status: user.status, profilePic: user.profilePic ?? null,
+      emailVerified: user.emailVerified !== false,
     };
   }
 

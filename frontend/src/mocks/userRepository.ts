@@ -46,7 +46,6 @@ export const userPreviewRepository = {
   },
   async createUser(input: UserWrite): Promise<ApiResponse<User>> {
     requireAdmin();
-    if (!input.password || input.password.length < 10) return fail(422, "A password of at least 10 characters is required");
     const db = readSeasonDb();
     assertUnique(db, input);
     const date = now();

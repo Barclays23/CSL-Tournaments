@@ -58,10 +58,6 @@ function UsersBody() {
         await updateUser(editing._id, payload);
         toast.success("User updated");
       } else {
-        if (!values.password || values.password.length < 10) {
-          toast.error("Set an initial password with at least 10 characters");
-          return;
-        }
         await createUser(payload);
         toast.success("User account created");
       }
@@ -144,7 +140,12 @@ function UsersBody() {
                     <Badge tone={record.status === "active" ? "accent" : "danger"}>{record.status}</Badge>
                     {isCurrent ? <Badge>Current account</Badge> : null}
                   </div>
-                  <p className="mt-1 break-all text-sm text-muted">{record.email}</p>
+                  <div className="mt-1 flex flex-wrap items-center gap-2">
+                    <p className="break-all text-sm text-muted">{record.email}</p>
+                    {record.emailVerified !== false
+                      ? <Badge tone="accent">Verified</Badge>
+                      : <Badge tone="danger">Not verified</Badge>}
+                  </div>
                   <p className="mt-1 text-xs text-muted">
                     {record.username ? `@${record.username}` : "No username"} · {record.mobile ?? "No mobile number"}
                   </p>
@@ -196,9 +197,15 @@ function UserForm({ user, submitting, onSubmit }: {
         <FormField label="Mobile number" error={form.formState.errors.mobile?.message}><Input {...form.register("mobile")} placeholder="Optional" /></FormField>
         <FormField label="Username" error={form.formState.errors.username?.message}><Input {...form.register("username")} placeholder="Optional" /></FormField>
       </div>
-      <FormField label={user ? "New password (optional)" : "Initial password"} required={!user} error={form.formState.errors.password?.message}>
-        <Input type="password" autoComplete="new-password" {...form.register("password")} placeholder={user ? "Leave blank to keep current password" : "At least 10 characters"} />
-      </FormField>
+      {user ? (
+        <FormField label="New password (optional)" error={form.formState.errors.password?.message}>
+          <Input type="password" autoComplete="new-password" {...form.register("password")} placeholder="Leave blank to keep current password" />
+        </FormField>
+      ) : (
+        <p className="rounded-control border border-line bg-surface px-3 py-2 text-xs leading-5 text-muted">
+          The user will receive a welcome email with a secure link to create their own password. The link is valid for 24 hours.
+        </p>
+      )}
       <div className="grid gap-3 sm:grid-cols-2">
         <FormField label="Role" required><Select {...form.register("role")}><option value="user">User</option><option value="admin">Administrator</option></Select></FormField>
         <FormField label="Status" required><Select {...form.register("status")}><option value="active">Active</option><option value="blocked">Blocked</option></Select></FormField>

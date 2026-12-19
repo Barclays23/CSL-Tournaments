@@ -3,6 +3,8 @@ import { Link, useNavigate } from "@tanstack/react-router";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { toast } from "sonner";
+import { Badge } from "@/components/ui/Badge";
+import { EmailOtpVerification } from "@/components/auth/EmailOtpVerification";
 import { FormField } from "@/components/forms/FormField";
 import { PageContainer } from "@/components/layout/PageContainer";
 import { Button } from "@/components/ui/Button";
@@ -74,8 +76,11 @@ export function ProfilePage() {
             <Input autoComplete="name" placeholder="Your full name" disabled={USE_MOCK_API} {...form.register("name")} />
           </FormField>
           <FormField label="Email address">
-            <Input value={user.email} readOnly disabled />
-            <span className="mt-1 block text-xs text-muted">Your verified email address is used as your account identity and cannot be changed here.</span>
+            <div className="flex flex-wrap items-center gap-2">
+              <Input className="min-w-0 flex-1" value={user.email} readOnly disabled />
+              {user.emailVerified !== false ? <Badge tone="accent">Verified</Badge> : <Badge tone="danger">Not verified</Badge>}
+            </div>
+            <span className="mt-1 block text-xs text-muted">Your email address is used as your account identity and cannot be changed here.</span>
           </FormField>
           <FormField label="Mobile number" required error={form.formState.errors.mobile?.message}>
             <Input type="tel" inputMode="tel" autoComplete="tel" placeholder="98765 43210" disabled={USE_MOCK_API} {...form.register("mobile")} />
@@ -84,6 +89,13 @@ export function ProfilePage() {
             {saving ? "Saving changes…" : "Save profile"}
           </Button>
         </form>
+        {user.emailVerified === false ? (
+          <section className="mt-6 rounded-card border border-accent/30 bg-accent/5 p-4">
+            <h2 className="font-semibold text-fg">Verify your email address</h2>
+            <p className="mt-1 text-sm leading-5 text-muted">Your account email is not verified. Verify it here to submit or edit predictions.</p>
+            <EmailOtpVerification email={user.email} onVerified={loadCurrentUser} />
+          </section>
+        ) : null}
         <p className="mt-5 text-center text-sm text-muted"><Link to="/" className="font-semibold text-accent hover:underline">Back to tournament home</Link></p>
       </GlassCard>
     </PageContainer>

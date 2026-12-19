@@ -14,6 +14,7 @@ import { Route as IndexRouteImport } from './routes/index'
 import { Route as LoginRouteImport } from './routes/login'
 import { Route as RegisterRouteImport } from './routes/register'
 import { Route as VerifyEmailRouteImport } from './routes/verify-email'
+import { Route as SetPasswordRouteImport } from './routes/set-password'
 import { Route as ProfileRouteImport } from './routes/profile'
 import { Route as NewsIndexRouteImport } from './routes/news/index'
 import { Route as NewsSlugRouteImport } from './routes/news/$slug'
@@ -60,6 +61,7 @@ const IndexRoute = IndexRouteImport.update({ id: '/', path: '/', getParentRoute:
 const LoginRoute = LoginRouteImport.update({ id: '/login', path: '/login', getParentRoute: () => UserLayoutRoute } as any)
 const RegisterRoute = RegisterRouteImport.update({ id: '/register', path: '/register', getParentRoute: () => UserLayoutRoute } as any)
 const VerifyEmailRoute = VerifyEmailRouteImport.update({ id: '/verify-email', path: '/verify-email', getParentRoute: () => UserLayoutRoute } as any)
+const SetPasswordRoute = SetPasswordRouteImport.update({ id: '/set-password', path: '/set-password', getParentRoute: () => UserLayoutRoute } as any)
 const ProfileRoute = ProfileRouteImport.update({ id: '/profile', path: '/profile', getParentRoute: () => UserLayoutRoute } as any)
 const NewsIndexRoute = NewsIndexRouteImport.update({ id: '/news/', path: '/news/', getParentRoute: () => UserLayoutRoute } as any)
 const NewsSlugRoute = NewsSlugRouteImport.update({ id: '/news/$slug', path: '/news/$slug', getParentRoute: () => UserLayoutRoute } as any)
@@ -96,6 +98,7 @@ export interface FileRoutesByFullPath {
   '/login': typeof LoginRoute
   '/register': typeof RegisterRoute
   '/verify-email': typeof VerifyEmailRoute
+  '/set-password': typeof SetPasswordRoute
   '/profile': typeof ProfileRoute
   '/news/': typeof NewsIndexRoute
   '/news/$slug': typeof NewsSlugRoute
@@ -211,6 +214,7 @@ export interface FileRouteTypes {
     | '/login'
     | '/register'
     | '/verify-email'
+    | '/set-password'
     | '/profile'
     | '/news/'
     | '/news/$slug'
@@ -326,6 +330,7 @@ export interface UserLayoutRouteChildren {
   LoginRoute: typeof LoginRoute
   RegisterRoute: typeof RegisterRoute
   VerifyEmailRoute: typeof VerifyEmailRoute
+  SetPasswordRoute: typeof SetPasswordRoute
   ProfileRoute: typeof ProfileRoute
   NewsIndexRoute: typeof NewsIndexRoute
   NewsSlugRoute: typeof NewsSlugRoute
@@ -367,6 +372,7 @@ declare module '@tanstack/react-router' {
     '/login': { id: '/login'; path: '/login'; fullPath: '/login'; preLoaderRoute: typeof LoginRouteImport; parentRoute: typeof UserLayoutRoute }
     '/register': { id: '/register'; path: '/register'; fullPath: '/register'; preLoaderRoute: typeof RegisterRouteImport; parentRoute: typeof UserLayoutRoute }
     '/verify-email': { id: '/verify-email'; path: '/verify-email'; fullPath: '/verify-email'; preLoaderRoute: typeof VerifyEmailRouteImport; parentRoute: typeof UserLayoutRoute }
+    '/set-password': { id: '/set-password'; path: '/set-password'; fullPath: '/set-password'; preLoaderRoute: typeof SetPasswordRouteImport; parentRoute: typeof UserLayoutRoute }
     '/profile': { id: '/profile'; path: '/profile'; fullPath: '/profile'; preLoaderRoute: typeof ProfileRouteImport; parentRoute: typeof UserLayoutRoute }
     '/news/': { id: '/news/'; path: '/news'; fullPath: '/news/'; preLoaderRoute: typeof NewsIndexRouteImport; parentRoute: typeof UserLayoutRoute }
     '/news/$slug': { id: '/news/$slug'; path: '/news/$slug'; fullPath: '/news/$slug'; preLoaderRoute: typeof NewsSlugRouteImport; parentRoute: typeof UserLayoutRoute }
@@ -406,6 +412,7 @@ const userLayoutRouteChildren: UserLayoutRouteChildren = {
   LoginRoute,
   RegisterRoute,
   VerifyEmailRoute,
+  SetPasswordRoute,
   ProfileRoute,
   NewsIndexRoute,
   NewsSlugRoute,

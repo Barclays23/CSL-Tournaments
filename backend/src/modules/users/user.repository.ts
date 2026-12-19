@@ -96,7 +96,7 @@ export class UserRepository implements IUserRepository {
       passwordHash: data.passwordHash,
       role: data.role ?? "user",
       profilePic: data.profilePic,
-      emailVerified: true,
+      emailVerified: false,
       emailVerifiedAt: null,
       initialPasswordSetupTokenHash: data.initialPasswordSetupTokenHash,
       initialPasswordSetupExpiresAt: data.initialPasswordSetupExpiresAt,
@@ -110,7 +110,7 @@ export class UserRepository implements IUserRepository {
 
   async updateUser(
     userId: string,
-    data: Partial<{ name: string; email: string; mobile?: string | null; username?: string | null; passwordHash: string; role: "user" | "admin"; profilePic: Asset | null; status: "active" | "blocked" }>,
+    data: Partial<{ name: string; email: string; mobile?: string | null; username?: string | null; passwordHash: string; emailVerified?: boolean; emailVerifiedAt?: Date | null; role: "user" | "admin"; profilePic: Asset | null; status: "active" | "blocked" }>,
   ): Promise<SafeUserEntity | null> {
     const set: Record<string, unknown> = { ...data };
     const unset: Record<string, 1> = {};
@@ -125,8 +125,8 @@ export class UserRepository implements IUserRepository {
 
   async completeInitialPasswordSetup(tokenHash: string, passwordHash: string, now: Date): Promise<boolean> {
     const updated = await UserModel.findOneAndUpdate(
-      { initialPasswordSetupTokenHash: tokenHash, initialPasswordSetupExpiresAt: { $gt: now }, status: "active" },
-      { $set: { passwordHash }, $unset: { initialPasswordSetupTokenHash: 1, initialPasswordSetupExpiresAt: 1 } },
+      { initialPasswordSetupTokenHash: tokenHash, initialPasswordSetupExpiresAt: { $gt: now } },
+      { $set: { passwordHash, emailVerified: true, emailVerifiedAt: now }, $unset: { initialPasswordSetupTokenHash: 1, initialPasswordSetupExpiresAt: 1 } },
       { returnDocument: "after", runValidators: true },
     ).select("_id").lean().exec();
     return Boolean(updated);
