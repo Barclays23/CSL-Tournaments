@@ -14,5 +14,6 @@ const seasonTeamSchema = new Schema<SeasonTeamFields>({
   participationHistory: { type: [participationHistorySchema], default: [] },
 }, { timestamps: true, versionKey: false });
 seasonTeamSchema.index({ seasonRef: 1, teamRef: 1 }, { unique: true });
+seasonTeamSchema.index({ teamRef: 1, seasonRef: 1 });
 seasonTeamSchema.index({ seasonRef: 1, status: 1 });
 export const SeasonTeamModel = model<SeasonTeamFields>("SeasonTeam", seasonTeamSchema);
