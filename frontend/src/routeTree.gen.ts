@@ -166,6 +166,7 @@ export interface FileRoutesByTo {
   '/admin/seasons/$seasonId': typeof AdminSeasonsSeasonIdRoute
   '/admin/sponsors': typeof AdminSponsorsRoute
   '/admin/users': typeof AdminUsersRoute
+  '/admin/predictions': typeof AdminPredictionsRoute
   '/admin/teams': typeof AdminTeamsIndexRoute
   '/admin/teams/$teamId': typeof AdminTeamsTeamIdRoute
   '/admin/venues': typeof AdminVenuesRoute

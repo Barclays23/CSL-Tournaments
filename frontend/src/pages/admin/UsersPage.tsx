@@ -142,7 +142,7 @@ function UsersBody() {
                   </div>
                   <div className="mt-1 flex flex-wrap items-center gap-2">
                     <p className="break-all text-sm text-muted">{record.email}</p>
-                    {record.emailVerified !== false
+                    {record.emailVerified === true
                       ? <Badge tone="accent">Verified</Badge>
                       : <Badge tone="danger">Not verified</Badge>}
                   </div>

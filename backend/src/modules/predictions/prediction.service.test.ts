@@ -176,6 +176,23 @@ test("existing prediction can be edited before the current fixture deadline", as
   assert.equal(repo.predictions.length, 1);
 });
 
+test("active users with an unverified email cannot edit an existing prediction", async () => {
+  const repo = new FakePredictionRepository();
+  const match = fixture(new Date("2026-12-21T11:00:00.000Z"));
+  repo.matches.set(String(match._id), match);
+  const service = new PredictionService(repo as never, () => new Date("2026-12-21T10:00:00.000Z"));
+  const created = await service.submit(String(userId), {
+    matchRef: String(match._id), predictedHomeScore: 1, predictedAwayScore: 0,
+  });
+
+  repo.userVerified = false;
+  await assert.rejects(
+    () => service.update(String(userId), created._id, { predictedHomeScore: 2, predictedAwayScore: 0 }),
+    (error: unknown) => getErrorCode(error, "PREDICTION_USER_NOT_VERIFIED"),
+  );
+  assert.equal(repo.predictions[0]?.predictedHomeScore, 1);
+});
+
 test("submission and editing are rejected at or after the fixture's 15-minute deadline", async () => {
   const repo = new FakePredictionRepository();
   const match = fixture(new Date("2026-12-21T10:15:00.000Z"));

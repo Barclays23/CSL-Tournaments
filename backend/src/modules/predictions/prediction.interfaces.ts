@@ -1,5 +1,5 @@
-import type { PredictionEntity, PredictionFixtureQuery, PredictionListQuery, PredictionResultsQuery, PredictionStandingAggregate, PopulatedMatchPrediction, PopulatedUserPrediction } from "./prediction.types.js";
-import type { PredictionSubmissionDto } from "./prediction.dto.js";
+import type { PredictionEntity, PredictionFixtureQuery, PredictionListQuery, PredictionResultsQuery, PredictionStandingAggregate, PopulatedMatchPrediction, PopulatedUserPrediction, PopulatedAdminSeasonPrediction } from "./prediction.types.js";
+import type { PredictionSubmissionDto, AdminSeasonPredictionsDto } from "./prediction.dto.js";
 import type { SeasonMatchEntity, PopulatedSeasonMatch } from "../matches/seasonMatch.types.js";
 import type { SeasonEntity } from "../seasons/season.types.js";
 import type { PredictionScoreBreakdown, PredictionScoreSource } from "./prediction.scoring.js";
@@ -26,6 +26,8 @@ export interface IPredictionRepository {
   listPredictionFixtures(seasonId: string, query: PredictionFixtureQuery): Promise<{ items: PopulatedSeasonMatch[]; total: number }>;
   listUserPredictions(userId: string, query: PredictionListQuery): Promise<{ items: PopulatedUserPrediction[]; total: number }>;
   listMatchPredictions(matchId: string, query: PredictionResultsQuery): Promise<{ items: PopulatedMatchPrediction[]; total: number }>;
+  listAdminSeasonMatches(seasonId: string): Promise<PopulatedSeasonMatch[]>;
+  listAdminSeasonPredictions(seasonId: string): Promise<PopulatedAdminSeasonPrediction[]>;
   getSeasonStandings(seasonId: string, page: number, limit: number): Promise<{ items: PredictionStandingRecord[]; total: number }>;
   findPredictedMatchIdsForSeason(seasonId: string): Promise<string[]>;
   findPredictionsByMatch(matchId: string): Promise<PredictionEntity[]>;
@@ -45,9 +47,10 @@ export interface IPredictionService extends IPredictionScoringSync {
   getMine(userId: string, predictionId: string): Promise<import("./prediction.dto.js").PredictionResponseDto>;
   getStandings(seasonId: string, page: number, limit: number): Promise<{ items: import("./prediction.dto.js").PredictionStandingDto[]; pagination: { page: number; limit: number; total: number; totalPages: number } }>;
   getMatchResults(matchId: string, query: PredictionResultsQuery): Promise<import("./prediction.dto.js").PredictionMatchResultsDto>;
+  listSeasonPredictionsAdmin(seasonId: string): Promise<AdminSeasonPredictionsDto>;
 }
 export interface IPredictionController {
   submit: ControllerMethod; submitBulk: ControllerMethod; update: ControllerMethod;
   listFixtures: ControllerMethod; listMine: ControllerMethod; getMine: ControllerMethod;
-  getStandings: ControllerMethod; getMatchResults: ControllerMethod;
+  getStandings: ControllerMethod; getMatchResults: ControllerMethod; listSeasonPredictionsAdmin: ControllerMethod;
 }

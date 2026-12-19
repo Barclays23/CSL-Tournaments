@@ -130,7 +130,7 @@ export function PredictionCompetitionPage() {
 
   const saveOne = async (fixture: PredictionFixture) => {
     if (!isAuthenticated) { requireLogin(); return; }
-    if (user?.emailVerified === false) {
+    if (user?.emailVerified !== true) {
       toast.info("Please verify your email address from your Profile page before submitting predictions.");
       void navigate({ to: "/profile" });
       return;
