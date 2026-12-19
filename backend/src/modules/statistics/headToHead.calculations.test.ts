@@ -151,7 +151,7 @@ test("void and other excluded formal resolutions do not create meetings", () => 
 
 test("own-goal events credit the recorded scoring SeasonTeam and extra-time goals remain actual goals", () => {
   const ownGoal = match({ homeGoals: 1, awayGoals: 0, extraTime: true, stage: "final" });
-  ownGoal.goals[0] = { scoringSeasonTeamRef: a1, scorerPlayerRef: null, playerSeasonTeamRef: null, period: "extra_time_first_half", goalType: "own_goal" };
+  ownGoal.goals[0] = { scoringSeasonTeamRef: a1, period: "extra_time_first_half", goalType: "own_goal" };
   const result = calculate([ownGoal]);
   assert.equal(result.summary.teamA.goalsScored, 1);
   assert.equal(result.summary.teamB.goalsConceded, 1);
@@ -187,7 +187,7 @@ test("biggest victories and defeats and highest-scoring records use actual goal 
     match({ homeGoals: 4, awayGoals: 4, matchNumber: 3 }),
   ]);
   assert.equal(result.summary.teamA.records.biggestVictory?.goalDifference, 4);
-  assert.equal(result.summary.teamA.records.biggestDefeat?.goalDifference, 3);
+  assert.equal(result.summary.teamA.records.biggestDefeat?.goalDifference, -3);
   assert.equal(result.summary.highestScoringMeeting?.homeScore, 4);
   assert.equal(result.summary.highestScoringMeeting?.awayScore, 4);
 });
