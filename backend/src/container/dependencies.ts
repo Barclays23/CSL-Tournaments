@@ -132,11 +132,17 @@ const groupRepository = new GroupRepository();
 const groupService = new GroupService(groupRepository);
 export const groupController = new GroupController(groupService);
 
+import { PredictionRepository } from "../modules/predictions/prediction.repository.js";
+import { PredictionService } from "../modules/predictions/prediction.service.js";
+import { PredictionController } from "../modules/predictions/prediction.controller.js";
 import { SeasonMatchRepository } from "../modules/matches/seasonMatch.repository.js";
 import { SeasonMatchService } from "../modules/matches/seasonMatch.service.js";
 import { SeasonMatchController } from "../modules/matches/seasonMatch.controller.js";
+const predictionRepository = new PredictionRepository();
+const predictionService = new PredictionService(predictionRepository);
+export const predictionController = new PredictionController(predictionService);
 const seasonMatchRepository = new SeasonMatchRepository();
-const seasonMatchService = new SeasonMatchService(seasonMatchRepository);
+const seasonMatchService = new SeasonMatchService(seasonMatchRepository, predictionService);
 export const seasonMatchController = new SeasonMatchController(seasonMatchService);
 
 import { SeasonStatisticsRepository } from "../modules/statistics/seasonStatistics.repository.js";

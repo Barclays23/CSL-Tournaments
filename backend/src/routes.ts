@@ -13,6 +13,7 @@ import { auctionLotRouter } from "./modules/auctionLots/auctionLot.routes.js";
 import { auctionsRouter } from "./modules/auctionLots/auction.routes.js";
 import { venueRouter } from "./modules/venues/venue.routes.js";
 import { newsRouter } from "./modules/news/news.routes.js";
+import { predictionRouter } from "./modules/predictions/prediction.routes.js";
 
 
 
@@ -34,3 +35,4 @@ apiRouter.use("/auction-lots",auctionLotRouter);
 apiRouter.use("/auctions",auctionsRouter);
 apiRouter.use("/venues", venueRouter);
 apiRouter.use("/news", newsRouter);
+apiRouter.use("/predictions", predictionRouter);

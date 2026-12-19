@@ -68,3 +68,10 @@ All write routes require an authenticated admin, except login/logout. Public GET
 - A normally completed season match can be reopened only through the audited admin operation. It restores the verified pre-completion phase and stopped clock snapshot; event and penalty-kick records remain in place. Toss and Official Result decisions require their separate withdrawal workflows.
 - Group standings use completed group matches only.
 - Top scorers and overall dashboard statistics include all completed stages.
+
+
+## Season Prediction Competition
+
+The prediction competition reuses the existing User, Season and SeasonMatch collections. It adds a season-scoped Prediction collection, enforces one prediction per user and fixture, validates the 15-minute kickoff deadline in the backend, and scores only authoritative completed match results. Penalty shootout scores are excluded. See [Prediction Competition](../docs/prediction-competition.md) for scoring, privacy, standings, endpoints and database indexes.
+
+Prediction API endpoints are public for fixtures, standings, and match prediction results after the match deadline. Submission, bulk submission, editing and personal prediction history require an authenticated and email-verified account.

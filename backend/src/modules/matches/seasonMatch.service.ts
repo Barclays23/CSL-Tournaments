@@ -29,6 +29,7 @@ import { assertPhaseTransitionAllowed, getRegularFullTimeOutcome, getExtraTimeOu
 import { AppError } from "../../shared/errors/appError.js";
 import type { PaginatedResult } from "../../shared/types/common.types.js";
 import type { SeasonMatchRepository } from "./seasonMatch.repository.js";
+import type { IPredictionScoringSync } from "../predictions/prediction.interfaces.js";
 import type { ISeasonMatchService } from "./seasonMatch.interfaces.js";
 import type {
   CreateSeasonMatchDto,
@@ -65,7 +66,21 @@ import type {
 } from "./seasonMatch.types.js";
 
 export class SeasonMatchService implements ISeasonMatchService {
-  constructor(private readonly _seasonMatchRepo: SeasonMatchRepository) {}
+  constructor(
+    private readonly _seasonMatchRepo: SeasonMatchRepository,
+    private readonly _predictionScoringService?: IPredictionScoringSync,
+  ) {}
+
+  private async syncPredictionScoring(matchId: string): Promise<void> {
+    try {
+      await this._predictionScoringService?.recalculateMatch(matchId);
+    } catch (error) {
+      // Match lifecycle writes are already committed. Settlement failures are repaired
+      // on prediction standings/results reads and must not turn a successful match
+      // operation into a misleading request failure.
+      console.error("[PREDICTION_SCORE_SYNC_FAILED]", { matchId, error });
+    }
+  }
   async list(
     seasonId: string,
     query: SeasonMatchQueryDto,
@@ -356,6 +371,7 @@ export class SeasonMatchService implements ISeasonMatchService {
       { serializeSeasonStart, requireAuctionCompleted, seasonTeamStatusChanges },
     );
     if (!saved) throw new AppError("Match not found", 404, "MATCH_NOT_FOUND");
+    await this.syncPredictionScoring(String(match._id));
     const populated = await this._seasonMatchRepo.findPopulatedById(String(match._id));
     if (!populated) throw new AppError("Updated Match could not be retrieved.", 500, "MATCH_UPDATE_FAILED");
     return this.map(populated);
@@ -758,6 +774,7 @@ export class SeasonMatchService implements ISeasonMatchService {
     };
     const saved = await this._seasonMatchRepo.reopenCompletedMatch(id, match.updatedAt, auditEntry);
     if (!saved) throw new AppError("Match not found.", 404, "MATCH_NOT_FOUND");
+    await this.syncPredictionScoring(id);
     return this.get(id);
   }
 
@@ -980,6 +997,7 @@ export class SeasonMatchService implements ISeasonMatchService {
       auditEntry,
     );
     if (!saved) throw new AppError("Match not found.", 404, "MATCH_NOT_FOUND");
+    await this.syncPredictionScoring(id);
     const populated = await this._seasonMatchRepo.findPopulatedById(id);
     if (!populated) throw new AppError("Updated Match could not be retrieved.", 500, "MATCH_UPDATE_FAILED");
 
@@ -1079,6 +1097,7 @@ export class SeasonMatchService implements ISeasonMatchService {
       auditEntry,
     );
     if (!saved) throw new AppError("Match not found.", 404, "MATCH_NOT_FOUND");
+    await this.syncPredictionScoring(id);
     const populated = await this._seasonMatchRepo.findPopulatedById(id);
     if (!populated) throw new AppError("Withdrawn Match could not be retrieved.", 500, "MATCH_UPDATE_FAILED");
     return this.map(populated);
@@ -2351,6 +2370,7 @@ export class SeasonMatchService implements ISeasonMatchService {
       tieWinnerUpdate,
     );
     if (!saved) throw new AppError("Match not found", 404, "MATCH_NOT_FOUND");
+    await this.syncPredictionScoring(id);
     const populated = await this._seasonMatchRepo.findPopulatedById(id);
     if (!populated)
       throw new AppError(
@@ -2368,6 +2388,9 @@ export class SeasonMatchService implements ISeasonMatchService {
       throw new AppError("Match not found", 404, "MATCH_NOT_FOUND");
     if (existing.status !== "scheduled" && !(existing.status === "postponed" && !existing.actualStartedAt)) {
       throw new AppError("Only not-yet-started Scheduled or Postponed fixtures can be deleted.", 409, "MATCH_DELETE_NOT_ALLOWED");
+    }
+    if (await this._predictionScoringService?.hasPredictionsForMatch(id)) {
+      throw new AppError("This fixture has prediction records and cannot be deleted. Preserve the match history for the Prediction Competition.", 409, "MATCH_HAS_PREDICTIONS");
     }
     if (hasRecordedMatchIncidents(existing))
       throw new AppError(
