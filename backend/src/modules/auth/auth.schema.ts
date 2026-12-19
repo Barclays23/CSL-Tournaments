@@ -12,6 +12,26 @@ const registrationMobileSchema = z
   )
   .transform((value) => (value.startsWith("+91") ? value.slice(3) : value));
 
+const registrationNameSchema = z
+  .string()
+  .trim()
+  .min(1, "Full name is required")
+  .min(5, "Full name must contain at least 5 characters")
+  .max(20, "Name cannot exceed 20 characters")
+  .regex(
+    /^[\p{L}\p{M}]+(?:[ .'-][\p{L}\p{M}]+)*\.?$/u,
+    "Enter a real name using letters. Spaces, dots, apostrophes and hyphens are allowed.",
+  );
+
+const registrationPasswordSchema = z
+  .string()
+  .min(8, "Password must be at least 8 characters")
+  .max(128, "Password cannot exceed 128 characters")
+  .regex(/[a-z]/, "Include at least one lowercase letter")
+  .regex(/[A-Z]/, "Include at least one uppercase letter")
+  .regex(/\d/, "Include at least one number")
+  .regex(/[^\p{L}\p{N}\s]/u, "Include at least one special character");
+
 export const loginSchema = z
   .object({
     identifier: z
@@ -31,21 +51,10 @@ export const loginSchema = z
 
 export const registrationSchema = z
   .object({
-    name: z
-      .string()
-      .trim()
-      .min(1, "Full name is required")
-      .min(5, "Full name must contain at least 5 characters")
-      .max(20, "Name cannot exceed 20 characters"),
+    name: registrationNameSchema,
     email: z.email("Enter a valid email address").trim().toLowerCase(),
     mobile: registrationMobileSchema,
-    password: z
-      .string()
-      .min(8)
-      .max(128)
-      .regex(/[a-z]/, "Include at least one lowercase letter")
-      .regex(/[A-Z]/, "Include at least one uppercase letter")
-      .regex(/\d/, "Include at least one number"),
+    password: registrationPasswordSchema,
     confirmPassword: z.string().min(1, "Confirm your password"),
   })
   .strict()
