@@ -125,7 +125,8 @@ export class PredictionService implements IPredictionService {
         if (existing) {
           const updated = await this._predictionRepository.updatePrediction(String(existing._id), userId, item);
           if (!updated) throw new AppError("Prediction changed during bulk submission. Retry this match.", 409, "PREDICTION_UPDATE_CONFLICT");
-          results.push({ matchRef: item.matchRef, status: "updated", prediction: this.mapPrediction(updated, match), errorCode: null, message: null });
+          const populated = await this._predictionRepository.findPredictionByIdForUser(String(updated._id), userId);
+          results.push({ matchRef: item.matchRef, status: "updated", prediction: this.mapPrediction(populated ?? updated), errorCode: null, message: null });
           updatedCount += 1;
         } else {
           const prediction = await this._predictionRepository.createPrediction({
@@ -135,7 +136,8 @@ export class PredictionService implements IPredictionService {
             predictedHomeScore: item.predictedHomeScore,
             predictedAwayScore: item.predictedAwayScore,
           });
-          results.push({ matchRef: item.matchRef, status: "created", prediction: this.mapPrediction(prediction, match), errorCode: null, message: null });
+          const populated = await this._predictionRepository.findPredictionByIdForUser(String(prediction._id), userId);
+          results.push({ matchRef: item.matchRef, status: "created", prediction: this.mapPrediction(populated ?? prediction), errorCode: null, message: null });
           createdCount += 1;
         }
       } catch (error) {
@@ -146,7 +148,8 @@ export class PredictionService implements IPredictionService {
               const match = await this.requireSubmittableMatch(item.matchRef);
               const updated = await this._predictionRepository.updatePrediction(String(retryExisting._id), userId, item);
               if (updated) {
-                results.push({ matchRef: item.matchRef, status: "updated", prediction: this.mapPrediction(updated, match), errorCode: null, message: null });
+                const populated = await this._predictionRepository.findPredictionByIdForUser(String(updated._id), userId);
+                results.push({ matchRef: item.matchRef, status: "updated", prediction: this.mapPrediction(populated ?? updated), errorCode: null, message: null });
                 updatedCount += 1;
                 continue;
               }
@@ -195,6 +198,7 @@ export class PredictionService implements IPredictionService {
 
   async listMine(userId: string, query: PredictionListQuery) {
     this.assertObjectId(userId, "user");
+    await this.requireVerifiedActiveUser(userId);
     if (query.seasonId) {
       this.assertObjectId(query.seasonId, "season");
       const season = await this._predictionRepository.findSeasonById(query.seasonId);
@@ -215,6 +219,7 @@ export class PredictionService implements IPredictionService {
   async getMine(userId: string, predictionId: string): Promise<PredictionResponseDto> {
     this.assertObjectId(userId, "user");
     this.assertObjectId(predictionId, "prediction");
+    await this.requireVerifiedActiveUser(userId);
     const prediction = await this._predictionRepository.findPredictionByIdForUser(predictionId, userId);
     if (!prediction) throw new AppError("Prediction not found", 404, "PREDICTION_NOT_FOUND");
     return this.mapPrediction(prediction);

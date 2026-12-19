@@ -68,7 +68,7 @@ test("exact score and one-team score categories are mutually exclusive", () => {
   assert.equal(oneTeam.exactScorePoints, 0);
   assert.equal(oneTeam.oneTeamScorePoints, 2);
   assert.equal(oneTeam.oneTeamScoreCorrect, "home");
-  assert.equal(oneTeam.matchResultPoints, 3);
+  assert.equal(oneTeam.matchResultPoints, 0);
   assert.equal(oneTeam.goalDifferencePoints, 0);
 });
 

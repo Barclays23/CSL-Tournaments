@@ -41,7 +41,7 @@ export class PredictionRepository implements IPredictionRepository {
   }
   async createPrediction(data: Pick<PredictionEntity, "userRef" | "seasonRef" | "matchRef" | "predictedHomeScore" | "predictedAwayScore">): Promise<PredictionEntity> {
     const created = await PredictionModel.create(data);
-    return created.toObject() as PredictionEntity;
+    return created.toObject() as unknown as PredictionEntity;
   }
   async updatePrediction(predictionId: string, userId: string, data: Pick<PredictionEntity, "predictedHomeScore" | "predictedAwayScore">): Promise<PredictionEntity | null> {
     return PredictionModel.findOneAndUpdate(

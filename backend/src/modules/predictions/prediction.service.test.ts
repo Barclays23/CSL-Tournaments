@@ -231,7 +231,7 @@ test("settlement recalculation is idempotent and recalculates when an official s
   const prediction: PredictionEntity = {
     _id: new Types.ObjectId(),
     userRef: userId,
-    seasonRef,
+    seasonRef: seasonId,
     matchRef: completed._id,
     predictedHomeScore: 2,
     predictedAwayScore: 1,

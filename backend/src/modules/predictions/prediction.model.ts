@@ -33,8 +33,8 @@ const schema = new Schema<PredictionFields>({
 }, { timestamps: true, versionKey: false });
 
 schema.index({ userRef: 1, matchRef: 1 }, { unique: true, name: "one_prediction_per_user_match" });
-schema.index({ seasonRef: 1, userRef: 1, createdAt: -1 });
-schema.index({ seasonRef: 1, matchRef: 1 });
-schema.index({ matchRef: 1, points: -1, createdAt: 1 });
+schema.index({ seasonRef: 1, userRef: 1, createdAt: -1 }, { name: "season_user_submissions" });
+schema.index({ seasonRef: 1, matchRef: 1 }, { name: "season_match_predictions" });
+schema.index({ matchRef: 1, points: -1, createdAt: 1 }, { name: "match_prediction_results" });
 
 export const PredictionModel = model<PredictionFields>("Prediction", schema);
