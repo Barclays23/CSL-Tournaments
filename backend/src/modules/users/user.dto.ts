@@ -30,7 +30,6 @@ export interface CreateUserDto {
   email: string;
   mobile?: string | null;
   username?: string | null;
-  password?: string;
   role?: UserRole;
   status?: UserStatus;
   profilePic?: Asset | null;

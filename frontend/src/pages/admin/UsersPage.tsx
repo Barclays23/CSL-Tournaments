@@ -59,7 +59,7 @@ function UsersBody() {
         toast.success("User updated");
       } else {
         await createUser(payload);
-        toast.success("User account created");
+        toast.success("User created. Password setup link sent by email.");
       }
       setEditing(undefined);
       users.reload();

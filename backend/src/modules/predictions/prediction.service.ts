@@ -82,7 +82,7 @@ export class PredictionService implements IPredictionService {
   ): Promise<PredictionResponseDto> {
     this.assertObjectId(userId, "user");
     this.assertObjectId(predictionId, "prediction");
-    await this.requireVerifiedActiveUser(userId);
+    await this.requireActiveUser(userId);
     const prediction = await this._predictionRepository.findPredictionByIdForUser(predictionId, userId);
     if (!prediction) throw new AppError("Prediction not found", 404, "PREDICTION_NOT_FOUND");
     const matchId = isPredictionMatchSnapshot(prediction.matchRef)
@@ -198,7 +198,7 @@ export class PredictionService implements IPredictionService {
 
   async listMine(userId: string, query: PredictionListQuery) {
     this.assertObjectId(userId, "user");
-    await this.requireVerifiedActiveUser(userId);
+    await this.requireActiveUser(userId);
     if (query.seasonId) {
       this.assertObjectId(query.seasonId, "season");
       const season = await this._predictionRepository.findSeasonById(query.seasonId);
@@ -366,6 +366,12 @@ export class PredictionService implements IPredictionService {
   private async requireVerifiedActiveUser(userId: string): Promise<void> {
     if (!await this._predictionRepository.findVerifiedActiveUser(userId)) {
       throw new AppError("Only active users with a verified email address can submit or edit predictions.", 403, "PREDICTION_USER_NOT_VERIFIED");
+    }
+  }
+
+  private async requireActiveUser(userId: string): Promise<void> {
+    if (!await this._predictionRepository.findActiveUser(userId)) {
+      throw new AppError("Only active users can view their predictions.", 403, "PREDICTION_USER_INACTIVE");
     }
   }
 

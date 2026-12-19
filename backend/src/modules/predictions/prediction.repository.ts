@@ -31,6 +31,9 @@ export class PredictionRepository implements IPredictionRepository {
   async findVerifiedActiveUser(userId: string): Promise<boolean> {
     return Boolean(await UserModel.exists({ _id: new Types.ObjectId(userId), status: "active", emailVerified: true }).exec());
   }
+  async findActiveUser(userId: string): Promise<boolean> {
+    return Boolean(await UserModel.exists({ _id: new Types.ObjectId(userId), status: "active" }).exec());
+  }
   async findPredictionByIdForUser(predictionId: string, userId: string): Promise<PopulatedUserPrediction | null> {
     return PredictionModel.findOne({ _id: new Types.ObjectId(predictionId), userRef: new Types.ObjectId(userId) })
       .populate(predictionMatchPopulation).lean<PopulatedUserPrediction | null>().exec();

@@ -65,6 +65,14 @@ export class PredictionController implements IPredictionController {
       response.status(HTTP_STATUS.OK).json(ApiResponse.success("Prediction standings fetched", result.items, result.pagination));
     } catch (error) { next(error); }
   };
+  listSeasonPredictionsAdmin = async (request: Request, response: Response, next: NextFunction): Promise<void> => {
+    try {
+      const seasonId = this.routeParam(request.params.seasonId, "seasonId");
+      const result = await this._predictionService.listSeasonPredictionsAdmin(seasonId);
+      response.status(HTTP_STATUS.OK).json(ApiResponse.success("Season predictions fetched", result));
+    } catch (error) { next(error); }
+  };
+
   getMatchResults = async (request: Request, response: Response, next: NextFunction): Promise<void> => {
     try {
       const matchId = this.routeParam(request.params.matchId, "matchId");

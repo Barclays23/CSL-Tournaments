@@ -18,6 +18,7 @@ export interface IPredictionRepository {
   findPopulatedMatchById(matchId: string): Promise<PopulatedSeasonMatch | null>;
   findSeasonById(seasonId: string): Promise<SeasonEntity | null>;
   findVerifiedActiveUser(userId: string): Promise<boolean>;
+  findActiveUser(userId: string): Promise<boolean>;
   findPredictionByIdForUser(predictionId: string, userId: string): Promise<PopulatedUserPrediction | null>;
   findPredictionByUserAndMatch(userId: string, matchId: string): Promise<PredictionEntity | null>;
   createPrediction(data: Pick<PredictionEntity, "userRef" | "seasonRef" | "matchRef" | "predictedHomeScore" | "predictedAwayScore">): Promise<PredictionEntity>;

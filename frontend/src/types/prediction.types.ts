@@ -1,5 +1,6 @@
 import type { Asset, Pagination } from "@/types/api.types";
 import type { SeasonMatchStage, SeasonMatchStatus } from "@/types/seasonMatch.types";
+import type { SeasonStatus } from "@/types/season.types";
 
 export interface PredictionScoreBreakdown {
   exactScoreCorrect: boolean;
@@ -107,3 +108,40 @@ export interface PredictionMatchResults {
   pagination: Pagination;
 }
 export type PredictionApiPage<T> = { data: T[]; pagination: Pagination };
+
+export interface AdminSeasonPredictions {
+  season: {
+    _id: string;
+    name: string;
+    seasonNumber: number;
+    year: number;
+    status: SeasonStatus;
+  };
+  matches: Array<{
+    match: {
+      _id: string;
+      matchNumber: number;
+      stage: SeasonMatchStage;
+      kickoffAt: string;
+      status: SeasonMatchStatus;
+      homeTeam: PredictionTeamDto;
+      awayTeam: PredictionTeamDto;
+    };
+    predictions: Array<{
+      _id: string;
+      user: {
+        _id: string;
+        name: string;
+        email: string;
+        profilePic: Asset | null;
+        emailVerified: boolean;
+      };
+      predictedHomeScore: number;
+      predictedAwayScore: number;
+      points: number | null;
+      submittedAt: string;
+      updatedAt: string;
+      settledAt: string | null;
+    }>;
+  }>;
+}

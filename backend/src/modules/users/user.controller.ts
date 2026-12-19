@@ -20,7 +20,7 @@ export class UserController {
     try {
       const input = userCreateSchema.parse(req.body);
       const user = await this.service.createUserByAdmin(input);
-      res.status(HTTP_STATUS.CREATED).json(ApiResponse.success("User created", user));
+      res.status(HTTP_STATUS.CREATED).json(ApiResponse.success("User created. A password setup link has been sent to the user email address.", user));
     } catch (error) { next(error); }
   };
 

@@ -89,3 +89,34 @@ export interface PredictionMatchResultsDto {
   }>;
   pagination: { page: number; limit: number; total: number; totalPages: number };
 }
+
+export interface AdminSeasonPredictionsDto {
+  season: {
+    _id: string;
+    name: string;
+    seasonNumber: number;
+    year: number;
+    status: string;
+  };
+  matches: Array<{
+    match: {
+      _id: string;
+      matchNumber: number;
+      stage: SeasonMatchStage;
+      kickoffAt: string;
+      status: SeasonMatchStatus;
+      homeTeam: { _id: string; name: string; logo: Asset | null };
+      awayTeam: { _id: string; name: string; logo: Asset | null };
+    };
+    predictions: Array<{
+      _id: string;
+      user: { _id: string; name: string; email: string; profilePic: Asset | null; emailVerified: boolean };
+      predictedHomeScore: number;
+      predictedAwayScore: number;
+      points: number | null;
+      submittedAt: string;
+      updatedAt: string;
+      settledAt: string | null;
+    }>;
+  }>;
+}

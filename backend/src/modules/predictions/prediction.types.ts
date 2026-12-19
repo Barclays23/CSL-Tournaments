@@ -48,6 +48,14 @@ export interface PopulatedUserPrediction extends Omit<PredictionEntity, "matchRe
 export interface PopulatedMatchPrediction extends Omit<PredictionEntity, "userRef"> {
   userRef: Types.ObjectId | PredictionUserSnapshot | null;
 }
+export interface AdminPredictionUserSnapshot extends PredictionUserSnapshot {
+  email: string;
+  emailVerified?: boolean;
+}
+export interface PopulatedAdminSeasonPrediction extends Omit<PredictionEntity, "userRef" | "matchRef"> {
+  userRef: Types.ObjectId | AdminPredictionUserSnapshot | null;
+  matchRef: Types.ObjectId | PredictionMatchSnapshot | null;
+}
 export interface PredictionStandingAggregate {
   userId: Types.ObjectId;
   name: string;

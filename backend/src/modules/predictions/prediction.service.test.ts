@@ -87,11 +87,13 @@ class FakePredictionRepository {
   predictions: PredictionEntity[] = [];
   scoreWrites = 0;
   userVerified = true;
+  userActive = true;
 
   async findMatchById(matchId: string) { return this.matches.get(matchId) ?? null; }
   async findPopulatedMatchById(_matchId: string) { return null; }
   async findSeasonById(_seasonId: string) { return season(); }
   async findVerifiedActiveUser(_userId: string) { return this.userVerified; }
+  async findActiveUser(_userId: string) { return this.userActive; }
   async findPredictionByIdForUser(predictionId: string, requestedUserId: string) {
     return this.predictions.find((p) => String(p._id) === predictionId && String(p.userRef) === requestedUserId) ?? null;
   }
@@ -263,6 +265,15 @@ test("settlement recalculation is idempotent and recalculates when an official s
   assert.equal(prediction.points, null);
   assert.equal(prediction.scoreBreakdown, null);
   assert.equal(repo.scoreWrites, 3);
+});
+
+test("active unverified users can still read their existing predictions", async () => {
+  const repo = new FakePredictionRepository();
+  repo.userVerified = false;
+  const service = new PredictionService(repo as never, () => new Date("2026-12-21T10:00:00.000Z"));
+
+  const result = await service.listMine(String(userId), { page: 1, limit: 20 });
+  assert.equal(result.items.length, 0);
 });
 
 test("unverified or blocked users cannot submit predictions", async () => {

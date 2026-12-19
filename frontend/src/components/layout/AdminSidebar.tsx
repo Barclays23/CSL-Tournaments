@@ -1,5 +1,6 @@
 import {
   CalendarDays,
+  ClipboardList,
   CircleUserRound,
   Gavel,
   Home,
@@ -33,6 +34,7 @@ const ADMIN_NAV_ITEMS: AdminNavItem[] = [
   { label: "Auctions", to: "/admin/auctions", icon: Gavel },
   { label: "Managers", to: "/admin/managers", icon: UsersRound },
   { label: "Matches", to: "/admin/matches", icon: CalendarDays },
+  { label: "Predictions", to: "/admin/predictions", icon: ClipboardList },
   { label: "News", to: "/admin/news", icon: Newspaper },
   { label: "Organizers", to: "/admin/organizers", icon: ShieldCheck },
   { label: "Players", to: "/admin/players", icon: UserRound },

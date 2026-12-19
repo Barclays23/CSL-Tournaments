@@ -1,9 +1,11 @@
 import { Router } from "express";
 import { authenticate } from "../../middlewares/authenticate.middleware.js";
+import { requireAdmin } from "../../middlewares/authorizeAdmin.middleware.js";
 import { predictionController } from "../../container/dependencies.js";
 
 export const predictionRouter = Router();
 
+predictionRouter.get("/admin/seasons/:seasonId", authenticate, requireAdmin, predictionController.listSeasonPredictionsAdmin);
 predictionRouter.get("/seasons/:seasonId/fixtures", predictionController.listFixtures);
 predictionRouter.get("/seasons/:seasonId/standings", predictionController.getStandings);
 predictionRouter.get("/matches/:matchId/results", predictionController.getMatchResults);

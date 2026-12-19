@@ -4,7 +4,6 @@ import { CslLogo } from "@/components/brand/CslLogo";
 import { EmailOtpVerification } from "@/components/auth/EmailOtpVerification";
 import { PageContainer } from "@/components/layout/PageContainer";
 import { GlassCard } from "@/components/ui/GlassCard";
-import * as authService from "@/services/authService";
 import { useAuth } from "@/contexts/AuthContext";
 import { Route } from "@/routes/verify-email";
 import { safeReturnPath } from "@/utils/predictionRules";
