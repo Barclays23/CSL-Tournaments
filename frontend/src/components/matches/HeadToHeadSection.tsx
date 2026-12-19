@@ -1,21 +1,29 @@
 import { useState } from "react";
 import { Link } from "@tanstack/react-router";
-import { Activity, CalendarDays, ChevronLeft, ChevronRight, Flag, ShieldCheck, Trophy } from "lucide-react";
+import {
+  Activity,
+  CalendarDays,
+  ChevronLeft,
+  ChevronRight,
+  Flag,
+  ShieldCheck,
+  Target,
+  Trophy,
+} from "lucide-react";
 import { Avatar } from "@/components/ui/Avatar";
 import { Badge } from "@/components/ui/Badge";
 import { GlassCard } from "@/components/ui/GlassCard";
 import { Skeleton } from "@/components/ui/Skeleton";
-import { getHeadToHead } from "@/services/headToHeadService";
 import { useServiceQuery } from "@/hooks/useServiceQuery";
-import { STAGE_LABEL } from "@/utils/matchDetails";
-import { formatDate } from "@/utils/formatDate";
+import { getHeadToHead } from "@/services/headToHeadService";
 import type {
   HeadToHeadMatchHistory,
   HeadToHeadOutcome,
   HeadToHeadRecord,
   HeadToHeadTeam,
-  HeadToHeadTeamSummary,
 } from "@/types/headToHead.types";
+import { formatDate } from "@/utils/formatDate";
+import { STAGE_LABEL } from "@/utils/matchDetails";
 
 const PAGE_SIZE = 10;
 
@@ -27,166 +35,304 @@ const METHOD_LABEL: Record<string, string> = {
   official_result: "Official result",
 };
 
-function SectionHeading({ icon: Icon, title, subtitle }: { icon: typeof Activity; title: string; subtitle?: string }) {
+interface ComparisonRow {
+  label: string;
+  leftValue: string | number;
+  rightValue: string | number;
+  leftBarValue?: number;
+  rightBarValue?: number;
+}
+
+function SectionHeading({
+  icon: Icon,
+  title,
+  subtitle,
+}: {
+  icon: typeof Activity;
+  title: string;
+  subtitle?: string;
+}) {
   return (
-    <div className="mb-4 flex items-start gap-3">
-      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
-        <Icon size={18} />
+    <div className="mb-5 flex items-start gap-3">
+      <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl border border-primary/15 bg-primary/10 text-primary">
+        <Icon size={19} />
       </span>
       <div className="min-w-0">
-        <h3 className="font-display text-lg text-fg">{title}</h3>
-        {subtitle ? <p className="mt-0.5 text-xs text-muted">{subtitle}</p> : null}
+        <h3 className="font-display text-lg text-fg sm:text-xl">{title}</h3>
+        {subtitle ? <p className="mt-1 max-w-3xl text-xs leading-relaxed text-muted sm:text-sm">{subtitle}</p> : null}
       </div>
     </div>
   );
 }
 
-function StatValue({ label, value, detail }: { label: string; value: string | number; detail?: string }) {
+function TeamHeader({
+  team,
+  side,
+  compact = false,
+}: {
+  team: HeadToHeadTeam;
+  side: "a" | "b";
+  compact?: boolean;
+}) {
+  const isRight = side === "b";
+
   return (
-    <div className="rounded-xl border border-line/70 bg-surface/55 p-3">
-      <p className="text-[11px] font-semibold uppercase tracking-wide text-muted">{label}</p>
-      <p className="mt-1 font-display text-xl tabular-nums text-fg">{value}</p>
-      {detail ? <p className="mt-0.5 text-[11px] text-muted">{detail}</p> : null}
+    <div className={"flex min-w-0 items-center gap-2 " + (isRight ? "flex-row-reverse justify-start text-right" : "justify-start text-left")}>
+      <Avatar
+        name={team.name}
+        asset={team.logo}
+        className={
+          (compact ? "h-8 w-8 rounded-xl" : "h-12 w-12 rounded-2xl") +
+          (isRight ? " bg-info/10" : " bg-primary/10") +
+          " shrink-0 object-contain p-1"
+        }
+      />
+      <div className="min-w-0">
+        <p className={(compact ? "text-xs sm:text-sm" : "text-sm sm:text-base") + " line-clamp-2 font-display leading-tight text-fg"}>
+          {team.name}
+        </p>
+        {team.shortName ? <p className="mt-0.5 truncate text-[10px] text-muted sm:text-xs">{team.shortName}</p> : null}
+      </div>
     </div>
   );
 }
 
-function TeamHeader({ team, side }: { team: HeadToHeadTeam; side: "a" | "b" }) {
+function MirroredComparison({
+  teamA,
+  teamB,
+  rows,
+}: {
+  teamA: HeadToHeadTeam;
+  teamB: HeadToHeadTeam;
+  rows: ComparisonRow[];
+}) {
   return (
-    <div className="flex min-w-0 items-center gap-3">
-      <Avatar name={team.name} asset={team.logo} className={side === "a" ? "h-12 w-12 rounded-xl bg-primary/10 object-contain p-1" : "h-12 w-12 rounded-xl bg-info/10 object-contain p-1"} />
-      <div className="min-w-0">
-        <p className="truncate font-display text-base text-fg">{team.name}</p>
-        {team.shortName ? <p className="text-xs text-muted">{team.shortName}</p> : null}
+    <div className="space-y-4">
+      <div className="grid grid-cols-[minmax(0,1fr)_38px_minmax(0,1fr)] items-center gap-2 border-b border-line/60 pb-4 sm:grid-cols-[minmax(0,1fr)_64px_minmax(0,1fr)] sm:gap-4">
+        <TeamHeader team={teamA} side="a" compact />
+        <div className="flex justify-center">
+          <span className="rounded-full border border-line bg-surface/80 px-2 py-1 text-[9px] font-black tracking-wider text-muted sm:text-[10px]">
+            VS
+          </span>
+        </div>
+        <TeamHeader team={teamB} side="b" compact />
+      </div>
+
+      <div className="space-y-4">
+        {rows.map((row) => {
+          const leftBar = row.leftBarValue === undefined ? 0 : Math.max(0, row.leftBarValue);
+          const rightBar = row.rightBarValue === undefined ? 0 : Math.max(0, row.rightBarValue);
+          const maximum = Math.max(leftBar, rightBar, 1);
+          const hasBars = row.leftBarValue !== undefined || row.rightBarValue !== undefined;
+          const leftWidth = (leftBar / maximum) * 100;
+          const rightWidth = (rightBar / maximum) * 100;
+
+          return (
+            <div
+              key={row.label}
+              className="grid grid-cols-[minmax(0,1fr)_88px_minmax(0,1fr)] items-center gap-x-2 sm:grid-cols-[minmax(0,1fr)_148px_minmax(0,1fr)] sm:gap-x-5"
+            >
+              <div className="min-w-0 space-y-1.5 text-right">
+                <p className="truncate text-sm font-bold tabular-nums text-fg sm:text-base">{row.leftValue}</p>
+                {hasBars ? (
+                  <div className="flex h-2 w-full justify-end overflow-hidden rounded-full bg-surface">
+                    <span className="h-full rounded-full bg-primary transition-[width] duration-500" style={{ width: leftWidth + "%" }} />
+                  </div>
+                ) : null}
+              </div>
+
+              <p className="px-0.5 text-center text-[10px] font-semibold leading-tight text-muted sm:text-xs">
+                {row.label}
+              </p>
+
+              <div className="min-w-0 space-y-1.5 text-left">
+                <p className="truncate text-sm font-bold tabular-nums text-fg sm:text-base">{row.rightValue}</p>
+                {hasBars ? (
+                  <div className="flex h-2 w-full justify-start overflow-hidden rounded-full bg-surface">
+                    <span className="h-full rounded-full bg-info transition-[width] duration-500" style={{ width: rightWidth + "%" }} />
+                  </div>
+                ) : null}
+              </div>
+            </div>
+          );
+        })}
       </div>
     </div>
   );
 }
 
 function MethodBadge({ method }: { method: string }) {
-  return <Badge tone={method === "penalty_shootout" || method === "toss" ? "gold" : method === "official_result" ? "info" : "neutral"}>{METHOD_LABEL[method] ?? method}</Badge>;
+  return (
+    <Badge tone={method === "penalty_shootout" || method === "toss" ? "gold" : method === "official_result" ? "info" : "neutral"}>
+      {METHOD_LABEL[method] ?? method}
+    </Badge>
+  );
 }
 
-function RecordLink({ record, label }: { record: HeadToHeadRecord | null; label: string }) {
+function RecordLink({
+  record,
+  label,
+  side,
+}: {
+  record: HeadToHeadRecord | null;
+  label: string;
+  side: "a" | "b";
+}) {
+  const alignment = side === "a" ? "text-right" : "text-left";
+
   if (!record) {
     return (
-      <div className="rounded-xl border border-line/70 bg-surface/45 p-3">
-        <p className="text-xs text-muted">{label}</p>
-        <p className="mt-2 text-sm text-muted">No recorded meeting yet</p>
+      <div aria-label={label} className={"rounded-xl border border-dashed border-line/70 bg-surface/35 p-3 " + alignment}>
+        <p className="text-xs text-muted">No record</p>
       </div>
     );
   }
+
   return (
     <Link
       to="/matches/$matchId"
       params={{ matchId: record.matchId }}
       search={{ seasonId: record.seasonId }}
-      className="block rounded-xl border border-line/70 bg-surface/45 p-3 transition hover:border-accent/50 hover:bg-surface"
+      aria-label={label}
+      className={"block min-w-0 rounded-xl border border-line/70 bg-surface/45 p-3 transition hover:border-accent/50 hover:bg-surface " + alignment}
     >
-      <p className="text-xs text-muted">{label}</p>
-      <p className="mt-1 font-semibold text-fg">{record.goalsFor}–{record.goalsAgainst}</p>
-      <p className="mt-1 text-xs text-muted">{record.opponentName} · {record.seasonName}</p>
-      <p className="mt-0.5 text-[11px] text-muted">{formatDate(record.matchDate)} · {STAGE_LABEL[record.stage]}</p>
+      <p className="truncate text-[10px] font-semibold uppercase tracking-wide text-muted">{record.seasonName}</p>
+      <p className="mt-1 font-display text-lg tabular-nums text-fg">{record.goalsFor}–{record.goalsAgainst}</p>
+      <p className="mt-1 truncate text-xs font-semibold text-fg">{record.opponentName}</p>
+      <p className="mt-0.5 text-[10px] text-muted">{formatDate(record.matchDate)} · {STAGE_LABEL[record.stage]}</p>
     </Link>
   );
 }
 
-function FormRow({ team, outcomes }: { team: HeadToHeadTeam; outcomes: HeadToHeadOutcome[] }) {
-  return (
-    <div className="flex flex-wrap items-center gap-2">
-      <span className="w-28 truncate text-xs font-semibold text-fg">{team.shortName || team.name}</span>
-      <div className="flex flex-wrap gap-1.5">
-        {outcomes.length ? outcomes.map((outcome, index) => (
-          <span key={index} title={outcome === "W" ? "Win" : outcome === "D" ? "Draw" : "Loss"} className={"flex h-7 w-7 items-center justify-center rounded-lg text-xs font-bold " + (outcome === "W" ? "bg-success/15 text-success" : outcome === "D" ? "bg-surface text-muted" : "bg-danger/15 text-danger")}>{outcome}</span>
-        )) : <span className="text-xs text-muted">No completed meetings</span>}
-      </div>
-    </div>
-  );
-}
+function FormTokens({ outcomes, side }: { outcomes: HeadToHeadOutcome[]; side: "a" | "b" }) {
+  const justify = side === "a" ? "justify-end" : "justify-start";
 
-function TeamStats({ team, summary, side }: { team: HeadToHeadTeam; summary: HeadToHeadTeamSummary; side: "a" | "b" }) {
+  if (!outcomes.length) {
+    return <p className={"text-[11px] text-muted " + (side === "a" ? "text-right" : "text-left")}>No completed meetings</p>;
+  }
+
   return (
-    <div className="min-w-0 space-y-3">
-      <TeamHeader team={team} side={side} />
-      <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-        <StatValue label="Goals scored" value={summary.goalsScored} />
-        <StatValue label="Goals conceded" value={summary.goalsConceded} />
-        <StatValue label="Goal difference" value={summary.goalDifference > 0 ? "+" + summary.goalDifference : summary.goalDifference} />
-        <StatValue label="Avg goals / meeting" value={summary.averageGoalsScoredPerMeeting.toFixed(2)} />
-        <StatValue label="Clean sheets" value={summary.cleanSheets} />
-        <StatValue label="Win rate" value={summary.winPercentage.toFixed(1) + "%"} />
-      </div>
-      <div className="rounded-xl border border-line/70 bg-surface/45 p-3">
-        <p className="mb-2 text-xs font-semibold text-fg">Home / away record</p>
-        <div className="grid grid-cols-2 gap-3 text-xs">
-          <div>
-            <p className="text-muted">At home</p>
-            <p className="mt-1 font-semibold tabular-nums text-fg">{summary.homeRecord.wins}W · {summary.homeRecord.draws}D · {summary.homeRecord.losses}L</p>
-          </div>
-          <div>
-            <p className="text-muted">Away</p>
-            <p className="mt-1 font-semibold tabular-nums text-fg">{summary.awayRecord.wins}W · {summary.awayRecord.draws}D · {summary.awayRecord.losses}L</p>
-          </div>
-        </div>
-      </div>
+    <div className={"flex flex-wrap gap-1.5 " + justify}>
+      {outcomes.map((outcome, index) => (
+        <span
+          key={index}
+          title={outcome === "W" ? "Win" : outcome === "D" ? "Draw" : "Loss"}
+          className={
+            "flex h-7 w-7 items-center justify-center rounded-lg text-[11px] font-black " +
+            (outcome === "W"
+              ? "bg-success/15 text-success"
+              : outcome === "D"
+                ? "bg-surface text-muted"
+                : "bg-danger/15 text-danger")
+          }
+        >
+          {outcome}
+        </span>
+      ))}
     </div>
   );
 }
 
 function HistoryCard({ meeting }: { meeting: HeadToHeadMatchHistory }) {
-  const resultLabel = meeting.winner
-    ? meeting.winner.teamName + " won"
-    : "Draw";
-  const tone = meeting.winner ? "accent" : "neutral";
+  const resultLabel = meeting.winner ? meeting.winner.teamName + " won" : "Draw";
+
   return (
     <Link
       to="/matches/$matchId"
       params={{ matchId: meeting.matchId }}
       search={{ seasonId: meeting.seasonId }}
-      className="block rounded-2xl border border-line/70 bg-surface/45 p-3 transition hover:border-accent/50 hover:bg-surface sm:p-4"
+      className="block rounded-2xl border border-line/70 bg-surface/40 p-3 transition hover:border-accent/50 hover:bg-surface/80 sm:p-4"
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex flex-wrap items-center gap-2 text-xs text-muted">
+        <div className="flex flex-wrap items-center gap-2 text-[11px] text-muted sm:text-xs">
           <span className="font-semibold text-fg">{meeting.seasonName}</span>
-          <span>·</span><span>Match {meeting.matchNumber}</span>
-          <span>·</span><span>{formatDate(meeting.matchDate)}</span>
+          <span>·</span>
+          <span>Match {meeting.matchNumber}</span>
+          <span>·</span>
+          <span>{formatDate(meeting.matchDate)}</span>
         </div>
         <div className="flex flex-wrap items-center gap-1.5">
-          <Badge tone={tone}>{resultLabel}</Badge>
-          {meeting.isTwoLeggedTie ? <Badge tone="info">Two-legged · Leg {meeting.legNumber}</Badge> : null}
+          <Badge tone={meeting.winner ? "accent" : "neutral"}>{resultLabel}</Badge>
+          {meeting.isTwoLeggedTie ? <Badge tone="info">Leg {meeting.legNumber} · Two-legged</Badge> : null}
         </div>
       </div>
+
       <div className="mt-4 grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2">
         <div className="flex min-w-0 items-center gap-2">
-          <Avatar name={meeting.homeTeam.name} asset={meeting.homeTeam.logo} className="h-9 w-9 rounded-lg object-contain p-0.5" />
-          <span className="min-w-0 truncate text-sm font-semibold text-fg">{meeting.homeTeam.name}</span>
+          <Avatar name={meeting.homeTeam.name} asset={meeting.homeTeam.logo} className="h-8 w-8 shrink-0 rounded-xl object-contain p-0.5 sm:h-9 sm:w-9" />
+          <span className="min-w-0 truncate text-xs font-semibold text-fg sm:text-sm">{meeting.homeTeam.name}</span>
         </div>
         <div className="text-center">
-          <p className="font-display text-2xl tabular-nums text-fg">{meeting.homeScore} <span className="text-muted">–</span> {meeting.awayScore}</p>
-          <p className="text-[10px] text-muted">Actual goals</p>
+          <p className="font-display text-xl tabular-nums text-fg sm:text-2xl">
+            {meeting.homeScore} <span className="text-muted">–</span> {meeting.awayScore}
+          </p>
+          <p className="text-[9px] text-muted sm:text-[10px]">Actual goals</p>
         </div>
         <div className="flex min-w-0 items-center justify-end gap-2 text-right">
-          <span className="min-w-0 truncate text-sm font-semibold text-fg">{meeting.awayTeam.name}</span>
-          <Avatar name={meeting.awayTeam.name} asset={meeting.awayTeam.logo} className="h-9 w-9 rounded-lg object-contain p-0.5" />
+          <span className="min-w-0 truncate text-xs font-semibold text-fg sm:text-sm">{meeting.awayTeam.name}</span>
+          <Avatar name={meeting.awayTeam.name} asset={meeting.awayTeam.logo} className="h-8 w-8 shrink-0 rounded-xl object-contain p-0.5 sm:h-9 sm:w-9" />
         </div>
       </div>
+
       <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-line/60 pt-3">
         <div className="flex flex-wrap items-center gap-2 text-xs text-muted">
           <span>{STAGE_LABEL[meeting.stage]}</span>
-          <span>·</span><MethodBadge method={meeting.decidingMethod} />
+          <span>·</span>
+          <MethodBadge method={meeting.decidingMethod} />
         </div>
-        {meeting.penaltyShootout ? <p className="text-xs font-semibold text-gold">Pen {meeting.penaltyShootout.homeTeamScore}–{meeting.penaltyShootout.awayTeamScore}</p> : null}
+        {meeting.penaltyShootout ? (
+          <p className="text-xs font-semibold text-gold">
+            Pen {meeting.penaltyShootout.homeTeamScore}–{meeting.penaltyShootout.awayTeamScore}
+          </p>
+        ) : null}
       </div>
     </Link>
   );
 }
 
-export function HeadToHeadSection({ teamAId, teamBId }: { teamAId: string | null; teamBId: string | null }) {
+function SharedMeetingCard({
+  title,
+  meeting,
+}: {
+  title: string;
+  meeting: HeadToHeadMatchHistory | null;
+}) {
+  return (
+    <div className="rounded-2xl border border-line/70 bg-surface/40 p-3 sm:p-4">
+      <p className="text-[10px] font-bold uppercase tracking-wider text-muted">{title}</p>
+      {meeting ? (
+        <Link
+          to="/matches/$matchId"
+          params={{ matchId: meeting.matchId }}
+          search={{ seasonId: meeting.seasonId }}
+          className="mt-2 block rounded-lg transition hover:text-primary"
+        >
+          <p className="font-display text-xl tabular-nums text-fg">{meeting.homeScore}–{meeting.awayScore}</p>
+          <p className="mt-1 truncate text-xs font-semibold text-fg">{meeting.homeTeam.name} vs {meeting.awayTeam.name}</p>
+          <p className="mt-1 text-[11px] text-muted">{meeting.seasonName} · {formatDate(meeting.matchDate)}</p>
+        </Link>
+      ) : (
+        <p className="mt-3 text-sm text-muted">No completed meetings</p>
+      )}
+    </div>
+  );
+}
+
+export function HeadToHeadSection({
+  teamAId,
+  teamBId,
+}: {
+  teamAId: string | null;
+  teamBId: string | null;
+}) {
   const [pageState, setPageState] = useState({ identity: "", page: 1 });
   const identity = (teamAId ?? "") + ":" + (teamBId ?? "");
   const page = pageState.identity === identity ? pageState.page : 1;
   const setPage = (next: number | ((value: number) => number)) => {
-    setPageState((current) => ({ identity, page: typeof next === "function" ? next(current.identity === identity ? current.page : 1) : next }));
+    setPageState((current) => ({
+      identity,
+      page: typeof next === "function" ? next(current.identity === identity ? current.page : 1) : next,
+    }));
   };
   const enabled = Boolean(teamAId && teamBId && teamAId !== teamBId);
   const query = useServiceQuery(
@@ -200,10 +346,13 @@ export function HeadToHeadSection({ teamAId, teamBId }: { teamAId: string | null
     return (
       <GlassCard className="p-5">
         <SectionHeading icon={Activity} title="Head-to-Head" />
-        <p className="text-sm text-muted">Historical comparison is unavailable because permanent team details are missing for this fixture.</p>
+        <p className="text-sm text-muted">
+          Historical comparison is unavailable because permanent team details are missing for this fixture.
+        </p>
       </GlassCard>
     );
   }
+
   if (!enabled) {
     return (
       <GlassCard className="p-5">
@@ -212,22 +361,30 @@ export function HeadToHeadSection({ teamAId, teamBId }: { teamAId: string | null
       </GlassCard>
     );
   }
+
   if (query.loading && !data) {
     return (
       <GlassCard className="space-y-4 p-5">
         <SectionHeading icon={Activity} title="Head-to-Head" subtitle="Loading all-season meetings and records" />
-        <Skeleton className="h-24" />
-        <Skeleton className="h-40" />
+        <Skeleton className="h-28" />
+        <Skeleton className="h-56" />
         <Skeleton className="h-48" />
       </GlassCard>
     );
   }
+
   if (query.error || !data) {
     return (
       <GlassCard className="p-5">
         <div className="flex items-start justify-between gap-4">
           <SectionHeading icon={Activity} title="Head-to-Head" />
-          <button type="button" onClick={query.reload} className="rounded-lg border border-line px-3 py-1.5 text-xs font-semibold text-fg hover:bg-surface">Retry</button>
+          <button
+            type="button"
+            onClick={query.reload}
+            className="rounded-xl border border-line px-3 py-1.5 text-xs font-semibold text-fg transition hover:bg-surface"
+          >
+            Retry
+          </button>
         </div>
         <p className="text-sm text-danger">{query.error || "Head-to-Head statistics could not be loaded."}</p>
       </GlassCard>
@@ -237,150 +394,366 @@ export function HeadToHeadSection({ teamAId, teamBId }: { teamAId: string | null
   const { teamA, teamB } = data.teams;
   const a = data.summary.teamA;
   const b = data.summary.teamB;
-  const total = Math.max(1, a.wins + b.wins + data.summary.draws);
-  const aWidth = (a.wins / total) * 100;
-  const drawWidth = (data.summary.draws / total) * 100;
-  const bWidth = (b.wins / total) * 100;
+  const outcomeTotal = Math.max(1, a.wins + b.wins + data.summary.draws);
+  const aWidth = (a.wins / outcomeTotal) * 100;
+  const drawWidth = (data.summary.draws / outcomeTotal) * 100;
+  const bWidth = (b.wins / outcomeTotal) * 100;
   const recentA = data.recentMeetings.map((meeting) => meeting.teamAOutcome);
   const recentB = data.recentMeetings.map((meeting) => meeting.teamBOutcome);
-  const disciplineMax = Math.max(a.discipline.totalRecordedCards, b.discipline.totalRecordedCards, 1);
+
+  const goalsRows: ComparisonRow[] = [
+    { label: "Goals scored", leftValue: a.goalsScored, rightValue: b.goalsScored, leftBarValue: a.goalsScored, rightBarValue: b.goalsScored },
+    { label: "Goals conceded", leftValue: a.goalsConceded, rightValue: b.goalsConceded, leftBarValue: a.goalsConceded, rightBarValue: b.goalsConceded },
+    {
+      label: "Goal difference",
+      leftValue: a.goalDifference > 0 ? "+" + a.goalDifference : a.goalDifference,
+      rightValue: b.goalDifference > 0 ? "+" + b.goalDifference : b.goalDifference,
+      leftBarValue: Math.abs(a.goalDifference),
+      rightBarValue: Math.abs(b.goalDifference),
+    },
+    {
+      label: "Goals / match",
+      leftValue: a.averageGoalsScoredPerMeeting.toFixed(2),
+      rightValue: b.averageGoalsScoredPerMeeting.toFixed(2),
+      leftBarValue: a.averageGoalsScoredPerMeeting,
+      rightBarValue: b.averageGoalsScoredPerMeeting,
+    },
+    { label: "Clean sheets", leftValue: a.cleanSheets, rightValue: b.cleanSheets, leftBarValue: a.cleanSheets, rightBarValue: b.cleanSheets },
+    {
+      label: "Win rate",
+      leftValue: a.winPercentage.toFixed(1) + "%",
+      rightValue: b.winPercentage.toFixed(1) + "%",
+      leftBarValue: a.winPercentage,
+      rightBarValue: b.winPercentage,
+    },
+  ];
+
+  const disciplineRows: ComparisonRow[] = [
+    { label: "Yellow cards", leftValue: a.discipline.yellowCards, rightValue: b.discipline.yellowCards, leftBarValue: a.discipline.yellowCards, rightBarValue: b.discipline.yellowCards },
+    {
+      label: "Second yellows",
+      leftValue: a.discipline.secondYellowCards,
+      rightValue: b.discipline.secondYellowCards,
+      leftBarValue: a.discipline.secondYellowCards,
+      rightBarValue: b.discipline.secondYellowCards,
+    },
+    {
+      label: "Direct reds",
+      leftValue: a.discipline.directRedCards,
+      rightValue: b.discipline.directRedCards,
+      leftBarValue: a.discipline.directRedCards,
+      rightBarValue: b.discipline.directRedCards,
+    },
+    {
+      label: "Total cards",
+      leftValue: a.discipline.totalRecordedCards,
+      rightValue: b.discipline.totalRecordedCards,
+      leftBarValue: a.discipline.totalRecordedCards,
+      rightBarValue: b.discipline.totalRecordedCards,
+    },
+    {
+      label: "Fair Play points",
+      leftValue: a.discipline.disciplinePoints,
+      rightValue: b.discipline.disciplinePoints,
+      leftBarValue: a.discipline.disciplinePoints,
+      rightBarValue: b.discipline.disciplinePoints,
+    },
+  ];
+
+  const decidingRows: ComparisonRow[] = [
+    {
+      label: "Regular time / ET",
+      leftValue: a.decidingMethodWins.regularTimeOrExtraTime,
+      rightValue: b.decidingMethodWins.regularTimeOrExtraTime,
+      leftBarValue: a.decidingMethodWins.regularTimeOrExtraTime,
+      rightBarValue: b.decidingMethodWins.regularTimeOrExtraTime,
+    },
+    {
+      label: "Penalty shootout",
+      leftValue: a.decidingMethodWins.penaltyShootout,
+      rightValue: b.decidingMethodWins.penaltyShootout,
+      leftBarValue: a.decidingMethodWins.penaltyShootout,
+      rightBarValue: b.decidingMethodWins.penaltyShootout,
+    },
+    {
+      label: "Toss decision",
+      leftValue: a.decidingMethodWins.toss,
+      rightValue: b.decidingMethodWins.toss,
+      leftBarValue: a.decidingMethodWins.toss,
+      rightBarValue: b.decidingMethodWins.toss,
+    },
+    {
+      label: "Official result",
+      leftValue: a.decidingMethodWins.officialResult,
+      rightValue: b.decidingMethodWins.officialResult,
+      leftBarValue: a.decidingMethodWins.officialResult,
+      rightBarValue: b.decidingMethodWins.officialResult,
+    },
+  ];
+
+  const venueRows: ComparisonRow[] = [
+    {
+      label: "Home record",
+      leftValue: a.homeRecord.wins + "W · " + a.homeRecord.draws + "D · " + a.homeRecord.losses + "L",
+      rightValue: b.homeRecord.wins + "W · " + b.homeRecord.draws + "D · " + b.homeRecord.losses + "L",
+    },
+    {
+      label: "Away record",
+      leftValue: a.awayRecord.wins + "W · " + a.awayRecord.draws + "D · " + a.awayRecord.losses + "L",
+      rightValue: b.awayRecord.wins + "W · " + b.awayRecord.draws + "D · " + b.awayRecord.losses + "L",
+    },
+  ];
 
   return (
-    <section className="space-y-5">
-      <GlassCard className="overflow-hidden p-4 sm:p-6">
-        <div className="flex flex-wrap items-center justify-between gap-2">
+    <section className="space-y-4 sm:space-y-5">
+      <GlassCard className="overflow-hidden border-primary/15 bg-gradient-to-br from-glass via-glass to-primary/5 p-4 sm:p-6">
+        <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
-            <p className="text-[11px] font-bold uppercase tracking-[0.18em] text-primary">Historical rivalry</p>
-            <h2 className="mt-1 font-display text-xl text-fg sm:text-2xl">Head-to-Head</h2>
-            <p className="mt-1 text-xs text-muted">All seasons · Permanent team identity · Actual match goals</p>
+            <p className="text-[10px] font-black uppercase tracking-[0.2em] text-primary">All-time rivalry</p>
+            <h2 className="mt-1 font-display text-2xl text-fg sm:text-3xl">Head-to-Head</h2>
+            <p className="mt-1 text-xs text-muted sm:text-sm">A complete comparison across every shared season.</p>
           </div>
-          <Badge tone="info">{data.summary.totalMeetings} meetings</Badge>
+          <Badge tone="info" className="px-3 py-1.5">{data.summary.totalMeetings} meetings</Badge>
         </div>
-        <div className="mt-5 grid grid-cols-[1fr_auto_1fr] items-center gap-3">
-          <TeamHeader team={teamA} side="a" />
-          <span className="rounded-full border border-line px-2 py-1 text-[10px] font-black text-muted">VS</span>
-          <div className="flex justify-end"><TeamHeader team={teamB} side="b" /></div>
+
+        <div className="mt-6 rounded-2xl border border-line/70 bg-surface/45 p-3 sm:p-5">
+          <div className="grid grid-cols-[minmax(0,1fr)_38px_minmax(0,1fr)] items-center gap-2 sm:grid-cols-[minmax(0,1fr)_64px_minmax(0,1fr)] sm:gap-4">
+            <TeamHeader team={teamA} side="a" />
+            <div className="flex justify-center">
+              <span className="rounded-full border border-line bg-glass px-2.5 py-1.5 text-[10px] font-black tracking-wider text-muted">VS</span>
+            </div>
+            <div className="flex justify-end">
+              <TeamHeader team={teamB} side="b" />
+            </div>
+          </div>
+
+          <div className="mt-6 grid grid-cols-3 gap-2 text-center">
+            <div className="min-w-0">
+              <p className="font-display text-3xl tabular-nums text-primary sm:text-4xl">{a.wins}</p>
+              <p className="mt-1 truncate text-[10px] font-semibold text-muted sm:text-xs">{teamA.shortName || teamA.name} wins</p>
+            </div>
+            <div className="min-w-0 border-x border-line/60 px-1">
+              <p className="font-display text-3xl tabular-nums text-fg sm:text-4xl">{data.summary.draws}</p>
+              <p className="mt-1 text-[10px] font-semibold text-muted sm:text-xs">Draws</p>
+            </div>
+            <div className="min-w-0">
+              <p className="font-display text-3xl tabular-nums text-info sm:text-4xl">{b.wins}</p>
+              <p className="mt-1 truncate text-[10px] font-semibold text-muted sm:text-xs">{teamB.shortName || teamB.name} wins</p>
+            </div>
+          </div>
+
+          <div className="mt-5 flex h-3 overflow-hidden rounded-full bg-surface shadow-inner">
+            <span className="bg-primary transition-all duration-500" style={{ width: aWidth + "%" }} />
+            <span className="bg-muted/50 transition-all duration-500" style={{ width: drawWidth + "%" }} />
+            <span className="bg-info transition-all duration-500" style={{ width: bWidth + "%" }} />
+          </div>
+          <div className="mt-2 flex justify-between text-[10px] font-medium tabular-nums text-muted">
+            <span>{a.wins} wins</span>
+            <span>{data.summary.draws} draws</span>
+            <span>{b.wins} wins</span>
+          </div>
         </div>
-        <div className="mt-6 grid grid-cols-3 gap-2 text-center">
-          <div><p className="font-display text-2xl text-primary">{a.wins}</p><p className="text-[11px] text-muted">{teamA.shortName || "Team A"} wins</p></div>
-          <div><p className="font-display text-2xl text-fg">{data.summary.draws}</p><p className="text-[11px] text-muted">Draws</p></div>
-          <div><p className="font-display text-2xl text-info">{b.wins}</p><p className="text-[11px] text-muted">{teamB.shortName || "Team B"} wins</p></div>
-        </div>
-        <div className="mt-4 flex h-3 overflow-hidden rounded-full bg-surface">
-          <span className="bg-primary transition-all" style={{ width: aWidth + "%" }} />
-          <span className="bg-muted/50 transition-all" style={{ width: drawWidth + "%" }} />
-          <span className="bg-info transition-all" style={{ width: bWidth + "%" }} />
-        </div>
-        <div className="mt-2 flex justify-between text-[10px] text-muted"><span>{a.wins} wins</span><span>{data.summary.draws} draws</span><span>{b.wins} wins</span></div>
+
         {!data.completeness.isComplete ? (
-          <div className="mt-5 rounded-xl border border-warning/30 bg-warning/10 p-3 text-xs text-fg">
+          <div className="mt-4 rounded-xl border border-warning/30 bg-warning/10 p-3 text-xs text-fg">
             <p className="font-semibold">Historical records are not fully verified</p>
-            <p className="mt-1 text-muted">{data.completeness.fullyVerifiedSeasons} of {data.completeness.participatingSeasons} shared seasons are marked complete. Totals below include available eligible records and may be incomplete.</p>
-            {data.completeness.incompleteSeasons.length ? <p className="mt-1 text-[11px] text-muted">Needs verification: {data.completeness.incompleteSeasons.map((season) => season.seasonName).join(", ")}</p> : null}
+            <p className="mt-1 leading-relaxed text-muted">
+              {data.completeness.fullyVerifiedSeasons} of {data.completeness.participatingSeasons} shared seasons are marked complete.
+              Totals include available eligible records and may be incomplete.
+            </p>
+            {data.completeness.incompleteSeasons.length ? (
+              <p className="mt-1 text-[11px] text-muted">
+                Needs verification: {data.completeness.incompleteSeasons.map((season) => season.seasonName).join(", ")}
+              </p>
+            ) : null}
           </div>
         ) : null}
-        {data.summary.totalMeetings === 0 ? <p className="mt-5 rounded-xl bg-surface/60 p-4 text-sm text-muted">No eligible completed meetings between these teams have been recorded yet.</p> : null}
+
+        {data.summary.totalMeetings === 0 ? (
+          <p className="mt-4 rounded-xl border border-line/60 bg-surface/50 p-4 text-sm text-muted">
+            No eligible completed meetings between these teams have been recorded yet.
+          </p>
+        ) : null}
       </GlassCard>
 
-      <GlassCard className="p-4 sm:p-5">
-        <SectionHeading icon={Activity} title="Goals comparison" subtitle="Actual on-field goals only; extra-time goals are included and shootout kicks are excluded." />
-        <div className="grid gap-5 md:grid-cols-2">
-          <TeamStats team={teamA} summary={a} side="a" />
-          <TeamStats team={teamB} summary={b} side="b" />
-        </div>
-        <div className="mt-4 rounded-xl border border-line/70 bg-surface/45 p-3">
-          <p className="text-xs font-semibold text-fg">Deciding methods — wins only</p>
-          <div className="mt-2 grid grid-cols-2 gap-3 text-xs sm:grid-cols-4">
-            <div><p className="text-muted">Regular / ET</p><p className="font-semibold text-fg">{a.decidingMethodWins.regularTimeOrExtraTime} – {b.decidingMethodWins.regularTimeOrExtraTime}</p></div>
-            <div><p className="text-muted">Shootout</p><p className="font-semibold text-fg">{a.decidingMethodWins.penaltyShootout} – {b.decidingMethodWins.penaltyShootout}</p></div>
-            <div><p className="text-muted">Toss</p><p className="font-semibold text-fg">{a.decidingMethodWins.toss} – {b.decidingMethodWins.toss}</p></div>
-            <div><p className="text-muted">Official result</p><p className="font-semibold text-fg">{a.decidingMethodWins.officialResult} – {b.decidingMethodWins.officialResult}</p></div>
-          </div>
-          {data.summary.officialResultMeetings > 0 ? <p className="mt-2 text-[11px] text-muted">{data.summary.officialResultMeetings} meeting(s) were formally resolved through an Official Result. Official score adjustments do not alter the goal totals above.</p> : null}
-        </div>
+      <GlassCard className="p-4 sm:p-6">
+        <SectionHeading
+          icon={Target}
+          title="Goals comparison"
+          subtitle="Actual on-field goals only. Extra-time goals are included; penalty shootout kicks and administrative score adjustments are excluded."
+        />
+        <MirroredComparison teamA={teamA} teamB={teamB} rows={goalsRows} />
       </GlassCard>
 
-      <GlassCard className="p-4 sm:p-5">
-        <SectionHeading icon={Trophy} title="Historical records" subtitle="Victory margins and highest-scoring matches use actual goals, not shootout or administrative scores." />
-        <div className="grid gap-3 sm:grid-cols-2">
-          <div className="space-y-2">
-            <p className="text-xs font-semibold text-fg">{teamA.name}</p>
-            <RecordLink record={a.records.biggestVictory} label="Biggest victory" />
-            <RecordLink record={a.records.biggestDefeat} label="Biggest defeat" />
-            <RecordLink record={a.records.mostRecentVictory} label="Most recent victory" />
-          </div>
-          <div className="space-y-2">
-            <p className="text-xs font-semibold text-fg">{teamB.name}</p>
-            <RecordLink record={b.records.biggestVictory} label="Biggest victory" />
-            <RecordLink record={b.records.biggestDefeat} label="Biggest defeat" />
-            <RecordLink record={b.records.mostRecentVictory} label="Most recent victory" />
-          </div>
-        </div>
-        <div className="mt-4 grid gap-3 sm:grid-cols-2">
-          <div className="rounded-xl border border-line/70 bg-surface/45 p-3">
-            <p className="text-xs text-muted">Most recent meeting</p>
-            {data.summary.mostRecentMeeting ? <Link to="/matches/$matchId" params={{ matchId: data.summary.mostRecentMeeting.matchId }} search={{ seasonId: data.summary.mostRecentMeeting.seasonId }} className="mt-1 block font-semibold text-fg hover:text-primary">{data.summary.mostRecentMeeting.homeScore}–{data.summary.mostRecentMeeting.awayScore} · {data.summary.mostRecentMeeting.seasonName} · {formatDate(data.summary.mostRecentMeeting.matchDate)}</Link> : <p className="mt-1 text-sm text-muted">No completed meetings</p>}
-          </div>
-          <div className="rounded-xl border border-line/70 bg-surface/45 p-3">
-            <p className="text-xs text-muted">Highest-scoring meeting</p>
-            {data.summary.highestScoringMeeting ? <Link to="/matches/$matchId" params={{ matchId: data.summary.highestScoringMeeting.matchId }} search={{ seasonId: data.summary.highestScoringMeeting.seasonId }} className="mt-1 block font-semibold text-fg hover:text-primary">{data.summary.highestScoringMeeting.homeScore}–{data.summary.highestScoringMeeting.awayScore} · {data.summary.highestScoringMeeting.seasonName} · {formatDate(data.summary.highestScoringMeeting.matchDate)} · {STAGE_LABEL[data.summary.highestScoringMeeting.stage]}</Link> : <p className="mt-1 text-sm text-muted">No completed meetings</p>}
-          </div>
-          <div className="rounded-xl border border-line/70 bg-surface/45 p-3">
-            <p className="text-xs text-muted">Longest unbeaten run</p>
-            <p className="mt-1 font-semibold text-fg">{teamA.name}: {a.records.longestUnbeatenRun.matches} matches</p>
-            <p className="mt-1 font-semibold text-fg">{teamB.name}: {b.records.longestUnbeatenRun.matches} matches</p>
-          </div>
-        </div>
-        <div className="mt-4 space-y-3">
-          <p className="text-xs font-semibold text-fg">Recent form · latest meeting first</p>
-          <FormRow team={teamA} outcomes={recentA} />
-          <FormRow team={teamB} outcomes={recentB} />
-        </div>
+      <GlassCard className="p-4 sm:p-6">
+        <SectionHeading
+          icon={ShieldCheck}
+          title="Discipline comparison"
+          subtitle="Cards shown side by side across eligible meetings. Fair Play points use the season discipline scoring rules; lower points indicate better discipline."
+        />
+        <MirroredComparison teamA={teamA} teamB={teamB} rows={disciplineRows} />
       </GlassCard>
 
-      <GlassCard className="p-4 sm:p-5">
-        <SectionHeading icon={ShieldCheck} title="Discipline comparison" subtitle="Cards recorded in eligible meetings; second yellow is separate from direct red." />
-        <div className="grid grid-cols-2 gap-4">
-          {[{ team: teamA, discipline: a.discipline }, { team: teamB, discipline: b.discipline }].map(({ team, discipline }) => (
-            <div key={team._id} className="min-w-0 rounded-xl border border-line/70 bg-surface/45 p-3">
-              <p className="truncate text-sm font-semibold text-fg">{team.name}</p>
-              <p className="mt-3 text-xs text-muted">Yellow cards <strong className="float-right text-gold">{discipline.yellowCards}</strong></p>
-              <p className="mt-2 text-xs text-muted">Second yellow <strong className="float-right text-warning">{discipline.secondYellowCards}</strong></p>
-              <p className="mt-2 text-xs text-muted">Direct red <strong className="float-right text-danger">{discipline.directRedCards}</strong></p>
-              <div className="mt-3 border-t border-line/60 pt-2 text-xs"><span className="text-muted">Total cards</span><strong className="float-right text-fg">{discipline.totalRecordedCards}</strong></div>
-              <p className="mt-1 text-xs"><span className="text-muted">Discipline points</span><strong className="float-right text-fg">{discipline.disciplinePoints}</strong></p>
-              <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-line"><div className="h-full rounded-full bg-warning" style={{ width: (discipline.totalRecordedCards / disciplineMax) * 100 + "%" }} /></div>
+      <GlassCard className="p-4 sm:p-6">
+        <SectionHeading
+          icon={Activity}
+          title="How matches were decided"
+          subtitle="Winning methods only. Each completed meeting contributes at most one deciding result."
+        />
+        <MirroredComparison teamA={teamA} teamB={teamB} rows={decidingRows} />
+        {data.summary.officialResultMeetings > 0 ? (
+          <p className="mt-4 rounded-xl border border-line/60 bg-surface/40 p-3 text-[11px] leading-relaxed text-muted">
+            {data.summary.officialResultMeetings} meeting(s) were resolved through an Official Result. Administrative score adjustments do not alter the goal totals above.
+          </p>
+        ) : null}
+      </GlassCard>
+
+      <GlassCard className="p-4 sm:p-6">
+        <SectionHeading
+          icon={Activity}
+          title="Home & away comparison"
+          subtitle="Each team’s record when listed as the home or away side in these head-to-head fixtures."
+        />
+        <MirroredComparison teamA={teamA} teamB={teamB} rows={venueRows} />
+      </GlassCard>
+
+      <GlassCard className="p-4 sm:p-6">
+        <SectionHeading
+          icon={Trophy}
+          title="Historical records"
+          subtitle="Best and worst results are based on actual on-field goals, not shootout or administrative scores."
+        />
+
+        <div className="space-y-3">
+          {[
+            { label: "Biggest victory", teamARecord: a.records.biggestVictory, teamBRecord: b.records.biggestVictory },
+            { label: "Biggest defeat", teamARecord: a.records.biggestDefeat, teamBRecord: b.records.biggestDefeat },
+            { label: "Most recent victory", teamARecord: a.records.mostRecentVictory, teamBRecord: b.records.mostRecentVictory },
+          ].map((recordRow) => (
+            <div
+              key={recordRow.label}
+              className="grid grid-cols-[minmax(0,1fr)_76px_minmax(0,1fr)] items-stretch gap-2 sm:grid-cols-[minmax(0,1fr)_120px_minmax(0,1fr)] sm:gap-4"
+            >
+              <RecordLink record={recordRow.teamARecord} label={recordRow.label} side="a" />
+              <div className="flex items-center justify-center rounded-xl bg-surface/35 px-1 text-center text-[10px] font-semibold leading-tight text-muted sm:text-xs">
+                {recordRow.label}
+              </div>
+              <RecordLink record={recordRow.teamBRecord} label={recordRow.label} side="b" />
             </div>
           ))}
         </div>
+
+        <div className="mt-4 grid grid-cols-2 gap-3">
+          <div className="rounded-xl border border-line/70 bg-surface/40 p-3 text-right">
+            <p className="text-[10px] font-semibold uppercase tracking-wide text-muted">Longest unbeaten run</p>
+            <p className="mt-1 font-display text-2xl tabular-nums text-primary">{a.records.longestUnbeatenRun.matches}</p>
+            <p className="text-[10px] text-muted">{teamA.shortName || teamA.name}</p>
+          </div>
+          <div className="rounded-xl border border-line/70 bg-surface/40 p-3 text-left">
+            <p className="text-[10px] font-semibold uppercase tracking-wide text-muted">Longest unbeaten run</p>
+            <p className="mt-1 font-display text-2xl tabular-nums text-info">{b.records.longestUnbeatenRun.matches}</p>
+            <p className="text-[10px] text-muted">{teamB.shortName || teamB.name}</p>
+          </div>
+        </div>
+
+        <div className="mt-4 grid gap-3 sm:grid-cols-2">
+          <SharedMeetingCard title="Most recent meeting" meeting={data.summary.mostRecentMeeting} />
+          <SharedMeetingCard title="Highest-scoring meeting" meeting={data.summary.highestScoringMeeting} />
+        </div>
+
+        <div className="mt-5 rounded-2xl border border-line/60 bg-surface/30 p-3 sm:p-4">
+          <p className="mb-3 text-xs font-bold uppercase tracking-wide text-muted">Recent form · latest meeting first</p>
+          <div className="grid grid-cols-[minmax(0,1fr)_76px_minmax(0,1fr)] items-center gap-2 sm:grid-cols-[minmax(0,1fr)_120px_minmax(0,1fr)] sm:gap-4">
+            <FormTokens outcomes={recentA} side="a" />
+            <p className="text-center text-[10px] font-semibold text-muted">Last {data.recentMeetings.length}</p>
+            <FormTokens outcomes={recentB} side="b" />
+          </div>
+          <div className="mt-3 grid grid-cols-2 gap-3 border-t border-line/50 pt-3 text-[10px] text-muted">
+            <p className="text-right">{teamA.shortName || teamA.name}: W / D / L</p>
+            <p className="text-left">{teamB.shortName || teamB.name}: W / D / L</p>
+          </div>
+        </div>
       </GlassCard>
 
-      <GlassCard className="p-4 sm:p-5">
-        <SectionHeading icon={CalendarDays} title="Match history" subtitle="Each completed fixture is counted once, including each leg of a two-legged tie." />
+      <GlassCard className="p-4 sm:p-6">
+        <SectionHeading
+          icon={CalendarDays}
+          title="Match history"
+          subtitle="Each eligible completed fixture is counted once, including each leg of a two-legged tie."
+        />
         <div className="space-y-3">
-          {data.history.items.length ? data.history.items.map((meeting) => <HistoryCard key={meeting.matchId} meeting={meeting} />) : <p className="rounded-xl bg-surface/50 p-4 text-sm text-muted">No eligible match history is available.</p>}
+          {data.history.items.length ? (
+            data.history.items.map((meeting) => <HistoryCard key={meeting.matchId} meeting={meeting} />)
+          ) : (
+            <p className="rounded-xl bg-surface/50 p-4 text-sm text-muted">No eligible match history is available.</p>
+          )}
         </div>
+
         {data.history.pagination.totalPages > 1 ? (
-          <div className="mt-4 flex items-center justify-between gap-3 border-t border-line/60 pt-4">
-            <p className="text-xs tabular-nums text-muted">Page {page} of {data.history.pagination.totalPages} · {data.history.pagination.total} meetings</p>
+          <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-line/60 pt-4">
+            <p className="text-xs tabular-nums text-muted">
+              Page {page} of {data.history.pagination.totalPages} · {data.history.pagination.total} meetings
+            </p>
             <div className="flex gap-2">
-              <button type="button" disabled={page <= 1 || query.loading} onClick={() => setPage((value) => Math.max(1, value - 1))} className="inline-flex items-center gap-1 rounded-lg border border-line px-3 py-2 text-xs font-semibold text-fg enabled:hover:bg-surface disabled:opacity-40"><ChevronLeft size={14} /> Previous</button>
-              <button type="button" disabled={page >= data.history.pagination.totalPages || query.loading} onClick={() => setPage((value) => Math.min(data.history.pagination.totalPages, value + 1))} className="inline-flex items-center gap-1 rounded-lg border border-line px-3 py-2 text-xs font-semibold text-fg enabled:hover:bg-surface disabled:opacity-40">Next <ChevronRight size={14} /></button>
+              <button
+                type="button"
+                disabled={page <= 1 || query.loading}
+                onClick={() => setPage((value) => Math.max(1, value - 1))}
+                className="inline-flex items-center gap-1 rounded-xl border border-line px-3 py-2 text-xs font-semibold text-fg transition enabled:hover:bg-surface disabled:opacity-40"
+              >
+                <ChevronLeft size={14} /> Previous
+              </button>
+              <button
+                type="button"
+                disabled={page >= data.history.pagination.totalPages || query.loading}
+                onClick={() => setPage((value) => Math.min(data.history.pagination.totalPages, value + 1))}
+                className="inline-flex items-center gap-1 rounded-xl border border-line px-3 py-2 text-xs font-semibold text-fg transition enabled:hover:bg-surface disabled:opacity-40"
+              >
+                Next <ChevronRight size={14} />
+              </button>
             </div>
           </div>
         ) : null}
       </GlassCard>
 
-      <GlassCard className="p-4 sm:p-5">
-        <SectionHeading icon={Flag} title="Season-wise history" subtitle="Only seasons in which both permanent teams participated are included." />
+      <GlassCard className="p-4 sm:p-6">
+        <SectionHeading
+          icon={Flag}
+          title="Season-wise history"
+          subtitle="Only seasons in which both permanent teams participated are included."
+        />
         {data.seasonBreakdown.length ? (
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[650px] text-left text-xs">
-              <thead><tr className="border-b border-line text-muted"><th className="px-2 py-3 font-semibold">Season</th><th className="px-2 py-3 text-center font-semibold">Meetings</th><th className="px-2 py-3 text-center font-semibold">{teamA.shortName || "A"} W</th><th className="px-2 py-3 text-center font-semibold">Draw</th><th className="px-2 py-3 text-center font-semibold">{teamB.shortName || "B"} W</th><th className="px-2 py-3 text-center font-semibold">Goals</th><th className="px-2 py-3 text-center font-semibold">Clean sheets</th></tr></thead>
-              <tbody>{data.seasonBreakdown.map((season) => <tr key={season.seasonId} className="border-b border-line/50 last:border-0"><td className="px-2 py-3 font-semibold text-fg">{season.seasonName}</td><td className="px-2 py-3 text-center tabular-nums">{season.meetings}</td><td className="px-2 py-3 text-center tabular-nums">{season.teamAWins}</td><td className="px-2 py-3 text-center tabular-nums">{season.draws}</td><td className="px-2 py-3 text-center tabular-nums">{season.teamBWins}</td><td className="px-2 py-3 text-center tabular-nums">{season.teamAGoalsScored}–{season.teamBGoalsScored}</td><td className="px-2 py-3 text-center tabular-nums">{season.teamACleanSheets}–{season.teamBCleanSheets}</td></tr>)}</tbody>
+            <table className="w-full min-w-[650px] border-separate border-spacing-y-1 text-left text-xs">
+              <thead>
+                <tr className="text-muted">
+                  <th className="px-3 py-2 font-semibold">Season</th>
+                  <th className="px-3 py-2 text-center font-semibold">Meetings</th>
+                  <th className="px-3 py-2 text-center font-semibold">{teamA.shortName || "A"} W</th>
+                  <th className="px-3 py-2 text-center font-semibold">Draw</th>
+                  <th className="px-3 py-2 text-center font-semibold">{teamB.shortName || "B"} W</th>
+                  <th className="px-3 py-2 text-center font-semibold">Goals</th>
+                  <th className="px-3 py-2 text-center font-semibold">Clean sheets</th>
+                </tr>
+              </thead>
+              <tbody>
+                {data.seasonBreakdown.map((season) => (
+                  <tr key={season.seasonId} className="bg-surface/45 text-fg">
+                    <td className="rounded-l-lg px-3 py-3 font-semibold">{season.seasonName}</td>
+                    <td className="px-3 py-3 text-center tabular-nums">{season.meetings}</td>
+                    <td className="px-3 py-3 text-center tabular-nums text-primary">{season.teamAWins}</td>
+                    <td className="px-3 py-3 text-center tabular-nums text-muted">{season.draws}</td>
+                    <td className="px-3 py-3 text-center tabular-nums text-info">{season.teamBWins}</td>
+                    <td className="px-3 py-3 text-center tabular-nums">{season.teamAGoalsScored}–{season.teamBGoalsScored}</td>
+                    <td className="rounded-r-lg px-3 py-3 text-center tabular-nums">{season.teamACleanSheets}–{season.teamBCleanSheets}</td>
+                  </tr>
+                ))}
+              </tbody>
             </table>
           </div>
-        ) : <p className="text-sm text-muted">No shared historical season participation is recorded.</p>}
+        ) : (
+          <p className="text-sm text-muted">No shared historical season participation is recorded.</p>
+        )}
       </GlassCard>
     </section>
   );
