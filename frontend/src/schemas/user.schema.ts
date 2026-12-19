@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { mobileBase } from "@/schemas/common.schema";
 
 export const userFormSchema = z.object({
   name: z.string().trim().min(2, "Name must contain at least 2 characters").max(80),
@@ -10,3 +11,9 @@ export const userFormSchema = z.object({
   status: z.enum(["active", "blocked"]),
 });
 export type UserFormValues = z.infer<typeof userFormSchema>;
+
+export const userProfileSchema = z.object({
+  name: z.string().trim().min(2, "Name must contain at least 2 characters").max(80, "Name cannot exceed 80 characters"),
+  mobile: mobileBase,
+});
+export type UserProfileValues = z.infer<typeof userProfileSchema>;

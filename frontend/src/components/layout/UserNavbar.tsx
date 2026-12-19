@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Link, useRouterState } from "@tanstack/react-router";
-import { ChevronDown, LogIn, LogOut, Menu } from "lucide-react";
+import { ChevronDown, LogIn, LogOut, Menu, UserRound } from "lucide-react";
 import { CslLogo } from "@/components/brand/CslLogo";
 import { MobileMenu } from "@/components/layout/MobileMenu";
 import { NAV_ITEMS } from "@/components/layout/userNavItems";
@@ -9,41 +9,25 @@ import { ThemeToggle } from "@/components/layout/ThemeToggle";
 import { useAuth } from "@/contexts/AuthContext";
 import { cn } from "@/lib/cn";
 
-
-
-
-
 export function UserNavbar() {
   const [open, setOpen] = useState(false);
   const [accountOpen, setAccountOpen] = useState(false);
-  const pathname = useRouterState({
-    select: (state) => state.location.pathname,
-  });
+  const pathname = useRouterState({ select: (state) => state.location.pathname });
   const hash = useRouterState({ select: (state) => state.location.hash });
   const { isAuthenticated, isAdmin, user } = useAuth();
 
-  
   return (
     <header className="sticky top-0 z-40 border-b border-line bg-glass backdrop-blur-xl">
       <div className="mx-auto flex h-16 max-w-7xl items-center gap-3 px-4 sm:px-6 lg:px-8">
         <Link to="/" className="flex w-fit shrink-0 items-center justify-start">
           <CslLogo variant="mark" className="h-9 w-9 sm:hidden" />
-          <CslLogo
-            variant="full"
-            className="hidden h-12 w-52 object-left sm:block"
-          />
+          <CslLogo variant="full" className="hidden h-12 w-52 object-left sm:block" />
         </Link>
-        <nav
-          className="ml-2 hidden items-center gap-1 xl:flex"
-          aria-label="Primary"
-        >
+        <nav className="ml-2 hidden items-center gap-1 xl:flex" aria-label="Primary">
           {NAV_ITEMS.map((item) => {
-            const active =
-              "hash" in item && item.hash
-                ? pathname === "/" && hash === item.hash
-                : item.to === "/"
-                  ? pathname === "/"
-                  : pathname.startsWith(item.to);
+            const active = "hash" in item && item.hash
+              ? pathname === "/" && hash === item.hash
+              : item.to === "/" ? pathname === "/" : pathname.startsWith(item.to);
             return (
               <Link
                 key={item.label}
@@ -51,9 +35,7 @@ export function UserNavbar() {
                 hash={"hash" in item ? item.hash : undefined}
                 className={cn(
                   "rounded-full px-3 py-2 text-sm font-medium",
-                  active
-                    ? "bg-accent text-accent-fg"
-                    : "text-muted hover:bg-accent/20 hover:text-fg",
+                  active ? "bg-accent text-accent-fg" : "text-muted hover:bg-accent/20 hover:text-fg",
                 )}
               >
                 {item.label}
@@ -76,6 +58,14 @@ export function UserNavbar() {
               </button>
               {accountOpen ? (
                 <div className="absolute right-0 top-full z-50 mt-2 min-w-48 rounded-xl border border-line bg-glass-strong p-2 shadow-glass">
+                  <Link
+                    to="/profile"
+                    onClick={() => setAccountOpen(false)}
+                    className="flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium text-fg hover:bg-surface"
+                  >
+                    <UserRound className="h-4 w-4" />
+                    My Profile
+                  </Link>
                   {isAdmin ? (
                     <Link
                       to="/admin/dashboard"
@@ -97,10 +87,7 @@ export function UserNavbar() {
               ) : null}
             </div>
           ) : (
-            <Link
-              to="/login"
-              className="hidden sm:inline-flex items-center gap-2 rounded-full bg-accent px-4 py-2 text-sm font-semibold text-accent-fg"
-            >
+            <Link to="/login" className="hidden sm:inline-flex items-center gap-2 rounded-full bg-accent px-4 py-2 text-sm font-semibold text-accent-fg">
               <LogIn className="h-4 w-4" />
               Login
             </Link>

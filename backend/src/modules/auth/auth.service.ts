@@ -1,12 +1,27 @@
+import { createHmac, randomInt, timingSafeEqual } from "node:crypto";
 import bcrypt from "bcryptjs";
 import jwt from "jsonwebtoken";
 import { appConfig } from "../../config/env.config.js";
 import { AppError } from "../../shared/errors/appError.js";
+import { normalizeEmail } from "../../shared/utils/normalizeInput.js";
 import type { IUserRepository } from "../users/user.interfaces.js";
-import type { UserEntity } from "../users/user.types.js";
+import type { SafeUserEntity, UserEntity } from "../users/user.types.js";
 import type { AdminUserDTO } from "../users/user.dto.js";
+import type { IUploadService } from "../uploads/upload.interfaces.js";
+import type { ImageUploadFile } from "../uploads/upload.types.js";
 import type { IAuthService } from "./auth.interfaces.js";
-import type { AuthSessionDTO, LoginCredentials } from "./auth.types.js";
+import type {
+  AuthSessionDTO,
+  LoginCredentials,
+  RegistrationDto,
+  RegistrationResponseDTO,
+  VerifyEmailDto,
+  VerificationEmailDto,
+  VerificationStatusDTO,
+  ResendVerificationDTO,
+} from "./auth.types.js";
+import { EmailService } from "./email.service.js";
+import { EmailVerificationStore } from "./emailVerification.store.js";
 
 type ParsedIdentifier =
   | { type: "email"; value: string }
@@ -14,7 +29,12 @@ type ParsedIdentifier =
   | { type: "username"; value: string };
 
 export class AuthService implements IAuthService {
-  constructor(private readonly _userRepository: IUserRepository) {}
+  constructor(
+    private readonly _userRepository: IUserRepository,
+    private readonly _uploadService: IUploadService,
+    private readonly _emailService: EmailService,
+    private readonly _verificationStore: EmailVerificationStore,
+  ) {}
 
   async login(credentials: LoginCredentials): Promise<AuthSessionDTO> {
     const rawIdentifier = credentials.identifier?.trim();
@@ -33,20 +53,129 @@ export class AuthService implements IAuthService {
 
     const passwordMatches = await bcrypt.compare(password, user.passwordHash);
     if (!passwordMatches) throw new AppError("Incorrect password", 401, "INVALID_CREDENTIALS");
-
-    const tokenPayload = { 
-      role: user.role, 
-      email: user.email 
+    if (user.emailVerified === false) {
+      throw new AppError(
+        "Please verify your email address before signing in",
+        403,
+        "EMAIL_NOT_VERIFIED",
+        { email: user.email },
+      );
     }
 
-    const token = jwt.sign(tokenPayload, appConfig.JWT_SECRET, {
-      subject: String(user._id), 
-      expiresIn: appConfig.JWT_EXPIRES_IN
-    });
-
     await this._userRepository.updateLastLoginAt(String(user._id), new Date());
+    return this.createSession(user);
+  }
 
-    return { token, user: this.toAuthUserDTO(user) };
+  async register(input: RegistrationDto, profilePhoto: ImageUploadFile): Promise<RegistrationResponseDTO> {
+    this._verificationStore.assertConfigured();
+    this._emailService.assertConfigured();
+
+    const email = normalizeEmail(input.email)!;
+    const mobile = input.mobile.trim().replace(/^\+?91(?=\d{10}$)/, "");
+    const [existingEmail, existingMobile] = await Promise.all([
+      this._userRepository.findUserByEmail(email),
+      this._userRepository.findUserByMobile(mobile),
+    ]);
+    if (existingEmail) throw new AppError("This email address is already registered", 409, "DUPLICATE_EMAIL", { email: "Email already registered" });
+    if (existingMobile) throw new AppError("This mobile number is already registered", 409, "DUPLICATE_MOBILE", { mobile: "Mobile number already registered" });
+
+    let uploadedProfile: { url: string; publicId: string } | null = null;
+    let createdUser: SafeUserEntity | null = null;
+    try {
+      uploadedProfile = await this._uploadService.uploadImage(profilePhoto, "user-profile");
+      const passwordHash = await bcrypt.hash(input.password, 12);
+      createdUser = await this._userRepository.createRegisteredUser({
+        name: input.name.trim(),
+        email,
+        mobile,
+        passwordHash,
+        profilePic: uploadedProfile,
+      });
+      await this.issueVerificationCode(email);
+      return { email, expiresInSeconds: appConfig.EMAIL_OTP_TTL_SECONDS };
+    } catch (error) {
+      if (createdUser) {
+        await this._userRepository.deleteUser(String(createdUser._id)).catch(() => false);
+      }
+      if (uploadedProfile) {
+        await this._uploadService.deleteUploadedImage(uploadedProfile.publicId).catch(() => undefined);
+      }
+      this.rethrowRegistrationDuplicate(error);
+    }
+  }
+
+  async verifyEmail(input: VerifyEmailDto): Promise<AuthSessionDTO> {
+    this._verificationStore.assertConfigured();
+    const email = normalizeEmail(input.email)!;
+    const user = await this._userRepository.findUserByEmail(email);
+    if (!user) throw new AppError("The verification code is invalid or expired", 400, "INVALID_OTP");
+    if (user.emailVerified !== false) {
+      throw new AppError("This email address is already verified", 409, "EMAIL_ALREADY_VERIFIED");
+    }
+
+    const attempts = await this._verificationStore.incrementAttempts(email);
+    if (attempts > 6) {
+      throw new AppError("Too many incorrect verification attempts. Request a new code later.", 429, "OTP_ATTEMPTS_EXCEEDED");
+    }
+
+    const storedHash = await this._verificationStore.getOtpHash(email);
+    if (!storedHash) throw new AppError("The verification code has expired. Request a new code.", 400, "OTP_EXPIRED");
+
+    const expectedHash = this.hashOtp(email, input.otp);
+    const expectedBuffer = Buffer.from(expectedHash, "hex");
+    const storedBuffer = Buffer.from(storedHash, "hex");
+    if (expectedBuffer.length !== storedBuffer.length || !timingSafeEqual(expectedBuffer, storedBuffer)) {
+      throw new AppError("The verification code is incorrect", 400, "INVALID_OTP");
+    }
+
+    const verifiedUser = await this._userRepository.markEmailVerified(email, new Date());
+    if (!verifiedUser) throw new AppError("This email address is already verified or unavailable", 409, "EMAIL_ALREADY_VERIFIED");
+    await this._verificationStore.clearVerification(email);
+    await this._userRepository.updateLastLoginAt(String(verifiedUser._id), new Date());
+
+    try {
+      await this._emailService.sendWelcomeEmail(verifiedUser.email, verifiedUser.name);
+    } catch (error) {
+      console.error("[EMAIL_WELCOME_SEND_FAILED]", error);
+    }
+    return this.createSession(verifiedUser);
+  }
+
+  async resendVerificationOtp(input: VerificationEmailDto): Promise<ResendVerificationDTO> {
+    this._verificationStore.assertConfigured();
+    this._emailService.assertConfigured();
+    const email = normalizeEmail(input.email)!;
+    const user = await this._userRepository.findUserByEmail(email);
+    if (!user || user.emailVerified !== false) return { email, resendAfterSeconds: 0 };
+
+    const cooldownStarted = await this._verificationStore.tryStartResendCooldown(email);
+    if (!cooldownStarted) {
+      const cooldown = await this._verificationStore.getResendCooldown(email);
+      throw new AppError(
+        `Please wait ${cooldown} seconds before requesting another code`,
+        429,
+        "OTP_RESEND_COOLDOWN",
+        { retryAfterSeconds: String(cooldown) },
+      );
+    }
+
+    await this.issueVerificationCode(email, true);
+    return { email, resendAfterSeconds: appConfig.EMAIL_OTP_RESEND_SECONDS };
+  }
+
+  async getVerificationStatus(input: VerificationEmailDto): Promise<VerificationStatusDTO> {
+    this._verificationStore.assertConfigured();
+    const email = normalizeEmail(input.email)!;
+    const user = await this._userRepository.findUserByEmail(email);
+    if (!user) throw new AppError("No account found with this email address", 404, "USER_NOT_FOUND");
+    if (user.emailVerified !== false) {
+      return { email, isVerified: true, otpExpiresInSeconds: 0, resendAfterSeconds: 0 };
+    }
+    const [otpExpiresInSeconds, resendAfterSeconds] = await Promise.all([
+      this._verificationStore.getOtpTtl(email),
+      this._verificationStore.getResendCooldown(email),
+    ]);
+    return { email, isVerified: false, otpExpiresInSeconds, resendAfterSeconds };
   }
 
   async getCurrentUser(userId: string): Promise<AdminUserDTO> {
@@ -54,11 +183,34 @@ export class AuthService implements IAuthService {
     const user = await this._userRepository.findUserById(userId);
     if (!user) throw new AppError("User account not found", 404, "USER_NOT_FOUND");
     if (user.status !== "active") throw new AppError("User account is inactive", 403, "ACCOUNT_INACTIVE");
-    return {
-      _id: String(user._id), name: user.name, email: user.email,
-      mobile: user.mobile ?? null, username: user.username ?? null,
-      role: user.role, status: user.status, profilePic: user.profilePic ?? null,
-    };
+    if (user.emailVerified === false) throw new AppError("Please verify your email address", 403, "EMAIL_NOT_VERIFIED");
+    return this.toAuthUserDTO(user);
+  }
+
+  private async issueVerificationCode(email: string, cooldownAlreadyStarted = false): Promise<void> {
+    const otp = String(randomInt(0, 1_000_000)).padStart(6, "0");
+    try {
+      await this._verificationStore.resetAttempts(email);
+      await this._verificationStore.saveOtpHash(email, this.hashOtp(email, otp));
+      if (!cooldownAlreadyStarted) await this._verificationStore.startResendCooldown(email);
+      await this._emailService.sendVerificationEmail(email, otp);
+    } catch {
+      await this._verificationStore.clearVerification(email).catch(() => undefined);
+      throw new AppError("We could not send the verification email. Please try again.", 503, "EMAIL_DELIVERY_FAILED");
+    }
+  }
+
+  private hashOtp(email: string, otp: string): string {
+    return createHmac("sha256", appConfig.JWT_SECRET).update(`${email}:${otp}`).digest("hex");
+  }
+
+  private createSession(user: UserEntity): AuthSessionDTO {
+    const token = jwt.sign(
+      { role: user.role, email: user.email },
+      appConfig.JWT_SECRET,
+      { subject: String(user._id), expiresIn: appConfig.JWT_EXPIRES_IN },
+    );
+    return { token, user: this.toAuthUserDTO(user) };
   }
 
   private parseIdentifier(raw: string): ParsedIdentifier {
@@ -78,11 +230,20 @@ export class AuthService implements IAuthService {
     }
   }
 
-  private toAuthUserDTO(user: UserEntity): AdminUserDTO {
+  private toAuthUserDTO(user: SafeUserEntity | UserEntity): AdminUserDTO {
     return {
       _id: String(user._id), name: user.name, email: user.email,
       mobile: user.mobile ?? null, username: user.username ?? null,
       role: user.role, status: user.status, profilePic: user.profilePic ?? null,
     };
+  }
+
+  private rethrowRegistrationDuplicate(error: unknown): never {
+    if (typeof error === "object" && error !== null && "code" in error && (error as { code?: number }).code === 11000) {
+      const keyPattern = "keyPattern" in error ? (error as { keyPattern?: Record<string, unknown> }).keyPattern : undefined;
+      if (keyPattern?.mobile) throw new AppError("This mobile number is already registered", 409, "DUPLICATE_MOBILE", { mobile: "Mobile number already registered" });
+      throw new AppError("This email address is already registered", 409, "DUPLICATE_EMAIL", { email: "Email already registered" });
+    }
+    throw error;
   }
 }

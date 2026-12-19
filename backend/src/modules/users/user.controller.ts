@@ -3,7 +3,7 @@ import { ApiResponse } from "../../utils/apiResponse.utils.js";
 import { HTTP_STATUS } from "../../shared/constants/http-status.constants.js";
 import { getRequiredRouteParam } from "../../shared/utils/routeParams.js";
 import type { IUserService } from "./user.interfaces.js";
-import { userCreateSchema, userQuerySchema, userStatusSchema, userUpdateSchema } from "./user.schema.js";
+import { myProfileUpdateSchema, userCreateSchema, userQuerySchema, userStatusSchema, userUpdateSchema } from "./user.schema.js";
 
 export class UserController {
   constructor(private readonly service: IUserService) {}
@@ -21,6 +21,14 @@ export class UserController {
       const input = userCreateSchema.parse(req.body);
       const user = await this.service.createUserByAdmin(input);
       res.status(HTTP_STATUS.CREATED).json(ApiResponse.success("User created", user));
+    } catch (error) { next(error); }
+  };
+
+  updateMyProfile = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+    try {
+      const input = myProfileUpdateSchema.parse(req.body);
+      const user = await this.service.updateMyProfile(req.user?.id ?? "", input);
+      res.status(HTTP_STATUS.OK).json(ApiResponse.success("Profile updated", user));
     } catch (error) { next(error); }
   };
 

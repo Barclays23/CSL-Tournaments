@@ -4,6 +4,8 @@ import { requireAdmin } from "../../middlewares/authorizeAdmin.middleware.js";
 import { userController } from "../../container/dependencies.js";
 
 export const userRouter = Router();
+
+userRouter.patch("/me/profile", authenticate, userController.updateMyProfile);
 userRouter.use(authenticate, requireAdmin);
 userRouter.get("/", userController.list);
 userRouter.post("/", userController.createUserByAdmin);

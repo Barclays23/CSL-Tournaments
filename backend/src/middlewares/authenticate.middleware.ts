@@ -34,6 +34,10 @@ export const authenticate: RequestHandler = async (request, _response, next) => 
       next(new AppError("User account is blocked or unavailable", 403, "ACCOUNT_INACTIVE"));
       return;
     }
+    if (user.emailVerified === false) {
+      next(new AppError("Please verify your email address before accessing your account", 403, "EMAIL_NOT_VERIFIED"));
+      return;
+    }
     request.user = { id: String(user._id), role: user.role, email: user.email };
     next();
   } catch (error: unknown) { next(error); }
