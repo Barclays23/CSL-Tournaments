@@ -203,7 +203,7 @@ export class UserService implements IUserService {
     return {
       _id: String(user._id), name: user.name, email: user.email, mobile: user.mobile ?? null,
       username: user.username ?? null, role: user.role, profilePic: user.profilePic ?? null,
-      emailVerified: user.emailVerified !== false,
+      emailVerified: user.emailVerified === true,
       status: user.status, lastLoginAt: user.lastLoginAt?.toISOString() ?? null,
       createdAt: user.createdAt.toISOString(), updatedAt: user.updatedAt.toISOString(),
     };
@@ -213,7 +213,7 @@ export class UserService implements IUserService {
     return {
       _id: String(user._id), name: user.name, email: user.email, mobile: user.mobile ?? null,
       username: user.username ?? null, role: user.role, status: user.status, profilePic: user.profilePic ?? null,
-      emailVerified: user.emailVerified !== false,
+      emailVerified: user.emailVerified === true,
     };
   }
 

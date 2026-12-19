@@ -37,7 +37,9 @@ export function EmailOtpVerification({
         setVerified(response.data.isVerified);
         setCountdown(response.data.resendAfterSeconds);
         if (response.data.isVerified) {
-          void onVerifiedRef.current();
+          void Promise.resolve(onVerifiedRef.current()).catch((callbackError: unknown) => {
+            toast.error(errorMessage(callbackError));
+          });
         } else if (response.data.otpExpiresInSeconds === 0) {
           const message = "Your verification code has expired. Request a new code.";
           setError(message);
@@ -64,14 +66,14 @@ export function EmailOtpVerification({
   }, [countdown]);
 
   const updateDigit = (index: number, rawValue: string) => {
-    const digit = rawValue.replace(/\\D/g, "").slice(-1);
+    const digit = rawValue.replace(/\D/g, "").slice(-1);
     setOtp((current) => current.map((value, currentIndex) => currentIndex === index ? digit : value));
     if (digit && index < 5) inputRefs.current[index + 1]?.focus();
   };
 
   const handlePaste = (event: ClipboardEvent<HTMLInputElement>) => {
     event.preventDefault();
-    const pasted = event.clipboardData.getData("text").replace(/\\D/g, "").slice(0, 6);
+    const pasted = event.clipboardData.getData("text").replace(/\D/g, "").slice(0, 6);
     if (!pasted) return;
     setOtp(Array.from({ length: 6 }, (_, index) => pasted[index] ?? ""));
     inputRefs.current[Math.min(pasted.length, 5)]?.focus();
