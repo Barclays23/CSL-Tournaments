@@ -32,6 +32,12 @@ export function VerifyEmailPage() {
   const [pageError, setPageError] = useState<string | null>(null);
   const inputRefs = useRef<Array<HTMLInputElement | null>>([]);
 
+  const showPageError = (error: unknown) => {
+    const message = errorMessage(error);
+    setPageError(message);
+    toast.error(message);
+  };
+
   useEffect(() => {
     if (countdown <= 0) return;
     const timer = window.setInterval(() => setCountdown((value) => Math.max(0, value - 1)), 1000);
@@ -47,11 +53,17 @@ export function VerifyEmailPage() {
         setVerified(response.data.isVerified);
         setCountdown(response.data.resendAfterSeconds);
         if (!response.data.isVerified && response.data.otpExpiresInSeconds === 0) {
-          setPageError("Your verification code has expired. Request a new code.");
+          const message = "Your verification code has expired. Request a new code.";
+          setPageError(message);
+          toast.error(message);
         }
       })
       .catch((error: unknown) => {
-        if (!cancelled) setPageError(errorMessage(error));
+        if (!cancelled) {
+          const message = errorMessage(error);
+          setPageError(message);
+          toast.error(message);
+        }
       })
       .finally(() => {
         if (!cancelled) setLoadingStatus(false);
@@ -97,7 +109,7 @@ export function VerifyEmailPage() {
         await navigate({ to: "/" });
       }
     } catch (error) {
-      setPageError(errorMessage(error));
+      showPageError(error);
       setOtp(["", "", "", "", "", ""]);
       inputRefs.current[0]?.focus();
     } finally {
@@ -119,7 +131,7 @@ export function VerifyEmailPage() {
       const apiError = toApiError(error);
       const retryAfter = Number(apiError.fieldErrors?.retryAfterSeconds);
       if (Number.isFinite(retryAfter) && retryAfter > 0) setCountdown(retryAfter);
-      setPageError(errorMessage(error));
+      showPageError(error);
     } finally {
       setResending(false);
     }
