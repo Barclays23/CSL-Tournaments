@@ -27,6 +27,7 @@ const envSchema = z.object({
   CLOUDINARY_FOLDER: z.string().trim().min(1).default("csl-2026"),
   UPSTASH_REDIS_REST_URL: z.url().optional(),
   UPSTASH_REDIS_REST_TOKEN: z.string().min(1).optional(),
+  UPSTASH_REDIS_REST_TIMEOUT_MS: z.coerce.number().int().min(1000).max(30000).default(8000),
   EMAIL_OTP_TTL_SECONDS: z.coerce.number().int().min(60).max(3600).default(600),
   EMAIL_OTP_RESEND_SECONDS: z.coerce.number().int().min(60).max(300).default(60),
   SMTP_HOST: z.string().trim().min(1).optional(),

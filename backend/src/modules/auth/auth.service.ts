@@ -189,14 +189,45 @@ export class AuthService implements IAuthService {
 
   private async issueVerificationCode(email: string, cooldownAlreadyStarted = false): Promise<void> {
     const otp = String(randomInt(0, 1_000_000)).padStart(6, "0");
+
     try {
       await this._verificationStore.resetAttempts(email);
       await this._verificationStore.saveOtpHash(email, this.hashOtp(email, otp));
       if (!cooldownAlreadyStarted) await this._verificationStore.startResendCooldown(email);
+    } catch (error) {
+      await this.clearVerificationAfterFailure(email, "redis");
+      if (error instanceof AppError) throw error;
+      throw new AppError(
+        "Email verification storage is temporarily unavailable. Please try again.",
+        503,
+        "VERIFICATION_STORAGE_UNAVAILABLE",
+      );
+    }
+
+    try {
       await this._emailService.sendVerificationEmail(email, otp);
-    } catch {
-      await this._verificationStore.clearVerification(email).catch(() => undefined);
-      throw new AppError("We could not send the verification email. Please try again.", 503, "EMAIL_DELIVERY_FAILED");
+    } catch (error) {
+      console.error("[AUTH_OTP_EMAIL_DELIVERY_FAILED]", {
+        errorName: error instanceof Error ? error.name : "UnknownError",
+        errorCode: error instanceof AppError ? error.errorCode : undefined,
+      });
+      await this.clearVerificationAfterFailure(email, "email");
+      throw new AppError(
+        "We could not send the verification email. Please try again.",
+        503,
+        "EMAIL_DELIVERY_FAILED",
+      );
+    }
+  }
+
+  private async clearVerificationAfterFailure(email: string, failedStage: "redis" | "email"): Promise<void> {
+    try {
+      await this._verificationStore.clearVerification(email);
+    } catch (error) {
+      console.error("[AUTH_OTP_CLEANUP_FAILED]", {
+        failedStage,
+        errorName: error instanceof Error ? error.name : "UnknownError",
+      });
     }
   }
 
