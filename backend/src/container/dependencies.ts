@@ -67,12 +67,12 @@ const auctionLotRepository = new AuctionLotRepository();
 // ============================================================================
 const uploadService: IUploadService     = new UploadService();
 export const settingsService: ISettingsService = new SettingsService(settingsRepo);
-export const userService: IUserService         = new UserService(userRepo);
+export const emailService = new EmailService();
+export const userService: IUserService         = new UserService(userRepo, emailService);
 export const userController = new UserController(userService);
 const organizerRepository = new OrganizerRepository();
 const organizerService = new OrganizerService(organizerRepository);
 export const organizerController = new OrganizerController(organizerService);
-export const emailService = new EmailService();
 const emailVerificationStore = new EmailVerificationStore();
 const authService: IAuthService         = new AuthService(userRepo, uploadService, emailService, emailVerificationStore);
 const sponsorService: ISponsorService   = new SponsorService(sponsorRepo);

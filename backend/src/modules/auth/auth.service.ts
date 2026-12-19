@@ -1,4 +1,4 @@
-import { createHmac, randomInt, timingSafeEqual } from "node:crypto";
+import { createHash, createHmac, randomInt, timingSafeEqual } from "node:crypto";
 import bcrypt from "bcryptjs";
 import jwt from "jsonwebtoken";
 import { appConfig } from "../../config/env.config.js";
@@ -19,6 +19,7 @@ import type {
   VerificationEmailDto,
   VerificationStatusDTO,
   ResendVerificationDTO,
+  InitialPasswordSetupDto,
 } from "./auth.types.js";
 import { EmailService } from "./email.service.js";
 import { EmailVerificationStore } from "./emailVerification.store.js";
@@ -53,17 +54,17 @@ export class AuthService implements IAuthService {
 
     const passwordMatches = await bcrypt.compare(password, user.passwordHash);
     if (!passwordMatches) throw new AppError("Incorrect password", 401, "INVALID_CREDENTIALS");
-    if (user.emailVerified === false) {
-      throw new AppError(
-        "Please verify your email address before signing in",
-        403,
-        "EMAIL_NOT_VERIFIED",
-        { email: user.email },
-      );
-    }
-
     await this._userRepository.updateLastLoginAt(String(user._id), new Date());
     return this.createSession(user);
+  }
+
+  async completeInitialPasswordSetup(input: InitialPasswordSetupDto): Promise<void> {
+    const tokenHash = createHash("sha256").update(input.token).digest("hex");
+    const passwordHash = await bcrypt.hash(input.password, 12);
+    const completed = await this._userRepository.completeInitialPasswordSetup(tokenHash, passwordHash, new Date());
+    if (!completed) {
+      throw new AppError("This password setup link is invalid, expired, or has already been used.", 400, "INITIAL_PASSWORD_SETUP_INVALID");
+    }
   }
 
   async register(input: RegistrationDto, profilePhoto: ImageUploadFile): Promise<RegistrationResponseDTO> {
@@ -183,7 +184,6 @@ export class AuthService implements IAuthService {
     const user = await this._userRepository.findUserById(userId);
     if (!user) throw new AppError("User account not found", 404, "USER_NOT_FOUND");
     if (user.status !== "active") throw new AppError("User account is inactive", 403, "ACCOUNT_INACTIVE");
-    if (user.emailVerified === false) throw new AppError("Please verify your email address", 403, "EMAIL_NOT_VERIFIED");
     return this.toAuthUserDTO(user);
   }
 
@@ -266,6 +266,7 @@ export class AuthService implements IAuthService {
       _id: String(user._id), name: user.name, email: user.email,
       mobile: user.mobile ?? null, username: user.username ?? null,
       role: user.role, status: user.status, profilePic: user.profilePic ?? null,
+      emailVerified: user.emailVerified !== false,
     };
   }
 

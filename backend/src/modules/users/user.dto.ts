@@ -30,7 +30,7 @@ export interface CreateUserDto {
   email: string;
   mobile?: string | null;
   username?: string | null;
-  password: string;
+  password?: string;
   role?: UserRole;
   status?: UserStatus;
   profilePic?: Asset | null;
@@ -65,6 +65,7 @@ export interface UserResponseDTO {
   username: string | null;
   role: UserRole;
   profilePic: Asset | null;
+  emailVerified: boolean;
   status: UserStatus;
   lastLoginAt: string | null;
   createdAt: string;
@@ -79,5 +80,6 @@ export interface AuthenticatedUserDTO {
   role: UserRole;
   status: UserStatus;
   profilePic: Asset | null;
+  emailVerified: boolean;
 }
 export type AdminUserDTO = AuthenticatedUserDTO;

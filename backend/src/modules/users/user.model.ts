@@ -17,6 +17,8 @@ const userSchema = new Schema<UserFields>({
   profilePic: { type: assetSchema, default: null },
   emailVerified: { type: Boolean, default: true, required: true },
   emailVerifiedAt: { type: Date, default: null },
+  initialPasswordSetupTokenHash: { type: String, default: null, select: false },
+  initialPasswordSetupExpiresAt: { type: Date, default: null, select: false },
   status: { type: String, enum: ["active", "blocked"], default: "active", required: true },
   lastLoginAt: { type: Date, default: null },
 }, { timestamps: true, versionKey: false });

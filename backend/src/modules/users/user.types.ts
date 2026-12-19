@@ -17,6 +17,8 @@ export interface UserFields {
   lastLoginAt: Date | null;
   emailVerified?: boolean;
   emailVerifiedAt?: Date | null;
+  initialPasswordSetupTokenHash?: string | null;
+  initialPasswordSetupExpiresAt?: Date | null;
 }
 
 export interface UserEntity extends UserFields {

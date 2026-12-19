@@ -24,7 +24,8 @@ export interface IUserRepository {
   updateLastLoginAt(userId: string, at: Date): Promise<void>;
   createAdminUser(data: AdminUserCreateDTO): Promise<SafeUserEntity>;
   createRegisteredUser(data: RegisteredUserCreateDTO): Promise<SafeUserEntity>;
-  createUser(data: Omit<CreateUserDto, "password"> & { passwordHash: string; profilePic: Asset | null }): Promise<SafeUserEntity>;
+  createUser(data: Omit<CreateUserDto, "password"> & { passwordHash: string; profilePic: Asset | null; initialPasswordSetupTokenHash: string; initialPasswordSetupExpiresAt: Date }): Promise<SafeUserEntity>;
+  completeInitialPasswordSetup(tokenHash: string, passwordHash: string, now: Date): Promise<boolean>;
   updateUser(userId: string, data: Partial<{ name: string; email: string; mobile?: string | null; username?: string | null; passwordHash: string; role: "user" | "admin"; profilePic: Asset | null; status: "active" | "blocked" }>): Promise<SafeUserEntity | null>;
   deleteUser(userId: string): Promise<boolean>;
 }

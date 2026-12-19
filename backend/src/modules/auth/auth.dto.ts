@@ -47,6 +47,11 @@ export interface ResendVerificationDTO {
   resendAfterSeconds: number;
 }
 
+export interface InitialPasswordSetupDto {
+  token: string;
+  password: string;
+}
+
 export interface RegisteredProfile {
   profilePic: Asset;
 }

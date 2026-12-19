@@ -87,7 +87,7 @@ export class UserRepository implements IUserRepository {
     return savedUser;
   }
 
-  async createUser(data: Omit<CreateUserDto, "password"> & { passwordHash: string; profilePic: Asset | null }): Promise<SafeUserEntity> {
+  async createUser(data: Omit<CreateUserDto, "password"> & { passwordHash: string; profilePic: Asset | null; initialPasswordSetupTokenHash: string; initialPasswordSetupExpiresAt: Date }): Promise<SafeUserEntity> {
     const createdUser = await UserModel.create({
       name: data.name,
       email: data.email,
@@ -98,6 +98,8 @@ export class UserRepository implements IUserRepository {
       profilePic: data.profilePic,
       emailVerified: true,
       emailVerifiedAt: null,
+      initialPasswordSetupTokenHash: data.initialPasswordSetupTokenHash,
+      initialPasswordSetupExpiresAt: data.initialPasswordSetupExpiresAt,
       status: data.status ?? "active",
       lastLoginAt: null,
     });
@@ -119,6 +121,15 @@ export class UserRepository implements IUserRepository {
     if (Object.keys(unset).length) update.$unset = unset as UpdateQuery<UserRecord>["$unset"];
     return UserModel.findByIdAndUpdate(userId, update, { returnDocument: "after", runValidators: true })
       .select(safeProjection).lean<SafeUserEntity>().exec();
+  }
+
+  async completeInitialPasswordSetup(tokenHash: string, passwordHash: string, now: Date): Promise<boolean> {
+    const updated = await UserModel.findOneAndUpdate(
+      { initialPasswordSetupTokenHash: tokenHash, initialPasswordSetupExpiresAt: { $gt: now }, status: "active" },
+      { $set: { passwordHash }, $unset: { initialPasswordSetupTokenHash: 1, initialPasswordSetupExpiresAt: 1 } },
+      { returnDocument: "after", runValidators: true },
+    ).select("_id").lean().exec();
+    return Boolean(updated);
   }
 
   async deleteUser(userId: string): Promise<boolean> {

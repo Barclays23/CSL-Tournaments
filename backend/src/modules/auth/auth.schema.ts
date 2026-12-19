@@ -80,3 +80,8 @@ export const verificationEmailSchema = z
     email: z.email("Enter a valid email address").trim().toLowerCase(),
   })
   .strict();
+
+export const initialPasswordSetupSchema = z.object({
+  token: z.string().min(32).max(256),
+  password: registrationPasswordSchema,
+}).strict();

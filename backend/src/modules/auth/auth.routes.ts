@@ -11,6 +11,7 @@ export const authRouter = Router();
 authRouter.post("/register", registrationLimiter, imageUpload.single("profilePhoto"), authController.register);
 authRouter.get("/verification-status", emailVerificationLimiter, authController.getVerificationStatus);
 authRouter.post("/verify-email", emailVerificationLimiter, authController.verifyEmail);
+authRouter.post("/complete-initial-password-setup", emailVerificationLimiter, authController.completeInitialPasswordSetup);
 authRouter.post("/resend-verification", resendVerificationLimiter, authController.resendVerificationOtp);
 authRouter.post("/login", loginLimiter, validate(loginSchema), authController.login);
 authRouter.post("/logout", authController.logout);

@@ -75,9 +75,9 @@ export class EmailService {
     });
   }
 
-  async sendWelcomeEmail(to: string, name: string): Promise<void> {
+  async sendWelcomeEmail(to: string, name: string, setupUrl?: string): Promise<void> {
     this.assertConfigured();
-    const template = createWelcomeEmailTemplate(name);
+    const template = createWelcomeEmailTemplate(name, setupUrl);
 
     await this.deliver({
       from: { name: "CSL Tournaments", address: appConfig.ADMIN_EMAIL! },

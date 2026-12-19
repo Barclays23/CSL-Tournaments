@@ -1,3 +1,4 @@
+import { createHash, randomBytes } from "node:crypto";
 import bcrypt from "bcryptjs";
 import { Types } from "mongoose";
 import { appConfig } from "../../config/env.config.js";
@@ -6,12 +7,13 @@ import { normalizeEmail } from "../../shared/utils/normalizeInput.js";
 import type { IUserRepository, IUserService } from "./user.interfaces.js";
 import type { AdminUserDTO, AuthenticatedUserDTO, CreateUserDto, UpdateUserDto, UserListFilter, UserQueryDto, UserResponseDTO } from "./user.dto.js";
 import type { SafeUserEntity, UserRole, UserStatus } from "./user.types.js";
+import { EmailService } from "../auth/email.service.js";
 
 
 
 
 export class UserService implements IUserService {
-  constructor(private readonly _userRepository: IUserRepository) {}
+  constructor(private readonly _userRepository: IUserRepository, private readonly _emailService: EmailService) {}
 
   async createInitialAdmin(): Promise<void> {
     if (!appConfig.ADMIN_EMAIL || !appConfig.ADMIN_PASSWORD) {
@@ -78,14 +80,24 @@ export class UserService implements IUserService {
     const username = input.username?.trim().toLowerCase() || null;
     const mobile = input.mobile?.trim().replace(/^\+?91(?=\d{10}$)/, "") || null;
     await this.assertUnique(email, mobile, username);
-    const passwordHash = await bcrypt.hash(input.password, 12);
+    this._emailService.assertConfigured();
+    const setupToken = randomBytes(32).toString("base64url");
+    const setupTokenHash = createHash("sha256").update(setupToken).digest("hex");
+    const passwordHash = await bcrypt.hash(randomBytes(32).toString("hex"), 12);
+    let created: SafeUserEntity | null = null;
     try {
-      const created = await this._userRepository.createUser({
+      created = await this._userRepository.createUser({
         name: input.name.trim(), email, mobile, username, passwordHash,
         role: input.role ?? "user", status: input.status ?? "active", profilePic: input.profilePic ?? null,
+        initialPasswordSetupTokenHash: setupTokenHash,
+        initialPasswordSetupExpiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000),
       });
+      const setupUrl = `${appConfig.CLIENT_URL.replace(/\\/+$/, "")}/set-password?token=${encodeURIComponent(setupToken)}`;
+      await this._emailService.sendWelcomeEmail(created.email, created.name, setupUrl);
       return this.mapUser(created);
     } catch (error) {
+      if (created) await this._userRepository.deleteUser(String(created._id)).catch(() => false);
+      if (error instanceof AppError) throw error;
       this.rethrowDuplicate(error);
     }
   }
@@ -186,6 +198,7 @@ export class UserService implements IUserService {
     return {
       _id: String(user._id), name: user.name, email: user.email, mobile: user.mobile ?? null,
       username: user.username ?? null, role: user.role, profilePic: user.profilePic ?? null,
+      emailVerified: user.emailVerified !== false,
       status: user.status, lastLoginAt: user.lastLoginAt?.toISOString() ?? null,
       createdAt: user.createdAt.toISOString(), updatedAt: user.updatedAt.toISOString(),
     };

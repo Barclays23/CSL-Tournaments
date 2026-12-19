@@ -16,7 +16,7 @@ const userFields = {
 
 export const userCreateSchema = z.object({
   ...userFields,
-  password: z.string().min(10).max(128),
+  password: z.string().min(10).max(128).optional(),
   role: z.enum(["user", "admin"]).default("user"),
   status: z.enum(["active", "blocked"]).default("active"),
 }).strict();
