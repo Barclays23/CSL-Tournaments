@@ -25,7 +25,7 @@ import type {
 import type { PopulatedSeasonMatch, SeasonMatchEntity } from "../matches/seasonMatch.types.js";
 import {
   calculatePredictionScore,
-  selectAuthoritativePredictionScore,
+  selectCurrentPredictionScore,
 } from "./prediction.scoring.js";
 import {
   getPredictionDeadline,
@@ -245,6 +245,8 @@ export class PredictionService implements IPredictionService {
       matchResultPoints: row.matchResultPoints,
       goalDifferencePoints: row.goalDifferencePoints,
       totalPoints: row.totalPoints,
+      livePoints: row.livePoints,
+      liveMatches: row.liveMatches,
       predictionsSubmitted: row.predictionsSubmitted,
     }));
     return {
@@ -258,18 +260,9 @@ export class PredictionService implements IPredictionService {
     const season = await this._predictionRepository.findSeasonById(seasonId);
     if (!season) throw new AppError("Season not found", 404, "SEASON_NOT_FOUND");
 
-    // Repair only completed fixtures with a usable authoritative full-time result.
+    // Repair provisional live scores as well as completed settlements before returning admin details.
     const predictedMatchIds = await this._predictionRepository.findPredictedMatchIdsForSeason(seasonId);
-    for (const matchId of predictedMatchIds) {
-      const match = await this._predictionRepository.findMatchById(matchId);
-      if (
-        match?.status === "completed"
-        && match.phase === "full_time"
-        && selectAuthoritativePredictionScore(match)
-      ) {
-        await this.recalculateMatch(matchId);
-      }
-    }
+    for (const matchId of predictedMatchIds) await this.recalculateMatch(matchId);
 
     const [matches, predictions] = await Promise.all([
       this._predictionRepository.listAdminSeasonMatches(seasonId),
@@ -295,6 +288,7 @@ export class PredictionService implements IPredictionService {
         predictedHomeScore: prediction.predictedHomeScore,
         predictedAwayScore: prediction.predictedAwayScore,
         points: prediction.points,
+        scoreSource: prediction.scoreSource,
         submittedAt: prediction.createdAt.toISOString(),
         updatedAt: prediction.updatedAt.toISOString(),
         settledAt: prediction.settledAt?.toISOString() ?? null,
@@ -357,7 +351,7 @@ export class PredictionService implements IPredictionService {
         { availableAt: currentDeadline.toISOString() },
       );
     }
-    const actualScore = selectAuthoritativePredictionScore(currentMatch);
+    const actualScore = selectCurrentPredictionScore(currentMatch);
     const homeTeam = this.mapMatchTeam(populatedMatch.homeSeasonTeamRef);
     const awayTeam = this.mapMatchTeam(populatedMatch.awaySeasonTeamRef);
     return {
@@ -404,12 +398,17 @@ export class PredictionService implements IPredictionService {
     ]);
     if (!match || predictions.length === 0) return;
 
-    const actual = selectAuthoritativePredictionScore(match);
+    const actual = selectCurrentPredictionScore(match);
+    const hasPreviousScore = predictions.some((prediction) =>
+      prediction.points !== null || prediction.scoreBreakdown !== null || prediction.scoreSource !== null || prediction.settledAt !== null,
+    );
+    if (!actual && !hasPreviousScore) return;
+
     const fingerprintPayload = actual
       ? { status: match.status, phase: match.phase, source: actual.source, homeScore: actual.homeScore, awayScore: actual.awayScore }
       : { status: match.status, phase: match.phase, resolution: match.resolution?.decision ?? null, source: null };
     const resultFingerprint = createHash("sha256").update(JSON.stringify(fingerprintPayload)).digest("hex");
-    const settledAt = actual ? this._now() : null;
+    const settledAt = actual && actual.source !== "live_match" ? this._now() : null;
 
     for (const prediction of predictions) {
       const breakdown = actual

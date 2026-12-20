@@ -6,7 +6,6 @@ import { PageHeader } from "@/components/layout/PageHeader";
 import { PredictionPagination, PredictionTeam, ProfileAvatar, SectionHeading } from "@/components/predictions/PredictionUi";
 import { GlassCard } from "@/components/ui/GlassCard";
 import { getAllPredictionFixtures, getMatchPredictionResults } from "@/services/predictionService";
-import { getSeasonMatchScoreboard } from "@/services/seasonMatchService";
 import { getSeasons } from "@/services/seasonService";
 import { getDefaultSeason } from "@/utils/defaultSeason";
 import { errorMessage, toApiError } from "@/utils/errorHandler";
@@ -33,7 +32,6 @@ export function PredictionResultsPage() {
   const [resultLoading, setResultLoading] = useState(Boolean(requestedMatchId));
   const [error, setError] = useState("");
   const [resultError, setResultError] = useState("");
-  const [liveScore, setLiveScore] = useState<{ homeScore: number; awayScore: number } | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -66,7 +64,6 @@ export function PredictionResultsPage() {
       setSelectedMatchId(nextMatchId);
       setResults(null);
       setResultError("");
-      setLiveScore(null);
       setResultLoading(Boolean(nextMatchId));
     }).catch((cause: unknown) => {
       if (active) { setError(errorMessage(cause)); setMatchLoading(false); }
@@ -75,29 +72,62 @@ export function PredictionResultsPage() {
   }, [seasonId]);
 
   useEffect(() => {
+    if (!seasonId) return;
+    let active = true;
+    const refreshFixtures = async () => {
+      try {
+        const rows = await getAllPredictionFixtures(seasonId);
+        if (!active) return;
+        const visible = rows.filter((item) =>
+          (item.status === "live" || item.status === "completed")
+          && Date.now() >= new Date(item.predictionDeadlineAt).getTime(),
+        ).sort((a, b) => new Date(b.kickoffAt).getTime() - new Date(a.kickoffAt).getTime());
+        setFixtures(visible);
+        setSelectedMatchId((current) =>
+          current && visible.some((item) => item._id === current) ? current : visible[0]?._id ?? "",
+        );
+      } catch {
+        // Keep the current fixture list visible while the live list is temporarily unavailable.
+      }
+    };
+    const timer = window.setInterval(() => void refreshFixtures(), 20_000);
+    return () => { active = false; window.clearInterval(timer); };
+  }, [seasonId]);
+
+  useEffect(() => {
     if (!selectedMatchId) return;
     let active = true;
-    getMatchPredictionResults(selectedMatchId, userPage, 10).then(async (response) => {
-      if (!active) return;
-      setResults(response.data);
-      if (response.data.match.status === "live" && !response.data.actualScore) {
-        try {
-          const scoreboard = await getSeasonMatchScoreboard(response.data.match.seasonRef, selectedMatchId);
-          if (active) setLiveScore(scoreboard.data.score);
-        } catch {
-          // A live scoreboard is supplementary; prediction result access remains valid.
+    let refreshTimer: number | undefined;
+
+    const loadResults = async () => {
+      try {
+        const response = await getMatchPredictionResults(selectedMatchId, userPage, 10);
+        if (!active) return;
+        setResults(response.data);
+        setResultError("");
+        setFixtures((current) => current.map((fixture) =>
+          fixture._id === selectedMatchId ? { ...fixture, status: response.data.match.status } : fixture,
+        ));
+        setResultLoading(false);
+
+        if (response.data.match.status === "live") {
+          refreshTimer = window.setTimeout(() => void loadResults(), 20_000);
         }
+      } catch (cause) {
+        if (!active) return;
+        const apiError = toApiError(cause);
+        setResultError(apiError.errorCode === "PREDICTION_RESULTS_NOT_AVAILABLE"
+          ? "Predictions for this match are private until the 15-minute deadline has passed."
+          : errorMessage(cause));
+        setResultLoading(false);
       }
-      if (active) setResultLoading(false);
-    }).catch((cause: unknown) => {
-      if (!active) return;
-      const apiError = toApiError(cause);
-      setResultError(apiError.errorCode === "PREDICTION_RESULTS_NOT_AVAILABLE"
-        ? "Predictions for this match are private until the 15-minute deadline has passed."
-        : errorMessage(cause));
-      setResultLoading(false);
-    });
-    return () => { active = false; };
+    };
+
+    void loadResults();
+    return () => {
+      active = false;
+      if (refreshTimer !== undefined) window.clearTimeout(refreshTimer);
+    };
   }, [selectedMatchId, userPage]);
 
   const matchPagination = useMemo<Pagination>(() => ({
@@ -108,17 +138,15 @@ export function PredictionResultsPage() {
   }), [matchPage, fixtures.length]);
   const visibleFixtures = fixtures.slice((matchPage - 1) * MATCHES_PER_PAGE, matchPage * MATCHES_PER_PAGE);
   const selectedSeason = seasons.find((item) => item._id === seasonId);
-  const actualScore = results?.actualScore
-    ? { homeScore: results.actualScore.homeScore, awayScore: results.actualScore.awayScore }
-    : liveScore;
-  const scoreLabel = results?.actualScore?.source === "official_result" ? "Official result"
-    : results?.actualScore ? "Final match score" : results?.match.status === "live" && liveScore ? "Live score" : "Awaiting official result";
+  const actualScore = results?.actualScore ?? null;
+  const scoreLabel = actualScore?.source === "live_match" ? "Live score"
+    : actualScore?.source === "official_result" ? "Official result"
+      : actualScore ? "Final match score" : "Awaiting official result";
 
   const selectMatch = (fixture: PredictionFixture) => {
     setSelectedMatchId(fixture._id);
     setResults(null);
     setResultError("");
-    setLiveScore(null);
     setResultLoading(true);
     setUserPage(1);
     void navigate({ to: "/prediction-results", search: { seasonId, matchId: fixture._id } });
@@ -126,7 +154,7 @@ export function PredictionResultsPage() {
 
   return (
     <PageContainer>
-      <PageHeader eyebrow="Competition insights" title="Prediction Results" description="See how participants predicted each match after its submission deadline, with points settled only from the authoritative match result." actions={<Link to="/predictions" className="text-sm font-semibold text-accent hover:underline">Prediction competition</Link>} />
+      <PageHeader eyebrow="Competition insights" title="Prediction Results" description="See each participant's provisional live points and final points after the match is completed." actions={<Link to="/predictions" className="text-sm font-semibold text-accent hover:underline">Prediction competition</Link>} />
       <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
         <div><p className="text-xs font-semibold uppercase tracking-wide text-muted">Season</p><p className="mt-1 font-display text-xl text-fg">{selectedSeason?.name ?? "Loading season…"}</p></div>
         <label className="grid min-w-48 gap-1 text-xs font-semibold text-muted">
@@ -134,7 +162,7 @@ export function PredictionResultsPage() {
           <select value={seasonId} onChange={(event) => {
             initialRequestedMatchId.current = undefined;
             setMatchLoading(true); setError(""); setFixtures([]);
-            setResults(null); setResultError(""); setLiveScore(null); setResultLoading(false);
+            setResults(null); setResultError(""); setResultLoading(false);
             setSeasonId(event.target.value); setMatchPage(1); setUserPage(1); setSelectedMatchId("");
             void navigate({ to: "/prediction-results", search: event.target.value ? { seasonId: event.target.value } : {} });
           }} className="min-h-11 rounded-control border border-line bg-surface px-3 text-sm font-medium text-fg outline-none focus:border-accent">
@@ -189,7 +217,7 @@ export function PredictionResultsPage() {
                     <div className="text-center"><p className="font-display text-3xl text-fg">{actualScore ? `${actualScore.homeScore}–${actualScore.awayScore}` : "—"}</p><p className="text-[10px] text-muted">{scoreLabel}</p></div>
                     <div className="flex min-w-0 flex-col items-center gap-2 text-center"><PredictionTeam name={results.match.awayTeam.name} logo={results.match.awayTeam.logo} /></div>
                   </div>
-                  <p className="mt-3 flex items-center justify-center gap-1 text-[10px] text-muted"><Activity className="h-3 w-3" /> {results.actualScore ? "Final points calculated from the official FT/AET or declared result." : "Scoring remains pending until an official final result is available. Shootout kicks are excluded."}</p>
+                  <p className="mt-3 flex items-center justify-center gap-1 text-[10px] text-muted"><Activity className="h-3 w-3" /> {actualScore?.source === "live_match" ? "Provisional points use the current on-field score and may change until Full Time." : actualScore ? "Final points use the completed match score or declared Official Result. Shootout kicks are excluded." : "Points are pending until a valid live or final match score is available."}</p>
                 </div>
                 <div className="mt-4 flex flex-wrap items-center justify-between gap-2"><h3 className="font-display text-xl text-fg">Participant predictions</h3><span className="text-xs text-muted">{results.pagination.total} submissions</span></div>
                 {results.items.length === 0 ? (
@@ -209,7 +237,7 @@ export function PredictionResultsPage() {
                               <td className="px-2 py-3 text-center">{item.scoreBreakdown?.oneTeamScorePoints ?? "—"}</td>
                               <td className="px-2 py-3 text-center">{item.scoreBreakdown?.matchResultPoints ?? "—"}</td>
                               <td className="px-2 py-3 text-center">{item.scoreBreakdown?.goalDifferencePoints ?? "—"}</td>
-                              <td className="px-2 py-3 text-right font-bold text-accent">{item.points ?? "Pending"}</td>
+                              <td className="px-2 py-3 text-right font-bold text-accent">{item.points ?? "Pending"}{actualScore?.source === "live_match" ? <span className="ml-1 text-[10px] text-danger">Live</span> : null}</td>
                             </tr>
                           ))}
                         </tbody>
@@ -218,7 +246,7 @@ export function PredictionResultsPage() {
                     <div className="mt-3 grid gap-2 md:hidden">
                       {results.items.map((item) => (
                         <article key={item.user._id} className="rounded-control border border-line bg-surface/50 p-3">
-                          <div className="flex items-center gap-2"><ProfileAvatar profilePic={item.user.profilePic} name={item.user.name} /><div className="min-w-0 flex-1"><p className="truncate text-sm font-semibold text-fg">{item.user.name}</p><p className="text-xs text-muted">Predicted {item.predictedHomeScore}–{item.predictedAwayScore}</p></div><span className="font-display text-xl text-accent">{item.points ?? "—"}</span></div>
+                          <div className="flex items-center gap-2"><ProfileAvatar profilePic={item.user.profilePic} name={item.user.name} /><div className="min-w-0 flex-1"><p className="truncate text-sm font-semibold text-fg">{item.user.name}</p><p className="text-xs text-muted">Predicted {item.predictedHomeScore}–{item.predictedAwayScore}</p></div><span className="font-display text-xl text-accent">{item.points ?? "—"}</span>{actualScore?.source === "live_match" ? <span className="text-[10px] font-semibold text-danger">Live</span> : null}</div>
                           <div className="mt-3 grid grid-cols-5 gap-1 border-t border-line pt-3 text-center">
                             {[
                               ["Actual", actualScore ? `${actualScore.homeScore}–${actualScore.awayScore}` : "Pending"],
@@ -228,7 +256,7 @@ export function PredictionResultsPage() {
                               ["GD", item.scoreBreakdown?.goalDifferencePoints ?? "—"],
                             ].map(([label, value]) => <div key={String(label)}><p className="text-[10px] text-muted">{label}</p><p className="text-xs font-semibold text-fg">{value}</p></div>)}
                           </div>
-                          {item.points === null ? <p className="mt-2 text-xs text-muted">Points pending official result.</p> : null}
+                          {item.points === null ? <p className="mt-2 text-xs text-muted">Points are pending a valid match score.</p> : actualScore?.source === "live_match" ? <p className="mt-2 text-xs text-muted">Live points are provisional and may change.</p> : null}
                         </article>
                       ))}
                     </div>

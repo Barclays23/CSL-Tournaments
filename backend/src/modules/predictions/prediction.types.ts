@@ -66,6 +66,8 @@ export interface PredictionStandingAggregate {
   matchResultPoints: number;
   goalDifferencePoints: number;
   totalPoints: number;
+  livePoints: number;
+  liveMatches: number;
   predictionsSubmitted: number;
 }
 export interface PredictionStanding extends PredictionStandingAggregate { rank: number; }

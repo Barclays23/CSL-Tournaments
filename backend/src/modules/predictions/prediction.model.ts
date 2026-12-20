@@ -27,7 +27,7 @@ const schema = new Schema<PredictionFields>({
   },
   points: { type: Number, min: 0, max: 10, default: null },
   scoreBreakdown: { type: scoreBreakdownSchema, default: null },
-  scoreSource: { type: String, enum: ["match", "official_result", null], default: null },
+  scoreSource: { type: String, enum: ["live_match", "match", "official_result", null], default: null },
   resultFingerprint: { type: String, default: null },
   settledAt: { type: Date, default: null },
 }, { timestamps: true, versionKey: false });

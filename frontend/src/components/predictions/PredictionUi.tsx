@@ -106,7 +106,8 @@ export function PredictionStandingsTable({
                 <td className="px-3 py-3 text-center"><Points value={row.oneTeamScorePoints} /></td>
                 <td className="px-3 py-3 text-center"><Points value={row.matchResultPoints} /></td>
                 <td className="px-3 py-3 text-center"><Points value={row.goalDifferencePoints} /></td>
-                <td className="px-4 py-3 text-right"><span className="font-display text-xl text-accent">{row.totalPoints}</span></td>
+                <td className="px-4 py-3 text-right"><span className="font-display text-xl text-accent">{row.totalPoints}</span>
+                    {row.liveMatches > 0 ? <p className="text-[10px] font-semibold text-danger">Live points: {row.livePoints} · {row.liveMatches} {row.liveMatches === 1 ? "match" : "matches"}</p> : null}</td>
               </tr>
             ))}
           </tbody>
@@ -122,7 +123,10 @@ export function PredictionStandingsTable({
                 <p className="truncate text-sm font-semibold text-fg">{row.user.name}</p>
                 <p className="text-xs text-muted">{row.predictionsSubmitted} predictions submitted</p>
               </div>
-              <span className="font-display text-2xl text-accent">{row.totalPoints}</span>
+              <div className="text-right">
+                <span className="font-display text-2xl text-accent">{row.totalPoints}</span>
+                {row.liveMatches > 0 ? <p className="text-[10px] font-semibold text-danger">{row.livePoints} provisional live points</p> : null}
+              </div>
             </div>
             <div className="mt-3 grid grid-cols-4 gap-2 border-t border-line pt-3 text-center">
               {[

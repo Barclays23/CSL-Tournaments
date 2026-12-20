@@ -2,7 +2,7 @@ import { deriveOnFieldMatchScore } from "../matches/seasonMatch.completionRules.
 import type { SeasonMatchEntity } from "../matches/seasonMatch.types.js";
 
 export type PredictionMatchOutcome = "home_win" | "away_win" | "draw";
-export type PredictionScoreSource = "match" | "official_result";
+export type PredictionScoreSource = "live_match" | "match" | "official_result";
 
 export interface PredictionScoreBreakdown {
   exactScoreCorrect: boolean;
@@ -122,6 +122,28 @@ export function selectAuthoritativePredictionScore(
   } catch {
     // Incomplete or malformed legacy goal events are not a usable authoritative
     // result. Leave predictions unsettled rather than failing standings reads.
+    return null;
+  }
+}
+
+
+/**
+ * Returns the best score available for prediction calculations. Live scores are
+ * provisional and are derived from recorded on-field goal events. A completed
+ * match always uses its authoritative Full Time or declared Official Result.
+ */
+export function selectCurrentPredictionScore(
+  match: PredictionResultMatch,
+): AuthoritativePredictionScore | null {
+  const finalScore = selectAuthoritativePredictionScore(match);
+  if (finalScore) return finalScore;
+  if (match.status !== "live" || !match.phase) return null;
+  if (match.resolution?.decision === "void" || match.resolution?.decision === "official_result") return null;
+
+  try {
+    const score = deriveOnFieldMatchScore(match);
+    return { ...score, source: "live_match" };
+  } catch {
     return null;
   }
 }

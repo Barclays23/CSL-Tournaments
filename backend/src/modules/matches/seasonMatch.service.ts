@@ -2498,6 +2498,7 @@ export class SeasonMatchService implements ISeasonMatchService {
       auditEntry,
     );
     if (!saved) throw new AppError("Match changed while the Goal was being recorded. Refresh and try again.", 409, "MATCH_EVENT_CONFLICT");
+    await this.syncPredictionScoring(id);
     const populated = await this._seasonMatchRepo.findPopulatedById(id);
     if (!populated) throw new AppError("Updated match could not be retrieved", 500, "MATCH_UPDATE_FAILED");
     return this.map(populated);
@@ -2529,6 +2530,7 @@ export class SeasonMatchService implements ISeasonMatchService {
       auditEntry,
     );
     if (!saved) throw new AppError("Match or Goal changed while the correction was being saved. Refresh and try again.", 409, "MATCH_EVENT_CONFLICT");
+    await this.syncPredictionScoring(id);
     const populated = await this._seasonMatchRepo.findPopulatedById(id);
     if (!populated) throw new AppError("Updated match could not be retrieved", 500, "MATCH_UPDATE_FAILED");
     return this.map(populated);
@@ -2556,6 +2558,7 @@ export class SeasonMatchService implements ISeasonMatchService {
       auditEntry,
     );
     if (!saved) throw new AppError("Match or Goal changed while the deletion was being saved. Refresh and try again.", 409, "MATCH_EVENT_CONFLICT");
+    await this.syncPredictionScoring(id);
     const populated = await this._seasonMatchRepo.findPopulatedById(id);
     if (!populated) throw new AppError("Updated match could not be retrieved", 500, "MATCH_UPDATE_FAILED");
     return this.map(populated);

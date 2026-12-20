@@ -120,6 +120,7 @@ const clamp = (n: number, min?: number, max?: number): number => {
   return out;
 };
 
+// eslint-disable-next-line react-refresh/only-export-components
 export function validateSeasonConfiguration(v: SeasonFormState): ValidationResult {
   const regularOk =
     Number.isSafeInteger(v.defaultMatchDurationMinutes) &&
@@ -140,6 +141,7 @@ export function validateSeasonConfiguration(v: SeasonFormState): ValidationResul
   };
 }
 
+// eslint-disable-next-line react-refresh/only-export-components
 export function isSeasonConfigurationInvalid(value: SeasonFormState, matchRulesLocked: boolean): boolean {
   const r = validateSeasonConfiguration(value);
   return (

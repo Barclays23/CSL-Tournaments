@@ -83,6 +83,23 @@ export function PredictionCompetitionPage() {
   }, [selectedSeasonId, standingsPage]);
 
   useEffect(() => {
+    if (!selectedSeasonId) return;
+    let active = true;
+    const refreshStandings = async () => {
+      try {
+        const response = await getPredictionStandings(selectedSeasonId, standingsPage, 10);
+        if (!active) return;
+        setStandings(response.data);
+        setStandingsPagination(response.pagination);
+      } catch {
+        // Keep the last known leaderboard visible during a temporary refresh failure.
+      }
+    };
+    const timer = window.setInterval(() => void refreshStandings(), 20_000);
+    return () => { active = false; window.clearInterval(timer); };
+  }, [selectedSeasonId, standingsPage]);
+
+  useEffect(() => {
     if (!selectedSeasonId || !isAuthenticated || authLoading) return;
     let active = true;
     getAllMyPredictions(selectedSeasonId).then((rows) => {
@@ -311,7 +328,7 @@ export function PredictionCompetitionPage() {
       </section>
 
       <section className="mb-8">
-        <SectionHeading title="Season prediction standings" description="The leaderboard covers the entire selected season. Pending matches do not contribute final points." />
+        <SectionHeading title="Season prediction standings" description="Live points are provisional, refresh automatically and may change until Full Time." />
         <GlassCard className="p-4 sm:p-5">
           <div className="mb-4 flex flex-wrap items-start gap-2 rounded-control border border-line bg-surface/60 p-3">
             <Info className="mt-0.5 h-4 w-4 shrink-0 text-accent" />

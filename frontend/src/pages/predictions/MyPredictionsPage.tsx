@@ -53,10 +53,8 @@ export function MyPredictionsPage() {
   useEffect(() => {
     if (!seasonId || !isAuthenticated) return;
     let active = true;
-    Promise.all([
-      getAllMyPredictions(seasonId),
-      getPredictionStandings(seasonId, 1, 100),
-    ]).then(async ([rows, firstStandings]) => {
+    getPredictionStandings(seasonId, 1, 100).then(async (firstStandings) => {
+      const rows = await getAllMyPredictions(seasonId);
       let matched = firstStandings.data.find((entry) => entry.user._id === user?._id) ?? null;
       if (!matched && firstStandings.pagination.totalPages > 1) {
         for (let page = 2; page <= firstStandings.pagination.totalPages && !matched; page += 1) {
@@ -96,6 +94,54 @@ export function MyPredictionsPage() {
   }, [seasonId, isAuthenticated, user?._id]);
 
   useEffect(() => {
+    if (!seasonId || !isAuthenticated) return;
+    let active = true;
+
+    const refreshLivePredictions = async () => {
+      try {
+        // Standings reads recalculate live scores before personal predictions are fetched.
+        const firstStandings = await getPredictionStandings(seasonId, 1, 100);
+        let matched = firstStandings.data.find((entry) => entry.user._id === user?._id) ?? null;
+        if (!matched && firstStandings.pagination.totalPages > 1) {
+          for (let page = 2; page <= firstStandings.pagination.totalPages && !matched; page += 1) {
+            const result = await getPredictionStandings(seasonId, page, 100);
+            matched = result.data.find((entry) => entry.user._id === user?._id) ?? null;
+          }
+        }
+        const rows = await getAllMyPredictions(seasonId);
+        if (!active) return;
+        setPredictions([...rows].sort((a, b) =>
+          new Date(a.match?.kickoffAt ?? a.submittedAt).getTime() - new Date(b.match?.kickoffAt ?? b.submittedAt).getTime(),
+        ));
+        setRank(matched);
+
+        const liveRows = rows.filter((row) => row.match?.status === "live");
+        const scoreboardResults = await Promise.all(liveRows.map(async (row) => {
+          try {
+            const result = await getSeasonMatchScoreboard(row.seasonRef, row.matchRef);
+            return [row.matchRef, result.data.score] as const;
+          } catch {
+            return null;
+          }
+        }));
+        if (!active) return;
+        setScores((current) => {
+          const next = { ...current };
+          for (const item of scoreboardResults) {
+            if (item) next[item[0]] = item[1];
+          }
+          return next;
+        });
+      } catch {
+        // Keep the last known personal points visible during a temporary refresh failure.
+      }
+    };
+
+    const timer = window.setInterval(() => void refreshLivePredictions(), 20_000);
+    return () => { active = false; window.clearInterval(timer); };
+  }, [seasonId, isAuthenticated, user?._id]);
+
+  useEffect(() => {
     const timer = window.setInterval(() => setNow(new Date()), 30_000);
     return () => window.clearInterval(timer);
   }, []);
@@ -109,9 +155,10 @@ export function MyPredictionsPage() {
       result: sum.result + breakdown.matchResultPoints,
       goalDifference: sum.goalDifference + breakdown.goalDifferencePoints,
       total: sum.total + (item.points ?? 0),
-      settled: sum.settled + 1,
+      settled: sum.settled + (item.scoreSource === "live_match" ? 0 : 1),
+      live: sum.live + (item.scoreSource === "live_match" ? 1 : 0),
     };
-  }, { exact: 0, oneTeam: 0, result: 0, goalDifference: 0, total: 0, settled: 0 }), [predictions]);
+  }, { exact: 0, oneTeam: 0, result: 0, goalDifference: 0, total: 0, settled: 0, live: 0 }), [predictions]);
 
   if (authLoading) {
     return <PageContainer><div className="h-32 animate-pulse rounded-card border border-line bg-surface/70" /></PageContainer>;
@@ -172,7 +219,7 @@ export function MyPredictionsPage() {
         <GlassCard className="p-4">
           <div className="flex items-center justify-between"><p className="text-xs font-semibold uppercase tracking-wide text-muted">Total points</p><BarChart3 className="h-5 w-5 text-accent" /></div>
           <p className="mt-2 font-display text-4xl text-accent">{totals.total}</p>
-          <p className="mt-1 text-xs text-muted">{totals.settled} settled · {predictions.length - totals.settled} pending</p>
+          <p className="mt-1 text-xs text-muted">{totals.settled} settled · {totals.live} live · {predictions.length - totals.settled - totals.live} pending</p>
         </GlassCard>
         <GlassCard className="p-4 sm:col-span-2 xl:col-span-1">
           <p className="text-xs font-semibold uppercase tracking-wide text-muted">Scoring breakdown</p>
@@ -186,7 +233,7 @@ export function MyPredictionsPage() {
       </section>
 
       <section>
-        <SectionHeading title="Prediction history" description="Scores update from the match engine's official result. Unresolved fixtures remain pending." />
+        <SectionHeading title="Prediction history" description="Live points update from the current score and become final after Full Time." />
         <GlassCard className="p-4 sm:p-5">
           {loading ? (
             <div className="grid gap-2">{Array.from({ length: 4 }, (_, index) => <div key={index} className="h-16 animate-pulse rounded-control bg-surface" />)}</div>
@@ -224,7 +271,10 @@ export function MyPredictionsPage() {
                           <td className="px-2 py-3 text-center"><PointsCell value={points?.oneTeamScorePoints ?? null} /></td>
                           <td className="px-2 py-3 text-center"><PointsCell value={points?.matchResultPoints ?? null} /></td>
                           <td className="px-2 py-3 text-center"><PointsCell value={points?.goalDifferencePoints ?? null} /></td>
-                          <td className="px-3 py-3 text-right">{item.points === null ? <PointsCell value={null} /> : <span className="font-display text-xl text-accent">{item.points}</span>}</td>
+                          <td className="px-3 py-3 text-right">
+                            {item.points === null ? <PointsCell value={null} /> : <span className="font-display text-xl text-accent">{item.points}</span>}
+                            {item.scoreSource === "live_match" ? <p className="text-[10px] font-semibold text-danger">Live · provisional</p> : null}
+                          </td>
                         </tr>
                       );
                     })}
@@ -254,7 +304,7 @@ export function MyPredictionsPage() {
                           ["Total", item.points],
                         ].map(([label, value]) => <div key={String(label)}><p className="text-[10px] text-muted">{label}</p><p className="text-sm font-semibold text-fg">{value === null || value === undefined ? "—" : value}</p></div>)}
                       </div>
-                      {item.points === null ? <p className="mt-2 text-xs text-muted">Points pending official result.</p> : null}
+                      {item.scoreSource === "live_match" ? <p className="mt-2 text-xs font-semibold text-danger">Live points · provisional until Full Time</p> : item.points === null ? <p className="mt-2 text-xs text-muted">Points pending result.</p> : null}
                     </article>
                   );
                 })}

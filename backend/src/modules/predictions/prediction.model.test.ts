@@ -24,3 +24,10 @@ test("prediction scores and points fields have non-negative bounded schema valid
   assert.equal(points.options.min, 0);
   assert.equal(points.options.max, 10);
 });
+
+
+test("prediction score source supports provisional live match scoring", () => {
+  const scoreSource = PredictionModel.schema.path("scoreSource");
+  assert.ok(scoreSource);
+  assert.deepEqual(scoreSource.options.enum, ["live_match", "match", "official_result", null]);
+});

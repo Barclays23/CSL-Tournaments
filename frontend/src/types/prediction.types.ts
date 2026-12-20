@@ -13,7 +13,7 @@ export interface PredictionScoreBreakdown {
   goalDifferencePoints: number;
   totalPoints: number;
 }
-export type PredictionScoreSource = "match" | "official_result";
+export type PredictionScoreSource = "live_match" | "match" | "official_result";
 
 export interface PredictionTeamDto {
   _id: string;
@@ -81,6 +81,8 @@ export interface PredictionStanding {
   matchResultPoints: number;
   goalDifferencePoints: number;
   totalPoints: number;
+  livePoints: number;
+  liveMatches: number;
   predictionsSubmitted: number;
 }
 export interface PredictionMatchResults {
@@ -139,6 +141,7 @@ export interface AdminSeasonPredictions {
       predictedHomeScore: number;
       predictedAwayScore: number;
       points: number | null;
+      scoreSource: PredictionScoreSource | null;
       submittedAt: string;
       updatedAt: string;
       settledAt: string | null;
