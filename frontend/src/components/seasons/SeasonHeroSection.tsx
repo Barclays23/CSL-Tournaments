@@ -209,10 +209,9 @@ export function SeasonHeroSection({
       {selected.status === "active" && !canReturnToPreActivation ? (
         <div className="relative mt-3">
           <SeasonDetailsNote tone="warning">
-            Returning this Active season to setup is available only after all auction lots, fixtures and their event history,
-            season awards, and completed or eliminated team history have been removed or cleared. The group-stage completion
-            flag is reset automatically when no fixture or terminal team history remains. Team registrations and unused groups
-            can remain for further setup.
+            Returning this Active season to setup will permanently clear its auction lots (including sold, unsold and
+            withdrawn history) and reset the auction. All fixtures and their event history, awards, and completed or eliminated
+            team records must first be cleared. Team registrations and unused groups can remain for further setup.
           </SeasonDetailsNote>
         </div>
       ) : null}
