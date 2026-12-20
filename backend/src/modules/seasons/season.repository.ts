@@ -542,6 +542,11 @@ export class SeasonRepository implements ISeasonRepository {
           return;
         }
 
+        // This is an explicit season reset, not an ordinary status edit. Remove
+        // all auction lots (including sold/unsold/withdrawn history) in the same
+        // transaction after confirming that no fixture or award history remains.
+        await AuctionLotModel.deleteMany({ seasonRef: id }).session(session).exec();
+
         const reopened = await SeasonModel.findOneAndUpdate(
           { _id: id, status: "active" },
           { $set: { status: next, auctionLifecycleStatus: "not_started", isGroupStageCompleted: false } },
