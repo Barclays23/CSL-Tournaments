@@ -145,7 +145,7 @@ test("correction route authorization rejects non-admin users and permits admins"
   assert.equal((rejected as AppError).errorCode, "FORBIDDEN");
 
   requireAdmin(
-    { user: { id: ids.admin, role: "admin" } } as Request,
+    { user: { id: ids.admin, role: "admin", emailVerified: true } } as Request,
     {} as Response,
     (error) => {
       assert.equal(error, undefined);

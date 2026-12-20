@@ -117,17 +117,17 @@ export class AuthService implements IAuthService {
 
     const attempts = await this._verificationStore.incrementAttempts(email);
     if (attempts > 6) {
-      throw new AppError("Too many incorrect verification attempts. Request a new code later.", 429, "OTP_ATTEMPTS_EXCEEDED");
+      throw new AppError("The verification code is invalid or expired", 400, "INVALID_OTP");
     }
 
     const storedHash = await this._verificationStore.getOtpHash(email);
-    if (!storedHash) throw new AppError("The verification code has expired. Request a new code.", 400, "OTP_EXPIRED");
+    if (!storedHash) throw new AppError("The verification code is invalid or expired", 400, "INVALID_OTP");
 
     const expectedHash = this.hashOtp(email, input.otp);
     const expectedBuffer = Buffer.from(expectedHash, "hex");
     const storedBuffer = Buffer.from(storedHash, "hex");
     if (expectedBuffer.length !== storedBuffer.length || !timingSafeEqual(expectedBuffer, storedBuffer)) {
-      throw new AppError("The verification code is incorrect", 400, "INVALID_OTP");
+      throw new AppError("The verification code is invalid or expired", 400, "INVALID_OTP");
     }
 
     const verifiedUser = await this._userRepository.markEmailVerified(email, new Date());

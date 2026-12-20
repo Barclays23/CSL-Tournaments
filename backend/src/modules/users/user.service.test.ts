@@ -38,6 +38,7 @@ class FakeUserRepository {
   verifiedAt: Date | null = null;
 
   async findUserByEmail(_email: string) { return this.existing; }
+  async findUserById(userId: string) { return this.existing && String(this.existing._id) === userId ? this.existing : null; }
   async findUserByUsername(_username: string) { return null; }
   async findUserByMobile(_mobile: string) { return null; }
   async createAdminUser(input: unknown) { this.created = input; return admin(); }

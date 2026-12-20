@@ -3,6 +3,7 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/Button";
 import * as authService from "@/services/authService";
 import { errorMessage, toApiError } from "@/utils/errorHandler";
+import { useAuth } from "@/contexts/AuthContext";
 
 function formatCountdown(seconds: number): string {
   const minutes = Math.floor(seconds / 60).toString().padStart(2, "0");
@@ -16,6 +17,7 @@ export function EmailOtpVerification({
   email: string;
   onVerified: () => void | Promise<void>;
 }) {
+  const { isAuthenticated, user } = useAuth();
   const [otp, setOtp] = useState<string[]>(["", "", "", "", "", ""]);
   const [countdown, setCountdown] = useState(0);
   const [loadingStatus, setLoadingStatus] = useState(true);
@@ -30,9 +32,18 @@ export function EmailOtpVerification({
 
   useEffect(() => {
     let cancelled = false;
-    setLoadingStatus(true);
     setError(null);
-    authService.getVerificationStatus(email)
+    const isCurrentUsersEmail = isAuthenticated && user?.email.toLowerCase() === email.toLowerCase();
+    if (!isCurrentUsersEmail) {
+      // Pre-login registration verification must not query status for an
+      // arbitrary email address. The OTP submission itself remains available.
+      setVerified(false);
+      setCountdown(0);
+      setLoadingStatus(false);
+      return () => { cancelled = true; };
+    }
+    setLoadingStatus(true);
+    authService.getVerificationStatus()
       .then((response) => {
         if (cancelled) return;
         setVerified(response.data.isVerified);
@@ -62,7 +73,7 @@ export function EmailOtpVerification({
         if (!cancelled) setLoadingStatus(false);
       });
     return () => { cancelled = true; };
-  }, [email]);
+  }, [email, isAuthenticated, user?.email]);
 
   useEffect(() => {
     if (countdown <= 0) return;
