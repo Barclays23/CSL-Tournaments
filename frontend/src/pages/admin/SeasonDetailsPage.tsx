@@ -219,7 +219,6 @@ function SeasonDetailsBody({ seasonId }: { seasonId: string }) {
     !hasAuctionHistory &&
     !hasFixtures &&
     seasonAwards.length === 0 &&
-    selected.isGroupStageCompleted !== true &&
     !registeredTeams.some((team) => ["completed", "eliminated"].includes(team.status)),
   );
 
