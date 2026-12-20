@@ -53,10 +53,8 @@ export function MyPredictionsPage() {
   useEffect(() => {
     if (!seasonId || !isAuthenticated) return;
     let active = true;
-    Promise.all([
-      getAllMyPredictions(seasonId),
-      getPredictionStandings(seasonId, 1, 100),
-    ]).then(async ([rows, firstStandings]) => {
+    getPredictionStandings(seasonId, 1, 100).then(async (firstStandings) => {
+      const rows = await getAllMyPredictions(seasonId);
       let matched = firstStandings.data.find((entry) => entry.user._id === user?._id) ?? null;
       if (!matched && firstStandings.pagination.totalPages > 1) {
         for (let page = 2; page <= firstStandings.pagination.totalPages && !matched; page += 1) {
