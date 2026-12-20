@@ -209,9 +209,10 @@ export function SeasonHeroSection({
       {selected.status === "active" && !canReturnToPreActivation ? (
         <div className="relative mt-3">
           <SeasonDetailsNote tone="warning">
-            Returning this Active season to setup will permanently clear its auction lots (including sold, unsold and
-            withdrawn history) and reset the auction. All fixtures and their event history, awards, and completed or eliminated
-            team records must first be cleared. Team registrations and unused groups can remain for further setup.
+            Returning this Active season to setup will keep all auction lots and the current auction status unchanged.
+            You can remove all lots or reset them to Pending with zero price from the Auctions page after the rollback.
+            All fixtures and their event history, awards, and completed or eliminated team records must first be cleared.
+            Team registrations and unused groups can remain for further setup.
           </SeasonDetailsNote>
         </div>
       ) : null}
