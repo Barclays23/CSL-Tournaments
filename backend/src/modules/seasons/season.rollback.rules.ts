@@ -8,7 +8,8 @@ export interface ActiveSeasonRollbackSnapshot {
 
 export function getActiveSeasonRollbackBlockers(snapshot: ActiveSeasonRollbackSnapshot): string[] {
   const blockers: string[] = [];
-  if (snapshot.auctionLots > 0) blockers.push(`Remove all ${snapshot.auctionLots} auction lot(s) before resetting this season.`);
+  // Auction lots are explicitly cleared by the rollback transaction after
+  // the fixture, award and terminal-team history checks pass.
   if (snapshot.fixtures > 0) blockers.push(`Remove all ${snapshot.fixtures} fixture(s) and their event history before resetting this season.`);
   if (snapshot.awards > 0) blockers.push(`Remove all ${snapshot.awards} season award record(s) before resetting this season.`);
   // The finalized flag is reset during rollback, but only after the repository
