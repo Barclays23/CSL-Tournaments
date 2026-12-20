@@ -35,6 +35,7 @@ export interface PredictionFixtureDto {
   matchNumber: number;
   stage: SeasonMatchStage;
   kickoffAt: string;
+  actualStartedAt: string | null;
   predictionDeadlineAt: string;
   predictionOpen: boolean;
   status: SeasonMatchStatus;

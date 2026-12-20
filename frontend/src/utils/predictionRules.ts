@@ -1,4 +1,43 @@
-import type { PredictionFixture } from "../types/prediction.types.js";
+import type { PredictionFixture, PredictionResponse } from "../types/prediction.types.js";
+
+export interface PredictionHistoryRow {
+  fixture: PredictionFixture;
+  prediction: PredictionResponse | null;
+}
+
+export function getRevealedPredictionFixtures(
+  fixtures: readonly PredictionFixture[],
+  now = new Date(),
+): PredictionFixture[] {
+  const nowMs = now.getTime();
+  return fixtures
+    .filter((fixture) => {
+      const deadline = new Date(fixture.predictionDeadlineAt).getTime();
+      const actualStartedAt = fixture.actualStartedAt ? new Date(fixture.actualStartedAt).getTime() : Number.NaN;
+      const hasStarted = Number.isFinite(actualStartedAt) && actualStartedAt <= nowMs;
+      const deadlinePassed = Number.isFinite(deadline) && nowMs >= deadline;
+      const canRevealAfterDeadline =
+        fixture.status === "scheduled"
+        || fixture.status === "postponed"
+        || fixture.status === "live"
+        || fixture.status === "completed";
+      return hasStarted || (canRevealAfterDeadline && deadlinePassed);
+    })
+    .sort((a, b) => new Date(b.kickoffAt).getTime() - new Date(a.kickoffAt).getTime());
+}
+
+export function buildPredictionHistoryRows(
+  fixtures: readonly PredictionFixture[],
+  predictions: readonly PredictionResponse[],
+): PredictionHistoryRow[] {
+  const predictionsByMatch = new Map(predictions.map((prediction) => [prediction.matchRef, prediction]));
+  return [...fixtures]
+    .sort((a, b) => new Date(a.kickoffAt).getTime() - new Date(b.kickoffAt).getTime())
+    .map((fixture) => ({
+      fixture,
+      prediction: predictionsByMatch.get(fixture._id) ?? null,
+    }));
+}
 
 export interface PredictionMatchDay {
   dateKey: string;

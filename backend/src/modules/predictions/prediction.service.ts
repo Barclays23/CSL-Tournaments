@@ -28,6 +28,7 @@ import {
   selectCurrentPredictionScore,
 } from "./prediction.scoring.js";
 import {
+  arePredictionResultsAvailable,
   getPredictionDeadline,
   isPredictionDeadlineOpen,
 } from "./prediction.deadline.js";
@@ -325,7 +326,7 @@ export class PredictionService implements IPredictionService {
     if (!match) throw new AppError("Match not found", 404, "MATCH_NOT_FOUND");
     const now = this._now();
     const deadline = getPredictionDeadline(match.kickoffAt);
-    if (now.getTime() < deadline.getTime()) {
+    if (!arePredictionResultsAvailable(match.kickoffAt, match.actualStartedAt, now)) {
       throw new AppError(
         "Predictions for this match are private until its 15-minute submission deadline has passed.",
         403,
@@ -343,7 +344,7 @@ export class PredictionService implements IPredictionService {
     if (!currentMatch || !populatedMatch) throw new AppError("Match not found", 404, "MATCH_NOT_FOUND");
     const currentNow = this._now();
     const currentDeadline = getPredictionDeadline(currentMatch.kickoffAt);
-    if (currentNow.getTime() < currentDeadline.getTime()) {
+    if (!arePredictionResultsAvailable(currentMatch.kickoffAt, currentMatch.actualStartedAt, currentNow)) {
       throw new AppError(
         "This fixture was rescheduled. Match predictions remain private until its revised 15-minute deadline has passed.",
         403,
@@ -482,6 +483,7 @@ export class PredictionService implements IPredictionService {
       matchNumber: match.matchNumber,
       stage: match.stage,
       kickoffAt: match.kickoffAt.toISOString(),
+      actualStartedAt: match.actualStartedAt?.toISOString() ?? null,
       predictionDeadlineAt: deadline.toISOString(),
       predictionOpen: open,
       status: match.status,
