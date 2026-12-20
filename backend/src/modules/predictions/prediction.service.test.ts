@@ -437,3 +437,42 @@ test("admin season predictions repair only completed settlements and include mat
   assert.equal(repo.scoreWrites, 1);
 });
 
+
+
+test("admin prediction refresh recalculates live match points as provisional values", async () => {
+  const repo = new FakePredictionRepository();
+  const live = fixture(new Date("2026-12-21T09:00:00.000Z"), {
+    matchNumber: 1,
+    status: "live",
+    phase: "first_half",
+    actualStartedAt: new Date("2026-12-21T09:00:00.000Z"),
+    goals: [],
+  });
+  repo.matches.set(String(live._id), live);
+  const prediction: PredictionEntity = {
+    _id: new Types.ObjectId(),
+    userRef: userId,
+    seasonRef: seasonId,
+    matchRef: live._id,
+    predictedHomeScore: 1,
+    predictedAwayScore: 0,
+    points: null,
+    scoreBreakdown: null,
+    scoreSource: null,
+    resultFingerprint: null,
+    settledAt: null,
+    createdAt: new Date(),
+    updatedAt: new Date(),
+  };
+  repo.predictions.push(prediction);
+  const service = new PredictionService(repo as never);
+
+  await service.listSeasonPredictionsAdmin(String(seasonId));
+  assert.equal(prediction.points, 2);
+  assert.equal(prediction.scoreSource, "live_match");
+  assert.equal(prediction.settledAt, null);
+  assert.equal(repo.scoreWrites, 1);
+
+  await service.listSeasonPredictionsAdmin(String(seasonId));
+  assert.equal(repo.scoreWrites, 1);
+});
