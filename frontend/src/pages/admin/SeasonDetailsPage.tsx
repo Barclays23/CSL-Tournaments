@@ -181,7 +181,7 @@ function SeasonDetailsBody({ seasonId }: { seasonId: string }) {
       : []),
   ];
   const fixtureCount = fixtures.data?.pagination?.total ?? seasonFixtures.length;
-  const dependenciesExist = registeredTeams.length + seasonGroups.length + seasonLots.length + fixtureCount > 0;
+  const dependenciesExist = registeredTeams.length + seasonGroups.length + seasonLots.length + fixtureCount + seasonAwards.length > 0;
   const hasAuctionHistory = seasonLots.length > 0;
   const hasFixtures = fixtureCount > 0;
   const preActivation = selected ? ["draft", "upcoming"].includes(selected.status) : false;
@@ -212,6 +212,10 @@ function SeasonDetailsBody({ seasonId }: { seasonId: string }) {
     !fixtures.loading &&
     !lots.loading &&
     !awardsQuery.loading &&
+    !seasonTeams.error &&
+    !fixtures.error &&
+    !lots.error &&
+    !awardsQuery.error &&
     !hasAuctionHistory &&
     !hasFixtures &&
     seasonAwards.length === 0 &&
