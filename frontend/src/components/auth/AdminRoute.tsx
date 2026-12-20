@@ -19,6 +19,12 @@ export function AdminRoute({ children }: { children: ReactNode }) {
       return;
     }
 
+    if (access === "verification-required") {
+      toast.warning("Please verify your email address from your Profile page to access the admin panel.");
+      void navigate({ to: "/profile", replace: true });
+      return;
+    }
+
     toast.error("Administrator access is required. Your current account does not have administrator privileges.");
     void navigate({ to: "/", replace: true });
   }, [access, navigate]);
