@@ -95,7 +95,7 @@ export function SeasonOrganizerManagementSection({ selected }: { selected: Seaso
                       <p className="truncate text-xs font-semibold text-fg">{club.clubNameSnapshot}</p>
                       <p className="text-[10px] text-muted">Display order {club.displayOrder}</p>
                     </div>
-                    <Badge tone={club.isSelected ? "success" : "neutral"}>{club.isSelected ? "Selected" : "Hidden"}</Badge>
+                    <Badge tone={club.isSelected ? "info" : "neutral"}>{club.isSelected ? "Selected" : "Hidden"}</Badge>
                     <Button
                       size="sm"
                       variant="surface"
@@ -157,7 +157,7 @@ export function SeasonOrganizerManagementSection({ selected }: { selected: Seaso
                         <p className="truncate text-[10px] text-muted">{member.user?.email ?? "Email unavailable"}</p>
                         <p className="truncate text-[10px] text-muted">{member.user?.mobile ?? "Mobile unavailable"}</p>
                       </div>
-                      <Badge tone={member.isSelected ? "success" : "neutral"}>{member.isSelected ? "Selected" : "Hidden"}</Badge>
+                      <Badge tone={member.isSelected ? "info" : "neutral"}>{member.isSelected ? "Selected" : "Hidden"}</Badge>
                       <Button
                         size="sm"
                         variant="surface"
