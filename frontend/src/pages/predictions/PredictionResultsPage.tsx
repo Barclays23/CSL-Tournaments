@@ -72,7 +72,31 @@ export function PredictionResultsPage() {
   }, [seasonId]);
 
   useEffect(() => {
+    if (!seasonId) return;
+    let active = true;
+    const refreshFixtures = async () => {
+      try {
+        const rows = await getAllPredictionFixtures(seasonId);
+        if (!active) return;
+        const visible = rows.filter((item) =>
+          (item.status === "live" || item.status === "completed")
+          && Date.now() >= new Date(item.predictionDeadlineAt).getTime(),
+        ).sort((a, b) => new Date(b.kickoffAt).getTime() - new Date(a.kickoffAt).getTime());
+        setFixtures(visible);
+        setSelectedMatchId((current) =>
+          current && visible.some((item) => item._id === current) ? current : visible[0]?._id ?? "",
+        );
+      } catch {
+        // Keep the current fixture list visible while the live list is temporarily unavailable.
+      }
+    };
+    const timer = window.setInterval(() => void refreshFixtures(), 20_000);
+    return () => { active = false; window.clearInterval(timer); };
+  }, [seasonId]);
+
+  useEffect(() => {
     if (!selectedMatchId) return;
+    setResultLoading(true);
     let active = true;
     let refreshTimer: number | undefined;
 
