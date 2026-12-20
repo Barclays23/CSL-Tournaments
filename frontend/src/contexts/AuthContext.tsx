@@ -77,7 +77,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         setUser(response.data);
         toast.success(response.message);
         if (response.data.role === "admin") {
-          void navigate({ to: response.data.emailVerified === true ? "/admin/dashboard" : "/profile" });
+          void navigate({ to: "/admin/dashboard" });
         } else {
           const destination = safeReturnPath(returnTo);
           if (destination) {
