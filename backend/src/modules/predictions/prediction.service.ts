@@ -399,6 +399,11 @@ export class PredictionService implements IPredictionService {
     if (!match || predictions.length === 0) return;
 
     const actual = selectCurrentPredictionScore(match);
+    const hasPreviousScore = predictions.some((prediction) =>
+      prediction.points !== null || prediction.scoreBreakdown !== null || prediction.scoreSource !== null || prediction.settledAt !== null,
+    );
+    if (!actual && !hasPreviousScore) return;
+
     const fingerprintPayload = actual
       ? { status: match.status, phase: match.phase, source: actual.source, homeScore: actual.homeScore, awayScore: actual.awayScore }
       : { status: match.status, phase: match.phase, resolution: match.resolution?.decision ?? null, source: null };
