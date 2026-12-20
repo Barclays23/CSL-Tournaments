@@ -63,6 +63,8 @@ export interface PredictionStandingDto {
   matchResultPoints: number;
   goalDifferencePoints: number;
   totalPoints: number;
+  livePoints: number;
+  liveMatches: number;
   predictionsSubmitted: number;
 }
 export interface PredictionMatchResultsDto {
@@ -114,6 +116,7 @@ export interface AdminSeasonPredictionsDto {
       predictedHomeScore: number;
       predictedAwayScore: number;
       points: number | null;
+      scoreSource: PredictionScoreSource | null;
       submittedAt: string;
       updatedAt: string;
       settledAt: string | null;
