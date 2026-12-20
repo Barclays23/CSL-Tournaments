@@ -1,8 +1,8 @@
 import { z } from "zod";
 
 const mobileSchema = z.string().trim().max(20)
-  .refine((value) => !value || (/^\\+?[0-9()\\s-]+$/.test(value) && value.replace(/[()\\s-]/g, "").length >= 7), "Enter a valid mobile number")
-  .transform((value) => value.replace(/[()\\s-]/g, "") || null);
+  .refine((value) => !value || (/^\+?[0-9()\s-]+$/.test(value) && value.replace(/[()\s-]/g, "").length >= 7), "Enter a valid mobile number")
+  .transform((value) => value.replace(/[()\s-]/g, "") || null);
 
 export const organizingClubFormSchema = z.object({
   name: z.string().trim().min(2).max(100),

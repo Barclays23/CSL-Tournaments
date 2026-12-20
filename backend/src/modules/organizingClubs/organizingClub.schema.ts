@@ -6,8 +6,8 @@ const assetSchema = z.object({
 }).strict().nullable();
 
 const mobileSchema = z.string().trim().min(7).max(20)
-  .regex(/^\\+?[0-9()\\s-]+$/, "Enter a valid mobile number")
-  .transform((value) => value.replace(/[()\\s-]/g, "")).nullable().optional();
+  .regex(/^\+?[0-9()\s-]+$/, "Enter a valid mobile number")
+  .transform((value) => value.replace(/[()\s-]/g, "")).nullable().optional();
 
 const fields = {
   name: z.string().trim().min(2).max(100),
