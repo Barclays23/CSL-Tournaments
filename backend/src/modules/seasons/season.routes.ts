@@ -17,6 +17,8 @@ seasonRouter.use("/:seasonId/matches", seasonMatchRouter);
 seasonRouter.use("/:seasonId", seasonStatisticsRouter);
 
 seasonRouter.get("/", seasonController.list);
+seasonRouter.get("/:id/organizers/manage", authenticate, requireAdmin, seasonController.getOrganizerManagement);
+seasonRouter.patch("/:id/organizers/manage", authenticate, requireAdmin, seasonController.updateOrganizers);
 seasonRouter.get("/:id", seasonController.get);
 seasonRouter.post("/", authenticate, requireAdmin, seasonController.create);
 seasonRouter.patch("/:id", authenticate, requireAdmin, seasonController.update);

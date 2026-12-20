@@ -3,8 +3,8 @@ import { ApiResponse } from "../../utils/apiResponse.utils.js";
 import { getRequiredRouteParam } from "../../shared/utils/routeParams.js";
 import { HTTP_STATUS } from "../../shared/constants/http-status.constants.js";
 import type { ISeasonService } from "./season.interfaces.js";
-import type { CreateSeasonDto, UpdateSeasonDto, SeasonQueryDto, RegisterSeasonTeamsDto, SeasonLifecycleDto } from "./season.dto.js";
-import { seasonCreateSchema, seasonUpdateSchema, seasonQuerySchema, registerSeasonTeamsSchema, seasonLifecycleSchema } from "./season.schema.js";
+import type { CreateSeasonDto, UpdateSeasonDto, SeasonQueryDto, RegisterSeasonTeamsDto, SeasonLifecycleDto, SeasonOrganizersUpdateDto } from "./season.dto.js";
+import { seasonCreateSchema, seasonUpdateSchema, seasonQuerySchema, registerSeasonTeamsSchema, seasonLifecycleSchema, seasonOrganizersUpdateSchema } from "./season.schema.js";
 
 export class SeasonController {
   constructor(private readonly service: ISeasonService) {}
@@ -19,6 +19,25 @@ export class SeasonController {
   get = async (request: Request, response: Response, next: NextFunction): Promise<void> => {
     try {
       response.status(HTTP_STATUS.OK).json(ApiResponse.success("Season Fetched", await this.service.get(getRequiredRouteParam(request.params.id, "id"))));
+    } catch (error) { next(error); }
+  };
+
+  getOrganizerManagement = async (request: Request, response: Response, next: NextFunction): Promise<void> => {
+    try {
+      response.status(HTTP_STATUS.OK).json(ApiResponse.success(
+        "Season Organizer Management Fetched",
+        await this.service.getOrganizerManagement(getRequiredRouteParam(request.params.id, "id")),
+      ));
+    } catch (error) { next(error); }
+  };
+
+  updateOrganizers = async (request: Request, response: Response, next: NextFunction): Promise<void> => {
+    try {
+      const input = seasonOrganizersUpdateSchema.parse(request.body) as SeasonOrganizersUpdateDto;
+      response.status(HTTP_STATUS.OK).json(ApiResponse.success(
+        "Season Organizers Updated",
+        await this.service.updateOrganizers(getRequiredRouteParam(request.params.id, "id"), input),
+      ));
     } catch (error) { next(error); }
   };
 

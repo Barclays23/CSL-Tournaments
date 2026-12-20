@@ -20,6 +20,7 @@ import { SeasonTeamsSection } from "@/components/seasons/SeasonTeamsSection";
 import { SeasonManagerAssignmentsSection } from "@/components/seasons/SeasonManagerAssignmentsSection";
 import { SeasonGroupManagementSection } from "@/components/seasons/SeasonGroupManagementSection";
 import { SeasonAwardsSection } from "@/components/seasons/SeasonAwardsSection";
+import { SeasonOrganizerManagementSection } from "@/components/seasons/SeasonOrganizerManagementSection";
 
 
 export function SeasonDetailsPage({ seasonId }: { seasonId: string }) {
@@ -275,6 +276,9 @@ function SeasonDetailsBody({ seasonId }: { seasonId: string }) {
 
             {/* Configuration (accent) */}
             <SeasonConfigurationSection selected={selected} seasonFixtures={seasonFixtures} />
+
+            {/* Season-scoped organizers */}
+            <SeasonOrganizerManagementSection key={selected._id + "-organizers"} selected={selected} />
 
             {/* Stats (primary / info / gold / accent tiles) */}
             <SeasonStatsSection
