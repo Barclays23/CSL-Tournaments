@@ -220,7 +220,6 @@ function SeasonDetailsBody({ seasonId }: { seasonId: string }) {
     !fixtures.error &&
     !lots.error &&
     !awardsQuery.error &&
-    !hasAuctionHistory &&
     !hasFixtures &&
     seasonAwards.length === 0 &&
     !registeredTeams.some((team) => ["completed", "eliminated"].includes(team.status)),
