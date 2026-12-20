@@ -4,6 +4,7 @@ import { GlassCard } from "@/components/ui/GlassCard";
 import { Skeleton } from "@/components/ui/Skeleton";
 import type { Season } from "@/types/season.types";
 import type { SeasonAward } from "@/types/seasonAward.types";
+import { OrganizersSection } from "@/components/home/sections/OrganizersSection";
 
 export function HistoricalSection({ seasons, selectedSeasonId, onSeasonChange, awards, loading, error, onRetry }: {
   seasons: Season[];
@@ -39,5 +40,11 @@ export function HistoricalSection({ seasons, selectedSeasonId, onSeasonChange, a
         </GlassCard>)}
       </div>
     ) : <p className="text-sm text-muted">No achievements recorded for this completed season yet.</p>}
+    <OrganizersSection
+      season={selectedSeason}
+      loading={false}
+      title={`${selectedSeason.name} · Organizers`}
+      eyebrow="Historical season snapshot"
+    />
   </section>;
 }

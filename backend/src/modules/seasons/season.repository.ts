@@ -1,6 +1,6 @@
 import mongoose, { Types } from "mongoose";
 import { SeasonModel } from "./season.model.js";
-import type { ISeasonRepository, SeasonGroupReadiness } from "./season.interfaces.js";
+import type { ISeasonRepository, SeasonGroupReadiness, SeasonOrganizerManagementData } from "./season.interfaces.js";
 import type { SeasonEntity, SeasonFields, SeasonListFilter, SeasonStatus } from "./season.types.js";
 import { SeasonTeamModel } from "../seasonTeams/seasonTeam.model.js";
 import { ManagerModel } from "../managers/manager.model.js";
@@ -11,7 +11,7 @@ import { TeamModel } from "../teams/team.model.js";
 import { SeasonAwardModel } from "../seasonAwards/seasonAward.model.js";
 import { getSeasonCompletionBlockers, getSeasonTeamCompletionIds } from "./season.completion.js";
 import { getAuctionCompletionBlockers, getAuctionStartBlockers } from "./auction.completion.js";
-import type { CreateSeasonDto } from "./season.dto.js";
+import type { CreateSeasonDto, SeasonOrganizersUpdateDto } from "./season.dto.js";
 import type { SeasonTeamEntity, SeasonTeamFields } from "../seasonTeams/seasonTeam.types.js";
 import type { SeasonMatchEntity } from "../matches/seasonMatch.types.js";
 import { AppError } from "../../shared/errors/appError.js";
@@ -22,14 +22,40 @@ import type { OrganizingClubEntity } from "../organizingClubs/organizingClub.typ
 import { OrganizingCommitteeModel } from "../organizingCommittee/organizingCommittee.model.js";
 import type { OrganizingCommitteeFields } from "../organizingCommittee/organizingCommittee.types.js";
 import { buildSeasonOrganizerSnapshots } from "./season.organizers.js";
+import { UserModel } from "../users/user.model.js";
+import type { SeasonCommitteeUserPreview } from "./season.types.js";
+
+async function attachPublicCommitteeUsers(seasons: SeasonEntity[]): Promise<SeasonEntity[]> {
+  const userIds = [...new Set(seasons.flatMap((season) =>
+    (season.organizingCommittee ?? []).map((member) => String(member.userRef)),
+  ))];
+  if (!userIds.length) return seasons;
+
+  const users = await UserModel.find({ _id: { $in: userIds.map((id) => new Types.ObjectId(id)) } })
+    .select("_id name profilePic")
+    .lean<SeasonCommitteeUserPreview[]>()
+    .exec();
+  const byId = new Map(users.map((user) => [String(user._id), user]));
+
+  return seasons.map((season) => ({
+    ...season,
+    organizingCommittee: (season.organizingCommittee ?? []).map((member) => ({
+      ...member,
+      user: byId.get(String(member.userRef)) ?? null,
+    })),
+  }));
+}
 
 export class SeasonRepository implements ISeasonRepository {
   async findSeasons(filter: SeasonListFilter): Promise<SeasonEntity[]> {
-    return SeasonModel.find(filter).sort({ year: -1, seasonNumber: -1 }).lean<SeasonEntity[]>().exec();
+    const seasons = await SeasonModel.find(filter).sort({ year: -1, seasonNumber: -1 }).lean<SeasonEntity[]>().exec();
+    return attachPublicCommitteeUsers(seasons);
   }
 
   async findById(id: string): Promise<SeasonEntity | null> {
-    return SeasonModel.findById(id).lean<SeasonEntity>().exec();
+    const season = await SeasonModel.findById(id).lean<SeasonEntity>().exec();
+    if (!season) return null;
+    return (await attachPublicCommitteeUsers([season]))[0] ?? null;
   }
 
   async findByNumber(number: number, excludeId?: string): Promise<SeasonEntity | null> {
@@ -42,6 +68,142 @@ export class SeasonRepository implements ISeasonRepository {
 
   async findActive(excludeId?: string): Promise<SeasonEntity | null> {
     return SeasonModel.findOne({ status: "active", ...(excludeId ? { _id: { $ne: new Types.ObjectId(excludeId) } } : {}) }).lean<SeasonEntity>().exec();
+  }
+
+  async getOrganizerManagement(id: string): Promise<SeasonOrganizerManagementData | null> {
+    const season = await SeasonModel.findById(id).lean<SeasonEntity>().exec();
+    if (!season) return null;
+
+    const activeClubs = await OrganizingClubModel.find({ status: "active" })
+      .sort({ displayOrder: 1, name: 1, _id: 1 })
+      .lean<OrganizingClubEntity[]>()
+      .exec();
+    const activeCommittee = await OrganizingCommitteeModel.find({ status: "active" })
+      .sort({ displayOrder: 1, designation: 1, _id: 1 })
+      .lean<Array<OrganizingCommitteeFields & { _id: Types.ObjectId }>>()
+      .exec();
+
+    const assignedClubRefs = new Set((season.organizingClubs ?? []).map((item) => String(item.organizingClubRef)));
+    const assignedCommitteeRefs = new Set((season.organizingCommittee ?? []).map((item) => String(item.committeeMemberRef)));
+    const assignedUserRefs = new Set((season.organizingCommittee ?? []).map((item) => String(item.userRef)));
+    const availableClubs = activeClubs.filter((club) => !assignedClubRefs.has(String(club._id)));
+    const availableCommittee = activeCommittee.filter((member) =>
+      !assignedCommitteeRefs.has(String(member._id)) && !assignedUserRefs.has(String(member.userRef)),
+    );
+
+    const userIds = [...new Set([
+      ...(season.organizingCommittee ?? []).map((member) => String(member.userRef)),
+      ...activeCommittee.map((member) => String(member.userRef)),
+    ])];
+    const users = userIds.length
+      ? await UserModel.find({ _id: { $in: userIds.map((userId) => new Types.ObjectId(userId)) } })
+        .select("_id name email mobile profilePic")
+        .lean<SeasonOrganizerManagementData["users"]>()
+        .exec()
+      : [];
+
+    return { season, users, availableClubs, availableCommittee };
+  }
+
+  async updateOrganizers(id: string, input: SeasonOrganizersUpdateDto): Promise<SeasonEntity | null> {
+    const session = await mongoose.startSession();
+    try {
+      const result: { season: SeasonEntity | null } = { season: null };
+      await session.withTransaction(async () => {
+        const seasonId = new Types.ObjectId(id);
+        const season = await SeasonModel.findOne({
+          _id: seasonId,
+          status: { $in: ["draft", "upcoming", "active"] },
+        }).session(session).lean<SeasonEntity>().exec();
+
+        if (!season) {
+          const exists = await SeasonModel.exists({ _id: seasonId }).session(session).exec();
+          if (!exists) throw new AppError("Season not found", 404, "SEASON_NOT_FOUND");
+          throw new AppError("Completed and archived seasons are permanently read-only", 409, "SEASON_READ_ONLY");
+        }
+
+        const clubs = (season.organizingClubs ?? []).map((item) => ({
+          ...item,
+          clubLogoSnapshot: item.clubLogoSnapshot ? { ...item.clubLogoSnapshot } : null,
+        }));
+        const committee = (season.organizingCommittee ?? []).map((item) => ({ ...item }));
+
+        for (const change of input.organizingClubs ?? []) {
+          const target = clubs.find((item) => String(item.organizingClubRef) === change.organizingClubRef);
+          if (!target) throw new AppError("The organizing club is not assigned to this season", 404, "SEASON_ORGANIZER_NOT_ASSIGNED");
+          target.isSelected = change.isSelected;
+        }
+
+        for (const change of input.organizingCommittee ?? []) {
+          const target = committee.find((item) => String(item.committeeMemberRef) === change.committeeMemberRef);
+          if (!target) throw new AppError("The committee member is not assigned to this season", 404, "SEASON_ORGANIZER_NOT_ASSIGNED");
+          if (change.isSelected !== undefined) target.isSelected = change.isSelected;
+          if (change.designation !== undefined) target.designation = change.designation.trim();
+        }
+
+        const assignedClubRefs = new Set(clubs.map((item) => String(item.organizingClubRef)));
+        const newClubRefs = (input.addOrganizingClubRefs ?? []).filter((ref) => !assignedClubRefs.has(ref));
+        if (newClubRefs.length) {
+          const addedClubs = await OrganizingClubModel.find({
+            _id: { $in: newClubRefs.map((ref) => new Types.ObjectId(ref)) },
+            status: "active",
+          }).sort({ displayOrder: 1, name: 1, _id: 1 }).session(session)
+            .lean<OrganizingClubEntity[]>().exec();
+          if (addedClubs.length !== newClubRefs.length) {
+            throw new AppError("Only active organizing clubs can be added to a season", 409, "SEASON_ORGANIZER_MASTER_INACTIVE");
+          }
+          for (const club of addedClubs) {
+            clubs.push({
+              organizingClubRef: club._id,
+              clubNameSnapshot: club.name,
+              clubLogoSnapshot: club.logo ? { url: club.logo.url, publicId: club.logo.publicId } : null,
+              isSelected: true,
+              displayOrder: club.displayOrder,
+            });
+          }
+        }
+
+        const assignedCommitteeRefs = new Set(committee.map((item) => String(item.committeeMemberRef)));
+        const assignedUserRefs = new Set(committee.map((item) => String(item.userRef)));
+        const newCommitteeRefs = (input.addOrganizingCommitteeRefs ?? []).filter((ref) => !assignedCommitteeRefs.has(ref));
+        if (newCommitteeRefs.length) {
+          const addedCommittee = await OrganizingCommitteeModel.find({
+            _id: { $in: newCommitteeRefs.map((ref) => new Types.ObjectId(ref)) },
+            status: "active",
+          }).sort({ displayOrder: 1, designation: 1, _id: 1 }).session(session)
+            .lean<Array<OrganizingCommitteeFields & { _id: Types.ObjectId }>>().exec();
+          if (addedCommittee.length !== newCommitteeRefs.length) {
+            throw new AppError("Only active committee members can be added to a season", 409, "SEASON_ORGANIZER_MASTER_INACTIVE");
+          }
+          for (const member of addedCommittee) {
+            if (assignedUserRefs.has(String(member.userRef))) {
+              throw new AppError("This User is already represented in the season committee", 409, "DUPLICATE_SEASON_ORGANIZER_USER");
+            }
+            committee.push({
+              committeeMemberRef: member._id,
+              userRef: member.userRef,
+              designation: member.designation,
+              isSelected: true,
+              displayOrder: member.displayOrder,
+            });
+            assignedUserRefs.add(String(member.userRef));
+          }
+        }
+
+        clubs.sort((a, b) => a.displayOrder - b.displayOrder || a.clubNameSnapshot.localeCompare(b.clubNameSnapshot));
+        committee.sort((a, b) => a.displayOrder - b.displayOrder || a.designation.localeCompare(b.designation));
+        result.season = await SeasonModel.findOneAndUpdate(
+          { _id: seasonId, status: { $in: ["draft", "upcoming", "active"] } },
+          { $set: { organizingClubs: clubs, organizingCommittee: committee } },
+          { session, returnDocument: "after", runValidators: true },
+        ).lean<SeasonEntity>().exec();
+
+        if (!result.season) throw new AppError("Season state changed while updating organizers. Refresh and try again.", 409, "SEASON_STATE_CONFLICT");
+      });
+      return result.season;
+    } finally {
+      await session.endSession();
+    }
   }
 
   async createSeason(data: CreateSeasonDto, normalizedName: string): Promise<SeasonEntity> {

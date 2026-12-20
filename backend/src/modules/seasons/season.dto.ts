@@ -1,4 +1,5 @@
 import type { AuctionLifecycleStatus, SeasonAuctionSettings, SeasonMatchRules, SeasonPointsRules, SeasonStatus, SeasonTieBreaker, SeasonKnockoutStage, SeasonFixtureFormats } from "./season.types.js";
+import type { Asset } from "../../shared/types/common.types.js";
 
 export interface CreateSeasonDto {
   seasonNumber: number;
@@ -53,12 +54,56 @@ export interface SeasonOrganizingClubResponseDto {
   displayOrder: number;
 }
 
+export interface SeasonOrganizerUserPublicDto {
+  _id: string;
+  name: string;
+  profilePic: Asset | null;
+}
+
+export interface SeasonOrganizerUserAdminDto extends SeasonOrganizerUserPublicDto {
+  email: string;
+  mobile: string | null;
+}
+
 export interface SeasonOrganizingCommitteeMemberResponseDto {
   committeeMemberRef: string;
   userRef: string;
   designation: string;
   isSelected: boolean;
   displayOrder: number;
+  user: SeasonOrganizerUserPublicDto | null;
+}
+
+export interface SeasonOrganizersUpdateDto {
+  organizingClubs?: Array<{ organizingClubRef: string; isSelected: boolean }>;
+  organizingCommittee?: Array<{
+    committeeMemberRef: string;
+    isSelected?: boolean;
+    designation?: string;
+  }>;
+  addOrganizingClubRefs?: string[];
+  addOrganizingCommitteeRefs?: string[];
+}
+
+export interface SeasonOrganizerManagementResponseDto {
+  season: { _id: string; name: string; status: SeasonStatus };
+  organizingClubs: SeasonOrganizingClubResponseDto[];
+  organizingCommittee: Array<SeasonOrganizingCommitteeMemberResponseDto & {
+    user: SeasonOrganizerUserAdminDto | null;
+  }>;
+  availableOrganizingClubs: Array<{
+    _id: string;
+    name: string;
+    logo: Asset | null;
+    displayOrder: number;
+  }>;
+  availableOrganizingCommittee: Array<{
+    committeeMemberRef: string;
+    userRef: string;
+    designation: string;
+    displayOrder: number;
+    user: SeasonOrganizerUserAdminDto | null;
+  }>;
 }
 
 export interface SeasonResponseDto {
