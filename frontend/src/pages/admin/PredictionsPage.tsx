@@ -77,6 +77,21 @@ export function PredictionsPage() {
     return () => { active = false; };
   }, [selectedSeasonId, reloadCounter]);
 
+  useEffect(() => {
+    if (!selectedSeasonId) return;
+    let active = true;
+    const refreshPredictions = async () => {
+      try {
+        const response = await getAdminSeasonPredictions(selectedSeasonId);
+        if (active) setDetails(response.data);
+      } catch {
+        // Keep the last successful admin prediction snapshot visible during refresh failures.
+      }
+    };
+    const timer = window.setInterval(() => void refreshPredictions(), 20_000);
+    return () => { active = false; window.clearInterval(timer); };
+  }, [selectedSeasonId]);
+
   const selectedSeason = seasons.find((season) => season._id === selectedSeasonId) ?? null;
   const predictionCount = details?.matches.reduce((total, item) => total + item.predictions.length, 0) ?? 0;
 
@@ -157,7 +172,7 @@ export function PredictionsPage() {
                       </div>
                       <div className="min-w-20 text-right">
                         <p className="text-sm font-bold tabular-nums text-accent">{prediction.points ?? "Pending"}</p>
-                        <p className="text-[11px] text-muted">Points</p>
+                        <p className={prediction.scoreSource === "live_match" ? "text-[11px] font-semibold text-danger" : "text-[11px] text-muted"}>{prediction.scoreSource === "live_match" ? "Live · provisional" : "Points"}</p>
                       </div>
                     </div>
                   ))}
