@@ -83,22 +83,12 @@ export class GroupService implements IGroupService {
     this.ensureId(seasonId, "season");
     this.ensureId(groupId, "group");
     const season = await this.getEditableSeason(seasonId, "delete");
-    if (!season.groupStageEnabled) {
-      throw new AppError("Groups are not enabled for this season", 409, "GROUP_STAGE_DISABLED");
-    }
     const group = await this._groupRepository.findInSeason(seasonId, groupId);
     if (!group) throw new AppError("Group not found in this season", 404, "GROUP_NOT_FOUND");
-    const [assignmentCount, fixtureReferenceCount] = await Promise.all([
-      this._groupRepository.countAssignments(seasonId, groupId),
-      this._groupRepository.countMatchReferences(seasonId, groupId),
-    ]);
-    if (assignmentCount > 0 || fixtureReferenceCount > 0) {
-      const blockers = [
-        ...(assignmentCount > 0 ? [`${assignmentCount} team registration(s) are assigned to this group`] : []),
-        ...(fixtureReferenceCount > 0 ? [`${fixtureReferenceCount} fixture(s) reference this group or one of its assigned teams`] : []),
-      ];
+    const fixtureReferenceCount = await this._groupRepository.countMatchReferences(seasonId, groupId);
+    if (fixtureReferenceCount > 0) {
       throw new AppError(
-        "This group cannot be deleted: " + blockers.join("; ") + ". Team assignments must be removed before fixtures are created, and existing fixture history must be preserved.",
+        `This group cannot be deleted because ${fixtureReferenceCount} fixture(s) reference the group or one of its assigned teams. Fixture history must be removed through the normal match cleanup rules first.`,
         409,
         "GROUP_REFERENCED",
       );
