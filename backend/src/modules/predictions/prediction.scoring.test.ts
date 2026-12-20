@@ -5,6 +5,7 @@ import {
   calculatePredictionScore,
   getPredictionMatchOutcome,
   selectAuthoritativePredictionScore,
+  selectCurrentPredictionScore,
   PREDICTION_POINTS,
   type PredictionResultMatch,
 } from "./prediction.scoring.js";
@@ -175,4 +176,25 @@ test("result and signed goal-difference points are independent of score accuracy
   assert.equal(breakdown.matchResultPoints, 3);
   assert.equal(breakdown.goalDifferencePoints, 2);
   assert.equal(breakdown.totalPoints, 5);
+});
+
+test("live matches expose a provisional 0-0 score before the first goal", () => {
+  assert.deepEqual(selectCurrentPredictionScore(match({ status: "live", phase: "first_half" })), {
+    homeScore: 0, awayScore: 0, source: "live_match",
+  });
+});
+
+test("live prediction score follows recorded on-field goals and excludes shootout kicks", () => {
+  const fixture = match({
+    status: "live",
+    phase: "second_half",
+    goals: [goal(home, "first_half"), goal(away, "second_half"), goal(home, "second_half")],
+    penaltyShootout: { status: "pending", homeTeamScore: 4, awayTeamScore: 3, kicks: [] },
+  });
+  assert.deepEqual(selectCurrentPredictionScore(fixture), { homeScore: 2, awayScore: 1, source: "live_match" });
+});
+
+test("scheduled and abandoned matches do not expose a live prediction score", () => {
+  assert.equal(selectCurrentPredictionScore(match({ status: "scheduled", phase: null })), null);
+  assert.equal(selectCurrentPredictionScore(match({ status: "abandoned", phase: "second_half" })), null);
 });
