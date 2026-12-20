@@ -16,13 +16,14 @@ import { SectionHeading } from "@/components/predictions/PredictionUi";
 import { Button } from "@/components/ui/Button";
 import { useAuth } from "@/contexts/AuthContext";
 import { getSeasons } from "@/services/seasonService";
-import { getAllMyPredictions, getPredictionStandings } from "@/services/predictionService";
+import { getAllMyPredictions, getAllPredictionFixtures, getPredictionStandings } from "@/services/predictionService";
 import { getSeasonMatchScoreboard } from "@/services/seasonMatchService";
 import { getDefaultSeason } from "@/utils/defaultSeason";
 import { errorMessage } from "@/utils/errorHandler";
-import { formatPredictionDateTime } from "@/utils/predictionRules";
+import { buildPredictionHistoryRows, formatPredictionDateTime } from "@/utils/predictionRules";
+import type { PredictionHistoryRow } from "@/utils/predictionRules";
 import type { Season } from "@/types/season.types";
-import type { PredictionResponse, PredictionStanding } from "@/types/prediction.types";
+import type { PredictionFixture, PredictionResponse, PredictionStanding } from "@/types/prediction.types";
 
 interface MatchScore {
   readonly homeScore: number;
@@ -70,14 +71,14 @@ async function findUserStanding(seasonId: string, userId?: string): Promise<Pred
   return matched;
 }
 
-async function fetchScoresForPredictions(
-  rows: readonly PredictionResponse[],
+async function fetchScoresForFixtures(
+  rows: readonly PredictionFixture[],
 ): Promise<Record<string, MatchScore>> {
   const results = await Promise.all(
-    rows.map(async (row) => {
+    rows.map(async (fixture) => {
       try {
-        const response = await getSeasonMatchScoreboard(row.seasonRef, row.matchRef);
-        return [row.matchRef, response.data.score] as const;
+        const response = await getSeasonMatchScoreboard(fixture.seasonRef, fixture._id);
+        return [fixture._id, response.data.score] as const;
       } catch {
         return null;
       }
@@ -153,6 +154,7 @@ export function MyPredictionsPage() {
   const [seasons, setSeasons] = useState<Season[]>([]);
   const [seasonId, setSeasonId] = useState("");
   const [predictions, setPredictions] = useState<PredictionResponse[]>([]);
+  const [historyRows, setHistoryRows] = useState<PredictionHistoryRow[]>([]);
   const [rank, setRank] = useState<PredictionStanding | null>(null);
   const [scores, setScores] = useState<Record<string, MatchScore>>({});
   const [filter, setFilter] = useState<HistoryFilter>("all");
@@ -186,21 +188,24 @@ export function MyPredictionsPage() {
 
     const loadSeasonRecord = async () => {
       try {
-        // Standings read recalculates live scores before personal predictions are fetched.
-        const matched = await findUserStanding(seasonId, user?._id);
-        const rows = await getAllMyPredictions(seasonId);
+        // Load the complete fixture list separately from this user's submitted predictions.
+        const [matched, fixtures, rows] = await Promise.all([
+          findUserStanding(seasonId, user?._id),
+          getAllPredictionFixtures(seasonId),
+          getAllMyPredictions(seasonId),
+        ]);
         if (!active) return;
 
         setPredictions(sortPredictionsByKickoff(rows));
+        setHistoryRows(buildPredictionHistoryRows(fixtures, rows));
         setRank(matched);
 
-        const kickedOffRows = rows.filter(
-          (row) =>
-            row.match &&
-            (new Date(row.match.kickoffAt).getTime() <= Date.now() ||
-              FINISHED_OR_ACTIVE_STATUSES.has(row.match.status)),
+        const kickedOffFixtures = fixtures.filter(
+          (fixture) =>
+            new Date(fixture.kickoffAt).getTime() <= Date.now() ||
+            FINISHED_OR_ACTIVE_STATUSES.has(fixture.status),
         );
-        const nextScores = await fetchScoresForPredictions(kickedOffRows);
+        const nextScores = await fetchScoresForFixtures(kickedOffFixtures);
         if (!active) return;
 
         setScores(nextScores);
@@ -223,15 +228,19 @@ export function MyPredictionsPage() {
 
     const refreshLivePredictions = async () => {
       try {
-        const matched = await findUserStanding(seasonId, user?._id);
-        const rows = await getAllMyPredictions(seasonId);
+        const [matched, fixtures, rows] = await Promise.all([
+          findUserStanding(seasonId, user?._id),
+          getAllPredictionFixtures(seasonId),
+          getAllMyPredictions(seasonId),
+        ]);
         if (!active) return;
 
         setPredictions(sortPredictionsByKickoff(rows));
+        setHistoryRows(buildPredictionHistoryRows(fixtures, rows));
         setRank(matched);
 
-        const liveRows = rows.filter((row) => row.match?.status === "live");
-        const liveScores = await fetchScoresForPredictions(liveRows);
+        const liveFixtures = fixtures.filter((fixture) => fixture.status === "live");
+        const liveScores = await fetchScoresForFixtures(liveFixtures);
         if (!active) return;
 
         setScores((current) => ({ ...current, ...liveScores }));
@@ -277,9 +286,12 @@ export function MyPredictionsPage() {
     };
   }, [predictions]);
 
-  const filteredPredictions = useMemo(
-    () => (filter === "all" ? predictions : predictions.filter((item) => getPredictionStatus(item) === filter)),
-    [predictions, filter],
+  const filteredHistoryRows = useMemo(
+    () =>
+      filter === "all"
+        ? historyRows
+        : historyRows.filter((row) => row.prediction !== null && getPredictionStatus(row.prediction) === filter),
+    [historyRows, filter],
   );
 
   if (authLoading) {
@@ -330,7 +342,7 @@ export function MyPredictionsPage() {
   const rankTone = getRankTone(rank?.rank);
 
   const filterTabs: readonly { readonly id: HistoryFilter; readonly label: string; readonly count: number }[] = [
-    { id: "all", label: "All", count: predictions.length },
+    { id: "all", label: "All", count: historyRows.length },
     { id: "live", label: "Live", count: totals.live },
     { id: "settled", label: "Settled", count: totals.settled },
     { id: "pending", label: "Pending", count: totals.pending },
@@ -345,6 +357,7 @@ export function MyPredictionsPage() {
 
   const handleSeasonChange = (nextSeasonId: string) => {
     setPredictions([]);
+    setHistoryRows([]);
     setRank(null);
     setScores({});
     setFilter("all");
@@ -486,7 +499,7 @@ export function MyPredictionsPage() {
           title="Prediction history"
           description="Live points refresh every 20 seconds and lock in permanently at Full Time."
           action={
-            predictions.length > 0 ? (
+            historyRows.length > 0 ? (
               <div
                 role="tablist"
                 aria-label="Filter prediction history"
@@ -532,14 +545,14 @@ export function MyPredictionsPage() {
                 </div>
               ))}
             </div>
-          ) : predictions.length === 0 ? (
+          ) : historyRows.length === 0 ? (
             <div className="px-6 py-14 text-center">
               <span className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-info/15 text-info">
                 <CalendarDays className="h-7 w-7" />
               </span>
-              <p className="mt-4 font-display text-2xl text-fg">No predictions for this season yet</p>
+              <p className="mt-4 font-display text-2xl text-fg">No fixtures for this season yet</p>
               <p className="mx-auto mt-1.5 max-w-md text-sm text-muted">
-                Lock in your first match score before kickoff to appear on the season leaderboard.
+                Season fixtures will appear here once they are available.
               </p>
               <Link
                 to="/predictions"
@@ -548,15 +561,15 @@ export function MyPredictionsPage() {
                 Explore open fixtures <ArrowUpRight className="h-3.5 w-3.5" />
               </Link>
             </div>
-          ) : filteredPredictions.length === 0 ? (
+          ) : filteredHistoryRows.length === 0 ? (
             <div className="px-6 py-12 text-center">
-              <p className="text-sm font-semibold text-fg">No {filter} predictions</p>
+              <p className="text-sm font-semibold text-fg">No matches in the {filter} filter</p>
               <button
                 type="button"
                 onClick={() => setFilter("all")}
                 className="mt-2 text-xs font-bold text-accent hover:underline"
               >
-                Show all {predictions.length} predictions
+                Show all {historyRows.length} matches
               </button>
             </div>
           ) : (
@@ -577,61 +590,62 @@ export function MyPredictionsPage() {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-line/50">
-                    {filteredPredictions.map((item) => {
-                      const fixture = item.match;
-                      const kickoffPassed = fixture ? now.getTime() >= new Date(fixture.kickoffAt).getTime() : false;
-                      const actual = scores[item.matchRef];
-                      const showActual = Boolean(fixture && kickoffPassed && actual);
-                      const points = item.scoreBreakdown;
-                      const isLive = item.scoreSource === "live_match";
+                    {filteredHistoryRows.map(({ fixture, prediction }) => {
+                      const kickoffPassed = now.getTime() >= new Date(fixture.kickoffAt).getTime();
+                      const actual = scores[fixture._id];
+                      const showActual = kickoffPassed && Boolean(actual);
+                      const points = prediction?.scoreBreakdown;
+                      const isLive = prediction?.scoreSource === "live_match";
                       const isExact = (points?.exactScorePoints ?? 0) > 0;
-                      const visual = getRowVisual(item);
+                      const visual = prediction
+                        ? getRowVisual(prediction)
+                        : { leftBar: "border-l-transparent", rowBg: "", pointsText: "text-muted" };
 
                       return (
                         <tr
-                          key={item._id}
+                          key={fixture._id}
                           className={`border-l-[3px] transition-colors hover:bg-surface/65 ${visual.leftBar} ${visual.rowBg}`}
                         >
                           <td className="py-3.5 pl-4 pr-2">
                             <span className="font-display text-sm tracking-wider text-accent tabular">
-                              M{fixture ? String(fixture.matchNumber).padStart(2, "0") : "—"}
+                              M{String(fixture.matchNumber).padStart(2, "0")}
                             </span>
                           </td>
 
                           <td className="px-3 py-3.5">
-                            {fixture ? (
-                              <div>
-                                <div className="flex flex-wrap items-center gap-2 text-sm font-bold text-fg">
-                                  <span>{fixture.homeTeam.name}</span>
-                                  {showActual && actual ? (
-                                    <span className="inline-flex items-center rounded-lg border border-line bg-bg/70 px-2 py-0.5 font-display text-sm text-fg tabular">
-                                      {actual.homeScore} – {actual.awayScore}
-                                    </span>
-                                  ) : (
-                                    <span className="text-xs font-semibold text-faint">vs</span>
-                                  )}
-                                  <span>{fixture.awayTeam.name}</span>
-                                </div>
-                                <p className="mt-1 inline-flex items-center gap-1 text-[11px] text-faint tabular">
-                                  <Clock3 className="h-3 w-3 text-info" />
-                                  {formatPredictionDateTime(fixture.kickoffAt)}
-                                </p>
+                            <div>
+                              <div className="flex flex-wrap items-center gap-2 text-sm font-bold text-fg">
+                                <span>{fixture.homeTeam.name}</span>
+                                {showActual && actual ? (
+                                  <span className="inline-flex items-center rounded-lg border border-line bg-bg/70 px-2 py-0.5 font-display text-sm text-fg tabular">
+                                    {actual.homeScore} – {actual.awayScore}
+                                  </span>
+                                ) : (
+                                  <span className="text-xs font-semibold text-faint">vs</span>
+                                )}
+                                <span>{fixture.awayTeam.name}</span>
                               </div>
-                            ) : (
-                              <span className="text-xs text-muted">Fixture details unavailable</span>
-                            )}
+                              <p className="mt-1 inline-flex items-center gap-1 text-[11px] text-faint tabular">
+                                <Clock3 className="h-3 w-3 text-info" />
+                                {formatPredictionDateTime(fixture.kickoffAt)}
+                              </p>
+                            </div>
                           </td>
 
                           <td className="px-3 py-3.5 text-center">
-                            <span
-                              className={`inline-flex items-center rounded-xl border px-3 py-1 font-display text-base tabular ${
-                                isExact
-                                  ? "border-gold/50 bg-gold/15 text-gold"
-                                  : "border-line bg-surface/80 text-fg"
-                              }`}
-                            >
-                              {item.predictedHomeScore} : {item.predictedAwayScore}
-                            </span>
+                            {prediction ? (
+                              <span
+                                className={`inline-flex items-center rounded-xl border px-3 py-1 font-display text-base tabular ${
+                                  isExact
+                                    ? "border-gold/50 bg-gold/15 text-gold"
+                                    : "border-line bg-surface/80 text-fg"
+                                }`}
+                              >
+                                {prediction.predictedHomeScore} : {prediction.predictedAwayScore}
+                              </span>
+                            ) : (
+                              <span className="text-xs font-semibold text-faint">—</span>
+                            )}
                           </td>
 
                           <td className="px-2.5 py-3.5 text-center">
@@ -649,13 +663,15 @@ export function MyPredictionsPage() {
 
                           <td className="py-3.5 pl-3 pr-5 text-right">
                             <div className="flex flex-col items-end">
-                              {item.points === null ? (
+                              {!prediction ? (
+                                <span className="font-display text-xl leading-none text-muted tabular">0</span>
+                              ) : prediction.points === null ? (
                                 <span className="rounded-full border border-line bg-surface/70 px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-muted">
                                   Pending
                                 </span>
                               ) : (
                                 <span className={`font-display text-xl leading-none tabular ${visual.pointsText}`}>
-                                  {item.points}
+                                  {prediction.points}
                                 </span>
                               )}
                               {isLive ? (
@@ -681,38 +697,35 @@ export function MyPredictionsPage() {
                 </div>
 
                 <div className="divide-y divide-line/50">
-                  {filteredPredictions.map((item) => {
-                    const fixture = item.match;
-                    const kickoffPassed = fixture ? now.getTime() >= new Date(fixture.kickoffAt).getTime() : false;
-                    const actual = scores[item.matchRef];
-                    const showActual = Boolean(fixture && kickoffPassed && actual);
-                    const points = item.scoreBreakdown;
-                    const isLive = item.scoreSource === "live_match";
+                  {filteredHistoryRows.map(({ fixture, prediction }) => {
+                    const kickoffPassed = now.getTime() >= new Date(fixture.kickoffAt).getTime();
+                    const actual = scores[fixture._id];
+                    const showActual = kickoffPassed && Boolean(actual);
+                    const points = prediction?.scoreBreakdown;
+                    const isLive = prediction?.scoreSource === "live_match";
                     const isExact = (points?.exactScorePoints ?? 0) > 0;
-                    const visual = getRowVisual(item);
+                    const visual = prediction
+                      ? getRowVisual(prediction)
+                      : { leftBar: "border-l-transparent", rowBg: "", pointsText: "text-muted" };
 
                     return (
                       <div
-                        key={item._id}
+                        key={fixture._id}
                         className={`border-l-[3px] px-3.5 py-3 ${visual.leftBar} ${visual.rowBg}`}
                       >
                         <div className="flex items-start justify-between gap-3">
                           <div className="min-w-0 flex-1">
                             <div className="flex flex-wrap items-center gap-2 text-[11px]">
                               <span className="font-display tracking-wider text-accent tabular">
-                                M{fixture ? String(fixture.matchNumber).padStart(2, "0") : "—"}
+                                M{String(fixture.matchNumber).padStart(2, "0")}
                               </span>
-                              {fixture ? (
-                                <span className="text-faint tabular">
-                                  {formatPredictionDateTime(fixture.kickoffAt)}
-                                </span>
-                              ) : null}
+                              <span className="text-faint tabular">
+                                {formatPredictionDateTime(fixture.kickoffAt)}
+                              </span>
                             </div>
 
                             <p className="mt-1 text-sm font-bold leading-snug text-fg">
-                              {!fixture ? (
-                                "Fixture details unavailable"
-                              ) : showActual && actual ? (
+                              {showActual && actual ? (
                                 <>
                                   {fixture.homeTeam.name}{" "}
                                   <span className="mx-1 inline-block rounded-md border border-line bg-bg/70 px-1.5 py-0.5 font-display text-xs tabular">
@@ -726,16 +739,20 @@ export function MyPredictionsPage() {
                             </p>
 
                             <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] tabular">
-                              <span
-                                className={`inline-flex items-center gap-1 rounded-lg border px-2 py-0.5 font-bold ${
-                                  isExact
-                                    ? "border-gold/45 bg-gold/15 text-gold"
-                                    : "border-line bg-surface/80 text-fg"
-                                }`}
-                              >
-                                <span className="text-[10px] font-medium text-muted">Pick</span>
-                                {item.predictedHomeScore}:{item.predictedAwayScore}
-                              </span>
+                              {prediction ? (
+                                <span
+                                  className={`inline-flex items-center gap-1 rounded-lg border px-2 py-0.5 font-bold ${
+                                    isExact
+                                      ? "border-gold/45 bg-gold/15 text-gold"
+                                      : "border-line bg-surface/80 text-fg"
+                                  }`}
+                                >
+                                  <span className="text-[10px] font-medium text-muted">Pick</span>
+                                  {prediction.predictedHomeScore}:{prediction.predictedAwayScore}
+                                </span>
+                              ) : (
+                                <span className="text-faint">No prediction submitted</span>
+                              )}
 
                               {points ? (
                                 <>
@@ -753,7 +770,7 @@ export function MyPredictionsPage() {
                                   </span>
                                 </>
                               ) : (
-                                <span className="text-faint">Awaiting result</span>
+                                <span className="text-faint">—</span>
                               )}
                             </div>
 
@@ -766,14 +783,19 @@ export function MyPredictionsPage() {
                           </div>
 
                           <div className="shrink-0 text-right">
-                            {item.points === null ? (
+                            {!prediction ? (
+                              <>
+                                <span className="block font-display text-2xl leading-none text-muted tabular">0</span>
+                                <span className="mt-0.5 block text-[10px] font-semibold uppercase text-faint">pts</span>
+                              </>
+                            ) : prediction.points === null ? (
                               <span className="inline-block rounded-full border border-line bg-surface/70 px-2 py-0.5 text-[10px] font-semibold text-muted">
                                 Pending
                               </span>
                             ) : (
                               <>
                                 <span className={`block font-display text-2xl leading-none tabular ${visual.pointsText}`}>
-                                  {item.points}
+                                  {prediction.points}
                                 </span>
                                 <span className="mt-0.5 block text-[10px] font-semibold uppercase text-faint">
                                   pts
@@ -793,7 +815,7 @@ export function MyPredictionsPage() {
                 <div className="text-xs text-muted">
                   <span className="font-semibold text-fg">Season points total</span>
                   <span className="ml-2 hidden text-faint tabular sm:inline">
-                    · {predictions.length} {predictions.length === 1 ? "prediction" : "predictions"}
+                    · {historyRows.length} {historyRows.length === 1 ? "match" : "matches"}
                   </span>
                 </div>
                 <div className="flex items-baseline gap-1.5">

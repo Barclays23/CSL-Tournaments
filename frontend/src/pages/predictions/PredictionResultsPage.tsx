@@ -18,7 +18,7 @@ import { getAllPredictionFixtures, getMatchPredictionResults } from "@/services/
 import { getSeasons } from "@/services/seasonService";
 import { getDefaultSeason } from "@/utils/defaultSeason";
 import { errorMessage, toApiError } from "@/utils/errorHandler";
-import { formatPredictionDateTime } from "@/utils/predictionRules";
+import { formatPredictionDateTime, getRevealedPredictionFixtures } from "@/utils/predictionRules";
 import type { Season } from "@/types/season.types";
 import type { PredictionFixture, PredictionMatchResults } from "@/types/prediction.types";
 import type { Asset, Pagination } from "@/types/api.types";
@@ -37,17 +37,6 @@ interface SubmissionRowVisual {
   readonly rowBg: string;
   readonly pointsText: string;
   readonly isExact: boolean;
-}
-
-function getVisibleFixtures(rows: readonly PredictionFixture[]): PredictionFixture[] {
-  const nowMs = Date.now();
-  return rows
-    .filter(
-      (item) =>
-        (item.status === "live" || item.status === "completed") &&
-        nowMs >= new Date(item.predictionDeadlineAt).getTime(),
-    )
-    .sort((a, b) => new Date(b.kickoffAt).getTime() - new Date(a.kickoffAt).getTime());
 }
 
 function getScoreSourceMeta(actualScore: PredictionMatchResults["actualScore"]): ScoreSourceMeta {
@@ -202,7 +191,7 @@ export function PredictionResultsPage() {
     getAllPredictionFixtures(seasonId)
       .then((rows) => {
         if (!active) return;
-        const visible = getVisibleFixtures(rows);
+        const visible = getRevealedPredictionFixtures(rows);
         setFixtures(visible);
         setMatchLoading(false);
 
@@ -234,7 +223,7 @@ export function PredictionResultsPage() {
       try {
         const rows = await getAllPredictionFixtures(seasonId);
         if (!active) return;
-        const visible = getVisibleFixtures(rows);
+        const visible = getRevealedPredictionFixtures(rows);
         setFixtures(visible);
         setSelectedMatchId((current) =>
           current && visible.some((item) => item._id === current) ? current : visible[0]?._id ?? "",
@@ -304,7 +293,8 @@ export function PredictionResultsPage() {
   const visibleFixtures = fixtures.slice((matchPage - 1) * MATCHES_PER_PAGE, matchPage * MATCHES_PER_PAGE);
   const selectedSeason = seasons.find((item) => item._id === seasonId);
   const liveCount = useMemo(() => fixtures.filter((item) => item.status === "live").length, [fixtures]);
-  const completedCount = fixtures.length - liveCount;
+  const scheduledCount = useMemo(() => fixtures.filter((item) => item.status === "scheduled").length, [fixtures]);
+  const completedCount = useMemo(() => fixtures.filter((item) => item.status === "completed").length, [fixtures]);
   const actualScore = results?.actualScore ?? null;
   const scoreMeta = getScoreSourceMeta(actualScore);
 
@@ -418,6 +408,10 @@ export function PredictionResultsPage() {
                 <span className="text-muted">Live now</span>
               </span>
               <span className="inline-flex items-center gap-1.5">
+                <strong className="font-display text-base text-info">{scheduledCount}</strong>
+                <span className="text-muted">Scheduled</span>
+              </span>
+              <span className="inline-flex items-center gap-1.5">
                 <strong className="font-display text-base text-success">{completedCount}</strong>
                 <span className="text-muted">Completed</span>
               </span>
@@ -477,6 +471,7 @@ export function PredictionResultsPage() {
                 {visibleFixtures.map((fixture) => {
                   const selected = selectedMatchId === fixture._id;
                   const isLive = fixture.status === "live";
+                  const isScheduled = fixture.status === "scheduled";
 
                   return (
                     <button
@@ -500,11 +495,13 @@ export function PredictionResultsPage() {
                           className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider ${
                             isLive
                               ? "border-danger/45 bg-danger/15 text-danger"
-                              : "border-success/35 bg-success/10 text-success"
+                              : isScheduled
+                                ? "border-info/35 bg-info/10 text-info"
+                                : "border-success/35 bg-success/10 text-success"
                           }`}
                         >
                           {isLive ? <Flame className="h-2.5 w-2.5 animate-pulse" /> : null}
-                          {isLive ? "Live" : "FT"}
+                          {isLive ? "Live" : isScheduled ? "Scheduled" : "FT"}
                         </span>
                       </div>
 
