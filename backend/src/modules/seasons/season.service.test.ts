@@ -288,3 +288,90 @@ test("Upcoming readiness treats a missing groupStageEnabled flag as enabled and 
     (error: unknown) => error instanceof AppError && error.errorCode === "SEASON_GROUPS_INCOMPLETE",
   );
 });
+
+
+function lifecycleSeason(status: "active" | "draft" | "upcoming") {
+  const timestamp = new Date("2026-12-01T00:00:00.000Z");
+  return {
+    _id: id,
+    seasonNumber: 10,
+    name: "Cleanup Test Season",
+    year: 2026,
+    startDate: null,
+    endDate: null,
+    timeZone: "Asia/Kolkata" as const,
+    groupStageEnabled: true,
+    isGroupStageCompleted: false,
+    knockoutQualifiersPerGroup: 1,
+    knockoutStages: ["semi_final", "final"] as const,
+    thirdPlaceMatchEnabled: false,
+    homeAndAwayFixtures: false,
+    status,
+    historyCompleteness: "not_applicable" as const,
+    auctionSettings: {
+      currency: "INR" as const,
+      budgetPerTeam: 10000,
+      playersCount: 20,
+      seasonTeamCount: 4,
+      teamSquadSize: 8,
+      iconPlayerLimit: 1,
+      goalkeeperLimit: 1,
+    },
+    auctionLifecycleStatus: "not_started" as const,
+    pointsRules: { win: 3, draw: 1, loss: 0 },
+    standingsTieBreakers: ["points" as const, "teamNameAsc" as const],
+    matchRules: null,
+    createdAt: timestamp,
+    updatedAt: timestamp,
+  };
+}
+
+test("an Active season can return to Draft after all historical setup records are removed", async () => {
+  const active = lifecycleSeason("active");
+  const reopened = lifecycleSeason("draft");
+  let received: unknown;
+  const instance = service({
+    findById: async () => active,
+    reopenActiveSeason: async (seasonId: string, next: string) => {
+      received = { seasonId, next };
+      return { season: reopened, blockers: [] };
+    },
+  });
+
+  const result = await instance.transition(id, { status: "draft" });
+  assert.deepEqual(received, { seasonId: id, next: "draft" });
+  assert.equal(result.status, "draft");
+});
+
+test("an Active season can return to Upcoming after rollback checks and readiness validation pass", async () => {
+  const active = lifecycleSeason("active");
+  const upcoming = lifecycleSeason("upcoming");
+  const instance = service({
+    findById: async () => active,
+    countEligibleSeasonTeams: async () => 2,
+    getGroupReadiness: async () => ({ groupCount: 1, unassignedTeamCount: 0, undersizedGroups: [], emptyGroups: [] }),
+    reopenActiveSeason: async () => ({ season: upcoming, blockers: [] }),
+  });
+
+  const result = await instance.transition(id, { status: "upcoming" });
+  assert.equal(result.status, "upcoming");
+});
+
+test("Active season rollback reports remaining historical dependencies without changing state", async () => {
+  const active = lifecycleSeason("active");
+  const instance = service({
+    findById: async () => active,
+    reopenActiveSeason: async () => ({
+      season: null,
+      blockers: ["Remove all 2 fixture(s) and their event history before resetting this season."],
+    }),
+  });
+
+  await assert.rejects(
+    () => instance.transition(id, { status: "draft" }),
+    (error: unknown) => error instanceof AppError
+      && error.statusCode === 409
+      && error.errorCode === "SEASON_ROLLBACK_BLOCKED"
+      && error.message.includes("fixture"),
+  );
+});
