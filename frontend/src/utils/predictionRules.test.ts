@@ -47,13 +47,29 @@ function prediction(matchRef: string): PredictionResponse {
 test("reveals scheduled fixtures once their prediction deadline closes", () => {
   const now = new Date("2026-12-19T10:20:00.000Z");
   const scheduled = fixture("1", "2026-12-19T10:30:00.000Z");
-  const live = { ...fixture("2", "2026-12-19T09:00:00.000Z"), status: "live" as const };
-  const completed = { ...fixture("3", "2026-12-19T08:00:00.000Z"), status: "completed" as const };
+  const live = {
+    ...fixture("2", "2026-12-19T11:00:00.000Z"),
+    status: "live" as const,
+    actualStartedAt: "2026-12-19T10:00:00.000Z",
+  };
+  const completed = {
+    ...fixture("3", "2026-12-19T12:00:00.000Z"),
+    status: "completed" as const,
+    actualStartedAt: "2026-12-19T10:05:00.000Z",
+  };
   const unopened = fixture("4", "2026-12-19T11:00:00.000Z");
   const postponed = { ...fixture("5", "2026-12-19T08:30:00.000Z"), status: "postponed" as const };
+  const startedAndPostponed = {
+    ...fixture("6", "2026-12-19T12:30:00.000Z"),
+    status: "postponed" as const,
+    actualStartedAt: "2026-12-19T10:10:00.000Z",
+  };
 
-  const result = getRevealedPredictionFixtures([scheduled, live, completed, unopened, postponed], now);
-  assert.deepEqual(result.map((item) => item._id), ["1", "2", "3"]);
+  const result = getRevealedPredictionFixtures(
+    [scheduled, live, completed, unopened, postponed, startedAndPostponed],
+    now,
+  );
+  assert.deepEqual(result.map((item) => item._id), ["6", "3", "2", "1"]);
 });
 
 test("builds prediction history from every season fixture and leaves unattempted matches unsubmitted", () => {
