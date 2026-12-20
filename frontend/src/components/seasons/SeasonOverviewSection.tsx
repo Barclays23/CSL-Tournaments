@@ -4,7 +4,7 @@ import { toast } from "sonner";
 import { useNavigate } from "@tanstack/react-router";
 import { useConfirm } from "@/contexts/ConfirmContext";
 import { Modal } from "@/components/ui/Modal";
-import { SeasonConfigurationForm, type SeasonFormState } from "@/components/forms/SeasonConfigurationForm";
+import { isSeasonConfigurationInvalid, SeasonConfigurationForm, type SeasonFormState } from "@/components/forms/SeasonConfigurationForm";
 import { SeasonHeroSection, type SeasonLifecycleAction } from "@/components/seasons/SeasonHeroSection";
 import type { Season, SeasonPatch, SeasonWrite } from "@/types/season.types";
 import {
@@ -303,7 +303,7 @@ export function SeasonOverviewSection({
       <Modal
         open={editOpen}
         title="Edit season configuration"
-        description={"Update " + selected.name + ". Locked settings are explained in their respective sections."}
+        description={`Update ${selected.name}. Locked settings are explained in their respective sections.`}
         onClose={() => setEditOpen(false)}
       >
         <SeasonConfigurationForm
@@ -321,19 +321,7 @@ export function SeasonOverviewSection({
           onChange={(key, value) => setEditForm((current) => ({ ...current, [key]: value }))}
           onSubmit={handleEdit}
           submitLabel="Save configuration"
-          submitDisabled={
-            !editForm.standingsTieBreakers.length ||
-            editForm.iconPlayerLimit > editForm.teamSquadSize ||
-            editForm.goalkeeperLimit > editForm.teamSquadSize ||
-            (!matchRulesLocked &&
-              (!Number.isSafeInteger(editForm.defaultMatchDurationMinutes) ||
-                editForm.defaultMatchDurationMinutes < 10 ||
-                editForm.defaultMatchDurationMinutes > 120 ||
-                editForm.defaultMatchDurationMinutes % 2 !== 0 ||
-                !Number.isSafeInteger(editForm.extraTimeDurationMinutes) ||
-                editForm.extraTimeDurationMinutes <= 0 ||
-                editForm.extraTimeDurationMinutes % 2 !== 0))
-          }
+          submitDisabled={isSeasonConfigurationInvalid(editForm, matchRulesLocked)}
         />
       </Modal>
     </>
