@@ -258,6 +258,19 @@ export class PredictionService implements IPredictionService {
     const season = await this._predictionRepository.findSeasonById(seasonId);
     if (!season) throw new AppError("Season not found", 404, "SEASON_NOT_FOUND");
 
+    // Repair only completed fixtures with a usable authoritative full-time result.
+    const predictedMatchIds = await this._predictionRepository.findPredictedMatchIdsForSeason(seasonId);
+    for (const matchId of predictedMatchIds) {
+      const match = await this._predictionRepository.findMatchById(matchId);
+      if (
+        match?.status === "completed"
+        && match.phase === "full_time"
+        && selectAuthoritativePredictionScore(match)
+      ) {
+        await this.recalculateMatch(matchId);
+      }
+    }
+
     const [matches, predictions] = await Promise.all([
       this._predictionRepository.listAdminSeasonMatches(seasonId),
       this._predictionRepository.listAdminSeasonPredictions(seasonId),

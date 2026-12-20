@@ -14,6 +14,7 @@ export interface AuthUser {
   id: string;
   role: UserRole;
   email: string;
+  emailVerified?: boolean;
 }
 
 export interface AuthRequest extends Request { user?: AuthUser; }

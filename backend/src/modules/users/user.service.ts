@@ -23,8 +23,19 @@ export class UserService implements IUserService {
     const email = normalizeEmail(appConfig.ADMIN_EMAIL)!;
     const mobile = appConfig.ADMIN_MOBILE.trim().replace(/^\+?91(?=\d{10}$)/, "") || undefined;
     const username = appConfig.ADMIN_USERNAME?.trim().toLowerCase() || undefined;
-    if (await this._userRepository.findUserByEmail(email)) {
-      console.log("Admin already exists; seed skipped");
+    const existingBootstrapAccount = await this._userRepository.findUserByEmail(email);
+    if (existingBootstrapAccount) {
+      if (existingBootstrapAccount.role !== "admin") {
+        throw new AppError(
+          "The configured bootstrap email already belongs to a non-administrator account.",
+          409,
+          "BOOTSTRAP_ADMIN_EMAIL_CONFLICT",
+        );
+      }
+      // Repair only the account matching the configured bootstrap email. This is
+      // safe to run repeatedly and does not verify other administrator accounts.
+      await this._userRepository.markBootstrapAdminEmailVerified(email, new Date());
+      console.log("Existing bootstrap administrator verification checked");
       return;
     }
     if (username && await this._userRepository.findUserByUsername(username)) {

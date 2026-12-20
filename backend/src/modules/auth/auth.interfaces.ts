@@ -9,7 +9,7 @@ export interface IAuthService {
   register(input: RegistrationDto, profilePhoto: ImageUploadFile): Promise<RegistrationResponseDTO>;
   verifyEmail(input: VerifyEmailDto): Promise<AuthSessionDTO>;
   resendVerificationOtp(input: VerificationEmailDto): Promise<ResendVerificationDTO>;
-  getVerificationStatus(input: VerificationEmailDto): Promise<VerificationStatusDTO>;
+  getVerificationStatus(userId: string): Promise<VerificationStatusDTO>;
   getCurrentUser(userId: string): Promise<AdminUserDTO>;
 }
 export interface IAuthController {

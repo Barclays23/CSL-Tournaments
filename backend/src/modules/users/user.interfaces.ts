@@ -21,6 +21,7 @@ export interface IUserRepository {
   findUsers(filter: UserListFilter, page: number, limit: number): Promise<{ items: SafeUserEntity[]; total: number }>;
   countActiveAdmins(): Promise<number>;
   markEmailVerified(email: string, verifiedAt: Date): Promise<UserEntity | null>;
+  markBootstrapAdminEmailVerified(email: string, verifiedAt: Date): Promise<void>;
   updateLastLoginAt(userId: string, at: Date): Promise<void>;
   createAdminUser(data: AdminUserCreateDTO): Promise<SafeUserEntity>;
   createRegisteredUser(data: RegisteredUserCreateDTO): Promise<SafeUserEntity>;

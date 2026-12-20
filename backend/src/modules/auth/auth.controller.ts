@@ -54,7 +54,7 @@ export class AuthController implements IAuthController {
     try {
       const input = initialPasswordSetupSchema.parse(request.body);
       await this._authService.completeInitialPasswordSetup(input);
-      response.status(HTTP_STATUS.OK).json(ApiResponse.success("Your password has been set. You can now sign in."));
+      response.status(HTTP_STATUS.OK).json(ApiResponse.success("Your password has been set. You can now sign in.", null));
     } catch (error) { next(error); }
   };
 
@@ -81,8 +81,7 @@ export class AuthController implements IAuthController {
 
   getVerificationStatus = async (request: Request, response: Response, next: NextFunction): Promise<void> => {
     try {
-      const input = verificationEmailSchema.parse(request.query);
-      const result = await this._authService.getVerificationStatus(input);
+      const result = await this._authService.getVerificationStatus(request.user?.id ?? "");
       response.status(HTTP_STATUS.OK).json(ApiResponse.success("Verification status fetched", result));
     } catch (error) {
       next(error);

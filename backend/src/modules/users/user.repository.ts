@@ -50,7 +50,24 @@ export class UserRepository implements IUserRepository {
     await UserModel.updateOne({ _id: userId, status: "active" }, { $set: { lastLoginAt: at } }).exec();
   }
 
+  async markBootstrapAdminEmailVerified(email: string, verifiedAt: Date): Promise<void> {
+    await UserModel.updateOne(
+      {
+        email,
+        role: "admin",
+        $or: [
+          { emailVerified: { $ne: true } },
+          { emailVerifiedAt: null },
+          { emailVerifiedAt: { $exists: false } },
+        ],
+      },
+      { $set: { emailVerified: true, emailVerifiedAt: verifiedAt } },
+      { runValidators: true },
+    ).exec();
+  }
+
   async createAdminUser(data: AdminUserCreateDTO): Promise<SafeUserEntity> {
+    const verifiedAt = new Date();
     const createdUser = await UserModel.create({
       name: data.name,
       email: data.email,
@@ -59,8 +76,8 @@ export class UserRepository implements IUserRepository {
       passwordHash: data.passwordHash,
       role: "admin",
       profilePic: null,
-      emailVerified: false,
-      emailVerifiedAt: null,
+      emailVerified: true,
+      emailVerifiedAt: verifiedAt,
       status: "active",
       lastLoginAt: null,
     });

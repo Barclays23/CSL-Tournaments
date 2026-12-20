@@ -12,12 +12,11 @@ const { EmailVerificationStore } = await import("./emailVerification.store.js");
 const { AppError } = await import("../../shared/errors/appError.js");
 
 test("Redis REST commands include a bounded request timeout", async () => {
-  let receivedSignal: AbortSignal | null = null;
-  let receivedBody = "";
+  const captured: { signal: unknown; body: string } = { signal: undefined, body: "" };
 
   const request: typeof fetch = async (_input, init) => {
-    receivedSignal = init?.signal as AbortSignal;
-    receivedBody = String(init?.body ?? "");
+    captured.signal = init?.signal;
+    captured.body = String(init?.body ?? "");
     return new Response(JSON.stringify({ result: "OK" }), {
       status: 200,
       headers: { "Content-Type": "application/json" },
@@ -27,9 +26,10 @@ test("Redis REST commands include a bounded request timeout", async () => {
   const store = new EmailVerificationStore(request);
   await store.saveOtpHash("user@example.com", "hashed-otp");
 
+  const receivedSignal = captured.signal;
   assert.ok(receivedSignal instanceof AbortSignal);
   assert.equal(receivedSignal.aborted, false);
-  assert.equal(JSON.parse(receivedBody)[0], "SET");
+  assert.equal(JSON.parse(captured.body)[0], "SET");
 });
 
 test("Redis REST HTTP failures return a storage-specific error", async () => {

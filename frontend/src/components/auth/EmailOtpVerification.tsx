@@ -25,6 +25,7 @@ export function EmailOtpVerification({
   const [error, setError] = useState<string | null>(null);
   const inputRefs = useRef<Array<HTMLInputElement | null>>([]);
   const onVerifiedRef = useRef(onVerified);
+  const verificationCallbackHandled = useRef(false);
   onVerifiedRef.current = onVerified;
 
   useEffect(() => {
@@ -37,9 +38,13 @@ export function EmailOtpVerification({
         setVerified(response.data.isVerified);
         setCountdown(response.data.resendAfterSeconds);
         if (response.data.isVerified) {
-          void Promise.resolve(onVerifiedRef.current()).catch((callbackError: unknown) => {
-            toast.error(errorMessage(callbackError));
-          });
+          setVerified(true);
+          if (!verificationCallbackHandled.current) {
+            verificationCallbackHandled.current = true;
+            void Promise.resolve(onVerifiedRef.current()).catch((callbackError: unknown) => {
+              toast.error(errorMessage(callbackError));
+            });
+          }
         } else if (response.data.otpExpiresInSeconds === 0) {
           const message = "Your verification code has expired. Request a new code.";
           setError(message);
@@ -92,6 +97,7 @@ export function EmailOtpVerification({
     try {
       await authService.verifyEmail(email, otp.join(""));
       setVerified(true);
+      verificationCallbackHandled.current = true;
       toast.success("Email verified successfully.");
       await onVerifiedRef.current();
     } catch (requestError) {

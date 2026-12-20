@@ -173,7 +173,7 @@ export function PredictionCompetitionPage() {
 
   const saveAll = async () => {
     if (!isAuthenticated) { requireLogin(); return; }
-    if (user?.emailVerified === false) {
+    if (user?.emailVerified !== true) {
       toast.info("Please verify your email address from your Profile page before submitting predictions.");
       void navigate({ to: "/profile" });
       return;
@@ -254,7 +254,7 @@ export function PredictionCompetitionPage() {
         </div>
       ) : null}
 
-      {!authLoading && isAuthenticated && user?.emailVerified === false ? (
+      {!authLoading && isAuthenticated && user?.emailVerified !== true ? (
         <div className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-card border border-warning/40 bg-warning/10 p-4">
           <div>
             <p className="font-semibold text-fg">Verify your email to submit predictions</p>
