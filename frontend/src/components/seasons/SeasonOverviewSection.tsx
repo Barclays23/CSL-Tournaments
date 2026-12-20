@@ -214,10 +214,11 @@ export function SeasonOverviewSection({
       onRefresh();
     } catch (error) {
       toast.error(errorMessage(error));
-      const fieldErrors = (error as { fieldErrors?: Record<string, string> }).fieldErrors;
-      const blockers = Object.values(fieldErrors ?? {}).filter((value): value is string => typeof value === "string");
-      if (blockers.length) onCompletionBlockersChange(blockers);
-      else if (action === "complete") onCompletionBlockersChange([errorMessage(error)]);
+      if (action === "complete") {
+        const fieldErrors = (error as { fieldErrors?: Record<string, string> }).fieldErrors;
+        const blockers = Object.values(fieldErrors ?? {}).filter((value): value is string => typeof value === "string");
+        onCompletionBlockersChange(blockers.length ? blockers : [errorMessage(error)]);
+      }
     } finally { setSaving(false); }
   };
 
