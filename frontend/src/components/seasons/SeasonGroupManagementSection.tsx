@@ -222,10 +222,10 @@ export function SeasonGroupManagementSection({
                       </p>
                       {hasFixtures ? (
                         <p>
-                          Group editing and team assignment are locked because
-                          this season already has fixtures. An unused group with
-                          no team assignments or fixture references can still be
-                          deleted.
+                          Group creation, editing and team assignment are
+                          locked because this season already has fixtures. A
+                          group can still be deleted when no fixture references
+                          it or any team assigned to it.
                         </p>
                       ) : null}
                     </div>
