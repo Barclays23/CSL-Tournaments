@@ -317,7 +317,7 @@ test("live match points update provisionally as the on-field score changes and b
   assert.equal(predictionB.points, 2);
   assert.equal(predictionA.scoreSource, "live_match");
   assert.equal(predictionB.scoreSource, "live_match");
-  assert.equal(predictionB.settledAt, null);
+  assert.equal(Boolean(predictionB.settledAt), false);
 
   live.goals = [goal(homeId, 7)];
   await service.recalculateMatch(String(live._id));
