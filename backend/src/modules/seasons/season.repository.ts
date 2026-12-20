@@ -58,7 +58,7 @@ export class SeasonRepository implements ISeasonRepository {
         const activeCommittee = await OrganizingCommitteeModel.find({ status: "active" })
           .sort({ displayOrder: 1, designation: 1, _id: 1 })
           .session(session)
-          .lean<OrganizingCommitteeFields[]>()
+          .lean<Array<OrganizingCommitteeFields & { _id: Types.ObjectId }>>()
           .exec();
 
         const organizerSnapshots = buildSeasonOrganizerSnapshots(activeClubs, activeCommittee);

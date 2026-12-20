@@ -1,10 +1,11 @@
+import type { Types } from "mongoose";
 import { AppError } from "../../shared/errors/appError.js";
 import type { OrganizingClubEntity } from "../organizingClubs/organizingClub.types.js";
 import type { OrganizingCommitteeFields } from "../organizingCommittee/organizingCommittee.types.js";
 import type { SeasonOrganizingClub, SeasonOrganizingCommitteeMember } from "./season.types.js";
 
 type OrganizingClubSource = Pick<OrganizingClubEntity, "_id" | "name" | "logo" | "displayOrder" | "status">;
-type OrganizingCommitteeSource = Pick<OrganizingCommitteeFields, "_id" | "userRef" | "designation" | "displayOrder" | "status">;
+type OrganizingCommitteeSource = Pick<OrganizingCommitteeFields, "userRef" | "designation" | "displayOrder" | "status"> & { _id: Types.ObjectId };
 
 export interface SeasonOrganizerSnapshots {
   organizingClubs: SeasonOrganizingClub[];
