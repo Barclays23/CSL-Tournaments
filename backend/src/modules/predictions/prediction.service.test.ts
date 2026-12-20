@@ -290,6 +290,51 @@ test("settlement recalculation is idempotent and recalculates when an official s
   assert.equal(repo.scoreWrites, 3);
 });
 
+test("live match points update provisionally as the on-field score changes and become final at Full Time", async () => {
+  const repo = new FakePredictionRepository();
+  const live = fixture(new Date("2026-12-21T09:00:00.000Z"), {
+    status: "live",
+    phase: "first_half",
+    actualStartedAt: new Date("2026-12-21T09:00:00.000Z"),
+    goals: [],
+  });
+  repo.matches.set(String(live._id), live);
+  const userB = new Types.ObjectId("507f1f77bcf86cd799439006");
+  const predictionA: PredictionEntity = {
+    _id: new Types.ObjectId(), userRef: userId, seasonRef: seasonId, matchRef: live._id,
+    predictedHomeScore: 3, predictedAwayScore: 2, points: null, scoreBreakdown: null,
+    scoreSource: null, resultFingerprint: null, settledAt: null, createdAt: new Date(), updatedAt: new Date(),
+  };
+  const predictionB: PredictionEntity = {
+    ...predictionA, _id: new Types.ObjectId(), userRef: userB,
+    predictedHomeScore: 1, predictedAwayScore: 0,
+  };
+  repo.predictions.push(predictionA, predictionB);
+  const service = new PredictionService(repo as never);
+
+  await service.recalculateMatch(String(live._id));
+  assert.equal(predictionA.points, 0);
+  assert.equal(predictionB.points, 2);
+  assert.equal(predictionA.scoreSource, "live_match");
+  assert.equal(predictionB.scoreSource, "live_match");
+  assert.equal(predictionB.settledAt, null);
+
+  live.goals = [goal(homeId, 7)];
+  await service.recalculateMatch(String(live._id));
+  assert.equal(predictionA.points, 5);
+  assert.equal(predictionB.points, 10);
+  assert.equal(predictionB.scoreBreakdown?.exactScorePoints, 5);
+  assert.equal(predictionB.settledAt, null);
+
+  live.status = "completed";
+  live.phase = "full_time";
+  await service.recalculateMatch(String(live._id));
+  assert.equal(predictionA.points, 5);
+  assert.equal(predictionB.points, 10);
+  assert.equal(predictionB.scoreSource, "match");
+  assert.ok(predictionB.settledAt instanceof Date);
+});
+
 test("active unverified users can still read their existing predictions", async () => {
   const repo = new FakePredictionRepository();
   repo.userVerified = false;
