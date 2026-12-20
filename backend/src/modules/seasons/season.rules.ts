@@ -28,7 +28,7 @@ export function normalizeSeasonName(value: string): string {
 export function isAllowedSeasonTransition(current: SeasonLifecycleState, next: SeasonLifecycleState): boolean {
   return (current === "draft" && next === "upcoming")
     || (current === "upcoming" && (next === "draft" || next === "active"))
-    || (current === "active" && next === "completed")
+    || (current === "active" && (next === "draft" || next === "upcoming" || next === "completed"))
     || (current === "completed" && next === "archived");
 }
 
