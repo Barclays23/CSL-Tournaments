@@ -32,7 +32,10 @@ export function LoginPage() {
   useEffect(() => {
     if (isLoading || !isAuthenticated) return;
     if (user?.role === "admin") {
-      void navigate({ to: "/admin/dashboard" });
+      void navigate({
+        to: user.emailVerified === true ? "/admin/dashboard" : "/profile",
+        replace: user.emailVerified !== true,
+      });
       return;
     }
     if (returnTo) {
@@ -42,7 +45,7 @@ export function LoginPage() {
     } else {
       void navigate({ to: "/" });
     }
-  }, [isAuthenticated, isLoading, navigate, user?.role, returnTo]);
+  }, [isAuthenticated, isLoading, navigate, user?.role, user?.emailVerified, returnTo]);
 
   const submit = form.handleSubmit(async (values) => {
     setSubmitting(true);
