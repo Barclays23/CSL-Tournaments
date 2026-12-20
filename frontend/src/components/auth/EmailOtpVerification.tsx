@@ -3,7 +3,6 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/Button";
 import * as authService from "@/services/authService";
 import { errorMessage, toApiError } from "@/utils/errorHandler";
-import { useAuth } from "@/contexts/AuthContext";
 
 function formatCountdown(seconds: number): string {
   const minutes = Math.floor(seconds / 60).toString().padStart(2, "0");
@@ -13,67 +12,47 @@ function formatCountdown(seconds: number): string {
 export function EmailOtpVerification({
   email,
   onVerified,
+  sendOnMount = false,
 }: {
   email: string;
   onVerified: () => void | Promise<void>;
+  sendOnMount?: boolean;
 }) {
-  const { isAuthenticated, user } = useAuth();
   const [otp, setOtp] = useState<string[]>(["", "", "", "", "", ""]);
   const [countdown, setCountdown] = useState(0);
-  const [loadingStatus, setLoadingStatus] = useState(true);
+  const [initialSendLoading, setInitialSendLoading] = useState(sendOnMount);
+  const [codeReady, setCodeReady] = useState(!sendOnMount);
   const [verifying, setVerifying] = useState(false);
   const [resending, setResending] = useState(false);
   const [verified, setVerified] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const inputRefs = useRef<Array<HTMLInputElement | null>>([]);
   const onVerifiedRef = useRef(onVerified);
-  const verificationCallbackHandled = useRef(false);
   onVerifiedRef.current = onVerified;
 
   useEffect(() => {
+    if (!sendOnMount) return;
     let cancelled = false;
+    setInitialSendLoading(true);
     setError(null);
-    const isCurrentUsersEmail = isAuthenticated && user?.email.toLowerCase() === email.toLowerCase();
-    if (!isCurrentUsersEmail) {
-      // Pre-login registration verification must not query status for an
-      // arbitrary email address. The OTP submission itself remains available.
-      setVerified(false);
-      setCountdown(0);
-      setLoadingStatus(false);
-      return () => { cancelled = true; };
-    }
-    setLoadingStatus(true);
-    authService.getVerificationStatus()
+    authService.resendVerificationOtp(email)
       .then((response) => {
         if (cancelled) return;
-        setVerified(response.data.isVerified);
+        setCodeReady(true);
         setCountdown(response.data.resendAfterSeconds);
-        if (response.data.isVerified) {
-          setVerified(true);
-          if (!verificationCallbackHandled.current) {
-            verificationCallbackHandled.current = true;
-            void Promise.resolve(onVerifiedRef.current()).catch((callbackError: unknown) => {
-              toast.error(errorMessage(callbackError));
-            });
-          }
-        } else if (response.data.otpExpiresInSeconds === 0) {
-          const message = "Your verification code has expired. Request a new code.";
-          setError(message);
-          toast.error(message);
-        }
+        setOtp(["", "", "", "", "", ""]);
       })
       .catch((requestError: unknown) => {
-        if (!cancelled) {
-          const message = errorMessage(requestError);
-          setError(message);
-          toast.error(message);
-        }
+        if (cancelled) return;
+        const message = errorMessage(requestError);
+        setError(message);
+        toast.error(message);
       })
       .finally(() => {
-        if (!cancelled) setLoadingStatus(false);
+        if (!cancelled) setInitialSendLoading(false);
       });
     return () => { cancelled = true; };
-  }, [email, isAuthenticated, user?.email]);
+  }, [email, sendOnMount]);
 
   useEffect(() => {
     if (countdown <= 0) return;
@@ -101,6 +80,29 @@ export function EmailOtpVerification({
     if (event.key === "ArrowRight" && index < 5) inputRefs.current[index + 1]?.focus();
   };
 
+  const resend = async () => {
+    if (countdown > 0 || resending || initialSendLoading) return;
+    setResending(true);
+    setError(null);
+    try {
+      const response = await authService.resendVerificationOtp(email);
+      setCodeReady(true);
+      setCountdown(response.data.resendAfterSeconds);
+      setOtp(["", "", "", "", "", ""]);
+      inputRefs.current[0]?.focus();
+      toast.success("A verification code has been requested. Check your email.");
+    } catch (requestError) {
+      const apiError = toApiError(requestError);
+      const retryAfter = Number(apiError.fieldErrors?.retryAfterSeconds);
+      if (Number.isFinite(retryAfter) && retryAfter > 0) setCountdown(retryAfter);
+      const message = errorMessage(requestError);
+      setError(message);
+      toast.error(message);
+    } finally {
+      setResending(false);
+    }
+  };
+
   const verify = async () => {
     if (otp.some((digit) => !digit) || verifying) return;
     setVerifying(true);
@@ -108,7 +110,6 @@ export function EmailOtpVerification({
     try {
       await authService.verifyEmail(email, otp.join(""));
       setVerified(true);
-      verificationCallbackHandled.current = true;
       toast.success("Email verified successfully.");
       await onVerifiedRef.current();
     } catch (requestError) {
@@ -122,30 +123,21 @@ export function EmailOtpVerification({
     }
   };
 
-  const resend = async () => {
-    if (countdown > 0 || resending || loadingStatus) return;
-    setResending(true);
-    setError(null);
-    try {
-      const response = await authService.resendVerificationOtp(email);
-      setCountdown(response.data.resendAfterSeconds);
-      setOtp(["", "", "", "", "", ""]);
-      inputRefs.current[0]?.focus();
-      toast.success("A new verification code has been sent to your email.");
-    } catch (requestError) {
-      const apiError = toApiError(requestError);
-      const retryAfter = Number(apiError.fieldErrors?.retryAfterSeconds);
-      if (Number.isFinite(retryAfter) && retryAfter > 0) setCountdown(retryAfter);
-      const message = errorMessage(requestError);
-      setError(message);
-      toast.error(message);
-    } finally {
-      setResending(false);
-    }
-  };
-
-  if (loadingStatus) {
-    return <p className="mt-5 text-center text-sm text-muted">Checking email verification status…</p>;
+  if (!codeReady) {
+    return (
+      <div className="mt-5">
+        {initialSendLoading ? (
+          <p className="text-center text-sm text-muted">Sending a verification code to {email}…</p>
+        ) : (
+          <>
+            {error ? <p role="alert" className="mb-3 text-center text-sm text-danger">{error}</p> : null}
+            <Button type="button" className="w-full" disabled={resending} onClick={() => void resend()}>
+              {resending ? "Sending verification code…" : "Send verification code"}
+            </Button>
+          </>
+        )}
+      </div>
+    );
   }
 
   if (verified) {
@@ -154,6 +146,9 @@ export function EmailOtpVerification({
 
   return (
     <div className="mt-5">
+      <p role="status" className="mb-3 text-center text-xs text-muted">
+        Enter the six-digit code sent to {email}. Check your spam folder if it does not arrive.
+      </p>
       <div className="flex justify-center gap-2 sm:gap-3" aria-label="Six digit verification code">
         {Array.from({ length: 6 }, (_, index) => (
           <input
@@ -186,7 +181,6 @@ export function EmailOtpVerification({
           </Button>
         )}
       </div>
-      <p className="mt-3 text-center text-xs leading-5 text-muted">Enter the six-digit code sent to {email}. Check your spam folder if it does not arrive.</p>
     </div>
   );
 }

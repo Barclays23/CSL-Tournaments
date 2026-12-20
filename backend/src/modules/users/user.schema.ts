@@ -38,6 +38,7 @@ const profileMobileSchema = z.string().trim().min(1).max(20)
 
 export const myProfileUpdateSchema = z.object({
   name: z.string().trim().min(2, "Name must contain at least 2 characters").max(80),
+  email: z.string().trim().toLowerCase().pipe(z.email("Enter a valid email address")),
   mobile: profileMobileSchema,
   profilePic: assetSchema.optional(),
 }).strict();

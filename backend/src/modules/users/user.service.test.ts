@@ -33,11 +33,14 @@ function admin(email = "bootstrap.admin@example.com"): UserEntity {
 
 class FakeUserRepository {
   existing: UserEntity | null = null;
+  duplicateEmailUser: UserEntity | null = null;
   created: unknown = null;
   verifiedEmail: string | null = null;
   verifiedAt: Date | null = null;
 
-  async findUserByEmail(_email: string) { return this.existing; }
+  async findUserByEmail(email: string) {
+    return [this.existing, this.duplicateEmailUser].find((user) => user?.email === email) ?? null;
+  }
   async findUserById(userId: string) { return this.existing && String(this.existing._id) === userId ? this.existing : null; }
   async findUserByUsername(_username: string) { return null; }
   async findUserByMobile(_mobile: string) { return null; }
@@ -46,7 +49,14 @@ class FakeUserRepository {
     this.verifiedEmail = email;
     this.verifiedAt = at;
   }
-  async updateUser(userId: string, update: Partial<{ name: string; mobile: string; profilePic: null }>) {
+  async updateUser(userId: string, update: Partial<{
+    name: string;
+    email: string;
+    emailVerified: boolean;
+    emailVerifiedAt: Date | null;
+    mobile: string;
+    profilePic: null;
+  }>) {
     if (!this.existing || String(this.existing._id) !== userId) return null;
     Object.assign(this.existing, update);
     return this.existing;
@@ -97,9 +107,73 @@ test("an active unverified user can update permitted profile fields without veri
 
   const updated = await createService(repository).updateMyProfile(userId, {
     name: "Updated Member",
+    email: "member@example.com",
     mobile: "9876543210",
   });
 
   assert.equal(updated.name, "Updated Member");
   assert.equal(updated.emailVerified, false);
 });
+
+test("a verified user can change their profile email and the new address requires verification", async () => {
+  const repository = new FakeUserRepository();
+  const previousVerifiedAt = new Date("2026-12-01T10:00:00.000Z");
+  repository.existing = {
+    ...admin("verified@example.com"),
+    role: "user",
+    emailVerified: true,
+    emailVerifiedAt: previousVerifiedAt,
+  };
+  const userId = String(repository.existing._id);
+
+  const updated = await createService(repository).updateMyProfile(userId, {
+    name: "Updated Member",
+    email: "  New.Member@Example.com ",
+    mobile: "9876543210",
+  });
+
+  assert.equal(updated.email, "new.member@example.com");
+  assert.equal(updated.emailVerified, false);
+  assert.equal(repository.existing.emailVerified, false);
+  assert.equal(repository.existing.emailVerifiedAt, null);
+});
+
+test("changing a profile email to an address used by another account is rejected", async () => {
+  const repository = new FakeUserRepository();
+  repository.existing = { ...admin("current@example.com"), role: "user" };
+  repository.duplicateEmailUser = { ...admin("taken@example.com"), _id: new Types.ObjectId() };
+
+  await assert.rejects(
+    () => createService(repository).updateMyProfile(String(repository.existing?._id), {
+      name: "Current Member",
+      email: "taken@example.com",
+      mobile: "9876543210",
+    }),
+    (error: unknown) => error instanceof Error && "errorCode" in error
+      && (error as { errorCode?: string }).errorCode === "DUPLICATE_EMAIL",
+  );
+
+  assert.equal(repository.existing.email, "current@example.com");
+});
+
+test("saving an unchanged verified profile email preserves its verification state", async () => {
+  const repository = new FakeUserRepository();
+  const verifiedAt = new Date("2026-12-02T10:00:00.000Z");
+  repository.existing = {
+    ...admin("unchanged@example.com"),
+    role: "user",
+    emailVerified: true,
+    emailVerifiedAt: verifiedAt,
+  };
+
+  const updated = await createService(repository).updateMyProfile(String(repository.existing._id), {
+    name: "Updated Member",
+    email: "UNCHANGED@example.com",
+    mobile: "9876543210",
+  });
+
+  assert.equal(updated.email, "unchanged@example.com");
+  assert.equal(updated.emailVerified, true);
+  assert.equal(repository.existing.emailVerifiedAt, verifiedAt);
+});
+

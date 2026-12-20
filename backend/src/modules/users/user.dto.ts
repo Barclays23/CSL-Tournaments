@@ -21,6 +21,7 @@ export interface RegisteredUserCreateDTO {
 }
 export interface UpdateMyProfileDto {
   name: string;
+  email: string;
   mobile: string;
   profilePic?: Asset | null;
 }
