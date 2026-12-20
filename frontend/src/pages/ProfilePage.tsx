@@ -24,9 +24,10 @@ export function ProfilePage() {
   const navigate = useNavigate();
   const [profilePhoto, setProfilePhoto] = useState<Asset | null>(null);
   const [saving, setSaving] = useState(false);
+  const [showEmailOtp, setShowEmailOtp] = useState(false);
   const form = useForm<UserProfileValues>({
     resolver: zodResolver(userProfileSchema),
-    defaultValues: { name: "", mobile: "" },
+    defaultValues: { name: "", email: "", mobile: "" },
   });
 
   useEffect(() => {
@@ -35,18 +36,32 @@ export function ProfilePage() {
       void navigate({ to: "/login", replace: true });
       return;
     }
-    form.reset({ name: user?.name ?? "", mobile: user?.mobile ?? "" });
+    form.reset({
+      name: user?.name ?? "",
+      email: user?.email ?? "",
+      mobile: user?.mobile ?? "",
+    });
     setProfilePhoto(user?.profilePic ?? null);
+    setShowEmailOtp(false);
   }, [form, isAuthenticated, isLoading, navigate, user]);
 
   const submit = form.handleSubmit(async (values) => {
+    const emailChanged = values.email.trim().toLowerCase() !== user.email.toLowerCase();
     setSaving(true);
     try {
-      await updateMyProfile({ ...values, ...(profilePhoto ? { profilePic: profilePhoto } : { profilePic: null }) });
+      await updateMyProfile({
+        ...values,
+        ...(profilePhoto ? { profilePic: profilePhoto } : { profilePic: null }),
+      });
       await loadCurrentUser();
-      toast.success("Your profile has been updated.");
+      if (emailChanged) {
+        toast.success("Your email address has been updated. Verify the new address to restore prediction access.");
+      } else {
+        toast.success("Your profile has been updated.");
+      }
     } catch (error) {
       const apiError = toApiError(error);
+      if (apiError.fieldErrors?.email) form.setError("email", { message: apiError.fieldErrors.email });
       if (apiError.fieldErrors?.mobile) form.setError("mobile", { message: apiError.fieldErrors.mobile });
       toast.error(errorMessage(error));
     } finally {
@@ -75,12 +90,21 @@ export function ProfilePage() {
           <FormField label="Full name" required error={form.formState.errors.name?.message}>
             <Input autoComplete="name" placeholder="Your full name" disabled={USE_MOCK_API} {...form.register("name")} />
           </FormField>
-          <FormField label="Email address">
+          <FormField label="Email address" required error={form.formState.errors.email?.message}>
             <div className="flex flex-wrap items-center gap-2">
-              <Input className="min-w-0 flex-1" value={user.email} readOnly disabled />
+              <Input
+                type="email"
+                autoComplete="email"
+                className="min-w-0 flex-1"
+                placeholder="you@example.com"
+                disabled={USE_MOCK_API}
+                {...form.register("email")}
+              />
               {user.emailVerified === true ? <Badge tone="accent">Verified</Badge> : <Badge tone="danger">Not verified</Badge>}
             </div>
-            <span className="mt-1 block text-xs text-muted">Your email address is used as your account identity and cannot be changed here.</span>
+            <span className="mt-1 block text-xs text-muted">
+              You can change this email address. Any new address must be verified before you can submit or edit predictions.
+            </span>
           </FormField>
           <FormField label="Mobile number" required error={form.formState.errors.mobile?.message}>
             <Input type="tel" inputMode="tel" autoComplete="tel" placeholder="98765 43210" disabled={USE_MOCK_API} {...form.register("mobile")} />
@@ -92,8 +116,21 @@ export function ProfilePage() {
         {user.emailVerified !== true ? (
           <section className="mt-6 rounded-card border border-accent/30 bg-accent/5 p-4">
             <h2 className="font-semibold text-fg">Verify your email address</h2>
-            <p className="mt-1 text-sm leading-5 text-muted">Your account email is not verified. Verify it here to submit or edit predictions.</p>
-            <EmailOtpVerification email={user.email} onVerified={loadCurrentUser} />
+            <p className="mt-1 text-sm leading-5 text-muted">Verify this address to submit or edit predictions.</p>
+            {showEmailOtp ? (
+              <>
+                <EmailOtpVerification email={user.email} onVerified={loadCurrentUser} sendOnMount />
+                <div className="mt-2 text-center">
+                  <Button type="button" size="sm" variant="ghost" onClick={() => setShowEmailOtp(false)}>
+                    Cancel verification
+                  </Button>
+                </div>
+              </>
+            ) : (
+              <Button type="button" className="mt-4 w-full" onClick={() => setShowEmailOtp(true)}>
+                Verify email
+              </Button>
+            )}
           </section>
         ) : null}
         <p className="mt-5 text-center text-sm text-muted"><Link to="/" className="font-semibold text-accent hover:underline">Back to tournament home</Link></p>

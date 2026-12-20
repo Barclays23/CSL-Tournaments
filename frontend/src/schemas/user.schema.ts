@@ -14,6 +14,7 @@ export type UserFormValues = z.infer<typeof userFormSchema>;
 
 export const userProfileSchema = z.object({
   name: z.string().trim().min(2, "Name must contain at least 2 characters").max(80, "Name cannot exceed 80 characters"),
+  email: z.email("Enter a valid email address").trim().toLowerCase(),
   mobile: mobileBase,
 });
 export type UserProfileValues = z.infer<typeof userProfileSchema>;

@@ -118,13 +118,30 @@ export class UserService implements IUserService {
     this.ensureId(userId);
     const existing = await this._userRepository.findUserById(userId);
     if (!existing) throw new AppError("User account not found", 404, "USER_NOT_FOUND");
+    const email = normalizeEmail(input.email)!;
     const mobile = input.mobile.trim().replace(/^\+?91(?=\d{10}$)/, "");
-    if (mobile !== existing.mobile) await this.assertUnique("", mobile, null, userId);
+    const emailChanged = email !== existing.email;
+    const mobileChanged = mobile !== existing.mobile;
+    if (emailChanged || mobileChanged) {
+      await this.assertUnique(emailChanged ? email : "", mobileChanged ? mobile : null, null, userId);
+    }
 
-    const update: Partial<{ name: string; mobile: string; profilePic: import("../../shared/types/common.types.js").Asset | null }> = {
+    const update: Partial<{
+      name: string;
+      email: string;
+      emailVerified: boolean;
+      emailVerifiedAt: Date | null;
+      mobile: string;
+      profilePic: import("../../shared/types/common.types.js").Asset | null;
+    }> = {
       name: input.name.trim(),
       mobile,
     };
+    if (emailChanged) {
+      update.email = email;
+      update.emailVerified = false;
+      update.emailVerifiedAt = null;
+    }
     if (input.profilePic !== undefined) update.profilePic = input.profilePic;
     try {
       const updated = await this._userRepository.updateUser(userId, update);
