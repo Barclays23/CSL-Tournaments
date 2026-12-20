@@ -33,6 +33,7 @@ interface SeasonOverviewSectionProps {
   hasAuctionHistory: boolean;
   hasFixtures: boolean;
   dependenciesExist: boolean;
+  canReturnToPreActivation: boolean;
   activationReadinessBlockers: string[];
   upcomingReadinessBlockers: string[];
   completionReadinessBlockers: string[];
@@ -118,7 +119,7 @@ const toSeasonWritePayload = (form: SeasonFormState): SeasonWrite => ({
 
 export function SeasonOverviewSection({
   selected, editable, saving, setSaving, identityLocked, auctionRulesLocked, matchRulesLocked,
-  hasAuctionHistory, hasFixtures, dependenciesExist, activationReadinessBlockers,
+  hasAuctionHistory, hasFixtures, dependenciesExist, canReturnToPreActivation, activationReadinessBlockers,
   upcomingReadinessBlockers, completionReadinessBlockers,
   onCompletionBlockersChange, fixtureCount, onRefresh,
 }: SeasonOverviewSectionProps) {
@@ -184,12 +185,19 @@ export function SeasonOverviewSection({
 
   const runLifecycle = async (action: SeasonLifecycleAction) => {
     const labels: Record<SeasonLifecycleAction, string> = {
-      upcoming: "Move to Upcoming", draft: "Return to Draft", active: "Activate Season",
-      complete: "Complete Season", archive: "Archive Season",
+      upcoming: selected.status === "active" ? "Return to Upcoming" : "Move to Upcoming",
+      draft: "Return to Draft",
+      active: "Activate Season",
+      complete: "Complete Season",
+      archive: "Archive Season",
     };
     const messages: Record<SeasonLifecycleAction, string> = {
-      upcoming: "The backend will validate the registered teams, groups and season rules before moving this Draft season to Upcoming.",
-      draft: "Return this Upcoming season to Draft? This is only allowed before auction or fixture activity.",
+      upcoming: selected.status === "active"
+        ? "Return this Active season to Upcoming? This is allowed only after all auction lots, fixtures and their event history, awards, finalized group-stage state, and completed or eliminated team records have been cleared. The server will also validate that the season is ready for Upcoming."
+        : "The backend will validate the registered teams, groups and season rules before moving this Draft season to Upcoming.",
+      draft: selected.status === "active"
+        ? "Return this Active season to Draft? All auction lots, fixtures and their event history, awards, finalized group-stage state, and completed or eliminated team records must first be cleared. Existing team registrations and unused groups will be kept for cleanup."
+        : "Return this Upcoming season to Draft? This is only allowed before auction or fixture activity.",
       active: "Activate this season? Team registration and ordinary group changes will be frozen.",
       complete: "Complete this season? The backend will verify all matches, knockout winners, auction closure, Champion and Runner-up. A Final fixture is not required.",
       archive: "Archive this completed season? It will remain available for historical viewing and become permanently read-only.",
@@ -280,6 +288,7 @@ export function SeasonOverviewSection({
         hasAuctionHistory={hasAuctionHistory}
         hasFixtures={hasFixtures}
         dependenciesExist={dependenciesExist}
+        canReturnToPreActivation={canReturnToPreActivation}
         activationReadinessBlockers={activationReadinessBlockers}
         upcomingReadinessBlockers={upcomingReadinessBlockers}
         completionReadinessBlockers={completionReadinessBlockers}
