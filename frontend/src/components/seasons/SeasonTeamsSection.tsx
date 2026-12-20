@@ -277,11 +277,13 @@ export function SeasonTeamsSection({
                   <ul className="grid items-start gap-4 md:grid-cols-2">
                     {registeredTeams.map((team) => {
                       const linked =
-                        seasonLots.some(
-                          (lot) =>
-                            typeof lot.seasonTeamRef === "object" &&
-                            lot.seasonTeamRef?._id === team._id,
-                        ) ||
+                        seasonLots.some((lot) => {
+                          const lotSeasonTeamId =
+                            typeof lot.seasonTeamRef === "object"
+                              ? lot.seasonTeamRef?._id
+                              : lot.seasonTeamRef;
+                          return lotSeasonTeamId === team._id;
+                        }) ||
                         seasonFixtures.some((match) => {
                           const home =
                             typeof match.homeSeasonTeamRef === "object"
@@ -294,7 +296,7 @@ export function SeasonTeamsSection({
                           return home === team._id || away === team._id;
                         });
                       const withdrawn = team.status === "withdrawn";
-                      const canRemove = preActivation && !withdrawn;
+                      const canRemove = preActivation && !["completed", "eliminated"].includes(team.status);
                       const canWithdraw =
                         selected.status === "active" &&
                         ["registered", "active"].includes(team.status);

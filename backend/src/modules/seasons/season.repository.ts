@@ -16,6 +16,7 @@ import type { SeasonTeamEntity, SeasonTeamFields } from "../seasonTeams/seasonTe
 import type { SeasonMatchEntity } from "../matches/seasonMatch.types.js";
 import { AppError } from "../../shared/errors/appError.js";
 import { groupStageQualifiers, isGroupFixtureResolved } from "../matches/seasonMatch.qualification.js";
+import { getActiveSeasonRollbackBlockers } from "./season.rollback.rules.js";
 
 export class SeasonRepository implements ISeasonRepository {
   async findSeasons(filter: SeasonListFilter): Promise<SeasonEntity[]> {
@@ -489,6 +490,71 @@ export class SeasonRepository implements ISeasonRepository {
         created = docs.map((doc) => doc.toObject() as unknown as SeasonTeamEntity);
       });
       return created;
+    } finally {
+      await session.endSession();
+    }
+  }
+
+  async reopenActiveSeason(
+    seasonId: string,
+    next: "draft" | "upcoming",
+  ): Promise<{ season: SeasonEntity | null; blockers: string[] }> {
+    const session = await mongoose.startSession();
+    try {
+      let result: { season: SeasonEntity | null; blockers: string[] } = { season: null, blockers: [] };
+      await session.withTransaction(async () => {
+        const id = new Types.ObjectId(seasonId);
+        // Serialize rollback against auction, fixture and participation writes.
+        const lock = await SeasonModel.updateOne(
+          { _id: id, status: "active" },
+          { $inc: { auctionRevision: 1 } },
+          { session },
+        ).exec();
+
+        if (lock.matchedCount !== 1) return;
+
+        const current = await SeasonModel.findOne({ _id: id, status: "active" })
+          .select("_id isGroupStageCompleted")
+          .session(session)
+          .lean<{ _id: Types.ObjectId; isGroupStageCompleted?: boolean }>()
+          .exec();
+        if (!current) return;
+
+        const [auctionLots, fixtures, awards, terminalTeams] = await Promise.all([
+          AuctionLotModel.countDocuments({ seasonRef: id }).session(session).exec(),
+          SeasonMatchModel.countDocuments({ seasonRef: id }).session(session).exec(),
+          SeasonAwardModel.countDocuments({ seasonRef: id }).session(session).exec(),
+          SeasonTeamModel.countDocuments({
+            seasonRef: id,
+            status: { $in: ["completed", "eliminated"] },
+          }).session(session).exec(),
+        ]);
+
+        const blockers = getActiveSeasonRollbackBlockers({
+          auctionLots,
+          fixtures,
+          awards,
+          completedOrEliminatedTeams: terminalTeams,
+          groupStageCompleted: current.isGroupStageCompleted === true,
+        });
+        if (blockers.length) {
+          result = { season: null, blockers };
+          return;
+        }
+
+        // This is an explicit season reset, not an ordinary status edit. Remove
+        // all auction lots (including sold/unsold/withdrawn history) in the same
+        // transaction after confirming that no fixture or award history remains.
+        await AuctionLotModel.deleteMany({ seasonRef: id }).session(session).exec();
+
+        const reopened = await SeasonModel.findOneAndUpdate(
+          { _id: id, status: "active" },
+          { $set: { status: next, auctionLifecycleStatus: "not_started", isGroupStageCompleted: false } },
+          { session, returnDocument: "after", runValidators: true },
+        ).lean<SeasonEntity>().exec();
+        result = { season: reopened, blockers: [] };
+      });
+      return result;
     } finally {
       await session.endSession();
     }

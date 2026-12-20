@@ -24,6 +24,10 @@ export interface ISeasonRepository {
     options?: { requireNoFixturesForMatchRules?: boolean; requireNoKnockoutFixtures?: boolean },
   ): Promise<SeasonEntity | null>;
   updateStatus(id: string, current: SeasonStatus, next: SeasonStatus): Promise<SeasonEntity | null>;
+  reopenActiveSeason(
+    id: string,
+    next: "draft" | "upcoming",
+  ): Promise<{ season: SeasonEntity | null; blockers: string[] }>;
   completeIfReady(id: string): Promise<{ season: SeasonEntity | null; blockers: string[] }>;
   startAuctionIfReady(id: string): Promise<{ season: SeasonEntity | null; blockers: string[] }>;
   completeAuctionIfReady(id: string): Promise<{ season: SeasonEntity | null; blockers: string[] }>;

@@ -170,7 +170,7 @@ export function SeasonGroupManagementSection({
     const yes = await confirm({
       title: "Delete unused group?",
       description:
-        "A group can be deleted only when no SeasonTeam or fixture references it. No team or match history will be deleted.",
+        "Delete this setup group? Team registrations will remain in the season with no group assigned. Any fixture history must be removed through the normal match cleanup rules first.",
       confirmLabel: "Delete group",
       danger: true,
     });
@@ -215,17 +215,17 @@ export function SeasonGroupManagementSection({
                         are created.
                       </p>
                       <p>
-                        A group cannot be deleted while any team registration is
-                        assigned to it, or while a fixture references the group
-                        or any team assigned to it. This includes knockout
-                        fixtures.
+                        A group can be deleted when no fixture references the
+                        group or any team assigned to it. Existing team
+                        registrations are kept and their group assignment is
+                        cleared automatically.
                       </p>
                       {hasFixtures ? (
                         <p>
-                          Group editing and team assignment are locked because
-                          this season already has fixtures. An unused group with
-                          no team assignments or fixture references can still be
-                          deleted.
+                          Group creation, editing and team assignment are
+                          locked because this season already has fixtures. A
+                          group can still be deleted when no fixture references
+                          it or any team assigned to it.
                         </p>
                       ) : null}
                     </div>
@@ -387,16 +387,10 @@ export function SeasonGroupManagementSection({
                       });
                       const deleteBlockers = [
                         !preActivation
-                          ? "Groups cannot be deleted after season activation."
-                          : "",
-                        selected.groupStageEnabled === false
-                          ? "Group management is disabled for this season."
+                          ? "Return the season to Draft or Upcoming before deleting groups."
                           : "",
                         groupHasFixtures
-                          ? "One or more fixtures reference this group or a team assigned to it. Fixture history must be preserved."
-                          : "",
-                        assigned.length > 0
-                          ? `${assigned.length} team registration(s) are assigned to this group. Remove the assignments before deleting it.`
+                          ? "One or more fixtures reference this group or a team assigned to it. Fixture history must be removed first."
                           : "",
                       ].filter(Boolean);
                       const deleteBlocker = deleteBlockers.length

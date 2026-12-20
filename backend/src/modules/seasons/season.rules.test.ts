@@ -15,7 +15,8 @@ test("season lifecycle accepts only the specified forward transitions", () => {
   assert.equal(isAllowedSeasonTransition("upcoming", "active"), true);
   assert.equal(isAllowedSeasonTransition("active", "completed"), true);
   assert.equal(isAllowedSeasonTransition("completed", "archived"), true);
-  assert.equal(isAllowedSeasonTransition("active", "draft"), false);
+  assert.equal(isAllowedSeasonTransition("active", "draft"), true);
+  assert.equal(isAllowedSeasonTransition("active", "upcoming"), true);
   assert.equal(isAllowedSeasonTransition("completed", "active"), false);
   assert.equal(isAllowedSeasonTransition("archived", "draft"), false);
 });

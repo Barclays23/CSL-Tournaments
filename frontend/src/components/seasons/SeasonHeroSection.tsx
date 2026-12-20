@@ -20,6 +20,7 @@ interface SeasonHeroSectionProps {
   hasAuctionHistory: boolean;
   hasFixtures: boolean;
   dependenciesExist: boolean;
+  canReturnToPreActivation: boolean;
   activationReadinessBlockers: string[];
   upcomingReadinessBlockers: string[];
   completionReadinessBlockers: string[];
@@ -69,6 +70,7 @@ export function SeasonHeroSection({
   hasAuctionHistory,
   hasFixtures,
   dependenciesExist,
+  canReturnToPreActivation,
   activationReadinessBlockers,
   upcomingReadinessBlockers,
   completionReadinessBlockers,
@@ -147,9 +149,27 @@ export function SeasonHeroSection({
           </>
         ) : null}
         {selected.status === "active" ? (
-          <Button size="sm" variant="danger" disabled={saving} onClick={() => onLifecycle("complete")}>
-            Complete Season
-          </Button>
+          <>
+            <Button
+              size="sm"
+              variant="surface"
+              disabled={saving || !canReturnToPreActivation}
+              onClick={() => onLifecycle("draft")}
+            >
+              Return to Draft
+            </Button>
+            <Button
+              size="sm"
+              variant="surface"
+              disabled={saving || !canReturnToPreActivation || upcomingReadinessBlockers.length > 0}
+              onClick={() => onLifecycle("upcoming")}
+            >
+              Return to Upcoming
+            </Button>
+            <Button size="sm" variant="danger" disabled={saving} onClick={() => onLifecycle("complete")}>
+              Complete Season
+            </Button>
+          </>
         ) : null}
         {selected.status === "completed" ? (
           <Button size="sm" disabled={saving} onClick={() => onLifecycle("archive")}>
@@ -185,6 +205,15 @@ export function SeasonHeroSection({
           blockers={activationReadinessBlockers}
           doneText="The visible activation checks are complete."
         />
+      ) : null}
+      {selected.status === "active" && !canReturnToPreActivation ? (
+        <div className="relative mt-3">
+          <SeasonDetailsNote tone="warning">
+            Returning this Active season to setup will permanently clear its auction lots (including sold, unsold and
+            withdrawn history) and reset the auction. All fixtures and their event history, awards, and completed or eliminated
+            team records must first be cleared. Team registrations and unused groups can remain for further setup.
+          </SeasonDetailsNote>
+        </div>
       ) : null}
       {selected.status === "active" ? (
         <ReadinessNote

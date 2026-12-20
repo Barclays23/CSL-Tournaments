@@ -238,6 +238,24 @@ export class SeasonService implements ISeasonService {
     if (!allowed) throw new AppError("This season lifecycle transition is not allowed", 409, "INVALID_SEASON_TRANSITION", {
       status: current.status + " cannot transition to " + next,
     });
+
+    if (current.status === "active" && (next === "draft" || next === "upcoming")) {
+      if (next === "upcoming") await this.validateReadiness(current, false);
+      const rollback = await this.repo.reopenActiveSeason(id, next);
+      if (rollback.blockers.length) {
+        throw new AppError(
+          "This season cannot return to setup until its remaining historical records are cleared: " + rollback.blockers.join(" "),
+          409,
+          "SEASON_ROLLBACK_BLOCKED",
+          { blockers: rollback.blockers.join("; ") },
+        );
+      }
+      if (!rollback.season) {
+        throw new AppError("Season state changed while returning it to setup. Refresh and try again.", 409, "SEASON_STATE_CONFLICT");
+      }
+      return this.map(rollback.season);
+    }
+
     if (next === "draft") {
       const [lots, matches] = await Promise.all([this.repo.countLots(id), this.repo.countMatches(id)]);
       if (lots || matches) throw new AppError("Remove all auction lots and ensure no fixtures exist before returning this season to Draft. Sold player assignments and fixture history cannot be discarded.", 409, "SEASON_REOPEN_BLOCKED");

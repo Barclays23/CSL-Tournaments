@@ -181,7 +181,11 @@ function SeasonDetailsBody({ seasonId }: { seasonId: string }) {
       : []),
   ];
   const fixtureCount = fixtures.data?.pagination?.total ?? seasonFixtures.length;
-  const dependenciesExist = registeredTeams.length + seasonGroups.length + seasonLots.length + fixtureCount > 0;
+  const dependenciesExist = Boolean(
+    registeredTeams.length + seasonGroups.length + seasonLots.length + fixtureCount + seasonAwards.length > 0 ||
+    seasonTeams.loading || groups.loading || fixtures.loading || lots.loading || awardsQuery.loading ||
+    seasonTeams.error || groups.error || fixtures.error || lots.error || awardsQuery.error
+  );
   const hasAuctionHistory = seasonLots.length > 0;
   const hasFixtures = fixtureCount > 0;
   const preActivation = selected ? ["draft", "upcoming"].includes(selected.status) : false;
@@ -206,6 +210,20 @@ function SeasonDetailsBody({ seasonId }: { seasonId: string }) {
     ...(!hasChampion ? ["Assign the Season Champions award."] : []),
     ...(!hasRunnerUp ? ["Assign the Runner-up award."] : []),
   ];
+  const canReturnToPreActivation = Boolean(
+    selected?.status === "active" &&
+    !seasonTeams.loading &&
+    !fixtures.loading &&
+    !lots.loading &&
+    !awardsQuery.loading &&
+    !seasonTeams.error &&
+    !fixtures.error &&
+    !lots.error &&
+    !awardsQuery.error &&
+    !hasFixtures &&
+    seasonAwards.length === 0 &&
+    !registeredTeams.some((team) => ["completed", "eliminated"].includes(team.status)),
+  );
 
   /* ΓöÇΓöÇ render ΓöÇΓöÇ */
 
@@ -246,6 +264,7 @@ function SeasonDetailsBody({ seasonId }: { seasonId: string }) {
               hasAuctionHistory={hasAuctionHistory}
               hasFixtures={hasFixtures}
               dependenciesExist={dependenciesExist}
+              canReturnToPreActivation={canReturnToPreActivation}
               activationReadinessBlockers={activationReadinessBlockers}
               upcomingReadinessBlockers={upcomingReadinessBlockers}
               completionReadinessBlockers={completionReadinessBlockers}

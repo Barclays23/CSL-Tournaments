@@ -128,10 +128,71 @@ export class GroupRepository implements IGroupRepository {
   }
 
   async deleteInSeason(seasonId: string, groupId: string): Promise<boolean> {
-    const result = await GroupModel.deleteOne({
-      _id: new Types.ObjectId(groupId),
-      seasonRef: new Types.ObjectId(seasonId),
-    }).exec();
-    return result.deletedCount === 1;
+    const session = await mongoose.startSession();
+    try {
+      let deleted = false;
+      await session.withTransaction(async () => {
+        const seasonRef = new Types.ObjectId(seasonId);
+        const groupRef = new Types.ObjectId(groupId);
+        const lock = await SeasonModel.updateOne(
+          { _id: seasonRef, status: { $in: ["draft", "upcoming"] } },
+          { $inc: { auctionRevision: 1 } },
+          { session },
+        ).exec();
+        if (lock.matchedCount !== 1) {
+          const exists = await SeasonModel.exists({ _id: seasonRef }).session(session).exec();
+          if (!exists) throw new AppError("Season not found", 404, "SEASON_NOT_FOUND");
+          throw new AppError("Groups can only be deleted before season activation.", 409, "GROUPS_LOCKED");
+        }
+
+        const group = await GroupModel.findOne({ _id: groupRef, seasonRef })
+          .select("_id")
+          .session(session)
+          .lean<{ _id: Types.ObjectId }>()
+          .exec();
+        if (!group) return;
+
+        const assignedTeams = await SeasonTeamModel.find({ seasonRef, groupRef })
+          .select("_id")
+          .session(session)
+          .lean<Array<{ _id: Types.ObjectId }>>()
+          .exec();
+        const assignedIds = assignedTeams.map((team) => team._id);
+        const fixtureReferenceCount = await SeasonMatchModel.countDocuments({
+          seasonRef,
+          $or: [
+            { groupRef },
+            ...(assignedIds.length
+              ? [
+                  { homeSeasonTeamRef: { $in: assignedIds } },
+                  { awaySeasonTeamRef: { $in: assignedIds } },
+                ]
+              : []),
+          ],
+        }).session(session).exec();
+
+        if (fixtureReferenceCount > 0) {
+          throw new AppError(
+            `This group cannot be deleted because ${fixtureReferenceCount} fixture(s) reference it or one of its assigned teams. Fixture history must be preserved.`,
+            409,
+            "GROUP_REFERENCED",
+          );
+        }
+
+        // Keep the SeasonTeam registrations, but remove their reference to this
+        // setup-only Group so they can be reassigned or the season can be reset.
+        await SeasonTeamModel.updateMany(
+          { seasonRef, groupRef },
+          { $set: { groupRef: null } },
+          { session },
+        ).exec();
+
+        const result = await GroupModel.deleteOne({ _id: groupRef, seasonRef }).session(session).exec();
+        deleted = result.deletedCount === 1;
+      });
+      return deleted;
+    } finally {
+      await session.endSession();
+    }
   }
 }

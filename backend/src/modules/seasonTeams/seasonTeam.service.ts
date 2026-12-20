@@ -196,8 +196,16 @@ export class SeasonTeamService implements ISeasonTeamService {
         if (!await this.repository.lockSeason(seasonId, ["draft", "upcoming"], session)) {
           throw new AppError("Season state changed while removing this registration. Refresh and try again.", 409, "SEASON_STATE_CONFLICT");
         }
-        if (!await this.repository.findInSeason(seasonId, id, session)) {
+        const current = await this.repository.findInSeason(seasonId, id, session);
+        if (!current) {
           throw new AppError("Season team not found", 404, "SEASON_TEAM_NOT_FOUND");
+        }
+        if (current.status === "completed" || current.status === "eliminated") {
+          throw new AppError(
+            "Completed or eliminated SeasonTeam records contain terminal participation history and cannot be removed.",
+            409,
+            "SEASON_TEAM_HISTORY_READ_ONLY",
+          );
         }
         const [lots, matches] = await Promise.all([
           this.repository.countTeamLots(seasonId, id, session),
