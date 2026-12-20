@@ -115,7 +115,7 @@ test("prediction write middleware blocks unverified users and permits verified u
   } as unknown as Request;
   const error = await invoke(requireVerifiedEmail, unverifiedRequest);
   assert.ok(error instanceof AppError);
-  assert.equal(error.errorCode, "EMAIL_NOT_VERIFIED");
+  assert.equal(error.errorCode, "PREDICTION_USER_NOT_VERIFIED");
 
   const verifiedRequest = {
     user: { id: userId, email: "member@example.com", role: "user", emailVerified: true },
