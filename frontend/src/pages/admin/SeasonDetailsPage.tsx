@@ -181,7 +181,11 @@ function SeasonDetailsBody({ seasonId }: { seasonId: string }) {
       : []),
   ];
   const fixtureCount = fixtures.data?.pagination?.total ?? seasonFixtures.length;
-  const dependenciesExist = registeredTeams.length + seasonGroups.length + seasonLots.length + fixtureCount + seasonAwards.length > 0;
+  const dependenciesExist = Boolean(
+    registeredTeams.length + seasonGroups.length + seasonLots.length + fixtureCount + seasonAwards.length > 0 ||
+    seasonTeams.loading || groups.loading || fixtures.loading || lots.loading || awardsQuery.loading ||
+    seasonTeams.error || groups.error || fixtures.error || lots.error || awardsQuery.error
+  );
   const hasAuctionHistory = seasonLots.length > 0;
   const hasFixtures = fixtureCount > 0;
   const preActivation = selected ? ["draft", "upcoming"].includes(selected.status) : false;
