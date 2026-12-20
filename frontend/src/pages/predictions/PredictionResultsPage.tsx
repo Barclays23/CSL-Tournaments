@@ -124,7 +124,6 @@ export function PredictionResultsPage() {
     setSelectedMatchId(fixture._id);
     setResults(null);
     setResultError("");
-    setLiveScore(null);
     setResultLoading(true);
     setUserPage(1);
     void navigate({ to: "/prediction-results", search: { seasonId, matchId: fixture._id } });
@@ -140,7 +139,7 @@ export function PredictionResultsPage() {
           <select value={seasonId} onChange={(event) => {
             initialRequestedMatchId.current = undefined;
             setMatchLoading(true); setError(""); setFixtures([]);
-            setResults(null); setResultError(""); setLiveScore(null); setResultLoading(false);
+            setResults(null); setResultError(""); setResultLoading(false);
             setSeasonId(event.target.value); setMatchPage(1); setUserPage(1); setSelectedMatchId("");
             void navigate({ to: "/prediction-results", search: event.target.value ? { seasonId: event.target.value } : {} });
           }} className="min-h-11 rounded-control border border-line bg-surface px-3 text-sm font-medium text-fg outline-none focus:border-accent">
