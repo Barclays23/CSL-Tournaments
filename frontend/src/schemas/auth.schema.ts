@@ -18,7 +18,7 @@ const registrationNameBase = z
   .max(20, "Name cannot exceed 20 characters")
   .regex(
     /^[\p{L}\p{M}]+(?:[ .'-][\p{L}\p{M}]+)*\.?$/u,
-    "Enter a real name using letters. Spaces, dots, apostrophes and hyphens are allowed.",
+    "Enter a real name using letters. (spaces, dots, apostrophes and hyphens are allowed)",
   );
 
 const registrationPasswordBase = z
