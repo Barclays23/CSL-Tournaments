@@ -544,7 +544,7 @@ export class SeasonRepository implements ISeasonRepository {
 
         const reopened = await SeasonModel.findOneAndUpdate(
           { _id: id, status: "active" },
-          { $set: { status: next, auctionLifecycleStatus: "not_started" } },
+          { $set: { status: next, auctionLifecycleStatus: "not_started", isGroupStageCompleted: false } },
           { session, returnDocument: "after", runValidators: true },
         ).lean<SeasonEntity>().exec();
         result = { season: reopened, blockers: [] };
