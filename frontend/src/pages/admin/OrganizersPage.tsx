@@ -2,8 +2,8 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm, type Resolver } from "react-hook-form";
-import { FormField } from "@/components/forms/FormField";
 import { AdminPageBanner } from "@/components/admin/AdminPageBanner";
+import { FormField } from "@/components/forms/FormField";
 import { SearchBar } from "@/components/forms/SearchBar";
 import { Avatar } from "@/components/ui/Avatar";
 import { Badge } from "@/components/ui/Badge";
@@ -17,15 +17,35 @@ import { Input } from "@/components/ui/Input";
 import { Pagination } from "@/components/ui/Pagination";
 import { Select } from "@/components/ui/Select";
 import { Skeleton } from "@/components/ui/Skeleton";
+import { Tabs } from "@/components/ui/Tabs";
 import { Textarea } from "@/components/ui/Textarea";
 import { useConfirm } from "@/contexts/ConfirmContext";
 import { useDebounce } from "@/hooks/useDebounce";
 import { useServiceQuery } from "@/hooks/useServiceQuery";
-import { organizerFormSchema, type OrganizerFormValues } from "@/schemas/organizer.schema";
-import { createOrganizer, deleteOrganizer, getOrganizers, updateOrganizer } from "@/services/organizerService";
+import {
+  organizingClubFormSchema,
+  organizingCommitteeFormSchema,
+  type OrganizingClubFormValues,
+  type OrganizingCommitteeFormValues,
+} from "@/schemas/organizing.schema";
+import {
+  createOrganizingClub,
+  createOrganizingCommittee,
+  deleteOrganizingClub,
+  deleteOrganizingCommittee,
+  getOrganizingClubs,
+  getOrganizingCommittee,
+  updateOrganizingClub,
+  updateOrganizingCommittee,
+} from "@/services/organizingService";
+import { getUsers } from "@/services/userService";
 import type { Asset } from "@/types/api.types";
-import type { AdminOrganizer, Organizer, OrganizerWrite } from "@/types/organizer.types";
+import type { AdminOrganizingClub, AdminOrganizingCommittee, OrganizingClubWrite, OrganizingCommitteeWrite } from "@/types/organizing.types";
+import type { User } from "@/types/user.types";
 import { errorMessage } from "@/utils/errorHandler";
+import { applyFieldErrors } from "@/utils/forms";
+
+type StatusFilter = "active" | "inactive" | "";
 
 export function OrganizersPage() {
   return <OrganizersBody />;
@@ -33,127 +53,337 @@ export function OrganizersPage() {
 
 function OrganizersBody() {
   const confirm = useConfirm();
-  const [search, setSearch] = useState("");
-  const [status, setStatus] = useState<"active" | "inactive" | "">("");
-  const [page, setPage] = useState(1);
-  const [editing, setEditing] = useState<Organizer | null | undefined>(undefined);
+  const [tab, setTab] = useState("clubs");
+  const [clubSearch, setClubSearch] = useState("");
+  const [committeeSearch, setCommitteeSearch] = useState("");
+  const [clubStatus, setClubStatus] = useState<StatusFilter>("");
+  const [committeeStatus, setCommitteeStatus] = useState<StatusFilter>("");
+  const [clubPage, setClubPage] = useState(1);
+  const [committeePage, setCommitteePage] = useState(1);
+  const [editingClub, setEditingClub] = useState<AdminOrganizingClub | null | undefined>(undefined);
+  const [editingCommittee, setEditingCommittee] = useState<AdminOrganizingCommittee | null | undefined>(undefined);
   const [saving, setSaving] = useState(false);
-  const debounced = useDebounce(search);
-  const organizers = useServiceQuery(() => getOrganizers({ page, limit: 12, search: debounced, status }), [page, debounced, status]);
 
-  const save = async (values: OrganizerFormValues, photo: Asset | null) => {
+  const clubNeedle = useDebounce(clubSearch);
+  const committeeNeedle = useDebounce(committeeSearch);
+  const clubs = useServiceQuery(
+    () => getOrganizingClubs({ page: clubPage, limit: 12, search: clubNeedle, status: clubStatus }),
+    [clubPage, clubNeedle, clubStatus],
+  );
+  const committee = useServiceQuery(
+    () => getOrganizingCommittee({ page: committeePage, limit: 12, search: committeeNeedle, status: committeeStatus }),
+    [committeePage, committeeNeedle, committeeStatus],
+  );
+  const users = useServiceQuery(() => getUsers({ page: 1, limit: 100 }), []);
+
+  const saveClub = async (values: OrganizingClubFormValues, logo: Asset | null) => {
     setSaving(true);
     try {
-      const payload: OrganizerWrite = { ...values, profilePic: photo };
-      if (editing) {
-        await updateOrganizer(editing._id, payload);
-        toast.success("Organizer updated");
+      const payload: OrganizingClubWrite = { ...values, logo };
+      if (editingClub) {
+        await updateOrganizingClub(editingClub._id, payload);
+        toast.success("Organizing club updated");
       } else {
-        await createOrganizer(payload);
-        toast.success("Organizer created");
+        await createOrganizingClub(payload);
+        toast.success("Organizing club created");
       }
-      setEditing(undefined);
-      organizers.reload();
-    } catch (error) { toast.error(errorMessage(error)); throw error; }
-    finally { setSaving(false); }
+      setEditingClub(undefined);
+      clubs.reload();
+    } catch (error) {
+      toast.error(errorMessage(error));
+      throw error;
+    } finally {
+      setSaving(false);
+    }
   };
 
-  const remove = async (record: Organizer) => {
-    const confirmed = await confirm({
+  const saveCommittee = async (values: OrganizingCommitteeFormValues) => {
+    setSaving(true);
+    try {
+      const payload: OrganizingCommitteeWrite = values;
+      if (editingCommittee) {
+        await updateOrganizingCommittee(editingCommittee._id, payload);
+        toast.success("Committee member updated");
+      } else {
+        await createOrganizingCommittee(payload);
+        toast.success("Committee member added");
+      }
+      setEditingCommittee(undefined);
+      committee.reload();
+    } catch (error) {
+      toast.error(errorMessage(error));
+      throw error;
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const changeClubStatus = async (record: AdminOrganizingClub) => {
+    const next = record.status === "active" ? "inactive" : "active";
+    try {
+      await updateOrganizingClub(record._id, { status: next });
+      toast.success(next === "active" ? "Organizing club activated" : "Organizing club deactivated");
+      clubs.reload();
+    } catch (error) { toast.error(errorMessage(error)); }
+  };
+
+  const changeCommitteeStatus = async (record: AdminOrganizingCommittee) => {
+    const next = record.status === "active" ? "inactive" : "active";
+    try {
+      await updateOrganizingCommittee(record._id, { status: next });
+      toast.success(next === "active" ? "Committee member activated" : "Committee member deactivated");
+      committee.reload();
+    } catch (error) { toast.error(errorMessage(error)); }
+  };
+
+  const removeClub = async (record: AdminOrganizingClub) => {
+    const accepted = await confirm({
       title: `Delete ${record.name}?`,
-      description: "This removes the organizer profile from the tournament directory.",
-      confirmLabel: "Delete organizer",
+      description: "Only inactive clubs can be permanently deleted. Any club referenced by a season is protected.",
+      confirmLabel: "Delete club",
       danger: true,
     });
-    if (!confirmed) return;
+    if (!accepted) return;
     try {
-      await deleteOrganizer(record._id);
-      toast.success("Organizer deleted");
-      organizers.reload();
+      await deleteOrganizingClub(record._id);
+      toast.success("Organizing club deleted");
+      clubs.reload();
+    } catch (error) { toast.error(errorMessage(error)); }
+  };
+
+  const removeCommitteeMember = async (record: AdminOrganizingCommittee) => {
+    const accepted = await confirm({
+      title: `Remove ${record.user.name} from the committee?`,
+      description: "Only inactive and unreferenced committee records can be permanently deleted. The linked User account will not be deleted.",
+      confirmLabel: "Delete committee record",
+      danger: true,
+    });
+    if (!accepted) return;
+    try {
+      await deleteOrganizingCommittee(record._id);
+      toast.success("Committee record deleted");
+      committee.reload();
     } catch (error) { toast.error(errorMessage(error)); }
   };
 
   return (
     <section>
       <AdminPageBanner
-        breadcrumb="Admin / Committee directory"
-        title="Organizers"
-        description="Manage tournament committee profiles separately from football team managers."
-        actions={<Button onClick={() => setEditing(null)}>Add organizer</Button>}
+        breadcrumb="Admin / Master data"
+        title="Organizing Clubs & Committee"
+        description="Manage the clubs supporting CSL and assign existing user accounts to committee positions."
+        actions={tab === "clubs"
+          ? <Button onClick={() => setEditingClub(null)}>Add organizing club</Button>
+          : <Button onClick={() => setEditingCommittee(null)}>Add committee member</Button>}
       />
-      <div className="mb-5 grid gap-3 md:grid-cols-[minmax(0,1fr)_200px]">
-        <SearchBar value={search} onChange={(value) => { setSearch(value); setPage(1); }} placeholder="Search organizer name or title" />
-        <Select value={status} onChange={(event) => { setStatus(event.target.value as typeof status); setPage(1); }} aria-label="Filter organizer status">
-          <option value="">All statuses</option><option value="active">Active</option><option value="inactive">Inactive</option>
-        </Select>
-      </div>
-      {organizers.loading ? <div className="grid gap-3 md:grid-cols-2"><Skeleton className="h-32" /><Skeleton className="h-32" /></div> : null}
-      {organizers.error ? <ErrorState message={organizers.error} onRetry={organizers.reload} /> : null}
-      {organizers.data && organizers.data.data.length === 0 ? <EmptyState title="No organizers found" description="Create a committee profile to show it in the public tournament information." /> : null}
-      <div className="grid gap-3 md:grid-cols-2">
-        {organizers.data?.data.map((record) => {
-          const adminRecord = record as AdminOrganizer;
-          return (
-            <GlassCard key={record._id} className="p-4 sm:p-5">
-              <div className="flex items-start gap-3">
-                <Avatar name={record.name} asset={record.profilePic} className="h-16 w-16" />
-                <div className="min-w-0 flex-1">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <h2 className="font-display text-2xl text-fg">{record.name}</h2>
-                    {adminRecord.status ? <Badge tone={adminRecord.status === "active" ? "accent" : "danger"}>{adminRecord.status}</Badge> : null}
+      <Tabs
+        ariaLabel="Organizing master data"
+        variant="switcher"
+        value={tab}
+        onChange={setTab}
+        tabs={[
+          { value: "clubs", label: "Organizing Clubs" },
+          { value: "committee", label: "Organizing Committee" },
+        ]}
+      />
+
+      {tab === "clubs" ? (
+        <div className="mt-5">
+          <div className="mb-5 grid gap-3 md:grid-cols-[minmax(0,1fr)_190px]">
+            <SearchBar value={clubSearch} onChange={(value) => { setClubSearch(value); setClubPage(1); }} placeholder="Search clubs, description or address" />
+            <Select value={clubStatus} onChange={(event) => { setClubStatus(event.target.value as StatusFilter); setClubPage(1); }} aria-label="Filter organizing club status">
+              <option value="">All statuses</option><option value="active">Active</option><option value="inactive">Inactive</option>
+            </Select>
+          </div>
+          {clubs.loading ? <div className="grid gap-3 md:grid-cols-2"><Skeleton className="h-36" /><Skeleton className="h-36" /></div> : null}
+          {clubs.error ? <ErrorState message={clubs.error} onRetry={clubs.reload} /> : null}
+          {clubs.data && clubs.data.data.length === 0 ? <EmptyState title="No organizing clubs found" description="Add a club to maintain the tournament's organizing-club directory." /> : null}
+          <div className="grid gap-3 md:grid-cols-2">
+            {clubs.data?.data.map((record) => (
+              <GlassCard key={record._id} className="p-4 sm:p-5">
+                <div className="flex items-start gap-3">
+                  <div className="flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-line bg-surface">
+                    {record.logo ? <img src={record.logo.url} alt={record.name} className="h-full w-full object-contain p-1" /> : <span className="text-xs text-muted">No logo</span>}
                   </div>
-                  <p className="mt-1 text-sm font-medium text-accent">{record.title}</p>
-                  <p className="mt-2 text-xs text-muted">{adminRecord.email ?? "No email"} · {adminRecord.mobile ?? "No mobile"}</p>
-                  <p className="mt-1 text-xs text-muted">Display order: {record.displayOrder}</p>
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <h2 className="font-display text-2xl text-fg">{record.name}</h2>
+                      <Badge tone={record.status === "active" ? "accent" : "danger"}>{record.status}</Badge>
+                    </div>
+                    {record.description ? <p className="mt-1 line-clamp-2 text-sm text-muted">{record.description}</p> : null}
+                    <p className="mt-2 break-all text-xs text-muted">{record.website ?? "No website"} · {record.email ?? "No email"}</p>
+                    <p className="mt-1 text-xs text-muted">{record.mobile ?? "No mobile"} · {record.address ?? "No address"}</p>
+                    <p className="mt-1 text-xs text-muted">Display order: {record.displayOrder}</p>
+                  </div>
                 </div>
-              </div>
-              <div className="mt-4 flex gap-2 border-t border-line pt-3">
-                <Button size="sm" variant="surface" onClick={() => setEditing(record)}>Edit</Button>
-                <Button size="sm" variant="danger" onClick={() => void remove(record)}>Delete</Button>
-              </div>
-            </GlassCard>
-          );
-        })}
-      </div>
-      <Pagination pagination={organizers.data?.pagination} onPage={setPage} />
-      <Drawer open={editing !== undefined} title={editing ? "Edit organizer" : "Add organizer"} onClose={() => setEditing(undefined)}>
-        <OrganizerForm key={editing?._id ?? "new-organizer"} organizer={editing} submitting={saving} onSubmit={save} />
+                <div className="mt-4 flex flex-wrap gap-2 border-t border-line pt-3">
+                  <Button size="sm" variant="surface" onClick={() => setEditingClub(record)}>Edit</Button>
+                  <Button size="sm" variant="surface" onClick={() => void changeClubStatus(record)}>{record.status === "active" ? "Deactivate" : "Activate"}</Button>
+                  <Button size="sm" variant="danger" disabled={record.status !== "inactive"} onClick={() => void removeClub(record)}>Delete</Button>
+                </div>
+              </GlassCard>
+            ))}
+          </div>
+          <Pagination pagination={clubs.data?.pagination} onPage={setClubPage} />
+        </div>
+      ) : (
+        <div className="mt-5">
+          <div className="mb-5 grid gap-3 md:grid-cols-[minmax(0,1fr)_190px]">
+            <SearchBar value={committeeSearch} onChange={(value) => { setCommitteeSearch(value); setCommitteePage(1); }} placeholder="Search user, email, mobile or designation" />
+            <Select value={committeeStatus} onChange={(event) => { setCommitteeStatus(event.target.value as StatusFilter); setCommitteePage(1); }} aria-label="Filter committee status">
+              <option value="">All statuses</option><option value="active">Active</option><option value="inactive">Inactive</option>
+            </Select>
+          </div>
+          {committee.loading ? <div className="grid gap-3 md:grid-cols-2"><Skeleton className="h-32" /><Skeleton className="h-32" /></div> : null}
+          {committee.error ? <ErrorState message={committee.error} onRetry={committee.reload} /> : null}
+          {committee.data && committee.data.data.length === 0 ? <EmptyState title="No committee members found" description="Add a member by selecting an existing account from Users. No separate person profile is created." /> : null}
+          <div className="grid gap-3 md:grid-cols-2">
+            {committee.data?.data.map((record) => (
+              <GlassCard key={record._id} className="p-4 sm:p-5">
+                <div className="flex items-start gap-3">
+                  <Avatar name={record.user.name} asset={record.user.profilePic} className="h-16 w-16" />
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <h2 className="font-display text-2xl text-fg">{record.user.name}</h2>
+                      <Badge tone={record.status === "active" ? "accent" : "danger"}>{record.status}</Badge>
+                    </div>
+                    <p className="mt-1 text-sm font-medium text-accent">{record.designation}</p>
+                    <p className="mt-2 break-all text-xs text-muted">{record.user.email}</p>
+                    <p className="mt-1 text-xs text-muted">{record.user.mobile ?? "No mobile number"}</p>
+                    <p className="mt-1 text-xs text-muted">Display order: {record.displayOrder}</p>
+                  </div>
+                </div>
+                <div className="mt-4 flex flex-wrap gap-2 border-t border-line pt-3">
+                  <Button size="sm" variant="surface" onClick={() => setEditingCommittee(record)}>Edit</Button>
+                  <Button size="sm" variant="surface" onClick={() => void changeCommitteeStatus(record)}>{record.status === "active" ? "Deactivate" : "Activate"}</Button>
+                  <Button size="sm" variant="danger" disabled={record.status !== "inactive"} onClick={() => void removeCommitteeMember(record)}>Delete</Button>
+                </div>
+              </GlassCard>
+            ))}
+          </div>
+          <Pagination pagination={committee.data?.pagination} onPage={setCommitteePage} />
+        </div>
+      )}
+
+      <Drawer open={editingClub !== undefined} title={editingClub ? "Edit organizing club" : "Add organizing club"} onClose={() => setEditingClub(undefined)} loading={saving}>
+        <OrganizingClubForm key={editingClub?._id ?? "new-organizing-club"} club={editingClub} submitting={saving} onSubmit={saveClub} />
+      </Drawer>
+      <Drawer open={editingCommittee !== undefined} title={editingCommittee ? "Edit committee member" : "Add committee member"} description="Choose an existing User account. Name, photo and contact details are always read from that account." onClose={() => setEditingCommittee(undefined)} loading={saving}>
+        {users.error ? <ErrorState message={users.error} onRetry={users.reload} /> : null}
+        {users.loading ? <Skeleton className="h-24" /> : (
+          <OrganizingCommitteeForm
+            key={editingCommittee?._id ?? "new-organizing-committee"}
+            committee={editingCommittee}
+            members={committee.data?.data ?? []}
+            users={users.data?.data ?? []}
+            submitting={saving}
+            onSubmit={saveCommittee}
+          />
+        )}
       </Drawer>
     </section>
   );
 }
 
-function OrganizerForm({ organizer, submitting, onSubmit }: {
-  organizer?: Organizer | null;
+function OrganizingClubForm({ club, submitting, onSubmit }: {
+  club?: AdminOrganizingClub | null;
   submitting: boolean;
-  onSubmit: (values: OrganizerFormValues, photo: Asset | null) => Promise<void>;
+  onSubmit: (values: OrganizingClubFormValues, logo: Asset | null) => Promise<void>;
 }) {
-  const adminRecord = organizer as AdminOrganizer | null | undefined;
-  const [photo, setPhoto] = useState<Asset | null>(organizer?.profilePic ?? null);
-  const form = useForm<OrganizerFormValues>({
-    resolver: zodResolver(organizerFormSchema) as Resolver<OrganizerFormValues>,
+  const [logo, setLogo] = useState<Asset | null>(club?.logo ?? null);
+  const form = useForm<OrganizingClubFormValues>({
+    resolver: zodResolver(organizingClubFormSchema) as Resolver<OrganizingClubFormValues>,
     defaultValues: {
-      name: organizer?.name ?? "", title: organizer?.title ?? "",
-      mobile: adminRecord?.mobile ?? "", email: adminRecord?.email ?? "",
-      displayOrder: organizer?.displayOrder ?? 0, status: adminRecord?.status ?? "active",
-      notes: adminRecord?.notes ?? "",
+      name: club?.name ?? "", description: club?.description ?? "",
+      website: club?.website ?? "", email: club?.email ?? "", mobile: club?.mobile ?? "",
+      address: club?.address ?? "", displayOrder: club?.displayOrder ?? 0,
+      status: club?.status ?? "active", notes: club?.notes ?? "",
     },
   });
   return (
-    <form className="grid gap-3" onSubmit={form.handleSubmit((values) => onSubmit(values, photo))}>
-      <FormField label="Name" required error={form.formState.errors.name?.message}><Input {...form.register("name")} /></FormField>
-      <FormField label="Title / role" required error={form.formState.errors.title?.message}><Input {...form.register("title")} placeholder="Tournament President" /></FormField>
+    <form className="grid gap-3" onSubmit={form.handleSubmit(async (values) => {
+      try { await onSubmit(values, logo); }
+      catch (error) { applyFieldErrors(error, form.setError); throw error; }
+    })}>
+      <FormField label="Club name" required error={form.formState.errors.name?.message}><Input {...form.register("name")} /></FormField>
+      <FormField label="Description" error={form.formState.errors.description?.message}><Textarea rows={3} {...form.register("description")} /></FormField>
       <div className="grid gap-3 sm:grid-cols-2">
-        <FormField label="Mobile" error={form.formState.errors.mobile?.message}><Input {...form.register("mobile")} /></FormField>
+        <FormField label="Website" error={form.formState.errors.website?.message}><Input {...form.register("website")} placeholder="https://" /></FormField>
         <FormField label="Email" error={form.formState.errors.email?.message}><Input type="email" {...form.register("email")} /></FormField>
+        <FormField label="Mobile" error={form.formState.errors.mobile?.message}><Input inputMode="tel" {...form.register("mobile")} /></FormField>
+        <FormField label="Display order" error={form.formState.errors.displayOrder?.message}><Input type="number" min="0" max="10000" {...form.register("displayOrder", { valueAsNumber: true })} /></FormField>
       </div>
+      <FormField label="Address" error={form.formState.errors.address?.message}><Textarea rows={2} {...form.register("address")} /></FormField>
+      <div className="grid gap-3 sm:grid-cols-2">
+        <FormField label="Status"><Select {...form.register("status")}><option value="active">Active</option><option value="inactive">Inactive</option></Select></FormField>
+        <FormField label="Internal notes"><Textarea rows={2} {...form.register("notes")} /></FormField>
+      </div>
+      <ImageUploader label="Club logo" purpose="organizing-club-logo" value={logo} onChange={setLogo} />
+      <Button type="submit" disabled={submitting}>{submitting ? "Saving…" : "Save organizing club"}</Button>
+    </form>
+  );
+}
+
+function OrganizingCommitteeForm({ committee, members, users, submitting, onSubmit }: {
+  committee?: AdminOrganizingCommittee | null;
+  members: AdminOrganizingCommittee[];
+  users: User[];
+  submitting: boolean;
+  onSubmit: (values: OrganizingCommitteeFormValues) => Promise<void>;
+}) {
+  const form = useForm<OrganizingCommitteeFormValues>({
+    resolver: zodResolver(organizingCommitteeFormSchema) as Resolver<OrganizingCommitteeFormValues>,
+    defaultValues: {
+      userRef: committee?.userRef ?? "",
+      designation: committee?.designation ?? "Committee Member",
+      displayOrder: committee?.displayOrder ?? 0,
+      status: committee?.status ?? "active",
+      notes: committee?.notes ?? "",
+    },
+  });
+  const selectedRef = form.watch("userRef");
+  const currentUser = users.find((user) => user._id === selectedRef);
+  const availableUsers = users.filter((user) =>
+    (user.status === "active" || user._id === committee?.userRef)
+    && !members.some((member) => member.userRef === user._id && member._id !== committee?._id),
+  );
+  const selectedName = currentUser?.name ?? (selectedRef === committee?.userRef ? committee.user.name : "");
+  const selectedPhoto = currentUser?.profilePic ?? (selectedRef === committee?.userRef ? committee.user.profilePic : null);
+  const selectedEmail = currentUser?.email ?? (selectedRef === committee?.userRef ? committee.user.email : "");
+  const selectedMobile = currentUser?.mobile ?? (selectedRef === committee?.userRef ? committee.user.mobile : null);
+
+  return (
+    <form className="grid gap-3" onSubmit={form.handleSubmit(async (values) => {
+      try { await onSubmit(values); }
+      catch (error) { applyFieldErrors(error, form.setError); throw error; }
+    })}>
+      <FormField label="Existing user" required error={form.formState.errors.userRef?.message}>
+        <Select {...form.register("userRef")}>
+          <option value="">Select a user</option>
+          {availableUsers.map((user) => <option key={user._id} value={user._id}>{user.name} · {user.email}</option>)}
+          {committee && !availableUsers.some((user) => user._id === committee.userRef)
+            ? <option value={committee.userRef}>{committee.user.name} · {committee.user.email}</option>
+            : null}
+        </Select>
+      </FormField>
+      {selectedName ? (
+        <div className="flex items-center gap-3 rounded-card border border-line bg-surface p-3">
+          <Avatar name={selectedName} asset={selectedPhoto} />
+          <div className="min-w-0">
+            <p className="font-semibold text-fg">{selectedName}</p>
+            <p className="break-all text-xs text-muted">{selectedEmail}</p>
+            <p className="text-xs text-muted">{selectedMobile ?? "No mobile number"}</p>
+          </div>
+        </div>
+      ) : <p className="text-xs text-muted">The selected account's name, profile photo, email and mobile will be displayed here.</p>}
+      <FormField label="Committee designation" required error={form.formState.errors.designation?.message}><Input {...form.register("designation")} placeholder="General Secretary" /></FormField>
       <div className="grid gap-3 sm:grid-cols-2">
         <FormField label="Display order"><Input type="number" min="0" max="10000" {...form.register("displayOrder", { valueAsNumber: true })} /></FormField>
         <FormField label="Status"><Select {...form.register("status")}><option value="active">Active</option><option value="inactive">Inactive</option></Select></FormField>
       </div>
-      <FormField label="Notes"><Textarea rows={3} {...form.register("notes")} /></FormField>
-      <ImageUploader label="Profile image" purpose="organizer-profile" value={photo} onChange={setPhoto} />
-      <Button type="submit" disabled={submitting}>{submitting ? "Saving…" : "Save organizer"}</Button>
+      <FormField label="Internal notes"><Textarea rows={3} {...form.register("notes")} /></FormField>
+      <p className="text-xs text-muted">A user can be assigned to the organizing committee only once. Committee designation does not change the account's User/Admin permission.</p>
+      <Button type="submit" disabled={submitting}>{submitting ? "Saving…" : "Save committee member"}</Button>
     </form>
   );
 }
