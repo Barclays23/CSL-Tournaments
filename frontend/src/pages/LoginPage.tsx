@@ -32,7 +32,12 @@ export function LoginPage() {
   useEffect(() => {
     if (isLoading || !isAuthenticated) return;
     if (user?.role === "admin") {
-      void navigate({ to: "/admin/dashboard" });
+      if (user.emailVerified === true) {
+        void navigate({ to: "/admin/dashboard" });
+      } else {
+        toast.warning("Please verify your email address from your Profile page to access the admin panel.");
+        void navigate({ to: "/profile", replace: true });
+      }
       return;
     }
     if (returnTo) {
@@ -42,7 +47,7 @@ export function LoginPage() {
     } else {
       void navigate({ to: "/" });
     }
-  }, [isAuthenticated, isLoading, navigate, user?.role, returnTo]);
+  }, [isAuthenticated, isLoading, navigate, user?.role, user?.emailVerified, returnTo]);
 
   const submit = form.handleSubmit(async (values) => {
     setSubmitting(true);
