@@ -5588,17 +5588,23 @@ export const seasonPreviewRepository = {
     const season = seasonById(db, id);
     const allowed =
       (season.status === "draft" && next === "upcoming") ||
-      (season.status === "upcoming" && (next === "draft" || next === "active"));
+      (season.status === "upcoming" && (next === "draft" || next === "active")) ||
+      (season.status === "active" && (next === "draft" || next === "upcoming"));
     if (!allowed) fail(409, "This season lifecycle transition is not allowed");
-    if (
-      next === "draft" &&
-      (db.auctionLots.some((lot) => lot.seasonRef === id) ||
-        db.matches.some((match) => match.seasonRef === id))
-    )
-      fail(
-        409,
-        "Remove all auction lots and ensure no fixtures exist before returning this season to Draft. Sold, Unsold and Withdrawn auction history cannot be deleted.",
-      );
+    if (season.status === "active" && (next === "draft" || next === "upcoming")) {
+      const fixtureCount = db.matches.filter((match) => match.seasonRef === id).length;
+      const awardCount = (Array.isArray(db.awards) ? db.awards : []).filter((award) => award?.seasonRef === id).length;
+      const terminalTeamCount = db.seasonTeams.filter(
+        (team) => team.seasonRef === id && ["completed", "eliminated"].includes(team.status),
+      ).length;
+      const blockers = [
+        ...(fixtureCount ? [`Remove all ${fixtureCount} fixture(s) and their event history before returning this season to setup.`] : []),
+        ...(awardCount ? [`Remove all ${awardCount} season award record(s) before returning this season to setup.`] : []),
+        ...(terminalTeamCount ? [`${terminalTeamCount} completed or eliminated team record(s) contain participation history and cannot be reset.`] : []),
+      ];
+      if (blockers.length) fail(409, blockers.join(" "), "SEASON_ROLLBACK_BLOCKED");
+      season.isGroupStageCompleted = false;
+    }
     if (next === "active" && season.auctionLifecycleStatus !== "completed")
       fail(
         409,
@@ -5670,8 +5676,8 @@ export const seasonPreviewRepository = {
     )
       fail(409, "Another season is already Active");
     season.status = next;
-    if (next === "draft") season.auctionLifecycleStatus = "not_started";
-    if (next === "upcoming") season.auctionLifecycleStatus = "not_started";
+    // Keep the auction lifecycle unchanged during a season status rollback.
+    // The Auctions page owns explicit remove-all and reset-all actions.
     season.updatedAt = now();
     commitSeasonDb(db);
     return ok("Season status updated", season as unknown as Season);
@@ -5929,10 +5935,65 @@ export const seasonPreviewRepository = {
       );
     }
     db.auctionLots.splice(index, 1);
+    if (!db.auctionLots.some((item) => item.seasonRef === lot.seasonRef)) {
+      season.auctionLifecycleStatus = "not_started";
+    }
     season.auctionRevision += 1;
     season.updatedAt = now();
     commitSeasonDb(db);
     return ok("Pending auction lot removed", null);
+  },
+  async removeAllAuctionLots(seasonId: string) {
+    requireAdmin();
+    const db = readSeasonDb();
+    const season = seasonById(db, seasonId);
+    if (!["draft", "upcoming"].includes(season.status))
+      fail(409, "Auction lots can only be removed while the season is Draft or Upcoming. Return an Active season to Draft first.", "AUCTION_LOT_CLEANUP_BLOCKED");
+    const fixtureCount = db.matches.filter((match) => match.seasonRef === seasonId).length;
+    const awardCount = (Array.isArray(db.awards) ? db.awards : []).filter((award) => award?.seasonRef === seasonId).length;
+    const terminalTeamCount = db.seasonTeams.filter(
+      (team) => team.seasonRef === seasonId && ["completed", "eliminated"].includes(team.status),
+    ).length;
+    if (fixtureCount || awardCount || terminalTeamCount)
+      fail(409, "Auction lots cannot be removed while fixture history, season awards or completed/eliminated team history remains.", "AUCTION_LOT_CLEANUP_BLOCKED");
+    const beforeCount = db.auctionLots.filter((lot) => lot.seasonRef === seasonId).length;
+    db.auctionLots = db.auctionLots.filter((lot) => lot.seasonRef !== seasonId);
+    if (!db.auctionLots.some((lot) => lot.seasonRef === seasonId)) {
+      season.auctionLifecycleStatus = "not_started";
+    }
+    season.auctionRevision += 1;
+    season.updatedAt = now();
+    commitSeasonDb(db);
+    return ok("All auction lots removed", { deletedCount: beforeCount });
+  },
+  async resetAllAuctionLots(seasonId: string) {
+    requireAdmin();
+    const db = readSeasonDb();
+    const season = seasonById(db, seasonId);
+    if (!["draft", "upcoming"].includes(season.status))
+      fail(409, "Auction lots can only be reset while the season is Draft or Upcoming. Return an Active season to Draft first.", "AUCTION_LOT_CLEANUP_BLOCKED");
+    const fixtureCount = db.matches.filter((match) => match.seasonRef === seasonId).length;
+    const awardCount = (Array.isArray(db.awards) ? db.awards : []).filter((award) => award?.seasonRef === seasonId).length;
+    const terminalTeamCount = db.seasonTeams.filter(
+      (team) => team.seasonRef === seasonId && ["completed", "eliminated"].includes(team.status),
+    ).length;
+    if (fixtureCount || awardCount || terminalTeamCount)
+      fail(409, "Auction lots cannot be reset while fixture history, season awards or completed/eliminated team history remains.", "AUCTION_LOT_CLEANUP_BLOCKED");
+    const seasonLots = db.auctionLots.filter((lot) => lot.seasonRef === seasonId);
+    const timestamp = now();
+    for (const lot of seasonLots) {
+      lot.auctionStatus = "pending";
+      lot.purchasePrice = 0;
+      lot.seasonTeamRef = null;
+      lot.jerseyNo = null;
+      lot.soldAt = null;
+      lot.updatedAt = timestamp;
+    }
+    season.auctionLifecycleStatus = "not_started";
+    season.auctionRevision += 1;
+    season.updatedAt = timestamp;
+    commitSeasonDb(db);
+    return ok("All auction lots reset to Pending", { resetCount: seasonLots.length });
   },
   async completeSeason(id: string) {
     requireAdmin();

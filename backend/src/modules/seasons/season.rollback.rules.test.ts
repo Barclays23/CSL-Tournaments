@@ -2,9 +2,8 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { getActiveSeasonRollbackBlockers } from "./season.rollback.rules.js";
 
-test("allows an Active season to roll back when all history-bearing records are cleared", () => {
+test("allows an Active season to roll back when fixture, award and terminal-team history are cleared", () => {
   assert.deepEqual(getActiveSeasonRollbackBlockers({
-    auctionLots: 0,
     fixtures: 0,
     awards: 0,
     completedOrEliminatedTeams: 0,
@@ -14,7 +13,6 @@ test("allows an Active season to roll back when all history-bearing records are 
 
 test("blocks Active season rollback while fixtures, awards or terminal teams remain", () => {
   assert.deepEqual(getActiveSeasonRollbackBlockers({
-    auctionLots: 2,
     fixtures: 3,
     awards: 1,
     completedOrEliminatedTeams: 1,
@@ -26,9 +24,8 @@ test("blocks Active season rollback while fixtures, awards or terminal teams rem
   ]);
 });
 
-test("allows auction lots to be cleared as part of the confirmed season reset", () => {
+test("preserved auction lots do not block Active season rollback", () => {
   assert.deepEqual(getActiveSeasonRollbackBlockers({
-    auctionLots: 12,
     fixtures: 0,
     awards: 0,
     completedOrEliminatedTeams: 0,
@@ -38,7 +35,6 @@ test("allows auction lots to be cleared as part of the confirmed season reset", 
 
 test("allows a finalized group-stage flag to reset when fixtures and terminal team history are gone", () => {
   assert.deepEqual(getActiveSeasonRollbackBlockers({
-    auctionLots: 0,
     fixtures: 0,
     awards: 0,
     completedOrEliminatedTeams: 0,

@@ -1,8 +1,9 @@
-import mongoose,{Types,type QueryFilter} from "mongoose";
+import mongoose,{Types,type QueryFilter,type ClientSession} from "mongoose";
 import type { IPagination } from "../../shared/types/common.types.js";
 import {AppError} from "../../shared/errors/appError.js";
 import {SeasonModel} from "../seasons/season.model.js";
 import {SeasonTeamModel} from "../seasonTeams/seasonTeam.model.js";
+import {SeasonAwardModel} from "../seasonAwards/seasonAward.model.js";
 import {PlayerModel} from "../players/player.model.js";
 import {SeasonMatchModel} from "../matches/seasonMatch.model.js";
 import type {IAuctionLotService} from "./auctionLot.interfaces.js";
@@ -11,6 +12,8 @@ import {AuctionLotRepository} from "./auctionLot.repository.js";
 import type {NominatePlayerDto,SellAuctionLotDto,UpdateAuctionLotStatusDto,UpdateAuctionLotDto,AuctionLotResponseDto,AuctionSummaryDto,AuctionTeamSummaryDto,AuctionLotsQueryDto,AuctionLotsListResult} from "./auctionLot.dto.js";
 import type {AuctionLotEntity,AuctionLotFields,PopulatedAuctionLotEntity,PopulatedAuctionLotTeam} from "./auctionLot.types.js";
 import { canDeletePendingAuctionLot, canUpdateAuctionLot } from "./auctionLot.lifecycle.js";
+import { getAuctionLotCleanupBlockers } from "./auctionLot.cleanup.js";
+import type { SeasonStatus } from "../seasons/season.types.js";
 import { getAuctionNominationQuotaBlockers, getAuctionTeamQuotaBlockers, getSeasonOutfieldQuotaBlockers, getTeamOutfieldQuotaBlockers } from "../seasons/auction.completion.js";
 export class AuctionLotService implements IAuctionLotService{
  constructor(private readonly lots:AuctionLotRepository){}
@@ -298,9 +301,86 @@ export class AuctionLotService implements IAuctionLotService{
     if(lock.matchedCount!==1)throw new AppError("Season auction state changed. Refresh and try again.",409,"SEASON_STATE_CONFLICT");
     const deleted=await AuctionLotModel.deleteOne({_id:lot._id,auctionStatus:"pending",seasonTeamRef:null}).session(session).exec();
     if(deleted.deletedCount!==1)throw new AppError("Auction lot changed before it could be removed. Refresh and try again.",409,"LOT_DELETE_CONFLICT");
+    const remainingLots=await AuctionLotModel.countDocuments({seasonRef:lot.seasonRef}).session(session).exec();
+    if(remainingLots===0){
+     await SeasonModel.updateOne({_id:season._id},{$set:{auctionLifecycleStatus:"not_started"}},{session}).exec();
+    }
 
    });
   }finally{await session.endSession();}
+ }
+ async removeAllForSeason(seasonId:string):Promise<{deletedCount:number}>{
+  this.id(seasonId);
+  const session=await mongoose.startSession();
+  let deletedCount=0;
+  try{
+   await session.withTransaction(async()=>{
+    const seasonRef=new Types.ObjectId(seasonId);
+    await this.lockForBulkCleanup(seasonRef,session);
+    const deleted=await AuctionLotModel.deleteMany({seasonRef}).session(session).exec();
+    const remaining=await AuctionLotModel.countDocuments({seasonRef}).session(session).exec();
+    if(remaining===0){
+     await SeasonModel.updateOne({_id:seasonRef},{$set:{auctionLifecycleStatus:"not_started"}},{session}).exec();
+    }
+    deletedCount=deleted.deletedCount;
+   });
+  }finally{await session.endSession();}
+  return {deletedCount};
+ }
+ async resetAllForSeason(seasonId:string):Promise<{resetCount:number}>{
+  this.id(seasonId);
+  const session=await mongoose.startSession();
+  let resetCount=0;
+  try{
+   await session.withTransaction(async()=>{
+    const seasonRef=new Types.ObjectId(seasonId);
+    await this.lockForBulkCleanup(seasonRef,session);
+    const reset=await AuctionLotModel.updateMany(
+     {seasonRef},
+     {$set:{
+      auctionStatus:"pending",
+      purchasePrice:0,
+      seasonTeamRef:null,
+      jerseyNo:null,
+      soldAt:null,
+     }},
+     {session},
+    ).exec();
+    await SeasonModel.updateOne({_id:seasonRef},{$set:{auctionLifecycleStatus:"not_started"}},{session}).exec();
+    resetCount=reset.modifiedCount;
+   });
+  }finally{await session.endSession();}
+  return {resetCount};
+ }
+ private async lockForBulkCleanup(seasonRef:Types.ObjectId,session:ClientSession):Promise<void>{
+  const season=await SeasonModel.findById(seasonRef)
+   .select("_id status")
+   .session(session)
+   .lean<{_id:Types.ObjectId;status:SeasonStatus}>()
+   .exec();
+  if(!season)throw new AppError("Season not found",404,"SEASON_NOT_FOUND");
+  const lock=await SeasonModel.updateOne(
+   {_id:seasonRef,status:season.status},
+   {$inc:{auctionRevision:1}},
+   {session},
+  ).exec();
+  if(lock.matchedCount!==1)throw new AppError("Season state changed while preparing auction cleanup. Refresh and try again.",409,"SEASON_STATE_CONFLICT");
+  const [fixtures,awards,terminalTeams]=await Promise.all([
+   SeasonMatchModel.countDocuments({seasonRef}).session(session).exec(),
+   SeasonAwardModel.countDocuments({seasonRef}).session(session).exec(),
+   SeasonTeamModel.countDocuments({seasonRef,status:{$in:["completed","eliminated"]}}).session(session).exec(),
+  ]);
+  const blockers=getAuctionLotCleanupBlockers({
+   seasonStatus:season.status,
+   fixtures,
+   awards,
+   completedOrEliminatedTeams:terminalTeams,
+  });
+  if(blockers.length)throw new AppError(
+   "Auction lots cannot be removed or reset: "+blockers.join(" "),
+   409,
+   "AUCTION_LOT_CLEANUP_BLOCKED",
+  );
  }
  private map(l:AuctionLotEntity|PopulatedAuctionLotEntity):AuctionLotResponseDto{
   const player=l.playerRef;

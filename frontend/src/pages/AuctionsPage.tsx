@@ -25,6 +25,8 @@ import {
   completeSeasonAuction,
   reopenSeasonAuction,
   deletePendingAuctionLot,
+  removeAllAuctionLots,
+  resetAllAuctionLots,
   nominatePlayer,
   updateAuctionLot,
 } from "@/services/seasonService";
@@ -216,6 +218,12 @@ export function AuctionsPage() {
     && ["upcoming", "active"].includes(data.season.status)
     && ["not_started", "in_progress"].includes(data.season.auctionLifecycleStatus),
   );
+  const canCleanupAuctionLots = Boolean(
+    isAdmin
+    && data
+    && ["draft", "upcoming"].includes(data.season.status)
+    && data.totals.lots > 0,
+  );
   const canEditAuction = Boolean(canManageAuctionLots && data?.season.auctionLifecycleStatus === "in_progress");
   const canNominate = canManageAuctionLots;
   const canEditLot = (lot: AuctionLot) => canEditAuction || (
@@ -313,13 +321,47 @@ export function AuctionsPage() {
     }
   };
 
+  const runAuctionLotCleanup = async (action: "remove" | "reset") => {
+    if (!data) return;
+    const removeAll = action === "remove";
+    const yes = await confirm({
+      title: removeAll ? "Remove all auction lots?" : "Reset all auction lots?",
+      description: removeAll
+        ? `This will permanently delete all ${data.totals.lots} auction-lot records, including Sold, Unsold, Withdrawn and Pending lots. Player profiles and SeasonTeam registrations will remain. This action is only available before fixtures, awards or terminal team history exist.`
+        : `This will change all ${data.totals.lots} auction lots to Pending, set every price to 0, and clear team assignments, jersey numbers and sale timestamps. The auction status will return to Not Started. Player profiles and SeasonTeam registrations will remain.`,
+      confirmLabel: removeAll ? "Remove all lots" : "Reset all lots",
+      danger: removeAll,
+    });
+    if (!yes) return;
+    setSaving(true);
+    try {
+      if (removeAll) {
+        await removeAllAuctionLots(selectedSeasonId);
+        toast.success("All auction lots removed. Auction status is now Not Started.");
+      } else {
+        await resetAllAuctionLots(selectedSeasonId);
+        toast.success("All auction lots reset to Pending with zero price.");
+      }
+      clearLotFilters();
+      setLotPage(1);
+      refresh();
+      seasons.reload();
+    } catch (error) {
+      toast.error(errorMessage(error));
+    } finally {
+      setSaving(false);
+    }
+  };
+
   const seasonOpen = Boolean(data && ["upcoming", "active"].includes(data.season.status));
   const lifecycle = data?.season.auctionLifecycleStatus;
 
   const statusMessage = !data
     ? ""
     : data.season.status === "draft"
-      ? "Move this season to Upcoming from the Seasons page before creating auction lots."
+      ? data.totals.lots > 0
+        ? "This season is in Draft. Existing auction lots have been preserved. Use the cleanup actions here to remove all lots or reset them to Pending with zero price."
+        : "Move this season to Upcoming from the Seasons page before creating auction lots."
       : data.season.status === "completed" || data.season.status === "archived"
         ? "This season is read-only. Auction lot changes are no longer available."
         : lifecycle === "not_started"
@@ -362,6 +404,22 @@ export function AuctionsPage() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          {canCleanupAuctionLots ? (
+            <>
+              <Button
+                size="sm"
+                variant="danger"
+                disabled={saving}
+                onClick={() => runAuctionLotCleanup("remove")}
+              >Remove all auction lots</Button>
+              <Button
+                size="sm"
+                variant="surface"
+                disabled={saving}
+                onClick={() => runAuctionLotCleanup("reset")}
+              >Reset all lots</Button>
+            </>
+          ) : null}
           {canNominate ? <Button onClick={() => setNominateOpen(true)}>Create auction lot (Nominate Player)</Button> : null}
 
           {isAdmin && seasonOpen && lifecycle === "not_started" ? (
