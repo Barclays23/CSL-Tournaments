@@ -29,6 +29,7 @@ export interface IUserRepository {
   completeInitialPasswordSetup(tokenHash: string, passwordHash: string, now: Date): Promise<boolean>;
   updateUser(userId: string, data: Partial<{ name: string; email: string; mobile?: string | null; username?: string | null; passwordHash: string; emailVerified?: boolean; emailVerifiedAt?: Date | null; role: "user" | "admin"; profilePic: Asset | null; status: "active" | "blocked" }>): Promise<SafeUserEntity | null>;
   deleteUser(userId: string): Promise<boolean>;
+  isUserAssignedToOrganizingCommittee?(userId: string): Promise<boolean>;
 }
 
 export interface IUserService {

@@ -14,6 +14,7 @@ const uploadFolderByPurpose: Record<UploadPurpose, string> = {
   "manager-profile": `${appConfig.CLOUDINARY_FOLDER}/managers`,
   "sponsor-logo": `${appConfig.CLOUDINARY_FOLDER}/sponsors`,
   "organizer-profile": `${appConfig.CLOUDINARY_FOLDER}/organizers`,
+  "organizing-club-logo": `${appConfig.CLOUDINARY_FOLDER}/organizing-clubs`,
   "news-cover": `${appConfig.CLOUDINARY_FOLDER}/news`,
   "venue-photo": `${appConfig.CLOUDINARY_FOLDER}/venues`,
 };

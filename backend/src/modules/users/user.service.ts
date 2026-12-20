@@ -213,6 +213,9 @@ export class UserService implements IUserService {
     if (existing.role === "admin" && existing.status === "active" && await this._userRepository.countActiveAdmins() <= 1) {
       throw new AppError("At least one active administrator must remain", 409, "LAST_ADMIN");
     }
+    if (await this._userRepository.isUserAssignedToOrganizingCommittee?.(userId)) {
+      throw new AppError("Remove this user from the organizing committee before deleting the account", 409, "USER_IN_ORGANIZING_COMMITTEE");
+    }
     if (!(await this._userRepository.deleteUser(userId))) throw new AppError("User not found", 404, "USER_NOT_FOUND");
   }
 

@@ -11,6 +11,7 @@ export type UploadPurpose =
   | "manager-profile"
   | "user-profile"
   | "organizer-profile"
+  | "organizing-club-logo"
   | "sponsor-logo"
   | "news-cover"
   | "venue-photo";

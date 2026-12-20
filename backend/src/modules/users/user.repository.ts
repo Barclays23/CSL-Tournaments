@@ -1,4 +1,5 @@
 import { UserModel, type UserRecord } from "./user.model.js";
+import { OrganizingCommitteeModel } from "../organizingCommittee/organizingCommittee.model.js";
 import type { QueryFilter, UpdateQuery } from "mongoose";
 import type { IUserRepository } from "./user.interfaces.js";
 import type { SafeUserEntity, UserEntity } from "./user.types.js";
@@ -147,6 +148,10 @@ export class UserRepository implements IUserRepository {
       { returnDocument: "after", runValidators: true },
     ).select("_id").lean().exec();
     return Boolean(updated);
+  }
+
+  async isUserAssignedToOrganizingCommittee(userId: string): Promise<boolean> {
+    return Boolean(await OrganizingCommitteeModel.exists({ userRef: userId }));
   }
 
   async deleteUser(userId: string): Promise<boolean> {

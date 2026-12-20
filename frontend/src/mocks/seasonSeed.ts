@@ -46,6 +46,15 @@ export interface MockOrganizer {
   profilePic: Asset | null; displayOrder: number; status: "active" | "inactive";
   notes: string | null; createdAt: string; updatedAt: string;
 }
+export interface MockOrganizingClub {
+  _id: string; name: string; logo: Asset | null; description: string | null; website: string | null;
+  email: string | null; mobile: string | null; address: string | null; displayOrder: number;
+  status: "active" | "inactive"; notes: string | null; createdAt: string; updatedAt: string;
+}
+export interface MockOrganizingCommittee {
+  _id: string; userRef: string; designation: string; displayOrder: number; status: "active" | "inactive";
+  notes: string | null; createdAt: string; updatedAt: string;
+}
 export interface MockGroup {
   _id: string; seasonRef: string; groupName: string; displayOrder: number; createdAt: string; updatedAt: string;
 }
@@ -459,13 +468,15 @@ function assertSeedIntegrity(db: SeasonMockDatabase): void {
   const validId = (value: string) => /^[a-f0-9]{24}$/i.test(value);
   for (const [label, docs] of Object.entries({
     users: db.users, teams: db.teams, players: db.players, managers: db.managers,
-    sponsors: db.sponsors, organizers: db.organizers, news: db.news, seasons: db.seasons, seasonTeams: db.seasonTeams,
+    sponsors: db.sponsors, organizers: db.organizers, organizingClubs: db.organizingClubs, organizingCommittee: db.organizingCommittee, news: db.news, seasons: db.seasons, seasonTeams: db.seasonTeams,
     auctionLots: db.auctionLots, matches: db.matches, groups: db.groups, venues: db.venues, awards: db.awards,
   })) {
     unique(docs.map((doc) => doc._id), `${label} _id`);
     assert(docs.every((doc) => validId(doc._id)), `${label} contains a non-ObjectId id`);
   }
   unique(db.seasons.map((s) => String(s.seasonNumber)), "season number");
+  unique(db.organizingCommittee.map((item) => item.userRef), "organizing committee user");
+  for (const item of db.organizingCommittee) assert(db.users.some((user) => user._id === item.userRef), `Committee record ${item._id} references an unknown User`);
   unique(db.seasonTeams.map((st) => `${st.seasonRef}:${st.teamRef}`), "season/team registration");
   unique(db.auctionLots.map((lot) => `${lot.seasonRef}:${lot.playerRef}`), "season/player auction lot");
   unique(db.matches.map((match) => `${match.seasonRef}:${match.matchNumber}`), "season/match number");

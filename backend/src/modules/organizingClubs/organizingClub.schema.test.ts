@@ -1,0 +1,46 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { organizingClubCreateSchema, organizingClubUpdateSchema } from "./organizingClub.schema.js";
+
+test("organizing club create applies defaults and accepts a Cloudinary asset", () => {
+  const result = organizingClubCreateSchema.safeParse({
+    name: "Cherukunnu Sports Club",
+    logo: { url: "https://res.cloudinary.com/example/image/upload/club.png", publicId: "clubs/club" },
+    website: "https://example.com",
+    email: "CLUB@EXAMPLE.COM",
+    mobile: "+91 98470 01122",
+  });
+  assert.equal(result.success, true);
+  if (!result.success) return;
+  assert.equal(result.data.displayOrder, 0);
+  assert.equal(result.data.status, "active");
+  assert.equal(result.data.email, "club@example.com");
+  assert.equal(result.data.mobile, "+919847001122");
+});
+
+test("organizing club rejects invalid contact values and URLs", () => {
+  const result = organizingClubCreateSchema.safeParse({
+    name: "Club",
+    website: "not-a-url",
+    email: "invalid-email",
+    mobile: "letters-only",
+  });
+  assert.equal(result.success, false);
+});
+
+test("organizing club update requires a field and preserves omitted optional fields", () => {
+  assert.equal(organizingClubUpdateSchema.safeParse({}).success, false);
+  const result = organizingClubUpdateSchema.safeParse({ status: "inactive" });
+  assert.equal(result.success, true);
+  if (!result.success) return;
+  assert.equal(Object.hasOwn(result.data, "website"), false);
+  assert.equal(Object.hasOwn(result.data, "email"), false);
+});
+
+test("organizing club update can explicitly clear website and email", () => {
+  const result = organizingClubUpdateSchema.safeParse({ website: "", email: "" });
+  assert.equal(result.success, true);
+  if (!result.success) return;
+  assert.equal(result.data.website, null);
+  assert.equal(result.data.email, null);
+});
