@@ -15,6 +15,8 @@ export interface MockSeason {
   pointsRules: { win: number; draw: number; loss: number };
   standingsTieBreakers: import("@/types/season.types").SeasonTieBreaker[];
   matchRules:{defaultMatchDurationMinutes:number;extraTime:{isAllowedByDefault:boolean;defaultDurationMinutes:number};penaltyShootout:{isAllowedByDefault:boolean};shootoutCountsForMatchScore:false;shootoutCountsForPlayerGoals:false};
+  organizingClubs?: import("@/types/season.types").SeasonOrganizingClub[];
+  organizingCommittee?: import("@/types/season.types").SeasonOrganizingCommitteeMember[];
   auctionRevision: number; createdAt: string; updatedAt: string;
 }
 export interface MockTeam {
@@ -186,7 +188,7 @@ const seasonDefinitions: Array<Omit<MockSeason, "_id" | "createdAt" | "updatedAt
   { seasonNumber: 11, name: "CSL Football Tournament 2026", historyCompleteness: "full", year: 2026, startDate: "2026-11-01T00:00:00.000Z", endDate: "2026-11-20T00:00:00.000Z", timeZone: "Asia/Kolkata", homeAndAwayFixtures: true, status: "active", auctionSettings: { currency: "INR", budgetPerTeam: 10000, playersCount: 24, seasonTeamCount: 6, teamSquadSize: 9, iconPlayerLimit: 1, goalkeeperLimit: 1 }, pointsRules: { win: 3, draw: 1, loss: 0 }, standingsTieBreakers: ["points", "goalDifference", "goalsScored", "teamNameAsc"], matchRules: { defaultMatchDurationMinutes:30,extraTime:{isAllowedByDefault:false,defaultDurationMinutes:10},penaltyShootout:{isAllowedByDefault:true},shootoutCountsForMatchScore:false,shootoutCountsForPlayerGoals:false }, auctionRevision: 0 },
 ];
 const seasons: MockSeason[] = seasonDefinitions.map((season, index) => ({
-  _id: oid(10 + index), ...season, auctionLifecycleStatus: season.status === "completed" || season.status === "active" ? "completed" : season.status === "upcoming" ? "in_progress" : "not_started", createdAt: timestamp(`${season.year}-01-01T08:00:00.000Z`), updatedAt: now,
+  _id: oid(10 + index), ...season, organizingClubs: [], organizingCommittee: [], auctionLifecycleStatus: season.status === "completed" || season.status === "active" ? "completed" : season.status === "upcoming" ? "in_progress" : "not_started", createdAt: timestamp(`${season.year}-01-01T08:00:00.000Z`), updatedAt: now,
 }));
 
 const venues: MockVenue[] = [

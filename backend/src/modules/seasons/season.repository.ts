@@ -17,6 +17,11 @@ import type { SeasonMatchEntity } from "../matches/seasonMatch.types.js";
 import { AppError } from "../../shared/errors/appError.js";
 import { groupStageQualifiers, isGroupFixtureResolved } from "../matches/seasonMatch.qualification.js";
 import { getActiveSeasonRollbackBlockers } from "./season.rollback.rules.js";
+import { OrganizingClubModel } from "../organizingClubs/organizingClub.model.js";
+import type { OrganizingClubEntity } from "../organizingClubs/organizingClub.types.js";
+import { OrganizingCommitteeModel } from "../organizingCommittee/organizingCommittee.model.js";
+import type { OrganizingCommitteeFields } from "../organizingCommittee/organizingCommittee.types.js";
+import { buildSeasonOrganizerSnapshots } from "./season.organizers.js";
 
 export class SeasonRepository implements ISeasonRepository {
   async findSeasons(filter: SeasonListFilter): Promise<SeasonEntity[]> {
@@ -40,34 +45,61 @@ export class SeasonRepository implements ISeasonRepository {
   }
 
   async createSeason(data: CreateSeasonDto, normalizedName: string): Promise<SeasonEntity> {
-    const created = await SeasonModel.create({
-      seasonNumber: data.seasonNumber,
-      name: data.name.trim(),
-      normalizedName,
-      year: data.year,
-      startDate: data.startDate ?? null,
-      endDate: data.endDate ?? null,
-      timeZone: data.timeZone ?? "Asia/Kolkata",
-      groupStageEnabled: data.groupStageEnabled ?? true,
-      isGroupStageCompleted: false,
-      knockoutQualifiersPerGroup: data.knockoutQualifiersPerGroup ?? 1,
-      knockoutStages: data.knockoutStages ?? ["round_of_16", "quarter_final", "semi_final", "final"],
-      thirdPlaceMatchEnabled: data.thirdPlaceMatchEnabled ?? true,
-      homeAndAwayFixtures: data.homeAndAwayFixtures ?? false,
-      status: "draft",
-      historyCompleteness: "not_applicable",
-      auctionSettings: data.auctionSettings,
-      pointsRules: data.pointsRules ?? { win: 3, draw: 1, loss: 0 },
-      standingsTieBreakers: data.standingsTieBreakers ?? ["points", "goalDifference", "goalsScored", "teamNameAsc"],
-      matchRules: data.matchRules ?? {
-        defaultMatchDurationMinutes: 30,
-        extraTime: { isAllowedByDefault: false, defaultDurationMinutes: 10 },
-        penaltyShootout: { isAllowedByDefault: true },
-        shootoutCountsForMatchScore: false,
-        shootoutCountsForPlayerGoals: false,
-      },
-    });
-    return created.toObject() as unknown as SeasonEntity;
+    const session = await mongoose.startSession();
+    try {
+      const transactionResult: { season: SeasonEntity | null } = { season: null };
+      await session.withTransaction(async () => {
+        // Keep master reads sequential within the MongoDB transaction session.
+        const activeClubs = await OrganizingClubModel.find({ status: "active" })
+          .sort({ displayOrder: 1, name: 1, _id: 1 })
+          .session(session)
+          .lean<OrganizingClubEntity[]>()
+          .exec();
+        const activeCommittee = await OrganizingCommitteeModel.find({ status: "active" })
+          .sort({ displayOrder: 1, designation: 1, _id: 1 })
+          .session(session)
+          .lean<OrganizingCommitteeFields[]>()
+          .exec();
+
+        const organizerSnapshots = buildSeasonOrganizerSnapshots(activeClubs, activeCommittee);
+        const [created] = await SeasonModel.create([{
+          seasonNumber: data.seasonNumber,
+          name: data.name.trim(),
+          normalizedName,
+          year: data.year,
+          startDate: data.startDate ?? null,
+          endDate: data.endDate ?? null,
+          timeZone: data.timeZone ?? "Asia/Kolkata",
+          groupStageEnabled: data.groupStageEnabled ?? true,
+          isGroupStageCompleted: false,
+          knockoutQualifiersPerGroup: data.knockoutQualifiersPerGroup ?? 1,
+          knockoutStages: data.knockoutStages ?? ["round_of_16", "quarter_final", "semi_final", "final"],
+          thirdPlaceMatchEnabled: data.thirdPlaceMatchEnabled ?? true,
+          homeAndAwayFixtures: data.homeAndAwayFixtures ?? false,
+          status: "draft",
+          historyCompleteness: "not_applicable",
+          auctionSettings: data.auctionSettings,
+          pointsRules: data.pointsRules ?? { win: 3, draw: 1, loss: 0 },
+          standingsTieBreakers: data.standingsTieBreakers ?? ["points", "goalDifference", "goalsScored", "teamNameAsc"],
+          matchRules: data.matchRules ?? {
+            defaultMatchDurationMinutes: 30,
+            extraTime: { isAllowedByDefault: false, defaultDurationMinutes: 10 },
+            penaltyShootout: { isAllowedByDefault: true },
+            shootoutCountsForMatchScore: false,
+            shootoutCountsForPlayerGoals: false,
+          },
+          organizingClubs: organizerSnapshots.organizingClubs,
+          organizingCommittee: organizerSnapshots.organizingCommittee,
+        }], { session });
+        transactionResult.season = created.toObject() as unknown as SeasonEntity;
+      });
+
+      const createdSeason = transactionResult.season;
+      if (!createdSeason) throw new Error("Season creation transaction completed without creating a season");
+      return createdSeason;
+    } finally {
+      await session.endSession();
+    }
   }
 
   async update(

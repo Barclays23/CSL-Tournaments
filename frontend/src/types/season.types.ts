@@ -26,6 +26,22 @@ export interface SeasonAuctionSettings {
 
 export interface SeasonMatchDefaults {defaultMatchDurationMinutes:number;extraTime:{isAllowedByDefault:boolean;defaultDurationMinutes:number};penaltyShootout:{isAllowedByDefault:boolean};shootoutCountsForMatchScore:false;shootoutCountsForPlayerGoals:false;}
 
+export interface SeasonOrganizingClub {
+  organizingClubRef: string;
+  clubNameSnapshot: string;
+  clubLogoSnapshot: Asset | null;
+  isSelected: boolean;
+  displayOrder: number;
+}
+
+export interface SeasonOrganizingCommitteeMember {
+  committeeMemberRef: string;
+  userRef: string;
+  designation: string;
+  isSelected: boolean;
+  displayOrder: number;
+}
+
 export interface Season {
   _id: string;
   seasonNumber: number;
@@ -46,6 +62,8 @@ export interface Season {
   pointsRules?: { win: number; draw: number; loss: number } | null;
   standingsTieBreakers?: SeasonTieBreaker[] | null;
   matchRules?:SeasonMatchDefaults|null;
+  organizingClubs?: SeasonOrganizingClub[];
+  organizingCommittee?: SeasonOrganizingCommitteeMember[];
   auctionSettings: SeasonAuctionSettings | null;
   auctionLifecycleStatus: AuctionLifecycleStatus;
   createdAt: string;

@@ -45,6 +45,22 @@ export interface RegisterSeasonTeamsDto { teamIds: string[]; }
 export interface SeasonQueryDto { year?: number; status?: SeasonStatus; }
 export interface SeasonLifecycleDto { status: "draft" | "upcoming" | "active"; }
 
+export interface SeasonOrganizingClubResponseDto {
+  organizingClubRef: string;
+  clubNameSnapshot: string;
+  clubLogoSnapshot: import("../../shared/types/common.types.js").Asset | null;
+  isSelected: boolean;
+  displayOrder: number;
+}
+
+export interface SeasonOrganizingCommitteeMemberResponseDto {
+  committeeMemberRef: string;
+  userRef: string;
+  designation: string;
+  isSelected: boolean;
+  displayOrder: number;
+}
+
 export interface SeasonResponseDto {
   _id: string;
   seasonNumber: number;
@@ -62,6 +78,8 @@ export interface SeasonResponseDto {
   fixtureFormats: SeasonFixtureFormats;
   status: SeasonStatus;
   historyCompleteness: import("./season.types.js").SeasonHistoryCompleteness;
+  organizingClubs: SeasonOrganizingClubResponseDto[];
+  organizingCommittee: SeasonOrganizingCommitteeMemberResponseDto[];
   auctionSettings: SeasonAuctionSettings | null;
   auctionLifecycleStatus: AuctionLifecycleStatus;
   pointsRules: SeasonPointsRules | null;
