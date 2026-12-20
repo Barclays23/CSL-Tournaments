@@ -32,12 +32,10 @@ export function LoginPage() {
   useEffect(() => {
     if (isLoading || !isAuthenticated) return;
     if (user?.role === "admin") {
-      if (user.emailVerified === true) {
-        void navigate({ to: "/admin/dashboard" });
-      } else {
-        toast.warning("Please verify your email address from your Profile page to access the admin panel.");
-        void navigate({ to: "/profile", replace: true });
-      }
+      void navigate({
+        to: user.emailVerified === true ? "/admin/dashboard" : "/profile",
+        replace: user.emailVerified !== true,
+      });
       return;
     }
     if (returnTo) {
