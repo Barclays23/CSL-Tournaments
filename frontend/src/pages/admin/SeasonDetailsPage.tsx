@@ -206,6 +206,18 @@ function SeasonDetailsBody({ seasonId }: { seasonId: string }) {
     ...(!hasChampion ? ["Assign the Season Champions award."] : []),
     ...(!hasRunnerUp ? ["Assign the Runner-up award."] : []),
   ];
+  const canReturnToPreActivation = Boolean(
+    selected?.status === "active" &&
+    !seasonTeams.loading &&
+    !fixtures.loading &&
+    !lots.loading &&
+    !awardsQuery.loading &&
+    !hasAuctionHistory &&
+    !hasFixtures &&
+    seasonAwards.length === 0 &&
+    selected.isGroupStageCompleted !== true &&
+    !registeredTeams.some((team) => ["completed", "eliminated"].includes(team.status)),
+  );
 
   /* ΓöÇΓöÇ render ΓöÇΓöÇ */
 
@@ -246,6 +258,7 @@ function SeasonDetailsBody({ seasonId }: { seasonId: string }) {
               hasAuctionHistory={hasAuctionHistory}
               hasFixtures={hasFixtures}
               dependenciesExist={dependenciesExist}
+              canReturnToPreActivation={canReturnToPreActivation}
               activationReadinessBlockers={activationReadinessBlockers}
               upcomingReadinessBlockers={upcomingReadinessBlockers}
               completionReadinessBlockers={completionReadinessBlockers}
