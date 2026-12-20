@@ -191,7 +191,7 @@ function PersonnelPicker({
         }}
         className={fieldClass(
           "info",
-          "flex min-h-9 w-full items-center gap-2 !px-2.5 !py-1.5 text-left text-xs disabled:cursor-not-allowed disabled:opacity-50",
+          "flex min-h-9 w-full items-center gap-2 px-2.5! py-1.5! text-left text-xs disabled:cursor-not-allowed disabled:opacity-50",
         )}
       >
         {selected ? (
@@ -240,7 +240,7 @@ function PersonnelPicker({
                   value={search}
                   onChange={(event) => setSearch(event.target.value)}
                   placeholder="Search name or mobile"
-                  className="!h-8 !min-h-8 pl-8 text-xs"
+                  className="h-8! min-h-8! pl-8 text-xs"
                 />
               </div>
             </div>
@@ -342,7 +342,7 @@ function TeamDestinationPicker({
         }}
         className={fieldClass(
           "info",
-          "flex min-h-8 w-full items-center gap-1.5 !px-2 !py-1 text-left text-[11px] disabled:cursor-not-allowed disabled:opacity-50",
+          "flex min-h-8 w-full items-center gap-1.5 px-2! py-1! text-left text-[11px] disabled:cursor-not-allowed disabled:opacity-50",
         )}
       >
         {selected ? (
@@ -382,7 +382,7 @@ function TeamDestinationPicker({
                 value={search}
                 onChange={(event) => setSearch(event.target.value)}
                 placeholder="Search teams"
-                className="!h-8 !min-h-8 text-xs"
+                className="h-8! min-h-8! text-xs"
               />
             </div>
 
@@ -530,7 +530,7 @@ function AssignedPersonnelRow({
 
         <div className="min-w-0 flex-1">
           <Select
-            className={info.input + " !h-8 !min-h-8 !px-2 !py-1 text-xs"}
+            className={info.input + " h-8! min-h-8! px-2! py-1! text-xs"}
             value={currentRoleIsLegacy ? "" : person.role ?? ""}
             onChange={(event) =>
               onChangeRole(person, event.currentTarget.value)
