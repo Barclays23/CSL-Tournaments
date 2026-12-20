@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 export const profileEmailSchema = z
-  .email("Enter a valid email address")
+  .string()
   .trim()
-  .toLowerCase();
+  .toLowerCase()
+  .pipe(z.email("Enter a valid email address"));

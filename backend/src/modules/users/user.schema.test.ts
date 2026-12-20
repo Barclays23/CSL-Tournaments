@@ -4,7 +4,7 @@ import { myProfileUpdateSchema } from "./user.schema.js";
 
 const validProfile = {
   name: "CSL Member",
-  email: "Member@Example.com",
+  email: "  Member@Example.com  ",
   mobile: "9876543210",
 };
 
