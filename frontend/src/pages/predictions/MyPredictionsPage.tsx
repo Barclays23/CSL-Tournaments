@@ -188,12 +188,12 @@ export function MyPredictionsPage() {
 
     const loadSeasonRecord = async () => {
       try {
-        // Load the complete fixture list separately from this user's submitted predictions.
-        const [matched, fixtures, rows] = await Promise.all([
+        // Standings read recalculates live scores before personal predictions are fetched.
+        const [matched, fixtures] = await Promise.all([
           findUserStanding(seasonId, user?._id),
           getAllPredictionFixtures(seasonId),
-          getAllMyPredictions(seasonId),
         ]);
+        const rows = await getAllMyPredictions(seasonId);
         if (!active) return;
 
         setPredictions(sortPredictionsByKickoff(rows));
@@ -228,11 +228,11 @@ export function MyPredictionsPage() {
 
     const refreshLivePredictions = async () => {
       try {
-        const [matched, fixtures, rows] = await Promise.all([
+        const [matched, fixtures] = await Promise.all([
           findUserStanding(seasonId, user?._id),
           getAllPredictionFixtures(seasonId),
-          getAllMyPredictions(seasonId),
         ]);
+        const rows = await getAllMyPredictions(seasonId);
         if (!active) return;
 
         setPredictions(sortPredictionsByKickoff(rows));
