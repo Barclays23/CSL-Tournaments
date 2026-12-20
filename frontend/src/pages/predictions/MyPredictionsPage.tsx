@@ -235,7 +235,7 @@ export function MyPredictionsPage() {
       </section>
 
       <section>
-        <SectionHeading title="Prediction history" description="Scores update from the match engine's official result. Unresolved fixtures remain pending." />
+        <SectionHeading title="Prediction history" description="Live points update from the current score and become final after Full Time." />
         <GlassCard className="p-4 sm:p-5">
           {loading ? (
             <div className="grid gap-2">{Array.from({ length: 4 }, (_, index) => <div key={index} className="h-16 animate-pulse rounded-control bg-surface" />)}</div>
