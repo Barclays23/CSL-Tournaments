@@ -121,7 +121,6 @@ export function PredictionCompetitionPage() {
   useEffect(() => {
     if (!selectedSeasonId) return;
     let active = true;
-    setLoadingFixtures(true);
     getAllPredictionFixtures(selectedSeasonId)
       .then((rows) => {
         if (!active) return;
@@ -139,7 +138,6 @@ export function PredictionCompetitionPage() {
   useEffect(() => {
     if (!selectedSeasonId) return;
     let active = true;
-    setLoadingStandings(true);
 
     const loadStandings = async (silent: boolean) => {
       try {
@@ -599,7 +597,13 @@ export function PredictionCompetitionPage() {
 
         <div className="overflow-hidden rounded-3xl border border-line bg-glass-strong/90 shadow-glass backdrop-blur-xl">
           <PredictionStandingsTable rows={standings} loading={loadingStandings} />
-          <PredictionPagination pagination={standingsPagination} onPageChange={setStandingsPage} />
+          <PredictionPagination
+            pagination={standingsPagination}
+            onPageChange={(page) => {
+              setLoadingStandings(true);
+              setStandingsPage(page);
+            }}
+          />
         </div>
       </section>
     </PageContainer>
