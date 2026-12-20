@@ -483,7 +483,7 @@ export function PredictionResultsPage() {
                         selected
                           ? "border-l-accent bg-accent/9"
                           : isLive
-                            ? "border-l-danger/70 bg-danger/3 hover:bg-surface/60"
+                            ? "border-l-danger/70 bg-success/25 hover:bg-surface/60"
                             : "border-l-transparent hover:bg-surface/55"
                       }`}
                     >
@@ -494,7 +494,7 @@ export function PredictionResultsPage() {
                         <span
                           className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider ${
                             isLive
-                              ? "border-danger/45 bg-danger/15 text-danger"
+                              ? "border-success/45 bg-accent/10 text-success"
                               : isScheduled
                                 ? "border-info/35 bg-info/10 text-info"
                                 : "border-success/35 bg-success/10 text-success"
@@ -570,7 +570,7 @@ export function PredictionResultsPage() {
                 <div
                   className={`relative border-b border-line/70 px-4 py-5 sm:px-6 ${
                     scoreMeta.isLive
-                      ? "bg-linear-to-b from-danger/12 via-surface/70 to-surface/35"
+                      ? "bg-linear-to-b from-success/12 via-surface/70 to-surface/35"
                       : "bg-linear-to-b from-primary/18 via-surface/70 to-surface/35"
                   }`}
                 >
@@ -595,7 +595,7 @@ export function PredictionResultsPage() {
                       <div
                         className={`inline-flex items-center rounded-2xl border px-4 py-1.5 font-display text-3xl leading-none tabular sm:text-4xl ${
                           scoreMeta.isLive
-                            ? "border-danger/50 bg-danger/15 text-fg shadow-[0_0_24px_-8px_var(--csl-danger)]"
+                            ? "border-success/50 bg-accent/5 text-fg shadow-[0_0_24px_-8px_var(--csl-success)]"
                             : "border-line bg-bg/65 text-fg"
                         }`}
                       >
@@ -603,7 +603,7 @@ export function PredictionResultsPage() {
                       </div>
                       <span
                         className={`mt-1.5 inline-flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider ${
-                          scoreMeta.isLive ? "text-danger" : "text-muted"
+                          scoreMeta.isLive ? "text-success" : "text-muted"
                         }`}
                       >
                         {scoreMeta.isLive ? <Flame className="h-3 w-3 animate-pulse" /> : null}
