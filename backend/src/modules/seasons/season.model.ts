@@ -43,6 +43,27 @@ const fixtureFormatsSchema = new Schema({
   thirdPlace: { type: String, enum: ["single_leg", "two_leg"], default: "single_leg" },
 }, { _id: false });
 
+const seasonOrganizingClubLogoSchema = new Schema({
+  url: { type: String, required: true },
+  publicId: { type: String, required: true },
+}, { _id: false });
+
+const seasonOrganizingClubSchema = new Schema({
+  organizingClubRef: { type: Schema.Types.ObjectId, ref: "OrganizingClub", required: true },
+  clubNameSnapshot: { type: String, required: true, trim: true, minlength: 2, maxlength: 100 },
+  clubLogoSnapshot: { type: seasonOrganizingClubLogoSchema, default: null },
+  isSelected: { type: Boolean, default: true, required: true },
+  displayOrder: { type: Number, required: true, min: 0 },
+}, { _id: false });
+
+const seasonOrganizingCommitteeSchema = new Schema({
+  committeeMemberRef: { type: Schema.Types.ObjectId, ref: "OrganizingCommittee", required: true },
+  userRef: { type: Schema.Types.ObjectId, ref: "User", required: true },
+  designation: { type: String, required: true, trim: true, minlength: 2, maxlength: 80 },
+  isSelected: { type: Boolean, default: true, required: true },
+  displayOrder: { type: Number, required: true, min: 0 },
+}, { _id: false });
+
 const seasonSchema = new Schema<SeasonFields>({
   seasonNumber: { type: Number, required: true, min: 1, validate: { validator: Number.isInteger, message: "Season number must be a positive integer" } },
   name: { type: String, required: true, trim: true, minlength: 2, maxlength: 100 },
@@ -58,6 +79,24 @@ const seasonSchema = new Schema<SeasonFields>({
   thirdPlaceMatchEnabled: { type: Boolean, default: true, required: true },
   homeAndAwayFixtures: { type: Boolean, default: false, required: true },
   fixtureFormats: { type: fixtureFormatsSchema, default: undefined },
+  organizingClubs: {
+    type: [seasonOrganizingClubSchema],
+    default: [],
+    validate: {
+      validator: (items: Array<{ organizingClubRef: unknown }>) => new Set(items.map((item) => String(item.organizingClubRef))).size === items.length,
+      message: "A season cannot contain the same organizing club more than once",
+    },
+  },
+  organizingCommittee: {
+    type: [seasonOrganizingCommitteeSchema],
+    default: [],
+    validate: {
+      validator: (items: Array<{ committeeMemberRef: unknown; userRef: unknown }>) =>
+        new Set(items.map((item) => String(item.committeeMemberRef))).size === items.length
+        && new Set(items.map((item) => String(item.userRef))).size === items.length,
+      message: "A season cannot contain duplicate organizing committee members or Users",
+    },
+  },
   status: { type: String, enum: ["draft", "upcoming", "active", "completed", "archived"], default: "draft", required: true },
   historyCompleteness: { type: String, enum: ["not_applicable", "metadata_only", "partial", "full"], default: "not_applicable", required: true },
   auctionSettings: { type: auctionSettingsSchema, default: null },

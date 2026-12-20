@@ -1,4 +1,5 @@
 import type { Types } from "mongoose";
+import type { Asset } from "../../shared/types/common.types.js";
 
 export type SeasonStatus = "draft" | "upcoming" | "active" | "completed" | "archived";
 export type SeasonHistoryCompleteness = "not_applicable" | "metadata_only" | "partial" | "full";
@@ -37,6 +38,22 @@ export interface SeasonMatchRules {
   shootoutCountsForPlayerGoals: false;
 }
 
+export interface SeasonOrganizingClub {
+  organizingClubRef: Types.ObjectId;
+  clubNameSnapshot: string;
+  clubLogoSnapshot: Asset | null;
+  isSelected: boolean;
+  displayOrder: number;
+}
+
+export interface SeasonOrganizingCommitteeMember {
+  committeeMemberRef: Types.ObjectId;
+  userRef: Types.ObjectId;
+  designation: string;
+  isSelected: boolean;
+  displayOrder: number;
+}
+
 export interface SeasonFields {
   seasonNumber: number;
   name: string;
@@ -54,6 +71,8 @@ export interface SeasonFields {
   fixtureFormats?: SeasonFixtureFormats;
   status: SeasonStatus;
   historyCompleteness: SeasonHistoryCompleteness;
+  organizingClubs?: SeasonOrganizingClub[];
+  organizingCommittee?: SeasonOrganizingCommitteeMember[];
   auctionSettings: SeasonAuctionSettings | null;
   auctionLifecycleStatus: AuctionLifecycleStatus;
   pointsRules: SeasonPointsRules | null;

@@ -49,6 +49,7 @@ import { getMockMatchResolutionEligibility } from "./matchResolutionEligibility.
 import { getMatchInterruptionActions } from "../utils/matchInterruptionRules.js";
 import { calculateMockKnockoutTieAggregate, getMockKnockoutTieWinner } from "./knockoutTieRules.js";
 import { createMockObjectId } from "./objectId.js";
+import { buildMockSeasonOrganizerSnapshots } from "./seasonOrganizerSnapshots.js";
 import {
   assertMockPhaseCorrectionAllowed,
   assertMockPhaseTransitionAllowed,
@@ -5388,6 +5389,7 @@ export const seasonPreviewRepository = {
       fail(422, "Invalid knockout format. Select unique stages in the correct order, include Final, and enable third-place only with Semi-Final.", "INVALID_KNOCKOUT_FORMAT");
     }
     const date = now();
+    const organizerSnapshots = buildMockSeasonOrganizerSnapshots(db.organizingClubs, db.organizingCommittee);
     const season: MockSeason = {
       _id: newId(),
       seasonNumber: input.seasonNumber,
@@ -5411,6 +5413,8 @@ export const seasonPreviewRepository = {
         input.standingsTieBreakers,
         input.groupStageEnabled ?? true,
       ),
+      organizingClubs: organizerSnapshots.organizingClubs,
+      organizingCommittee: organizerSnapshots.organizingCommittee,
       matchRules: input.matchRules ?? {
         defaultMatchDurationMinutes: 30,
         extraTime: { isAllowedByDefault: false, defaultDurationMinutes: 10 },
