@@ -320,7 +320,13 @@ function lifecycleSeason(status: "active" | "draft" | "upcoming") {
     auctionLifecycleStatus: "not_started" as const,
     pointsRules: { win: 3, draw: 1, loss: 0 },
     standingsTieBreakers: ["points" as const, "teamNameAsc" as const],
-    matchRules: null,
+    matchRules: {
+      defaultMatchDurationMinutes: 30,
+      extraTime: { isAllowedByDefault: false, defaultDurationMinutes: 10 },
+      penaltyShootout: { isAllowedByDefault: true },
+      shootoutCountsForMatchScore: false,
+      shootoutCountsForPlayerGoals: false,
+    },
     createdAt: timestamp,
     updatedAt: timestamp,
   };
