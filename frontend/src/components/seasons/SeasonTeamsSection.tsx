@@ -294,7 +294,7 @@ export function SeasonTeamsSection({
                           return home === team._id || away === team._id;
                         });
                       const withdrawn = team.status === "withdrawn";
-                      const canRemove = preActivation && !withdrawn;
+                      const canRemove = preActivation && !["completed", "eliminated"].includes(team.status);
                       const canWithdraw =
                         selected.status === "active" &&
                         ["registered", "active"].includes(team.status);
