@@ -46,7 +46,8 @@ export function ProfilePage() {
   }, [form, isAuthenticated, isLoading, navigate, user]);
 
   const submit = form.handleSubmit(async (values) => {
-    const emailChanged = values.email.trim().toLowerCase() !== user.email.toLowerCase();
+    const currentEmail = user?.email.toLowerCase() ?? "";
+    const emailChanged = values.email.trim().toLowerCase() !== currentEmail;
     setSaving(true);
     try {
       await updateMyProfile({
