@@ -77,7 +77,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         setUser(response.data);
         toast.success(response.message);
         if (response.data.role === "admin") {
-          void navigate({ to: response.data.emailVerified === true ? "/admin/dashboard" : "/profile" });
+          if (response.data.emailVerified === true) {
+            void navigate({ to: "/admin/dashboard" });
+          } else {
+            toast.warning("Please verify your email address from your Profile page to access the admin panel.");
+            void navigate({ to: "/profile", replace: true });
+          }
         } else {
           const destination = safeReturnPath(returnTo);
           if (destination) {
