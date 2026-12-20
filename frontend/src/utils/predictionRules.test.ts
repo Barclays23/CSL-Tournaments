@@ -69,7 +69,7 @@ test("reveals scheduled fixtures once their prediction deadline closes", () => {
     [scheduled, live, completed, unopened, postponed, startedAndPostponed],
     now,
   );
-  assert.deepEqual(result.map((item) => item._id), ["6", "3", "2", "1"]);
+  assert.deepEqual(result.map((item) => item._id), ["6", "3", "2", "1", "5"]);
 });
 
 test("builds prediction history from every season fixture and leaves unattempted matches unsubmitted", () => {
