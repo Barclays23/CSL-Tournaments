@@ -1,3 +1,4 @@
+import { createHash, randomBytes } from "node:crypto";
 import bcrypt from "bcryptjs";
 import { Types } from "mongoose";
 import { appConfig } from "../../config/env.config.js";
@@ -6,12 +7,13 @@ import { normalizeEmail } from "../../shared/utils/normalizeInput.js";
 import type { IUserRepository, IUserService } from "./user.interfaces.js";
 import type { AdminUserDTO, AuthenticatedUserDTO, CreateUserDto, UpdateUserDto, UserListFilter, UserQueryDto, UserResponseDTO } from "./user.dto.js";
 import type { SafeUserEntity, UserRole, UserStatus } from "./user.types.js";
+import { EmailService } from "../auth/email.service.js";
 
 
 
 
 export class UserService implements IUserService {
-  constructor(private readonly _userRepository: IUserRepository) {}
+  constructor(private readonly _userRepository: IUserRepository, private readonly _emailService: EmailService) {}
 
   async createInitialAdmin(): Promise<void> {
     if (!appConfig.ADMIN_EMAIL || !appConfig.ADMIN_PASSWORD) {
@@ -21,8 +23,19 @@ export class UserService implements IUserService {
     const email = normalizeEmail(appConfig.ADMIN_EMAIL)!;
     const mobile = appConfig.ADMIN_MOBILE.trim().replace(/^\+?91(?=\d{10}$)/, "") || undefined;
     const username = appConfig.ADMIN_USERNAME?.trim().toLowerCase() || undefined;
-    if (await this._userRepository.findUserByEmail(email)) {
-      console.log("Admin already exists; seed skipped");
+    const existingBootstrapAccount = await this._userRepository.findUserByEmail(email);
+    if (existingBootstrapAccount) {
+      if (existingBootstrapAccount.role !== "admin") {
+        throw new AppError(
+          "The configured bootstrap email already belongs to a non-administrator account.",
+          409,
+          "BOOTSTRAP_ADMIN_EMAIL_CONFLICT",
+        );
+      }
+      // Repair only the account matching the configured bootstrap email. This is
+      // safe to run repeatedly and does not verify other administrator accounts.
+      await this._userRepository.markBootstrapAdminEmailVerified(email, new Date());
+      console.log("Existing bootstrap administrator verification checked");
       return;
     }
     if (username && await this._userRepository.findUserByUsername(username)) {
@@ -78,14 +91,25 @@ export class UserService implements IUserService {
     const username = input.username?.trim().toLowerCase() || null;
     const mobile = input.mobile?.trim().replace(/^\+?91(?=\d{10}$)/, "") || null;
     await this.assertUnique(email, mobile, username);
-    const passwordHash = await bcrypt.hash(input.password, 12);
+    this._emailService.assertConfigured();
+    const setupToken = randomBytes(32).toString("base64url");
+    const setupTokenHash = createHash("sha256").update(setupToken).digest("hex");
+    const passwordHash = await bcrypt.hash(randomBytes(32).toString("hex"), 12);
+    let created: SafeUserEntity | null = null;
     try {
-      const created = await this._userRepository.createUser({
+      created = await this._userRepository.createUser({
         name: input.name.trim(), email, mobile, username, passwordHash,
         role: input.role ?? "user", status: input.status ?? "active", profilePic: input.profilePic ?? null,
+        initialPasswordSetupTokenHash: setupTokenHash,
+        initialPasswordSetupExpiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000),
       });
+      const setupUrl = new URL("/set-password", appConfig.CLIENT_URL);
+      setupUrl.searchParams.set("token", setupToken);
+      await this._emailService.sendWelcomeEmail(created.email, created.name, setupUrl.toString());
       return this.mapUser(created);
     } catch (error) {
+      if (created) await this._userRepository.deleteUser(String(created._id)).catch(() => false);
+      if (error instanceof AppError) throw error;
       this.rethrowDuplicate(error);
     }
   }
@@ -119,11 +143,15 @@ export class UserService implements IUserService {
       throw new AppError("You cannot block or demote your own account", 409, "SELF_ACCOUNT_CHANGE");
     }
 
-    const update: Partial<{ name: string; email: string; mobile?: string | null; username?: string | null; passwordHash: string; role: UserRole; profilePic: import("../../shared/types/common.types.js").Asset | null; status: UserStatus }> = {};
+    const update: Partial<{ name: string; email: string; mobile?: string | null; username?: string | null; passwordHash: string; emailVerified: boolean; emailVerifiedAt: Date | null; role: UserRole; profilePic: import("../../shared/types/common.types.js").Asset | null; status: UserStatus }> = {};
     if (input.name !== undefined) update.name = input.name.trim();
     if (input.email !== undefined) {
       const email = normalizeEmail(input.email)!;
-      if (email !== existing.email) await this.assertUnique(email, null, null, userId);
+      if (email !== existing.email) {
+        await this.assertUnique(email, null, null, userId);
+        update.emailVerified = false;
+        update.emailVerifiedAt = null;
+      }
       update.email = email;
     }
     if (input.mobile !== undefined) {
@@ -186,6 +214,7 @@ export class UserService implements IUserService {
     return {
       _id: String(user._id), name: user.name, email: user.email, mobile: user.mobile ?? null,
       username: user.username ?? null, role: user.role, profilePic: user.profilePic ?? null,
+      emailVerified: user.emailVerified === true && user.emailVerifiedAt instanceof Date,
       status: user.status, lastLoginAt: user.lastLoginAt?.toISOString() ?? null,
       createdAt: user.createdAt.toISOString(), updatedAt: user.updatedAt.toISOString(),
     };
@@ -195,6 +224,7 @@ export class UserService implements IUserService {
     return {
       _id: String(user._id), name: user.name, email: user.email, mobile: user.mobile ?? null,
       username: user.username ?? null, role: user.role, status: user.status, profilePic: user.profilePic ?? null,
+      emailVerified: user.emailVerified === true && user.emailVerifiedAt instanceof Date,
     };
   }
 

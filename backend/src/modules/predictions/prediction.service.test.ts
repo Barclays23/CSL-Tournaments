@@ -87,11 +87,13 @@ class FakePredictionRepository {
   predictions: PredictionEntity[] = [];
   scoreWrites = 0;
   userVerified = true;
+  userActive = true;
 
   async findMatchById(matchId: string) { return this.matches.get(matchId) ?? null; }
   async findPopulatedMatchById(_matchId: string) { return null; }
   async findSeasonById(_seasonId: string) { return season(); }
   async findVerifiedActiveUser(_userId: string) { return this.userVerified; }
+  async findActiveUser(_userId: string) { return this.userActive; }
   async findPredictionByIdForUser(predictionId: string, requestedUserId: string) {
     return this.predictions.find((p) => String(p._id) === predictionId && String(p.userRef) === requestedUserId) ?? null;
   }
@@ -123,7 +125,13 @@ class FakePredictionRepository {
   async listUserPredictions() { return { items: [], total: 0 }; }
   async listMatchPredictions() { return { items: [], total: 0 }; }
   async getSeasonStandings() { return { items: [], total: 0 }; }
-  async findPredictedMatchIdsForSeason() { return []; }
+  async findPredictedMatchIdsForSeason(requestedSeasonId: string) {
+    return [...new Set(this.predictions
+      .filter((prediction) => String(prediction.seasonRef) === requestedSeasonId)
+      .map((prediction) => String(prediction.matchRef)))];
+  }
+  async listAdminSeasonMatches() { return [...this.matches.values()] as never; }
+  async listAdminSeasonPredictions() { return []; }
   async findPredictionsByMatch(matchId: string) {
     return this.predictions.filter((prediction) => String(prediction.matchRef) === matchId);
   }
@@ -172,6 +180,23 @@ test("existing prediction can be edited before the current fixture deadline", as
   assert.equal(updated.predictedHomeScore, 3);
   assert.equal(updated.predictedAwayScore, 1);
   assert.equal(repo.predictions.length, 1);
+});
+
+test("active users with an unverified email cannot edit an existing prediction", async () => {
+  const repo = new FakePredictionRepository();
+  const match = fixture(new Date("2026-12-21T11:00:00.000Z"));
+  repo.matches.set(String(match._id), match);
+  const service = new PredictionService(repo as never, () => new Date("2026-12-21T10:00:00.000Z"));
+  const created = await service.submit(String(userId), {
+    matchRef: String(match._id), predictedHomeScore: 1, predictedAwayScore: 0,
+  });
+
+  repo.userVerified = false;
+  await assert.rejects(
+    () => service.update(String(userId), created._id, { predictedHomeScore: 2, predictedAwayScore: 0 }),
+    (error: unknown) => getErrorCode(error, "PREDICTION_USER_NOT_VERIFIED"),
+  );
+  assert.equal(repo.predictions[0]?.predictedHomeScore, 1);
 });
 
 test("submission and editing are rejected at or after the fixture's 15-minute deadline", async () => {
@@ -265,6 +290,15 @@ test("settlement recalculation is idempotent and recalculates when an official s
   assert.equal(repo.scoreWrites, 3);
 });
 
+test("active unverified users can still read their existing predictions", async () => {
+  const repo = new FakePredictionRepository();
+  repo.userVerified = false;
+  const service = new PredictionService(repo as never, () => new Date("2026-12-21T10:00:00.000Z"));
+
+  const result = await service.listMine(String(userId), { page: 1, limit: 20 });
+  assert.equal(result.items.length, 0);
+});
+
 test("unverified or blocked users cannot submit predictions", async () => {
   const repo = new FakePredictionRepository();
   repo.userVerified = false;
@@ -294,3 +328,67 @@ test("editing an existing prediction is rejected once the fixture deadline has p
   );
   assert.equal(repo.predictions[0]?.predictedHomeScore, 1);
 });
+
+test("bulk prediction writes are rejected for an unverified user before any fixture is changed", async () => {
+  const repo = new FakePredictionRepository();
+  repo.userVerified = false;
+  const match = fixture(new Date("2026-12-21T11:00:00.000Z"));
+  repo.matches.set(String(match._id), match);
+  const service = new PredictionService(repo as never, () => new Date("2026-12-21T10:00:00.000Z"));
+
+  await assert.rejects(
+    () => service.submitBulk(String(userId), [
+      { matchRef: String(match._id), predictedHomeScore: 2, predictedAwayScore: 1 },
+    ]),
+    (error: unknown) => getErrorCode(error, "PREDICTION_USER_NOT_VERIFIED"),
+  );
+  assert.equal(repo.predictions.length, 0);
+});
+
+test("admin season predictions repair only completed settlements and include matches without predictions", async () => {
+  const repo = new FakePredictionRepository();
+  const completed = fixture(new Date("2026-12-21T09:00:00.000Z"), {
+    matchNumber: 1,
+    status: "completed",
+    phase: "full_time",
+    goals: [goal(homeId, 10), goal(homeId, 20), goal(awayId, 30)],
+  });
+  const upcoming = fixture(new Date("2026-12-21T11:00:00.000Z"), { matchNumber: 2 });
+  repo.matches.set(String(completed._id), completed);
+  repo.matches.set(String(upcoming._id), upcoming);
+
+  const completedPrediction: PredictionEntity = {
+    _id: new Types.ObjectId(),
+    userRef: userId,
+    seasonRef: seasonId,
+    matchRef: completed._id,
+    predictedHomeScore: 2,
+    predictedAwayScore: 1,
+    points: null,
+    scoreBreakdown: null,
+    scoreSource: null,
+    resultFingerprint: null,
+    settledAt: null,
+    createdAt: new Date("2026-12-01T10:00:00.000Z"),
+    updatedAt: new Date("2026-12-01T10:00:00.000Z"),
+  };
+  const upcomingPrediction: PredictionEntity = {
+    ...completedPrediction,
+    _id: new Types.ObjectId(),
+    matchRef: upcoming._id,
+  };
+  repo.predictions.push(completedPrediction, upcomingPrediction);
+  const service = new PredictionService(repo as never);
+
+  const firstResult = await service.listSeasonPredictionsAdmin(String(seasonId));
+
+  assert.equal(firstResult.matches.length, 2);
+  assert.equal(completedPrediction.points, 10);
+  assert.equal(repo.scoreWrites, 1);
+  assert.equal(upcomingPrediction.points, null);
+  assert.equal(upcomingPrediction.resultFingerprint, null);
+
+  await service.listSeasonPredictionsAdmin(String(seasonId));
+  assert.equal(repo.scoreWrites, 1);
+});
+

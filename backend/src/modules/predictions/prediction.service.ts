@@ -10,6 +10,7 @@ import type {
   PredictionResponseDto,
   PredictionStandingDto,
   PredictionSubmissionDto,
+  AdminSeasonPredictionsDto,
 } from "./prediction.dto.js";
 import type {
   PredictionEntity,
@@ -19,6 +20,7 @@ import type {
   PopulatedUserPrediction,
   PredictionMatchTeamSnapshot,
   PredictionMatchSnapshot,
+  AdminPredictionUserSnapshot,
 } from "./prediction.types.js";
 import type { PopulatedSeasonMatch, SeasonMatchEntity } from "../matches/seasonMatch.types.js";
 import {
@@ -198,7 +200,7 @@ export class PredictionService implements IPredictionService {
 
   async listMine(userId: string, query: PredictionListQuery) {
     this.assertObjectId(userId, "user");
-    await this.requireVerifiedActiveUser(userId);
+    await this.requireActiveUser(userId);
     if (query.seasonId) {
       this.assertObjectId(query.seasonId, "season");
       const season = await this._predictionRepository.findSeasonById(query.seasonId);
@@ -219,7 +221,7 @@ export class PredictionService implements IPredictionService {
   async getMine(userId: string, predictionId: string): Promise<PredictionResponseDto> {
     this.assertObjectId(userId, "user");
     this.assertObjectId(predictionId, "prediction");
-    await this.requireVerifiedActiveUser(userId);
+    await this.requireActiveUser(userId);
     const prediction = await this._predictionRepository.findPredictionByIdForUser(predictionId, userId);
     if (!prediction) throw new AppError("Prediction not found", 404, "PREDICTION_NOT_FOUND");
     return this.mapPrediction(prediction);
@@ -248,6 +250,78 @@ export class PredictionService implements IPredictionService {
     return {
       items,
       pagination: { page, limit, total: result.total, totalPages: Math.ceil(result.total / limit) },
+    };
+  }
+
+  async listSeasonPredictionsAdmin(seasonId: string): Promise<AdminSeasonPredictionsDto> {
+    this.assertObjectId(seasonId, "season");
+    const season = await this._predictionRepository.findSeasonById(seasonId);
+    if (!season) throw new AppError("Season not found", 404, "SEASON_NOT_FOUND");
+
+    // Repair only completed fixtures with a usable authoritative full-time result.
+    const predictedMatchIds = await this._predictionRepository.findPredictedMatchIdsForSeason(seasonId);
+    for (const matchId of predictedMatchIds) {
+      const match = await this._predictionRepository.findMatchById(matchId);
+      if (
+        match?.status === "completed"
+        && match.phase === "full_time"
+        && selectAuthoritativePredictionScore(match)
+      ) {
+        await this.recalculateMatch(matchId);
+      }
+    }
+
+    const [matches, predictions] = await Promise.all([
+      this._predictionRepository.listAdminSeasonMatches(seasonId),
+      this._predictionRepository.listAdminSeasonPredictions(seasonId),
+    ]);
+
+    const predictionsByMatch = new Map<string, AdminSeasonPredictionsDto["matches"][number]["predictions"]>();
+    for (const prediction of predictions) {
+      if (!populatedRef<PredictionMatchSnapshot>(prediction.matchRef)
+        || !populatedRef<AdminPredictionUserSnapshot>(prediction.userRef)) continue;
+
+      const matchId = String(prediction.matchRef._id);
+      const rows = predictionsByMatch.get(matchId) ?? [];
+      rows.push({
+        _id: String(prediction._id),
+        user: {
+          _id: String(prediction.userRef._id),
+          name: prediction.userRef.name,
+          email: prediction.userRef.email,
+          profilePic: prediction.userRef.profilePic ?? null,
+          emailVerified: prediction.userRef.emailVerified === true && prediction.userRef.emailVerifiedAt instanceof Date,
+        },
+        predictedHomeScore: prediction.predictedHomeScore,
+        predictedAwayScore: prediction.predictedAwayScore,
+        points: prediction.points,
+        submittedAt: prediction.createdAt.toISOString(),
+        updatedAt: prediction.updatedAt.toISOString(),
+        settledAt: prediction.settledAt?.toISOString() ?? null,
+      });
+      predictionsByMatch.set(matchId, rows);
+    }
+
+    return {
+      season: {
+        _id: String(season._id),
+        name: season.name,
+        seasonNumber: season.seasonNumber,
+        year: season.year,
+        status: season.status,
+      },
+      matches: matches.map((match) => ({
+        match: {
+          _id: String(match._id),
+          matchNumber: match.matchNumber,
+          stage: match.stage,
+          kickoffAt: match.kickoffAt.toISOString(),
+          status: match.status,
+          homeTeam: this.mapMatchTeam(match.homeSeasonTeamRef),
+          awayTeam: this.mapMatchTeam(match.awaySeasonTeamRef),
+        },
+        predictions: predictionsByMatch.get(String(match._id)) ?? [],
+      })),
     };
   }
 
@@ -366,6 +440,12 @@ export class PredictionService implements IPredictionService {
   private async requireVerifiedActiveUser(userId: string): Promise<void> {
     if (!await this._predictionRepository.findVerifiedActiveUser(userId)) {
       throw new AppError("Only active users with a verified email address can submit or edit predictions.", 403, "PREDICTION_USER_NOT_VERIFIED");
+    }
+  }
+
+  private async requireActiveUser(userId: string): Promise<void> {
+    if (!await this._predictionRepository.findActiveUser(userId)) {
+      throw new AppError("Only active users can view their predictions.", 403, "PREDICTION_USER_INACTIVE");
     }
   }
 

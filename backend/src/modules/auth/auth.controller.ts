@@ -9,7 +9,7 @@ import type { IAuthController, IAuthService } from "./auth.interfaces.js";
 import type { AuthSessionDTO, RegistrationDto } from "./auth.types.js";
 import type { AdminUserDTO } from "../users/user.types.js";
 import type { ImageUploadFile } from "../uploads/upload.types.js";
-import { loginSchema, registrationSchema, verifyEmailSchema, verificationEmailSchema } from "./auth.schema.js";
+import { loginSchema, registrationSchema, verifyEmailSchema, verificationEmailSchema, initialPasswordSetupSchema } from "./auth.schema.js";
 import { getCookieMaxAge } from "../../utils/cookie.utils.js";
 
 export class AuthController implements IAuthController {
@@ -50,6 +50,14 @@ export class AuthController implements IAuthController {
     }
   };
 
+  completeInitialPasswordSetup = async (request: Request, response: Response, next: NextFunction): Promise<void> => {
+    try {
+      const input = initialPasswordSetupSchema.parse(request.body);
+      await this._authService.completeInitialPasswordSetup(input);
+      response.status(HTTP_STATUS.OK).json(ApiResponse.success("Your password has been set. You can now sign in.", null));
+    } catch (error) { next(error); }
+  };
+
   verifyEmail = async (request: Request, response: Response, next: NextFunction): Promise<void> => {
     try {
       const input = verifyEmailSchema.parse(request.body);
@@ -73,8 +81,7 @@ export class AuthController implements IAuthController {
 
   getVerificationStatus = async (request: Request, response: Response, next: NextFunction): Promise<void> => {
     try {
-      const input = verificationEmailSchema.parse(request.query);
-      const result = await this._authService.getVerificationStatus(input);
+      const result = await this._authService.getVerificationStatus(request.user?.id ?? "");
       response.status(HTTP_STATUS.OK).json(ApiResponse.success("Verification status fetched", result));
     } catch (error) {
       next(error);

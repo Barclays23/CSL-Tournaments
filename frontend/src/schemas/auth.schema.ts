@@ -89,3 +89,13 @@ export const registrationFormSchema = z
 
 export type RegistrationFormValues = z.infer<typeof registrationFormSchema>;
 export type VerifyEmailFormValues = { email: string; otp: string };
+
+export const initialPasswordSetupSchema = z.object({
+  password: registrationPasswordBase,
+  confirmPassword: z.string().min(1, "Confirm your password"),
+}).superRefine((values, context) => {
+  if (values.password !== values.confirmPassword) {
+    context.addIssue({ code: "custom", path: ["confirmPassword"], message: "Passwords do not match" });
+  }
+});
+export type InitialPasswordSetupValues = z.infer<typeof initialPasswordSetupSchema>;

@@ -11,6 +11,7 @@ export interface User {
   username: string | null;
   role: UserRole;
   profilePic: Asset | null;
+  emailVerified?: boolean;
   status: UserStatus;
   lastLoginAt: string | null;
   createdAt: string;

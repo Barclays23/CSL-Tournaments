@@ -133,7 +133,7 @@ test("Venue create, update and delete authorization rejects non-admin users", ()
     assert.equal((denied as { errorCode?: string }).errorCode, "FORBIDDEN");
 
     let adminError: unknown;
-    const adminRequest = { user: { role: "admin" } } as unknown as Request;
+    const adminRequest = { user: { role: "admin", emailVerified: true } } as unknown as Request;
     requireAdmin(adminRequest, {} as Response, (error) => { adminError = error; });
     assert.equal(adminError, undefined, `${operation} should permit an administrator`);
   }

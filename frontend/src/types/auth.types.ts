@@ -11,6 +11,7 @@ export interface AdminUser {
   role: AuthRole;
   status: "active" | "blocked";
   profilePic?: Asset | null;
+  emailVerified?: boolean;
 }
 
 export interface RegistrationResponse {

@@ -20,8 +20,12 @@ export function register(formData: FormData): Promise<ApiResponse<RegistrationRe
   });
 }
 
-export function getVerificationStatus(email: string): Promise<ApiResponse<VerificationStatus>> {
-  return run(() => api.get<ApiResponse<VerificationStatus>>("/auth/verification-status", { params: { email } }).then((response) => response.data));
+export function completeInitialPasswordSetup(token: string, password: string): Promise<ApiResponse<null>> {
+  return run(() => api.post<ApiResponse<null>>("/auth/complete-initial-password-setup", { token, password }).then((response) => response.data));
+}
+
+export function getVerificationStatus(): Promise<ApiResponse<VerificationStatus>> {
+  return run(() => api.get<ApiResponse<VerificationStatus>>("/auth/verification-status").then((response) => response.data));
 }
 
 export function verifyEmail(email: string, otp: string): Promise<ApiResponse<AdminUser>> {

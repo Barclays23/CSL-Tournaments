@@ -1,4 +1,4 @@
-import { createHmac, randomInt, timingSafeEqual } from "node:crypto";
+import { createHash, createHmac, randomInt, timingSafeEqual } from "node:crypto";
 import bcrypt from "bcryptjs";
 import jwt from "jsonwebtoken";
 import { appConfig } from "../../config/env.config.js";
@@ -19,6 +19,7 @@ import type {
   VerificationEmailDto,
   VerificationStatusDTO,
   ResendVerificationDTO,
+  InitialPasswordSetupDto,
 } from "./auth.types.js";
 import { EmailService } from "./email.service.js";
 import { EmailVerificationStore } from "./emailVerification.store.js";
@@ -27,6 +28,10 @@ type ParsedIdentifier =
   | { type: "email"; value: string }
   | { type: "mobile"; value: string }
   | { type: "username"; value: string };
+
+function hasVerifiedEmail(user: { emailVerified?: boolean; emailVerifiedAt?: Date | null }): boolean {
+  return user.emailVerified === true && user.emailVerifiedAt instanceof Date;
+}
 
 export class AuthService implements IAuthService {
   constructor(
@@ -53,17 +58,17 @@ export class AuthService implements IAuthService {
 
     const passwordMatches = await bcrypt.compare(password, user.passwordHash);
     if (!passwordMatches) throw new AppError("Incorrect password", 401, "INVALID_CREDENTIALS");
-    if (user.emailVerified === false) {
-      throw new AppError(
-        "Please verify your email address before signing in",
-        403,
-        "EMAIL_NOT_VERIFIED",
-        { email: user.email },
-      );
-    }
-
     await this._userRepository.updateLastLoginAt(String(user._id), new Date());
     return this.createSession(user);
+  }
+
+  async completeInitialPasswordSetup(input: InitialPasswordSetupDto): Promise<void> {
+    const tokenHash = createHash("sha256").update(input.token).digest("hex");
+    const passwordHash = await bcrypt.hash(input.password, 12);
+    const completed = await this._userRepository.completeInitialPasswordSetup(tokenHash, passwordHash, new Date());
+    if (!completed) {
+      throw new AppError("This password setup link is invalid, expired, or has already been used.", 400, "INITIAL_PASSWORD_SETUP_INVALID");
+    }
   }
 
   async register(input: RegistrationDto, profilePhoto: ImageUploadFile): Promise<RegistrationResponseDTO> {
@@ -108,28 +113,25 @@ export class AuthService implements IAuthService {
     this._verificationStore.assertConfigured();
     const email = normalizeEmail(input.email)!;
     const user = await this._userRepository.findUserByEmail(email);
-    if (!user) throw new AppError("The verification code is invalid or expired", 400, "INVALID_OTP");
-    if (user.emailVerified !== false) {
-      throw new AppError("This email address is already verified", 409, "EMAIL_ALREADY_VERIFIED");
-    }
+    if (!user || hasVerifiedEmail(user)) throw new AppError("The verification code is invalid or expired", 400, "INVALID_OTP");
 
     const attempts = await this._verificationStore.incrementAttempts(email);
     if (attempts > 6) {
-      throw new AppError("Too many incorrect verification attempts. Request a new code later.", 429, "OTP_ATTEMPTS_EXCEEDED");
+      throw new AppError("The verification code is invalid or expired", 400, "INVALID_OTP");
     }
 
     const storedHash = await this._verificationStore.getOtpHash(email);
-    if (!storedHash) throw new AppError("The verification code has expired. Request a new code.", 400, "OTP_EXPIRED");
+    if (!storedHash) throw new AppError("The verification code is invalid or expired", 400, "INVALID_OTP");
 
     const expectedHash = this.hashOtp(email, input.otp);
     const expectedBuffer = Buffer.from(expectedHash, "hex");
     const storedBuffer = Buffer.from(storedHash, "hex");
     if (expectedBuffer.length !== storedBuffer.length || !timingSafeEqual(expectedBuffer, storedBuffer)) {
-      throw new AppError("The verification code is incorrect", 400, "INVALID_OTP");
+      throw new AppError("The verification code is invalid or expired", 400, "INVALID_OTP");
     }
 
     const verifiedUser = await this._userRepository.markEmailVerified(email, new Date());
-    if (!verifiedUser) throw new AppError("This email address is already verified or unavailable", 409, "EMAIL_ALREADY_VERIFIED");
+    if (!verifiedUser) throw new AppError("The verification code is invalid or expired", 400, "INVALID_OTP");
     await this._verificationStore.clearVerification(email);
     await this._userRepository.updateLastLoginAt(String(verifiedUser._id), new Date());
 
@@ -146,29 +148,31 @@ export class AuthService implements IAuthService {
     this._emailService.assertConfigured();
     const email = normalizeEmail(input.email)!;
     const user = await this._userRepository.findUserByEmail(email);
-    if (!user || user.emailVerified !== false) return { email, resendAfterSeconds: 0 };
 
-    const cooldownStarted = await this._verificationStore.tryStartResendCooldown(email);
-    if (!cooldownStarted) {
-      const cooldown = await this._verificationStore.getResendCooldown(email);
-      throw new AppError(
-        `Please wait ${cooldown} seconds before requesting another code`,
-        429,
-        "OTP_RESEND_COOLDOWN",
-        { retryAfterSeconds: String(cooldown) },
-      );
+    if (user && !hasVerifiedEmail(user)) {
+      try {
+        const cooldownStarted = await this._verificationStore.tryStartResendCooldown(email);
+        if (cooldownStarted) await this.issueVerificationCode(email, true);
+      } catch (error) {
+        // Public resend responses must not disclose whether an account exists or
+        // whether delivery/storage succeeded. Operational detail stays server-side.
+        console.error("[AUTH_OTP_RESEND_FAILED]", {
+          errorName: error instanceof Error ? error.name : "UnknownError",
+          errorCode: error instanceof AppError ? error.errorCode : undefined,
+        });
+      }
     }
 
-    await this.issueVerificationCode(email, true);
     return { email, resendAfterSeconds: appConfig.EMAIL_OTP_RESEND_SECONDS };
   }
 
-  async getVerificationStatus(input: VerificationEmailDto): Promise<VerificationStatusDTO> {
+  async getVerificationStatus(userId: string): Promise<VerificationStatusDTO> {
     this._verificationStore.assertConfigured();
-    const email = normalizeEmail(input.email)!;
-    const user = await this._userRepository.findUserByEmail(email);
-    if (!user) throw new AppError("No account found with this email address", 404, "USER_NOT_FOUND");
-    if (user.emailVerified !== false) {
+    if (!userId?.trim()) throw new AppError("Authentication required", 401, "UNAUTHENTICATED");
+    const user = await this._userRepository.findUserById(userId);
+    if (!user || user.status !== "active") throw new AppError("User account is unavailable", 403, "ACCOUNT_INACTIVE");
+    const email = user.email;
+    if (hasVerifiedEmail(user)) {
       return { email, isVerified: true, otpExpiresInSeconds: 0, resendAfterSeconds: 0 };
     }
     const [otpExpiresInSeconds, resendAfterSeconds] = await Promise.all([
@@ -183,7 +187,6 @@ export class AuthService implements IAuthService {
     const user = await this._userRepository.findUserById(userId);
     if (!user) throw new AppError("User account not found", 404, "USER_NOT_FOUND");
     if (user.status !== "active") throw new AppError("User account is inactive", 403, "ACCOUNT_INACTIVE");
-    if (user.emailVerified === false) throw new AppError("Please verify your email address", 403, "EMAIL_NOT_VERIFIED");
     return this.toAuthUserDTO(user);
   }
 
@@ -266,6 +269,7 @@ export class AuthService implements IAuthService {
       _id: String(user._id), name: user.name, email: user.email,
       mobile: user.mobile ?? null, username: user.username ?? null,
       role: user.role, status: user.status, profilePic: user.profilePic ?? null,
+      emailVerified: hasVerifiedEmail(user),
     };
   }
 

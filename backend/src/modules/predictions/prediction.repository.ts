@@ -1,6 +1,6 @@
 import { Types } from "mongoose";
 import { PredictionModel } from "./prediction.model.js";
-import type { PredictionEntity, PredictionFixtureQuery, PredictionListQuery, PredictionResultsQuery, PredictionStandingAggregate, PopulatedMatchPrediction, PopulatedUserPrediction } from "./prediction.types.js";
+import type { PredictionEntity, PredictionFixtureQuery, PredictionListQuery, PredictionResultsQuery, PredictionStandingAggregate, PopulatedMatchPrediction, PopulatedUserPrediction, PopulatedAdminSeasonPrediction } from "./prediction.types.js";
 import type { IPredictionRepository, PredictionScoreUpdate, PredictionStandingRecord } from "./prediction.interfaces.js";
 import { SeasonMatchModel } from "../matches/seasonMatch.model.js";
 import type { SeasonMatchEntity, PopulatedSeasonMatch } from "../matches/seasonMatch.types.js";
@@ -29,7 +29,15 @@ export class PredictionRepository implements IPredictionRepository {
     return SeasonModel.findById(seasonId).lean<SeasonEntity>().exec();
   }
   async findVerifiedActiveUser(userId: string): Promise<boolean> {
-    return Boolean(await UserModel.exists({ _id: new Types.ObjectId(userId), status: "active", emailVerified: true }).exec());
+    return Boolean(await UserModel.exists({
+      _id: new Types.ObjectId(userId),
+      status: "active",
+      emailVerified: true,
+      emailVerifiedAt: { $type: "date" },
+    }).exec());
+  }
+  async findActiveUser(userId: string): Promise<boolean> {
+    return Boolean(await UserModel.exists({ _id: new Types.ObjectId(userId), status: "active" }).exec());
   }
   async findPredictionByIdForUser(predictionId: string, userId: string): Promise<PopulatedUserPrediction | null> {
     return PredictionModel.findOne({ _id: new Types.ObjectId(predictionId), userRef: new Types.ObjectId(userId) })
@@ -71,6 +79,23 @@ export class PredictionRepository implements IPredictionRepository {
     ]);
     return { items, total };
   }
+  async listAdminSeasonMatches(seasonId: string): Promise<PopulatedSeasonMatch[]> {
+    return SeasonMatchModel.find({ seasonRef: new Types.ObjectId(seasonId) })
+      .sort({ kickoffAt: 1, matchNumber: 1 })
+      .populate(matchTeamPopulation)
+      .lean<PopulatedSeasonMatch[]>()
+      .exec();
+  }
+
+  async listAdminSeasonPredictions(seasonId: string): Promise<PopulatedAdminSeasonPrediction[]> {
+    return PredictionModel.find({ seasonRef: new Types.ObjectId(seasonId) })
+      .sort({ createdAt: 1, _id: 1 })
+      .populate(predictionMatchPopulation)
+      .populate({ path: "userRef", select: "name email profilePic emailVerified emailVerifiedAt" })
+      .lean<PopulatedAdminSeasonPrediction[]>()
+      .exec();
+  }
+
   async listMatchPredictions(matchId: string, query: PredictionResultsQuery): Promise<{ items: PopulatedMatchPrediction[]; total: number }> {
     const filter = { matchRef: new Types.ObjectId(matchId) };
     const [items, total] = await Promise.all([
@@ -88,7 +113,7 @@ export class PredictionRepository implements IPredictionRepository {
       metadata: Array<{ total: number }>;
       items: PredictionStandingRecord[];
     }>([
-      { $match: { status: "active", emailVerified: true } },
+      { $match: { status: "active", emailVerified: true, emailVerifiedAt: { $type: "date" } } },
       {
         $lookup: {
           from: PredictionModel.collection.name,

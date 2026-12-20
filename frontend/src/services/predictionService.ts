@@ -1,6 +1,7 @@
 import { api, run } from "@/services/api";
 import type { ApiResponse, Pagination } from "@/types/api.types";
 import type {
+  AdminSeasonPredictions,
   BulkPredictionResponse,
   PredictionFixture,
   PredictionMatchResults,
@@ -8,6 +9,12 @@ import type {
   PredictionStanding,
   PredictionSubmission,
 } from "@/types/prediction.types";
+
+export function getAdminSeasonPredictions(seasonId: string) {
+  return run(() => api.get<ApiResponse<AdminSeasonPredictions>>(
+    `/predictions/admin/seasons/${seasonId}`,
+  ).then((response) => response.data));
+}
 
 export function getPredictionFixtures(seasonId: string, page = 1, limit = 100) {
   return run(() => api.get<ApiResponse<PredictionFixture[]>>(

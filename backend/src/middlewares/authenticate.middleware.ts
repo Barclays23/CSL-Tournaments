@@ -4,6 +4,7 @@ import { appConfig } from "../config/env.config.js";
 import { UserRepository } from "../modules/users/user.repository.js";
 import { AppError } from "../shared/errors/appError.js";
 import type { JwtAdminPayload } from "../modules/auth/auth.types.js";
+import type { IUserRepository } from "../modules/users/user.interfaces.js";
 
 const userRepository = new UserRepository();
 
@@ -14,7 +15,8 @@ function isAuthenticatedTokenPayload(payload: string | jwt.JwtPayload): payload 
     && (payload.role === "admin" || payload.role === "user");
 }
 
-export const authenticate: RequestHandler = async (request, _response, next) => {
+export function createAuthenticateMiddleware(repository: Pick<IUserRepository, "findUserById">): RequestHandler {
+  return async (request, _response, next) => {
   const token: unknown = request.cookies?.csl_token;
   if (typeof token !== "string" || token.length === 0) {
     next(new AppError("Authentication required", 401, "UNAUTHENTICATED"));
@@ -29,16 +31,20 @@ export const authenticate: RequestHandler = async (request, _response, next) => 
     return;
   }
   try {
-    const user = await userRepository.findUserById(decodedToken.sub);
+    const user = await repository.findUserById(decodedToken.sub);
     if (!user || user.status !== "active" || user.role !== decodedToken.role) {
       next(new AppError("User account is blocked or unavailable", 403, "ACCOUNT_INACTIVE"));
       return;
     }
-    if (user.emailVerified === false) {
-      next(new AppError("Please verify your email address before accessing your account", 403, "EMAIL_NOT_VERIFIED"));
-      return;
-    }
-    request.user = { id: String(user._id), role: user.role, email: user.email };
+    request.user = {
+      id: String(user._id),
+      role: user.role,
+      email: user.email,
+      emailVerified: user.emailVerified === true && user.emailVerifiedAt instanceof Date,
+    };
     next();
   } catch (error: unknown) { next(error); }
-};
+  };
+}
+
+export const authenticate: RequestHandler = createAuthenticateMiddleware(userRepository);

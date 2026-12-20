@@ -42,11 +42,18 @@ export function createVerificationEmailTemplate(otp: string, expiryMinutes: numb
   };
 }
 
-export function createWelcomeEmailTemplate(name: string): EmailTemplate {
+export function createWelcomeEmailTemplate(name: string, setupUrl?: string): EmailTemplate {
   const safeName = name.replace(/[&<>"']/g, (character) => HTML_ESCAPE_MAP[character] ?? character);
+  const safeSetupUrl = setupUrl?.replace(/[&<>"']/g, (character) => HTML_ESCAPE_MAP[character] ?? character);
+  const setupText = setupUrl
+    ? `Use this secure link to set your password: ${setupUrl}. The link expires in 24 hours and can only be used once.`
+    : "Your email address has been verified successfully. Your CSL account is ready to use.";
+  const setupHtml = safeSetupUrl
+    ? `<p style="font-size:15px;line-height:1.7;color:#53645a">Your account has been created by a CSL administrator. Set your own password using the secure link below.</p><p style="margin:24px 0;text-align:center"><a href="${safeSetupUrl}" style="display:inline-block;padding:13px 24px;border-radius:999px;background:#174c32;color:#fff;text-decoration:none;font-weight:700">Set your password</a></p><p style="font-size:13px;line-height:1.6;color:#6b756e">This link expires in 24 hours and can only be used once. If you did not expect this email, please contact a CSL administrator.</p>`
+    : `<p style="font-size:15px;line-height:1.7;color:#53645a">Your email address has been verified successfully. Your CSL account is now ready to use.</p><p style="font-size:14px;line-height:1.7;color:#53645a">Thank you for joining the tournament community.</p>`;
   return {
-    subject: "Your CSL account is verified",
-    text: `Hello ${name}, your email has been verified and your Cherukunnu Super League account is ready to use.`,
-    html: `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head><body style="margin:0;padding:32px 12px;background:#f3f6f3;font-family:Arial,Helvetica,sans-serif;color:#173528"><table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:560px;margin:0 auto;background:#fff;border:1px solid #e1e9e2;border-radius:18px;overflow:hidden"><tr><td style="padding:26px 30px;background:#123d2b;color:#fff"><div style="font-size:12px;letter-spacing:2px;font-weight:700;color:#d7e7a8">CSL TOURNAMENTS</div><div style="margin-top:8px;font-size:22px;font-weight:700">Cherukunnu Super League</div></td></tr><tr><td style="padding:34px 30px"><h1 style="margin:0 0 12px;font-size:25px">Welcome, ${safeName}!</h1><p style="font-size:15px;line-height:1.7;color:#53645a">Your email address has been verified successfully. Your CSL account is now ready to use.</p><p style="font-size:14px;line-height:1.7;color:#53645a">Thank you for joining the tournament community.</p></td></tr><tr><td style="padding:20px 30px;background:#f7f9f7;border-top:1px solid #e6ece7;font-size:12px;color:#7a887e">This is an automated account confirmation from Cherukunnu Super League.</td></tr></table></body></html>`,
+    subject: setupUrl ? "Welcome to CSL — set up your account" : "Your CSL account is verified",
+    text: `Hello ${name}, welcome to Cherukunnu Super League. ${setupText}`,
+    html: `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head><body style="margin:0;padding:32px 12px;background:#f3f6f3;font-family:Arial,Helvetica,sans-serif;color:#173528"><table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:560px;margin:0 auto;background:#fff;border:1px solid #e1e9e2;border-radius:18px;overflow:hidden"><tr><td style="padding:26px 30px;background:#123d2b;color:#fff"><div style="font-size:12px;letter-spacing:2px;font-weight:700;color:#d7e7a8">CSL TOURNAMENTS</div><div style="margin-top:8px;font-size:22px;font-weight:700">Cherukunnu Super League</div></td></tr><tr><td style="padding:34px 30px"><h1 style="margin:0 0 12px;font-size:25px">Welcome, ${safeName}!</h1>${setupHtml}</td></tr><tr><td style="padding:20px 30px;background:#f7f9f7;border-top:1px solid #e6ece7;font-size:12px;color:#7a887e">This is an automated account message from Cherukunnu Super League.</td></tr></table></body></html>`,
   };
 }

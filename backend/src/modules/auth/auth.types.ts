@@ -1,4 +1,4 @@
-import type { AuthSessionDTO, LoginInput, LoginCredentials, RegistrationDto, RegistrationResponseDTO, VerifyEmailDto, VerificationEmailDto, VerificationStatusDTO, ResendVerificationDTO } from "./auth.dto.js";
+import type { AuthSessionDTO, LoginInput, LoginCredentials, RegistrationDto, RegistrationResponseDTO, VerifyEmailDto, VerificationEmailDto, VerificationStatusDTO, ResendVerificationDTO, InitialPasswordSetupDto } from "./auth.dto.js";
 import type { AdminUserDTO } from "../users/user.types.js";
 
 export interface JwtAdminPayload {
@@ -10,4 +10,4 @@ export interface JwtAdminPayload {
 }
 
 export type JwtAuthPayload = JwtAdminPayload;
-export type { AuthSessionDTO, LoginInput, LoginCredentials, RegistrationDto, RegistrationResponseDTO, VerifyEmailDto, VerificationEmailDto, VerificationStatusDTO, ResendVerificationDTO, AdminUserDTO };
+export type { AuthSessionDTO, LoginInput, LoginCredentials, RegistrationDto, RegistrationResponseDTO, VerifyEmailDto, VerificationEmailDto, VerificationStatusDTO, ResendVerificationDTO, InitialPasswordSetupDto, AdminUserDTO };

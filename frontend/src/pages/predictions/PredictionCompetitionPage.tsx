@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
-import { CalendarDays, Info, Send, Trophy } from "lucide-react";
+import { BarChart3, CalendarDays, Info, Send, Trophy } from "lucide-react";
 import { toast } from "sonner";
 import { PageContainer } from "@/components/layout/PageContainer";
 import { PageHeader } from "@/components/layout/PageHeader";
@@ -9,23 +9,20 @@ import { PredictionPagination, PredictionStandingsTable, SectionHeading } from "
 import { Button } from "@/components/ui/Button";
 import { GlassCard } from "@/components/ui/GlassCard";
 import { useAuth } from "@/contexts/AuthContext";
-import { getDefaultSeason } from "@/utils/defaultSeason";
-import { errorMessage } from "@/utils/errorHandler";
+import { errorMessage, toApiError } from "@/utils/errorHandler";
 import { getAllMyPredictions, getAllPredictionFixtures, getPredictionStandings, submitPrediction, submitPredictionsBulk, updatePrediction } from "@/services/predictionService";
 import { getSeasons } from "@/services/seasonService";
 import type { Season } from "@/types/season.types";
 import type { PredictionFixture, PredictionResponse, PredictionStanding, PredictionSubmission } from "@/types/prediction.types";
 import type { Pagination } from "@/types/api.types";
 import { formatMatchDay, isPredictionEditable, safeReturnPath, selectPredictionMatchDay } from "@/utils/predictionRules";
-import { Route } from "@/routes/predictions";
 
 export function PredictionCompetitionPage() {
-  const { seasonId: requestedSeasonId } = Route.useSearch();
-  const { isAuthenticated, isLoading: authLoading } = useAuth();
+  const { isAuthenticated, isLoading: authLoading, user } = useAuth();
   const navigate = useNavigate();
   const currentUrl = useRouterState({ select: (state) => state.location.href });
-  const [seasons, setSeasons] = useState<Season[]>([]);
-  const [selectedSeasonId, setSelectedSeasonId] = useState(requestedSeasonId ?? "");
+  const [activeSeason, setActiveSeason] = useState<Season | null>(null);
+  const [selectedSeasonId, setSelectedSeasonId] = useState("");
   const [fixtures, setFixtures] = useState<PredictionFixture[]>([]);
   const [predictions, setPredictions] = useState<PredictionResponse[]>([]);
   const [drafts, setDrafts] = useState<Record<string, PredictionDraft>>({});
@@ -45,11 +42,9 @@ export function PredictionCompetitionPage() {
     let active = true;
     getSeasons().then((response) => {
       if (!active) return;
-      setSeasons(response.data);
-      const selected = requestedSeasonId && response.data.some((season) => season._id === requestedSeasonId)
-        ? requestedSeasonId
-        : getDefaultSeason(response.data)?._id ?? "";
-      setSelectedSeasonId(selected);
+      const selected = response.data.find((season) => season.status === "active") ?? null;
+      setActiveSeason(selected);
+      setSelectedSeasonId(selected?._id ?? "");
       setLoadingSeasons(false);
       if (!selected) {
         setLoadingFixtures(false);
@@ -62,7 +57,7 @@ export function PredictionCompetitionPage() {
       }
     });
     return () => { active = false; };
-  }, [requestedSeasonId]);
+  }, []);
 
   useEffect(() => {
     if (!selectedSeasonId) return;
@@ -114,7 +109,7 @@ export function PredictionCompetitionPage() {
     () => new Map((isAuthenticated ? predictions : []).map((item) => [item.matchRef, item])),
     [predictions, isAuthenticated],
   );
-  const selectedSeason = seasons.find((season) => season._id === selectedSeasonId) ?? null;
+  const selectedSeason = activeSeason;
 
   const requireLogin = () => {
     toast.info("Sign in or create an account to submit your predictions.");
@@ -135,6 +130,11 @@ export function PredictionCompetitionPage() {
 
   const saveOne = async (fixture: PredictionFixture) => {
     if (!isAuthenticated) { requireLogin(); return; }
+    if (user?.emailVerified !== true) {
+      toast.info("Please verify your email address from your Profile page before submitting predictions.");
+      void navigate({ to: "/profile" });
+      return;
+    }
     if (!isPredictionEditable(fixture)) return;
     const input = getSubmission(fixture);
     if (!input) {
@@ -159,9 +159,13 @@ export function PredictionCompetitionPage() {
       setSaveMessages((current) => ({ ...current, [fixture._id]: "Prediction saved successfully." }));
       toast.success(existing ? "Prediction updated." : "Prediction submitted.");
     } catch (error) {
-      const message = errorMessage(error);
+      const apiError = toApiError(error);
+      const message = apiError.errorCode === "PREDICTION_USER_NOT_VERIFIED"
+        ? "Please verify your email address from your Profile page before submitting predictions."
+        : errorMessage(error);
       setSaveErrors((current) => ({ ...current, [fixture._id]: message }));
       toast.error(message);
+      if (apiError.errorCode === "PREDICTION_USER_NOT_VERIFIED") void navigate({ to: "/profile" });
     } finally {
       setSavingMatchIds((current) => current.filter((id) => id !== fixture._id));
     }
@@ -169,6 +173,11 @@ export function PredictionCompetitionPage() {
 
   const saveAll = async () => {
     if (!isAuthenticated) { requireLogin(); return; }
+    if (user?.emailVerified !== true) {
+      toast.info("Please verify your email address from your Profile page before submitting predictions.");
+      void navigate({ to: "/profile" });
+      return;
+    }
     const submissions = (matchDay?.fixtures ?? [])
       .filter((fixture) => isPredictionEditable(fixture))
       .map(getSubmission)
@@ -198,26 +207,14 @@ export function PredictionCompetitionPage() {
       for (const item of successful) setSaveMessages((current) => ({ ...current, [item.matchRef]: "Prediction saved successfully." }));
       toast.success(`${response.data.created + response.data.updated} prediction(s) saved; ${rejected.length} rejected.`);
     } catch (error) {
-      toast.error(errorMessage(error));
+      const apiError = toApiError(error);
+      toast.error(apiError.errorCode === "PREDICTION_USER_NOT_VERIFIED"
+        ? "Please verify your email address from your Profile page before submitting predictions."
+        : errorMessage(error));
+      if (apiError.errorCode === "PREDICTION_USER_NOT_VERIFIED") void navigate({ to: "/profile" });
     } finally {
       setBulkSaving(false);
     }
-  };
-
-  const changeSeason = (value: string) => {
-    setSelectedSeasonId(value);
-    setStandingsPage(1);
-    setLoadingFixtures(true);
-    setLoadingStandings(true);
-    setLoadError("");
-    setFixtures([]);
-    setStandings([]);
-    setStandingsPagination(null);
-    setPredictions([]);
-    setDrafts({});
-    setSaveMessages({});
-    setSaveErrors({});
-    void navigate({ to: "/predictions", search: value ? { seasonId: value } : {} });
   };
 
   return (
@@ -226,23 +223,22 @@ export function PredictionCompetitionPage() {
         eyebrow="CSL · Season competition"
         title="Prediction Competition"
         description="Predict every match before its individual 15-minute deadline, earn points and follow the season leaderboard."
-        actions={<Link to="/my-predictions" className="inline-flex items-center gap-2 rounded-full border border-line bg-surface px-4 py-2 text-sm font-semibold text-fg hover:border-accent"><Trophy className="h-4 w-4 text-accent" /> My predictions</Link>}
+        actions={
+          <div className="flex flex-wrap gap-2">
+            <Link to="/my-predictions" className="inline-flex items-center gap-2 rounded-full border border-line bg-surface px-4 py-2 text-sm font-semibold text-fg hover:border-accent"><Trophy className="h-4 w-4 text-accent" /> My predictions</Link>
+            <Link to="/prediction-results" className="inline-flex items-center gap-2 rounded-full border border-line bg-surface px-4 py-2 text-sm font-semibold text-fg hover:border-accent"><BarChart3 className="h-4 w-4 text-accent" /> Prediction results</Link>
+          </div>
+        }
       />
 
       <GlassCard className="mb-6 p-4 sm:p-5">
-        <div className="flex flex-wrap items-center justify-between gap-4">
-          <div>
-            <p className="text-xs font-semibold uppercase tracking-[0.16em] text-muted">Selected competition</p>
-            <h2 className="mt-1 font-display text-2xl text-fg">{selectedSeason?.name ?? (loadingSeasons ? "Loading season…" : "No season available")}</h2>
-            <p className="mt-1 text-sm text-muted">{selectedSeason ? `Season ${selectedSeason.seasonNumber} · ${selectedSeason.year} · ${selectedSeason.status.replaceAll("_", " ")}` : "Select a season to view prediction fixtures."}</p>
-          </div>
-          <label className="grid min-w-48 gap-1 text-xs font-semibold text-muted">
-            Season
-            <select value={selectedSeasonId} onChange={(event) => changeSeason(event.target.value)} disabled={loadingSeasons || seasons.length === 0} className="min-h-11 rounded-control border border-line bg-surface px-3 text-sm font-medium text-fg outline-none focus:border-accent">
-              {seasons.map((season) => <option key={season._id} value={season._id}>{season.name}</option>)}
-            </select>
-          </label>
-        </div>
+        <p className="text-xs font-semibold uppercase tracking-[0.16em] text-muted">Active competition</p>
+        <h2 className="mt-1 font-display text-2xl text-fg">{selectedSeason?.name ?? (loadingSeasons ? "Loading active season…" : "No active season")}</h2>
+        <p className="mt-1 text-sm text-muted">
+          {selectedSeason
+            ? `Season ${selectedSeason.seasonNumber} · ${selectedSeason.year} · Active`
+            : "Predictions will be available when an administrator activates a season."}
+        </p>
       </GlassCard>
 
       {!authLoading && !isAuthenticated ? (
@@ -255,6 +251,16 @@ export function PredictionCompetitionPage() {
             <Link to="/login" search={{ returnTo: safeReturnPath(currentUrl) ?? "/predictions" }}><Button size="sm">Login</Button></Link>
             <Link to="/register" search={{ returnTo: safeReturnPath(currentUrl) ?? "/predictions" }}><Button size="sm" variant="surface">Register</Button></Link>
           </div>
+        </div>
+      ) : null}
+
+      {!authLoading && isAuthenticated && user?.emailVerified !== true ? (
+        <div className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-card border border-warning/40 bg-warning/10 p-4">
+          <div>
+            <p className="font-semibold text-fg">Verify your email to submit predictions</p>
+            <p className="mt-1 text-sm text-muted">Only active users with a verified email address can submit or edit predictions. Verify your email address from your Profile page.</p>
+          </div>
+          <Link to="/profile"><Button size="sm">Go to Profile</Button></Link>
         </div>
       ) : null}
 
@@ -297,8 +303,8 @@ export function PredictionCompetitionPage() {
         ) : (
           <GlassCard className="px-5 py-12 text-center">
             <CalendarDays className="mx-auto h-8 w-8 text-muted" />
-            <h3 className="mt-3 font-display text-2xl text-fg">No upcoming prediction fixtures</h3>
-            <p className="mx-auto mt-2 max-w-lg text-sm text-muted">There are no remaining fixtures with an open prediction window for this season. Check the fixtures page for completed results and the next schedule.</p>
+            <h3 className="mt-3 font-display text-2xl text-fg">{selectedSeason ? "No upcoming prediction fixtures" : "Predictions are not available yet"}</h3>
+            <p className="mx-auto mt-2 max-w-lg text-sm text-muted">{selectedSeason ? "There are no remaining fixtures with an open prediction window for the active season. Check the fixtures page for completed results and the next schedule." : "There is currently no active season. The public prediction competition will become available when a season is activated."}</p>
             <Link to="/matches" className="mt-4 inline-flex text-sm font-semibold text-accent hover:underline">View season fixtures</Link>
           </GlassCard>
         )}

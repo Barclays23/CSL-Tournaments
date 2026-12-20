@@ -40,7 +40,7 @@ export class UserRepository implements IUserRepository {
 
   async markEmailVerified(email: string, verifiedAt: Date): Promise<UserEntity | null> {
     return UserModel.findOneAndUpdate(
-      { email, emailVerified: false },
+      { email, $or: [{ emailVerified: { $ne: true } }, { emailVerifiedAt: null }, { emailVerifiedAt: { $exists: false } }] },
       { $set: { emailVerified: true, emailVerifiedAt: verifiedAt } },
       { returnDocument: "after", runValidators: true },
     ).select("+passwordHash").lean<UserEntity>().exec();
@@ -50,7 +50,24 @@ export class UserRepository implements IUserRepository {
     await UserModel.updateOne({ _id: userId, status: "active" }, { $set: { lastLoginAt: at } }).exec();
   }
 
+  async markBootstrapAdminEmailVerified(email: string, verifiedAt: Date): Promise<void> {
+    await UserModel.updateOne(
+      {
+        email,
+        role: "admin",
+        $or: [
+          { emailVerified: { $ne: true } },
+          { emailVerifiedAt: null },
+          { emailVerifiedAt: { $exists: false } },
+        ],
+      },
+      { $set: { emailVerified: true, emailVerifiedAt: verifiedAt } },
+      { runValidators: true },
+    ).exec();
+  }
+
   async createAdminUser(data: AdminUserCreateDTO): Promise<SafeUserEntity> {
+    const verifiedAt = new Date();
     const createdUser = await UserModel.create({
       name: data.name,
       email: data.email,
@@ -60,7 +77,7 @@ export class UserRepository implements IUserRepository {
       role: "admin",
       profilePic: null,
       emailVerified: true,
-      emailVerifiedAt: null,
+      emailVerifiedAt: verifiedAt,
       status: "active",
       lastLoginAt: null,
     });
@@ -87,7 +104,7 @@ export class UserRepository implements IUserRepository {
     return savedUser;
   }
 
-  async createUser(data: Omit<CreateUserDto, "password"> & { passwordHash: string; profilePic: Asset | null }): Promise<SafeUserEntity> {
+  async createUser(data: Omit<CreateUserDto, "password"> & { passwordHash: string; profilePic: Asset | null; initialPasswordSetupTokenHash: string; initialPasswordSetupExpiresAt: Date }): Promise<SafeUserEntity> {
     const createdUser = await UserModel.create({
       name: data.name,
       email: data.email,
@@ -96,8 +113,10 @@ export class UserRepository implements IUserRepository {
       passwordHash: data.passwordHash,
       role: data.role ?? "user",
       profilePic: data.profilePic,
-      emailVerified: true,
+      emailVerified: false,
       emailVerifiedAt: null,
+      initialPasswordSetupTokenHash: data.initialPasswordSetupTokenHash,
+      initialPasswordSetupExpiresAt: data.initialPasswordSetupExpiresAt,
       status: data.status ?? "active",
       lastLoginAt: null,
     });
@@ -108,7 +127,7 @@ export class UserRepository implements IUserRepository {
 
   async updateUser(
     userId: string,
-    data: Partial<{ name: string; email: string; mobile?: string | null; username?: string | null; passwordHash: string; role: "user" | "admin"; profilePic: Asset | null; status: "active" | "blocked" }>,
+    data: Partial<{ name: string; email: string; mobile?: string | null; username?: string | null; passwordHash: string; emailVerified?: boolean; emailVerifiedAt?: Date | null; role: "user" | "admin"; profilePic: Asset | null; status: "active" | "blocked" }>,
   ): Promise<SafeUserEntity | null> {
     const set: Record<string, unknown> = { ...data };
     const unset: Record<string, 1> = {};
@@ -119,6 +138,15 @@ export class UserRepository implements IUserRepository {
     if (Object.keys(unset).length) update.$unset = unset as UpdateQuery<UserRecord>["$unset"];
     return UserModel.findByIdAndUpdate(userId, update, { returnDocument: "after", runValidators: true })
       .select(safeProjection).lean<SafeUserEntity>().exec();
+  }
+
+  async completeInitialPasswordSetup(tokenHash: string, passwordHash: string, now: Date): Promise<boolean> {
+    const updated = await UserModel.findOneAndUpdate(
+      { initialPasswordSetupTokenHash: tokenHash, initialPasswordSetupExpiresAt: { $gt: now } },
+      { $set: { passwordHash, emailVerified: true, emailVerifiedAt: now }, $unset: { initialPasswordSetupTokenHash: 1, initialPasswordSetupExpiresAt: 1 } },
+      { returnDocument: "after", runValidators: true },
+    ).select("_id").lean().exec();
+    return Boolean(updated);
   }
 
   async deleteUser(userId: string): Promise<boolean> {
