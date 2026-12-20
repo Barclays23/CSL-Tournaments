@@ -6,12 +6,16 @@ test("waits for the current-user request before deciding admin access", () => {
   assert.equal(getAdminRouteAccess(null, true), "loading");
 });
 
-test("allows an authenticated administrator whose email is not verified", () => {
-  assert.equal(getAdminRouteAccess({ role: "admin", emailVerified: false }, false), "allowed");
-});
-
 test("allows an authenticated administrator whose email is verified", () => {
   assert.equal(getAdminRouteAccess({ role: "admin", emailVerified: true }, false), "allowed");
+});
+
+test("requires email verification before an administrator can access admin routes", () => {
+  assert.equal(getAdminRouteAccess({ role: "admin", emailVerified: false }, false), "verification-required");
+});
+
+test("requires email verification when an administrator has no verified status", () => {
+  assert.equal(getAdminRouteAccess({ role: "admin" }, false), "verification-required");
 });
 
 test("requires login when there is no authenticated user", () => {
