@@ -332,7 +332,7 @@ test("live match points update provisionally as the on-field score changes and b
   assert.equal(predictionA.points, 5);
   assert.equal(predictionB.points, 10);
   assert.equal(predictionB.scoreSource, "match");
-  assert.ok(predictionB.settledAt instanceof Date);
+  assert.ok((predictionB.settledAt as Date | null) instanceof Date);
 });
 
 test("active unverified users can still read their existing predictions", async () => {
