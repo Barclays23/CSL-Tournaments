@@ -3,6 +3,7 @@ import test from "node:test";
 import { createHash } from "node:crypto";
 import bcrypt from "bcryptjs";
 import { Types } from "mongoose";
+import { AppError } from "../../shared/errors/appError.js";
 import type { UserEntity } from "../users/user.types.js";
 
 process.env.MONGODB_URI ||= "mongodb://127.0.0.1:27017/csl-test";
@@ -58,6 +59,8 @@ function createService(repository: FakeAuthRepository) {
     tryStartResendCooldown: async () => false,
     getResendCooldown: async () => 0,
     getOtpTtl: async () => 120,
+    incrementAttempts: async () => 1,
+    getOtpHash: async () => null,
   };
   const email = {
     assertConfigured() {},
@@ -141,3 +144,36 @@ test("valid password setup stores a hash and passes the one-time token hash to t
   assert.ok(repository.passwordSetupCall);
   assert.equal(await bcrypt.compare(password, repository.passwordSetupCall.passwordHash), true);
 });
+
+test("public OTP verification failures do not distinguish unknown, verified, and unverified email addresses", async () => {
+  const repository = new FakeAuthRepository();
+  const service = createService(repository);
+
+  const captureFailure = async () => {
+    let failure: unknown;
+    try {
+      await service.verifyEmail({ email: "member@example.com", otp: "000000" });
+    } catch (error) {
+      failure = error;
+    }
+    assert.ok(failure instanceof AppError);
+    return {
+      statusCode: failure.statusCode,
+      errorCode: failure.errorCode,
+      message: failure.message,
+    };
+  };
+
+  repository.user = null;
+  const unknown = await captureFailure();
+
+  repository.user = createUser({ emailVerified: true, emailVerifiedAt: new Date() });
+  const verified = await captureFailure();
+
+  repository.user = createUser();
+  const unverifiedWithoutOtp = await captureFailure();
+
+  assert.deepEqual(unknown, verified);
+  assert.deepEqual(verified, unverifiedWithoutOtp);
+});
+
