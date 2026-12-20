@@ -27,14 +27,12 @@ test("blocks Active season rollback while auction lots, fixtures, awards or term
   ]);
 });
 
-test("blocks rollback after group-stage qualification has been finalized", () => {
-  const blockers = getActiveSeasonRollbackBlockers({
+test("allows a finalized group-stage flag to reset when fixtures and terminal team history are gone", () => {
+  assert.deepEqual(getActiveSeasonRollbackBlockers({
     auctionLots: 0,
     fixtures: 0,
     awards: 0,
     completedOrEliminatedTeams: 0,
     groupStageCompleted: true,
-  });
-  assert.equal(blockers.length, 1);
-  assert.match(blockers[0], /group stage has been finalized/);
+  }), []);
 });
