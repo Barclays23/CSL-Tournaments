@@ -96,7 +96,6 @@ export function PredictionResultsPage() {
 
   useEffect(() => {
     if (!selectedMatchId) return;
-    setResultLoading(true);
     let active = true;
     let refreshTimer: number | undefined;
 
