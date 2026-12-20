@@ -53,12 +53,12 @@ test("bootstrap administrator repository creates a verified account with a valid
   const model = UserModel as unknown as { create: (input: unknown) => Promise<{ _id: Types.ObjectId }> };
   const originalCreate = model.create;
   const createdId = new Types.ObjectId();
-  let capturedInput: Record<string, unknown> | null = null;
+  const capturedInput: Record<string, unknown> = {};
   const savedUser = { _id: createdId, email: "bootstrap.admin@example.com", role: "admin" } as never;
 
   repository.findUserById = async () => savedUser;
   model.create = async (input) => {
-    capturedInput = input as Record<string, unknown>;
+    Object.assign(capturedInput, input as Record<string, unknown>);
     return { _id: createdId };
   };
 
@@ -70,7 +70,7 @@ test("bootstrap administrator repository creates a verified account with a valid
     } as never);
 
     assert.equal(String((created as { _id: Types.ObjectId })._id), String(createdId));
-    assert.ok(capturedInput);
+    assert.ok(Object.keys(capturedInput).length > 0);
     assert.equal(capturedInput.role, "admin");
     assert.equal(capturedInput.emailVerified, true);
     assert.ok(capturedInput.emailVerifiedAt instanceof Date);
