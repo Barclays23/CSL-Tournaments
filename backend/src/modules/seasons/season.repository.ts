@@ -520,8 +520,7 @@ export class SeasonRepository implements ISeasonRepository {
           .exec();
         if (!current) return;
 
-        const [auctionLots, fixtures, awards, terminalTeams] = await Promise.all([
-          AuctionLotModel.countDocuments({ seasonRef: id }).session(session).exec(),
+        const [fixtures, awards, terminalTeams] = await Promise.all([
           SeasonMatchModel.countDocuments({ seasonRef: id }).session(session).exec(),
           SeasonAwardModel.countDocuments({ seasonRef: id }).session(session).exec(),
           SeasonTeamModel.countDocuments({
@@ -531,7 +530,6 @@ export class SeasonRepository implements ISeasonRepository {
         ]);
 
         const blockers = getActiveSeasonRollbackBlockers({
-          auctionLots,
           fixtures,
           awards,
           completedOrEliminatedTeams: terminalTeams,
@@ -542,14 +540,12 @@ export class SeasonRepository implements ISeasonRepository {
           return;
         }
 
-        // This is an explicit season reset, not an ordinary status edit. Remove
-        // all auction lots (including sold/unsold/withdrawn history) in the same
-        // transaction after confirming that no fixture or award history remains.
-        await AuctionLotModel.deleteMany({ seasonRef: id }).session(session).exec();
-
+        // Keep auction lots and their lifecycle status unchanged. Administrators
+        // can explicitly remove all lots or reset them from the Auctions page
+        // after the season has safely returned to setup.
         const reopened = await SeasonModel.findOneAndUpdate(
           { _id: id, status: "active" },
-          { $set: { status: next, auctionLifecycleStatus: "not_started", isGroupStageCompleted: false } },
+          { $set: { status: next, isGroupStageCompleted: false } },
           { session, returnDocument: "after", runValidators: true },
         ).lean<SeasonEntity>().exec();
         result = { season: reopened, blockers: [] };
