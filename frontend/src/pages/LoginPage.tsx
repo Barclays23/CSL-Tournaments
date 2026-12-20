@@ -11,14 +11,16 @@ import { useAuth } from "@/contexts/AuthContext";
 import { PREVIEW_LOGIN } from "@/mocks/repository";
 import { loginSchema, type LoginValues } from "@/schemas/auth.schema";
 import { errorMessage, toApiError } from "@/utils/errorHandler";
-import { Route } from "@/routes/login";
 import { safeReturnPath } from "@/utils/predictionRules";
 
 export function LoginPage() {
   const { login, isAuthenticated, isLoading, user } = useAuth();
   const navigate = useNavigate();
   const pathname = useRouterState({ select: (state) => state.location.pathname });
-  const { returnTo: requestedReturnTo } = Route.useSearch();
+  const search = useRouterState({
+    select: (state) => state.location.search as { returnTo?: string },
+  });
+  const requestedReturnTo = search.returnTo;
   const returnTo = safeReturnPath(requestedReturnTo);
   const [submitting, setSubmitting] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
