@@ -193,10 +193,10 @@ export function SeasonOverviewSection({
     };
     const messages: Record<SeasonLifecycleAction, string> = {
       upcoming: selected.status === "active"
-        ? "Return this Active season to Upcoming? This is allowed only after all auction lots, fixtures and their event history, awards, completed or eliminated team records (the group-stage completion flag is reset automatically when no fixture history remains) have been cleared. The server will also validate that the season is ready for Upcoming."
+        ? "Return this Active season to Upcoming? This permanently clears all auction lots, including sold, unsold and withdrawn lots, and resets the auction. Fixtures and their event history, awards, and completed or eliminated team records must already be cleared. The group-stage completion flag is reset automatically when no fixture history remains. The server will also validate that the season is ready for Upcoming."
         : "The backend will validate the registered teams, groups and season rules before moving this Draft season to Upcoming.",
       draft: selected.status === "active"
-        ? "Return this Active season to Draft? All auction lots, fixtures and their event history, awards, completed or eliminated team records (the group-stage completion flag is reset automatically when no fixture history remains) must first be cleared. Existing team registrations and unused groups will be kept for cleanup."
+        ? "Return this Active season to Draft? This permanently clears all auction lots, including sold, unsold and withdrawn lots, and resets the auction. Fixtures and their event history, awards, and completed or eliminated team records must already be cleared. The group-stage completion flag is reset automatically when no fixture history remains. Existing team registrations and unused groups will be kept for cleanup."
         : "Return this Upcoming season to Draft? This is only allowed before auction or fixture activity.",
       active: "Activate this season? Team registration and ordinary group changes will be frozen.",
       complete: "Complete this season? The backend will verify all matches, knockout winners, auction closure, Champion and Runner-up. A Final fixture is not required.",
