@@ -1,20 +1,13 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { userProfileSchema } from "./user.schema.js";
+import { profileEmailSchema } from "./email.schema.js";
 
-const validProfile = {
-  name: "CSL Member",
-  email: "Member@Example.com",
-  mobile: "9876543210",
-};
-
-test("profile form schema normalizes a valid email address", () => {
-  const parsed = userProfileSchema.parse(validProfile);
-  assert.equal(parsed.email, "member@example.com");
+test("profile email schema normalizes a valid email address", () => {
+  assert.equal(profileEmailSchema.parse(" Member@Example.com "), "member@example.com");
 });
 
-test("profile form schema rejects invalid email addresses before submission", () => {
+test("profile email schema rejects blank and malformed email addresses", () => {
   for (const email of ["", "not-an-email", "@example.com", "member@"]) {
-    assert.equal(userProfileSchema.safeParse({ ...validProfile, email }).success, false, email);
+    assert.equal(profileEmailSchema.safeParse(email).success, false, email);
   }
 });
