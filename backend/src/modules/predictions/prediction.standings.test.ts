@@ -14,6 +14,8 @@ function row(name: string, totalPoints: number): PredictionStandingAggregate {
     matchResultPoints: 0,
     goalDifferencePoints: 0,
     totalPoints,
+    livePoints: 0,
+    liveMatches: 0,
     predictionsSubmitted: 1,
   };
 }
