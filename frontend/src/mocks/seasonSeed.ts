@@ -109,7 +109,7 @@ export interface MockUser {
 }
 export interface SeasonMockDatabase {
   users: MockUser[]; teams: MockTeam[]; players: MockPlayer[]; managers: MockManager[];
-  sponsors: MockSponsor[]; organizers: MockOrganizer[]; news: MockNews[]; seasons: MockSeason[]; seasonTeams: MockSeasonTeam[];
+  sponsors: MockSponsor[]; organizers: MockOrganizer[]; organizingClubs: MockOrganizingClub[]; organizingCommittee: MockOrganizingCommittee[]; news: MockNews[]; seasons: MockSeason[]; seasonTeams: MockSeasonTeam[];
   auctionLots: MockAuctionLot[]; matches: MockSeasonMatch[]; groups: MockGroup[]; venues: MockVenue[]; awards: MockSeasonAward[];
 }
 
@@ -572,7 +572,7 @@ export function createSeasonDatabase(): SeasonMockDatabase {
       passwordHash: "$2b$10$92IXUNpkjO0rOQ5byMi.Ye4oKoEa3Ro9llC/.og/at2.uheWG/igi", role: "user", profilePic: null,
       status: "active", lastLoginAt: null, createdAt: timestamp("2024-01-01T08:00:00.000Z"), updatedAt: now,
     }],
-    teams, players, managers, sponsors, organizers, news, seasons, seasonTeams, auctionLots, matches, groups, venues, awards,
+    teams, players, managers, sponsors, organizers, organizingClubs: [], organizingCommittee: [], news, seasons, seasonTeams, auctionLots, matches, groups, venues, awards,
   };
   assertSeedIntegrity(database);
   return database;

@@ -121,6 +121,8 @@ function loadDatabase(): SeasonMockDatabase {
         managers: Array.isArray(stored.managers) ? stored.managers : seeded.managers,
         sponsors: Array.isArray(stored.sponsors) ? stored.sponsors : seeded.sponsors,
         organizers: Array.isArray(stored.organizers) ? stored.organizers : seeded.organizers,
+        organizingClubs: Array.isArray(stored.organizingClubs) ? stored.organizingClubs : seeded.organizingClubs,
+        organizingCommittee: Array.isArray(stored.organizingCommittee) ? stored.organizingCommittee : seeded.organizingCommittee,
         news: Array.isArray(stored.news) ? stored.news : seeded.news,
         seasons:Array.isArray(stored.seasons)?stored.seasons.map((season: LegacyMockSeason) =>{const legacy=season.matchRules??{};return {...season,homeAndAwayFixtures:season.homeAndAwayFixtures??false,matchRules:{groupStageDrawAllowed:legacy.groupStageDrawAllowed??true,defaultMatchDurationMinutes:legacy.defaultMatchDurationMinutes??30,extraTime:legacy.extraTime??{isAllowedByDefault:false,defaultDurationMinutes:10},penaltyShootout:legacy.penaltyShootout??{isAllowedByDefault:legacy.knockoutDrawRequiresShootout??true},shootoutCountsForMatchScore:false,shootoutCountsForPlayerGoals:false}};}):seeded.seasons,
         seasonTeams: Array.isArray(stored.seasonTeams) ? stored.seasonTeams : seeded.seasonTeams,
