@@ -59,6 +59,10 @@ test("reveals scheduled fixtures once their prediction deadline closes", () => {
   };
   const unopened = fixture("4", "2026-12-19T11:00:00.000Z");
   const postponed = { ...fixture("5", "2026-12-19T08:30:00.000Z"), status: "postponed" as const };
+  const liveWithoutActualStart = {
+    ...fixture("7", "2026-12-19T11:00:00.000Z"),
+    status: "live" as const,
+  };
   const startedAndPostponed = {
     ...fixture("6", "2026-12-19T12:30:00.000Z"),
     status: "postponed" as const,
@@ -66,7 +70,7 @@ test("reveals scheduled fixtures once their prediction deadline closes", () => {
   };
 
   const result = getRevealedPredictionFixtures(
-    [scheduled, live, completed, unopened, postponed, startedAndPostponed],
+    [scheduled, live, completed, unopened, postponed, startedAndPostponed, liveWithoutActualStart],
     now,
   );
   assert.deepEqual(result.map((item) => item._id), ["6", "3", "2", "1", "5"]);

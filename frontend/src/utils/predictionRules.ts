@@ -14,12 +14,14 @@ export function getRevealedPredictionFixtures(
     .filter((fixture) => {
       const deadline = new Date(fixture.predictionDeadlineAt).getTime();
       const actualStartedAt = fixture.actualStartedAt ? new Date(fixture.actualStartedAt).getTime() : Number.NaN;
-      const hasStarted = (Number.isFinite(actualStartedAt) && actualStartedAt <= nowMs)
+      const hasStarted = Number.isFinite(actualStartedAt) && actualStartedAt <= nowMs;
+      const deadlinePassed = Number.isFinite(deadline) && nowMs >= deadline;
+      const canRevealAfterDeadline =
+        fixture.status === "scheduled"
+        || fixture.status === "postponed"
         || fixture.status === "live"
         || fixture.status === "completed";
-      const deadlinePassed = Number.isFinite(deadline) && nowMs >= deadline;
-      return hasStarted
-        || ((fixture.status === "scheduled" || fixture.status === "postponed") && deadlinePassed);
+      return hasStarted || (canRevealAfterDeadline && deadlinePassed);
     })
     .sort((a, b) => new Date(b.kickoffAt).getTime() - new Date(a.kickoffAt).getTime());
 }
