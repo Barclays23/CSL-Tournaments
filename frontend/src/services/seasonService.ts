@@ -52,6 +52,16 @@ export function deletePendingAuctionLot(id: string) {
     ? seasonPreviewRepository.deletePendingAuctionLot(id)
     : api.delete<ApiResponse<null>>("/auction-lots/" + id).then((r) => r.data));
 }
+export function removeAllAuctionLots(seasonId: string) {
+  return run(() => USE_MOCK_API
+    ? seasonPreviewRepository.removeAllAuctionLots(seasonId)
+    : api.delete<ApiResponse<{ deletedCount: number }>>("/auction-lots/season/" + seasonId).then((r) => r.data));
+}
+export function resetAllAuctionLots(seasonId: string) {
+  return run(() => USE_MOCK_API
+    ? seasonPreviewRepository.resetAllAuctionLots(seasonId)
+    : api.post<ApiResponse<{ resetCount: number }>>("/auction-lots/season/" + seasonId + "/reset").then((r) => r.data));
+}
 export function completeSeason(id: string) {
   return run(() => USE_MOCK_API ? seasonPreviewRepository.completeSeason(id) : api.post<ApiResponse<Season>>("/seasons/" + id + "/complete").then((r) => r.data));
 }
