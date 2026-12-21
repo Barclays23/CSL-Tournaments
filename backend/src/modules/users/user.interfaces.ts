@@ -34,6 +34,7 @@ export interface IUserRepository {
 }
 
 export interface IUserService {
+  ensureSuperAdminAccount(): Promise<void>;
   createInitialAdmin(): Promise<void>;
   getAdminUserById(userId: string): Promise<AdminUserDTO>;
   getCurrentUserById(userId: string): Promise<AuthenticatedUserDTO>;
