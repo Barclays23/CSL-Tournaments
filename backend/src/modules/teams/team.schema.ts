@@ -1,13 +1,14 @@
 import { z } from "zod";
+import { assetSchema, teamNameBase } from "../../shared/schemas/common.schema.js";
 
-const assetSchema = z.object({ url: z.url(), publicId: z.string().min(1) }).nullable();
+const teamAssetSchema = assetSchema.nullable();
 
 export const teamCreateSchema = z.object({
-  name: z.string().trim().min(2).max(80),
+  name: teamNameBase,
   shortName: z.string().trim().max(8).nullable().optional(),
   description: z.string().trim().max(1000).nullable().optional(),
-  logo: assetSchema.optional(),
-  poster: assetSchema.optional(),
+  logo: teamAssetSchema.optional(),
+  poster: teamAssetSchema.optional(),
   status: z.enum(["active", "inactive"]).default("active"),
 }).strict();
 

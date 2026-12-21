@@ -1,15 +1,22 @@
 import { z } from "zod";
+import {
+  assetSchema,
+  nameBase,
+  optionalEmail,
+  optionalMobile,
+  optionalUrl,
+} from "../../shared/schemas/common.schema.js";
 
 export const sponsorCreateSchema = z.object({
-  name: z.string().trim().min(2).max(100),
-  logo: z.object({ url: z.url(), publicId: z.string().min(1) }).nullable().optional(),
+  name: nameBase,
+  logo: assetSchema.nullable().optional(),
   tier: z.string().trim().max(40).nullable().optional(),
-  website: z.union([z.url(), z.literal(""), z.null()]).optional().transform((value) => value || null),
+  website: optionalUrl,
   contactPerson: z.string().trim().max(80).nullable().optional(),
-  contactMobile: z.string().trim().max(20).nullable().optional(),
-  email: z.union([z.email(), z.literal(""), z.null()]).optional().transform((value) => value || null),
+  contactMobile: optionalMobile,
+  email: optionalEmail,
   displayOrder: z.coerce.number().int().min(0).max(10000).optional(),
-  notes: z.string().trim().max(500).nullable().optional(),
+  notes: z.string().trim().max(400).nullable().optional(),
   status: z.enum(["active", "inactive"]).default("active"),
 }).strict();
 

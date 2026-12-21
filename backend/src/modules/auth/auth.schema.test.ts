@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { registrationSchema, verifyEmailSchema } from "./auth.schema.js";
+import { registrationSchema, verifyEmailSchema, initialPasswordSetupSchema } from "./auth.schema.js";
+import { userNameSchema, userEmailSchema, userMobileSchema, userPasswordSchema } from "../users/user.schema.js";
 
 const validRegistration = {
   name: "Test User",
@@ -10,25 +11,32 @@ const validRegistration = {
   confirmPassword: "StrongPass1!",
 };
 
-test("registration schema normalizes email and Indian mobile number", () => {
+test("registration reuses the canonical User name, email, mobile and password schemas", () => {
+  assert.equal(registrationSchema.shape.name, userNameSchema);
+  assert.equal(registrationSchema.shape.email, userEmailSchema);
+  assert.equal(registrationSchema.shape.mobile, userMobileSchema);
+  assert.equal(registrationSchema.shape.password, userPasswordSchema);
+});
+
+test("registration normalizes email and Indian mobile number", () => {
   const parsed = registrationSchema.parse(validRegistration);
   assert.equal(parsed.email, "test.user@example.com");
   assert.equal(parsed.mobile, "9876543210");
 });
 
-test("registration schema accepts real-name punctuation and Unicode letters", () => {
+test("registration accepts real-name punctuation and Unicode letters", () => {
   for (const name of ["Anne-Marie O'Neil", "Sajeer M.", "José García", "മുഹമ്മദ് സാജിർ"]) {
     assert.equal(registrationSchema.safeParse({ ...validRegistration, name }).success, true, name);
   }
 });
 
-test("registration schema rejects numbers and unwanted characters in names", () => {
+test("registration rejects numbers and unwanted characters in names", () => {
   for (const name of ["Sajeer123", "John@", "Test_User", "John!! Doe", "John  Doe", "John--Doe"]) {
     assert.equal(registrationSchema.safeParse({ ...validRegistration, name }).success, false, name);
   }
 });
 
-test("registration schema rejects mismatched passwords", () => {
+test("registration rejects mismatched passwords", () => {
   const parsed = registrationSchema.safeParse({ ...validRegistration, confirmPassword: "OtherPass2!" });
   assert.equal(parsed.success, false);
   if (!parsed.success) {
@@ -44,8 +52,10 @@ test("registration password requires uppercase, lowercase, number and special ch
       false,
       password,
     );
+    assert.equal(initialPasswordSetupSchema.safeParse({ token: "a".repeat(32), password }).success, false, password);
   }
   assert.equal(registrationSchema.safeParse(validRegistration).success, true);
+  assert.equal(initialPasswordSetupSchema.safeParse({ token: "a".repeat(32), password: "StrongPass1!" }).success, true);
 });
 
 test("verification schema accepts only six numeric digits", () => {

@@ -1,35 +1,11 @@
 import { z } from "zod";
-import { emailBase, mobileBase, passwordBase } from "@/schemas/common.schema";
-
-const usernameBase = z
-  .string()
-  .trim()
-  .toLowerCase()
-  .regex(
-    /^[a-z0-9_]{3,30}$/,
-    "Enter a valid email, mobile number, or username",
-  );
-
-const registrationNameBase = z
-  .string()
-  .trim()
-  .min(1, "Full name is required")
-  .min(5, "Full name must contain at least 5 characters")
-  .max(20, "Name cannot exceed 20 characters")
-  .regex(
-    /^[\p{L}\p{M}]+(?:[ .'-][\p{L}\p{M}]+)*\.?$/u,
-    "Enter a real name using letters. (spaces, dots, apostrophes and hyphens are allowed)",
-  );
-
-const registrationPasswordBase = z
-  .string()
-  .min(1, "Password is required")
-  .min(8, "Password must be at least 8 characters")
-  .max(128, "Password cannot exceed 128 characters")
-  .regex(/[a-z]/, "Include at least one lowercase letter")
-  .regex(/[A-Z]/, "Include at least one uppercase letter")
-  .regex(/\d/, "Include at least one number")
-  .regex(/[^\p{L}\p{N}\s]/u, "Include at least one special character");
+import {
+  userEmailBase,
+  userMobileBase,
+  userNameBase,
+  userPasswordBase,
+  userUsernameBase,
+} from "./user.schema.js";
 
 export const loginSchema = z.object({
   identifier: z
@@ -37,13 +13,14 @@ export const loginSchema = z.object({
     .trim()
     .min(1, "Email, mobile number, or username is required")
     .refine(
-      (val) =>
-        emailBase.safeParse(val).success ||
-        mobileBase.safeParse(val).success ||
-        usernameBase.safeParse(val).success,
+      (value) =>
+        userEmailBase.safeParse(value).success ||
+        userMobileBase.safeParse(value).success ||
+        userUsernameBase.safeParse(value).success,
       "Enter a valid email address, 10-digit mobile number, or username",
     ),
-  password: passwordBase,
+  // Login checks that a password was entered; strength rules are for creating/changing passwords.
+  password: z.string().min(1, "Password is required"),
 });
 
 export type LoginValues = z.infer<typeof loginSchema>;
@@ -52,7 +29,7 @@ import {
   PHOTO_MIME_TYPES,
   PHOTO_VALIDATION_MESSAGES,
   type SupportedPhotoMimeType,
-} from "@/constants/file.constants";
+} from "../constants/file.constants.js";
 
 const profilePhotoSchema = z
   .custom<File>(
@@ -70,10 +47,10 @@ const profilePhotoSchema = z
 
 export const registrationFormSchema = z
   .object({
-    name: registrationNameBase,
-    email: emailBase,
-    mobile: mobileBase,
-    password: registrationPasswordBase,
+    name: userNameBase,
+    email: userEmailBase,
+    mobile: userMobileBase,
+    password: userPasswordBase,
     confirmPassword: z.string().min(1, "Confirm your password"),
     profilePhoto: profilePhotoSchema,
   })
@@ -91,7 +68,7 @@ export type RegistrationFormValues = z.infer<typeof registrationFormSchema>;
 export type VerifyEmailFormValues = { email: string; otp: string };
 
 export const initialPasswordSetupSchema = z.object({
-  password: registrationPasswordBase,
+  password: userPasswordBase,
   confirmPassword: z.string().min(1, "Confirm your password"),
 }).superRefine((values, context) => {
   if (values.password !== values.confirmPassword) {

@@ -18,14 +18,18 @@ test("organizing club create applies defaults and accepts a Cloudinary asset", (
   assert.equal(result.data.mobile, "+919847001122");
 });
 
-test("organizing club rejects invalid contact values and URLs", () => {
-  const result = organizingClubCreateSchema.safeParse({
-    name: "Club",
-    website: "not-a-url",
-    email: "invalid-email",
-    mobile: "letters-only",
-  });
-  assert.equal(result.success, false);
+test("organizing club rejects malformed contact details and non-web URLs", () => {
+  const invalidValues = [
+    { website: "not-a-url" },
+    { website: "ftp://example.com" },
+    { email: "invalid-email" },
+    { mobile: "letters-only" },
+    { mobile: "123456789012345678901" },
+  ];
+  for (const values of invalidValues) {
+    const result = organizingClubCreateSchema.safeParse({ name: "Club", ...values });
+    assert.equal(result.success, false, JSON.stringify(values));
+  }
 });
 
 test("organizing club update requires a field and preserves omitted optional fields", () => {
@@ -35,6 +39,7 @@ test("organizing club update requires a field and preserves omitted optional fie
   if (!result.success) return;
   assert.equal(Object.hasOwn(result.data, "website"), false);
   assert.equal(Object.hasOwn(result.data, "email"), false);
+  assert.equal(Object.hasOwn(result.data, "mobile"), false);
 });
 
 test("organizing club update can explicitly clear website and email", () => {

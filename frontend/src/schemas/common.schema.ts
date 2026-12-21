@@ -5,7 +5,7 @@ import {
   PHOTO_MIME_TYPES,
   PHOTO_VALIDATION_MESSAGES,
   type SupportedPhotoMimeType,
-} from "@/constants/file.constants";
+} from "../constants/file.constants.js";
 
 export const nameBase = z
   .string()
@@ -44,7 +44,7 @@ export const optionalEmail = z
     (value) => value === "" || z.string().email().safeParse(value).success,
     "Enter a valid email address"
   )
-  .transform((value) => (value === "" ? null : value));
+  .transform((value) => (value === "" ? null : value)).optional();
 
 export const mobileBase = z
   .string()
@@ -113,7 +113,17 @@ export const optionalMobile = z
   .transform((value) => {
     if (!value) return null;
     return value.startsWith("+91") ? value.slice(3) : value;
-  });
+  }).optional();
+
+export const optionalContactMobile = z
+  .string()
+  .trim()
+  .max(20, "Mobile number cannot exceed 20 characters")
+  .refine(
+    (value) => !value || (/^\+?[0-9()\s-]+$/.test(value) && value.replace(/[()\s-]/g, "").length >= 7),
+    "Enter a valid mobile number",
+  )
+  .transform((value) => value.replace(/[()\s-]/g, "") || null).optional();
 
 export const passwordBase = z
   .string()
@@ -175,7 +185,7 @@ export const optionalUrl = z
       return false;
     }
   }, "Enter a valid website URL")
-  .transform((value) => (value ? value : null));
+  .transform((value) => (value ? value : null)).optional();
 
 export function validatePhotoFile(file: File): string | null {
   if (!PHOTO_MIME_TYPES.includes(file.type as SupportedPhotoMimeType)) {
