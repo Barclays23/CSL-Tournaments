@@ -22,6 +22,7 @@ export interface IUserRepository {
   countActiveAdmins(): Promise<number>;
   markEmailVerified(email: string, verifiedAt: Date): Promise<UserEntity | null>;
   markBootstrapAdminEmailVerified(email: string, verifiedAt: Date): Promise<void>;
+  ensureSuperAdminByEmail?(email: string): Promise<void>;
   updateLastLoginAt(userId: string, at: Date): Promise<void>;
   createAdminUser(data: AdminUserCreateDTO): Promise<SafeUserEntity>;
   createRegisteredUser(data: RegisteredUserCreateDTO): Promise<SafeUserEntity>;
