@@ -45,8 +45,9 @@ export class UserRepository implements IUserRepository {
 
   async ensureSuperAdminByEmail(email: string): Promise<void> {
     const normalizedEmail = email.trim().toLowerCase();
-    await UserModel.updateMany({ isSuperAdmin: true, email: { $ne: normalizedEmail } }, { $unset: { isSuperAdmin: 1 } }).exec();
+    await UserModel.updateMany({ email: { $ne: normalizedEmail } }, { $set: { isSuperAdmin: false } }, { runValidators: true }).exec();
     await UserModel.updateOne({ email: normalizedEmail, role: "admin" }, { $set: { isSuperAdmin: true } }, { runValidators: true }).exec();
+    await UserModel.updateOne({ email: normalizedEmail, role: { $ne: "admin" } }, { $set: { isSuperAdmin: false } }, { runValidators: true }).exec();
   }
 
   async markEmailVerified(email: string, verifiedAt: Date): Promise<UserEntity | null> {
