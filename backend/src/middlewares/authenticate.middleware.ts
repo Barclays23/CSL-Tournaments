@@ -41,6 +41,7 @@ export function createAuthenticateMiddleware(repository: Pick<IUserRepository, "
       role: user.role,
       email: user.email,
       emailVerified: user.emailVerified === true && user.emailVerifiedAt instanceof Date,
+      isSuperAdmin: user.isSuperAdmin === true,
     };
     next();
   } catch (error: unknown) { next(error); }

@@ -1,6 +1,6 @@
 import { appConfig } from "./config/env.config.js";
 import { connectDatabase, disconnectDatabase } from "./config/database.config.js";
-import { emailService, settingsService } from "./container/dependencies.js";
+import { emailService, settingsService, userService } from "./container/dependencies.js";
 import app from "./app.js";
 
 
@@ -8,6 +8,7 @@ import app from "./app.js";
 
 async function startServer(): Promise<void> {
   await connectDatabase(appConfig.MONGODB_URI);
+  await userService.ensureSuperAdminAccount();
   await settingsService.initializeTournamentSettings();
 
   // const server = app.listen(appConfig.PORT, () => {

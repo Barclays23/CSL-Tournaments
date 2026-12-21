@@ -33,6 +33,7 @@ export function UsersPage() {
 
 function UsersBody() {
   const { user: currentUser } = useAuth();
+  const isSuperAdmin = currentUser?.isSuperAdmin === true;
   const confirm = useConfirm();
   const [search, setSearch] = useState("");
   const [role, setRole] = useState<"user" | "admin" | "">("");
@@ -159,7 +160,7 @@ function UsersBody() {
                 <Button size="sm" variant="surface" disabled={isCurrent} onClick={() => void changeStatus(record)}>
                   {record.status === "active" ? "Block" : "Unblock"}
                 </Button>
-                <Button size="sm" variant="danger" disabled={isCurrent} onClick={() => void remove(record)}>Delete</Button>
+                {isSuperAdmin ? <Button size="sm" variant="danger" disabled={isCurrent} onClick={() => void remove(record)}>Delete</Button> : null}
               </div>
             </GlassCard>
           );
@@ -167,15 +168,16 @@ function UsersBody() {
       </div>
       <Pagination pagination={users.data?.pagination} onPage={setPage} />
       <Drawer open={editing !== undefined} title={editing ? "Edit user" : "Create user"} onClose={() => setEditing(undefined)}>
-        <UserForm key={editing?._id ?? "new-user"} user={editing} submitting={saving} onSubmit={save} />
+        <UserForm key={editing?._id ?? "new-user"} user={editing} submitting={saving} canManageAdminRole={isSuperAdmin} onSubmit={save} />
       </Drawer>
     </section>
   );
 }
 
-function UserForm({ user, submitting, onSubmit }: {
+function UserForm({ user, submitting, canManageAdminRole, onSubmit }: {
   user?: User | null;
   submitting: boolean;
+  canManageAdminRole: boolean;
   onSubmit: (values: UserFormValues, photo: Asset | null) => Promise<void>;
 }) {
   const [photo, setPhoto] = useState<Asset | null>(user?.profilePic ?? null);
@@ -207,11 +209,11 @@ function UserForm({ user, submitting, onSubmit }: {
         </p>
       )}
       <div className="grid gap-3 sm:grid-cols-2">
-        <FormField label="Role" required><Select {...form.register("role")}><option value="user">User</option><option value="admin">Administrator</option></Select></FormField>
+        <FormField label="Role" required><Select {...form.register("role")} disabled={!canManageAdminRole && user?.role === "admin"}><option value="user">User</option>{canManageAdminRole || user?.role === "admin" ? <option value="admin">Administrator</option> : null}</Select></FormField>
         <FormField label="Status" required><Select {...form.register("status")}><option value="active">Active</option><option value="blocked">Blocked</option></Select></FormField>
       </div>
       <ImageUploader label="Profile image" purpose="user-profile" value={photo} onChange={setPhoto} />
-      <p className="text-xs text-muted">Only an administrator can create accounts or assign the administrator role. Passwords are hashed by the server.</p>
+      <p className="text-xs text-muted">{canManageAdminRole ? "You can create and manage administrator accounts." : "You can create and edit users. Only the super admin can create or promote administrator accounts."} Passwords are hashed by the server.</p>
       <Button type="submit" disabled={submitting}>{submitting ? "Saving…" : user ? "Save changes" : "Create account"}</Button>
     </form>
   );

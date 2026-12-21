@@ -22,6 +22,7 @@ export interface IUserRepository {
   countActiveAdmins(): Promise<number>;
   markEmailVerified(email: string, verifiedAt: Date): Promise<UserEntity | null>;
   markBootstrapAdminEmailVerified(email: string, verifiedAt: Date): Promise<void>;
+  ensureSuperAdminByEmail?(email: string): Promise<void>;
   updateLastLoginAt(userId: string, at: Date): Promise<void>;
   createAdminUser(data: AdminUserCreateDTO): Promise<SafeUserEntity>;
   createRegisteredUser(data: RegisteredUserCreateDTO): Promise<SafeUserEntity>;
@@ -33,15 +34,16 @@ export interface IUserRepository {
 }
 
 export interface IUserService {
+  ensureSuperAdminAccount(): Promise<void>;
   createInitialAdmin(): Promise<void>;
   getAdminUserById(userId: string): Promise<AdminUserDTO>;
   getCurrentUserById(userId: string): Promise<AuthenticatedUserDTO>;
   listUsers(query: UserQueryDto): Promise<{ items: UserResponseDTO[]; pagination: { page: number; limit: number; total: number; totalPages: number } }>;
-  createUserByAdmin(input: CreateUserDto): Promise<UserResponseDTO>;
+  createUserByAdmin(input: CreateUserDto, actorIsSuperAdmin?: boolean): Promise<UserResponseDTO>;
   updateMyProfile(userId: string, input: UpdateMyProfileDto): Promise<UserResponseDTO>;
-  updateUser(userId: string, input: UpdateUserDto, actorId: string): Promise<UserResponseDTO>;
-  updateUserStatus(userId: string, status: "active" | "blocked", actorId: string): Promise<UserResponseDTO>;
-  deleteUser(userId: string, actorId: string): Promise<void>;
+  updateUser(userId: string, input: UpdateUserDto, actorId: string, actorIsSuperAdmin?: boolean): Promise<UserResponseDTO>;
+  updateUserStatus(userId: string, status: "active" | "blocked", actorId: string, actorIsSuperAdmin?: boolean): Promise<UserResponseDTO>;
+  deleteUser(userId: string, actorId: string, actorIsSuperAdmin?: boolean): Promise<void>;
 }
 
 export interface IUserController {

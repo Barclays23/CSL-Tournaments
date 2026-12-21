@@ -9,6 +9,7 @@ export interface AdminUser {
   mobile?: string | null;
   username?: string | null;
   role: AuthRole;
+  isSuperAdmin?: boolean;
   status: "active" | "blocked";
   profilePic?: Asset | null;
   emailVerified?: boolean;

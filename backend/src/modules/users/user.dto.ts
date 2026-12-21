@@ -65,6 +65,7 @@ export interface UserResponseDTO {
   mobile: string | null;
   username: string | null;
   role: UserRole;
+  isSuperAdmin: boolean;
   profilePic: Asset | null;
   emailVerified: boolean;
   status: UserStatus;
@@ -79,6 +80,7 @@ export interface AuthenticatedUserDTO {
   mobile: string | null;
   username: string | null;
   role: UserRole;
+  isSuperAdmin: boolean;
   status: UserStatus;
   profilePic: Asset | null;
   emailVerified: boolean;

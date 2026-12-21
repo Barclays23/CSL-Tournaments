@@ -14,6 +14,7 @@ export interface AuthUser {
   id: string;
   role: UserRole;
   email: string;
+  isSuperAdmin?: boolean;
   emailVerified?: boolean;
 }
 

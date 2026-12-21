@@ -1,7 +1,7 @@
 import type { ApiResponse } from "@/types/api.types";
 import type { User, UserQuery, UserWrite } from "@/types/user.types";
 import { readSeasonDb, commitSeasonDb } from "@/mocks/seasonStore";
-import { requireAdmin } from "@/mocks/store";
+import { readSession, requireAdmin } from "@/mocks/store";
 import type { MockUser } from "@/mocks/seasonSeed";
 import { ApiError } from "@/utils/errorHandler";
 
@@ -49,6 +49,7 @@ export const userPreviewRepository = {
   },
   async createUser(input: UserWrite): Promise<ApiResponse<User>> {
     requireAdmin();
+    if (input.role === "admin" && readSession()?.isSuperAdmin !== true) return fail(403, "Only the super admin can create users with the administrator role");
     const db = readSeasonDb();
     assertUnique(db, input);
     const date = now();
@@ -67,6 +68,7 @@ export const userPreviewRepository = {
     const db = readSeasonDb();
     const item = db.users.find((u) => u._id === id);
     if (!item) return fail(404, "User not found");
+    if (input.role === "admin" && item.role !== "admin" && readSession()?.isSuperAdmin !== true) return fail(403, "Only the super admin can promote a user to administrator");
     assertUnique(db, input, id);
     if (input.name !== undefined) item.name = input.name.trim();
     if (input.email !== undefined) item.email = input.email.trim().toLowerCase();
@@ -95,6 +97,7 @@ export const userPreviewRepository = {
   },
   async deleteUser(id: string): Promise<ApiResponse<null>> {
     requireAdmin();
+    if (readSession()?.isSuperAdmin !== true) return fail(403, "Only the super admin can delete user accounts");
     const db = readSeasonDb();
     const index = db.users.findIndex((u) => u._id === id);
     if (index < 0) return fail(404, "User not found");

@@ -6,7 +6,7 @@ import type { SafeUserEntity, UserEntity } from "./user.types.js";
 import type { AdminUserCreateDTO, CreateUserDto, UserListFilter } from "./user.dto.js";
 import type { Asset } from "../../shared/types/common.types.js";
 
-const safeProjection = "name email username mobile role profilePic status lastLoginAt emailVerified emailVerifiedAt createdAt updatedAt";
+const safeProjection = "name email username mobile role isSuperAdmin profilePic status lastLoginAt emailVerified emailVerifiedAt createdAt updatedAt";
 
 export class UserRepository implements IUserRepository {
   async findUserByEmail(email: string): Promise<UserEntity | null> {
@@ -41,6 +41,13 @@ export class UserRepository implements IUserRepository {
 
   countActiveAdmins(): Promise<number> {
     return UserModel.countDocuments({ role: "admin", status: "active" }).exec();
+  }
+
+  async ensureSuperAdminByEmail(email: string): Promise<void> {
+    const normalizedEmail = email.trim().toLowerCase();
+    await UserModel.updateMany({ email: { $ne: normalizedEmail } }, { $set: { isSuperAdmin: false } }, { runValidators: true }).exec();
+    await UserModel.updateOne({ email: normalizedEmail, role: "admin" }, { $set: { isSuperAdmin: true } }, { runValidators: true }).exec();
+    await UserModel.updateOne({ email: normalizedEmail, role: { $ne: "admin" } }, { $set: { isSuperAdmin: false } }, { runValidators: true }).exec();
   }
 
   async markEmailVerified(email: string, verifiedAt: Date): Promise<UserEntity | null> {

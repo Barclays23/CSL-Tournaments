@@ -12,6 +12,7 @@ export interface UserFields {
   username?: string | null;
   passwordHash: string;
   role: UserRole;
+  isSuperAdmin?: boolean;
   profilePic: Asset | null;
   status: UserStatus;
   lastLoginAt: Date | null;

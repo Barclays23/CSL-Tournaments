@@ -10,6 +10,7 @@ export interface User {
   mobile: string | null;
   username: string | null;
   role: UserRole;
+  isSuperAdmin?: boolean;
   profilePic: Asset | null;
   emailVerified?: boolean;
   status: UserStatus;
