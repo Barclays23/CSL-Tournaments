@@ -1510,6 +1510,10 @@ function buildMockSeasonOrganizerManagement(
 
   return {
     season: { _id: season._id, name: season.name, status: season.status },
+    organizerAuditHistory: (season.organizerAuditHistory ?? []).map((entry) => ({
+      ...entry,
+      actorName: db.users.find((user) => user._id === entry.actorRef)?.name ?? null,
+    })),
     organizingClubs: organizingClubs.map((item) => ({ ...item })),
     organizingCommittee: organizingCommittee.map((item) => ({
       ...item,
@@ -1520,7 +1524,12 @@ function buildMockSeasonOrganizerManagement(
       .sort((a, b) => a.displayOrder - b.displayOrder || a.name.localeCompare(b.name))
       .map((item) => ({ _id: item._id, name: item.name, logo: item.logo, displayOrder: item.displayOrder })),
     availableOrganizingCommittee: db.organizingCommittee
-      .filter((item) => item.status === "active" && !assignedCommitteeRefs.has(item._id) && !assignedUserRefs.has(item.userRef))
+      .filter((item) =>
+        item.status === "active"
+        && !assignedCommitteeRefs.has(item._id)
+        && !assignedUserRefs.has(item.userRef)
+        && db.users.some((user) => user._id === item.userRef && user.status === "active"),
+      )
       .sort((a, b) => a.displayOrder - b.displayOrder || a.designation.localeCompare(b.designation))
       .map((item) => ({
         committeeMemberRef: item._id,
@@ -1533,18 +1542,24 @@ function buildMockSeasonOrganizerManagement(
 }
 
 function buildMockPublicSeason(db: SeasonMockDatabase, season: MockSeason): Season {
+  const publicSeason = { ...season };
+  delete publicSeason.organizerAuditHistory;
   return {
-    ...season,
-    organizingClubs: (season.organizingClubs ?? []).map((item) => ({ ...item })),
-    organizingCommittee: (season.organizingCommittee ?? []).map((item) => {
-      const user = db.users.find((candidate) => candidate._id === item.userRef);
-      const publicUser: SeasonOrganizerPublicUser | null = user ? {
-        _id: user._id,
-        name: user.name,
-        profilePic: user.profilePic ?? null,
-      } : null;
-      return { ...item, user: publicUser };
-    }),
+    ...publicSeason,
+    organizingClubs: (season.organizingClubs ?? [])
+      .filter((item) => item.isSelected !== false)
+      .map((item) => ({ ...item })),
+    organizingCommittee: (season.organizingCommittee ?? [])
+      .filter((item) => item.isSelected !== false)
+      .map((item) => {
+        const user = db.users.find((candidate) => candidate._id === item.userRef);
+        const publicUser: SeasonOrganizerPublicUser | null = user ? {
+          _id: user._id,
+          name: user.name,
+          profilePic: user.profilePic ?? null,
+        } : null;
+        return { ...item, user: publicUser };
+      }),
   } as unknown as Season;
 }
 
@@ -5451,22 +5466,60 @@ export const seasonPreviewRepository = {
       fail(409, "Completed and archived seasons are permanently read-only", "SEASON_READ_ONLY");
     }
 
+    const isActiveSeason = season.status === "active";
+    if (isActiveSeason && (
+      (input.addOrganizingClubRefs?.length ?? 0) > 0
+      || (input.addOrganizingCommitteeRefs?.length ?? 0) > 0
+      || (input.organizingCommittee ?? []).some((change) => change.designation !== undefined)
+    )) {
+      fail(
+        409,
+        "Active seasons allow organizer selection changes only. Adding organizers and changing season designations are locked.",
+        "ACTIVE_SEASON_ORGANIZERS_RESTRICTED",
+      );
+    }
+
     const clubs = season.organizingClubs ?? (season.organizingClubs = []);
     const committee = season.organizingCommittee ?? (season.organizingCommittee = []);
+    const auditChanges: import("@/types/season.types").SeasonOrganizerAuditChange[] = [];
 
     for (const change of input.organizingClubs ?? []) {
       const target = clubs.find((item) => item.organizingClubRef === change.organizingClubRef);
       if (!target) fail(404, "The organizing club is not assigned to this season", "SEASON_ORGANIZER_NOT_ASSIGNED");
+      const previousIsSelected = target.isSelected !== false;
+      if (isActiveSeason && previousIsSelected !== change.isSelected) {
+        auditChanges.push({
+          organizerType: "club",
+          organizerRef: target.organizingClubRef,
+          labelSnapshot: target.clubNameSnapshot,
+          previousIsSelected,
+          nextIsSelected: change.isSelected,
+        });
+      }
       target.isSelected = change.isSelected;
     }
 
     for (const change of input.organizingCommittee ?? []) {
       const target = committee.find((item) => item.committeeMemberRef === change.committeeMemberRef);
       if (!target) fail(404, "The committee member is not assigned to this season", "SEASON_ORGANIZER_NOT_ASSIGNED");
-      if (change.isSelected !== undefined) target.isSelected = change.isSelected;
+      if (change.isSelected !== undefined) {
+        const previousIsSelected = target.isSelected !== false;
+        if (isActiveSeason && previousIsSelected !== change.isSelected) {
+          auditChanges.push({
+            organizerType: "committee",
+            organizerRef: target.committeeMemberRef,
+            labelSnapshot: target.designation,
+            previousIsSelected,
+            nextIsSelected: change.isSelected,
+          });
+        }
+        target.isSelected = change.isSelected;
+      }
       if (change.designation !== undefined) {
         const designation = change.designation.trim();
-        if (designation.length < 2 || designation.length > 80) fail(422, "Season designation must contain 2 to 80 characters", "INVALID_SEASON_ORGANIZER_DESIGNATION");
+        if (designation.length < 2 || designation.length > 80) {
+          fail(422, "Season designation must contain 2 to 80 characters", "INVALID_SEASON_ORGANIZER_DESIGNATION");
+        }
         target.designation = designation;
       }
     }
@@ -5491,8 +5544,10 @@ export const seasonPreviewRepository = {
       if (committee.some((item) => item.userRef === master.userRef)) {
         fail(409, "This User is already represented in the season committee", "DUPLICATE_SEASON_ORGANIZER_USER");
       }
-      if (!db.users.some((user) => user._id === master.userRef)) {
-        fail(409, "The committee member's linked User no longer exists", "SEASON_ORGANIZER_USER_NOT_FOUND");
+      const linkedUser = db.users.find((user) => user._id === master.userRef);
+      if (!linkedUser) fail(409, "The committee member's linked User no longer exists", "SEASON_ORGANIZER_USER_NOT_FOUND");
+      if (linkedUser.status !== "active") {
+        fail(409, "Blocked Users cannot be added to a season committee", "SEASON_ORGANIZER_USER_BLOCKED");
       }
       committee.push({
         committeeMemberRef: master._id,
@@ -5500,6 +5555,23 @@ export const seasonPreviewRepository = {
         designation: master.designation,
         isSelected: true,
         displayOrder: master.displayOrder,
+      });
+    }
+
+    if (isActiveSeason && auditChanges.length) {
+      const reason = input.reason?.trim();
+      if (!reason || reason.length < 3 || reason.length > 500) {
+        fail(422, "A reason of 3 to 500 characters is required for active-season organizer changes", "ACTIVE_SEASON_AUDIT_REQUIRED");
+      }
+      const actorRef = readSession()?._id
+        ?? db.users.find((user) => user.role === "admin" && user.status === "active")?._id;
+      if (!actorRef) fail(401, "A valid administrator identity is required to audit this change", "ACTIVE_SEASON_AUDIT_ACTOR_REQUIRED");
+      const history = season.organizerAuditHistory ?? (season.organizerAuditHistory = []);
+      history.push({
+        actorRef,
+        reason,
+        changedAt: now(),
+        changes: auditChanges,
       });
     }
 
@@ -5534,7 +5606,11 @@ export const seasonPreviewRepository = {
       fail(422, "Invalid knockout format. Select unique stages in the correct order, include Final, and enable third-place only with Semi-Final.", "INVALID_KNOCKOUT_FORMAT");
     }
     const date = now();
-    const organizerSnapshots = buildMockSeasonOrganizerSnapshots(db.organizingClubs, db.organizingCommittee);
+    const eligibleCommittee = db.organizingCommittee.filter((member) =>
+      member.status === "active"
+      && db.users.some((user) => user._id === member.userRef && user.status === "active"),
+    );
+    const organizerSnapshots = buildMockSeasonOrganizerSnapshots(db.organizingClubs, eligibleCommittee);
     const season: MockSeason = {
       _id: newId(),
       seasonNumber: input.seasonNumber,
