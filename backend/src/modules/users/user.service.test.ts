@@ -177,3 +177,45 @@ test("saving an unchanged verified profile email preserves its verification stat
   assert.equal(repository.existing.emailVerifiedAt, verifiedAt);
 });
 
+
+test("a regular admin cannot create another administrator", async () => {
+  const repository = new FakeUserRepository();
+  await assert.rejects(
+    () => createService(repository).createUserByAdmin({
+      name: "New Administrator",
+      email: "new.admin@example.com",
+      role: "admin",
+    }, false),
+    (error: unknown) => error instanceof Error && "errorCode" in error
+      && (error as { errorCode?: string }).errorCode === "SUPER_ADMIN_REQUIRED",
+  );
+});
+
+test("a regular admin cannot promote a normal user to administrator", async () => {
+  const repository = new FakeUserRepository();
+  repository.existing = { ...admin("member@example.com"), role: "user" };
+  await assert.rejects(
+    () => createService(repository).updateUser(String(repository.existing!._id), { role: "admin" }, "another-admin-id", false),
+    (error: unknown) => error instanceof Error && "errorCode" in error
+      && (error as { errorCode?: string }).errorCode === "SUPER_ADMIN_REQUIRED",
+  );
+});
+
+test("a regular admin cannot delete users", async () => {
+  const repository = new FakeUserRepository();
+  await assert.rejects(
+    () => createService(repository).deleteUser(new Types.ObjectId().toString(), new Types.ObjectId().toString(), false),
+    (error: unknown) => error instanceof Error && "errorCode" in error
+      && (error as { errorCode?: string }).errorCode === "SUPER_ADMIN_REQUIRED",
+  );
+});
+
+test("a regular admin cannot modify the super-admin account", async () => {
+  const repository = new FakeUserRepository();
+  repository.existing = { ...admin("itsemesajeer@gmail.com"), isSuperAdmin: true };
+  await assert.rejects(
+    () => createService(repository).updateUser(String(repository.existing!._id), { name: "Changed Name" }, "another-admin-id", false),
+    (error: unknown) => error instanceof Error && "errorCode" in error
+      && (error as { errorCode?: string }).errorCode === "SUPER_ADMIN_REQUIRED",
+  );
+});
