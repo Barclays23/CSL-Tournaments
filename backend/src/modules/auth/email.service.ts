@@ -19,12 +19,60 @@ type DeliveryErrorDetails = Error & {
   responseCode?: unknown;
 };
 
+type EmailProvider = "smtp" | "nodemailer" | "resend";
+
 interface EmailServiceOptions {
-  provider?: "smtp" | "resend";
+  provider?: EmailProvider;
   resendApiKey?: string;
   fromAddress?: string;
   apiTimeoutMs?: number;
   fetcher?: typeof fetch;
+}
+
+type SmtpConnectionOptions =
+  | { service: string; host?: never; port?: never; secure?: never }
+  | { service?: never; host: string; port: number; secure: boolean };
+
+/**
+ * Resolve either Nodemailer's well-known provider preset or explicit SMTP
+ * connection settings. A service preset such as "gmail" supplies its own
+ * host, port and TLS mode; it does not bypass network-level SMTP restrictions.
+ */
+export function buildSmtpConnectionOptions(config: {
+  service?: string;
+  host?: string;
+  port: number;
+  secure: boolean;
+}): SmtpConnectionOptions {
+  if (config.service) return { service: config.service };
+  if (!config.host) {
+    throw new Error("SMTP_HOST is required when SMTP_SERVICE is not configured.");
+  }
+  return { host: config.host, port: config.port, secure: config.secure };
+}
+
+function createDefaultSmtpTransporter(): SmtpTransporter {
+  const connectionOptions = buildSmtpConnectionOptions({
+    service: appConfig.SMTP_SERVICE,
+    host: appConfig.SMTP_HOST,
+    port: appConfig.SMTP_PORT,
+    secure: appConfig.SMTP_SECURE,
+  });
+  const password = appConfig.SMTP_PASS ?? appConfig.SMTP_PASSWORD;
+
+  return nodemailer.createTransport({
+    ...connectionOptions,
+    auth: {
+      user: appConfig.SMTP_USER!,
+      pass: password!,
+    },
+    pool: true,
+    maxConnections: 2,
+    maxMessages: 50,
+    connectionTimeout: 10_000,
+    greetingTimeout: 10_000,
+    socketTimeout: 20_000,
+  });
 }
 
 export class EmailService {
@@ -32,22 +80,7 @@ export class EmailService {
   private transporterVerification: Promise<void> | null = null;
 
   constructor(
-    private readonly transporterFactory: () => SmtpTransporter = () =>
-      nodemailer.createTransport({
-        host: appConfig.SMTP_HOST!,
-        port: appConfig.SMTP_PORT,
-        secure: appConfig.SMTP_SECURE,
-        auth: {
-          user: appConfig.SMTP_USER!,
-          pass: appConfig.SMTP_PASSWORD!,
-        },
-        pool: true,
-        maxConnections: 2,
-        maxMessages: 50,
-        connectionTimeout: 10_000,
-        greetingTimeout: 10_000,
-        socketTimeout: 20_000,
-      }),
+    private readonly transporterFactory: () => SmtpTransporter = createDefaultSmtpTransporter,
     private readonly options: EmailServiceOptions = {},
   ) {}
 
@@ -56,11 +89,14 @@ export class EmailService {
       return Boolean(this.resendApiKey && this.fromAddress);
     }
 
+    const hasSmtpConnection = Boolean(appConfig.SMTP_SERVICE || appConfig.SMTP_HOST);
+    const smtpPassword = appConfig.SMTP_PASS ?? appConfig.SMTP_PASSWORD;
+
     return Boolean(
-      appConfig.ADMIN_EMAIL &&
-      appConfig.SMTP_HOST &&
+      this.fromAddress &&
       appConfig.SMTP_USER &&
-      appConfig.SMTP_PASSWORD,
+      smtpPassword &&
+      hasSmtpConnection,
     );
   }
 
@@ -69,7 +105,7 @@ export class EmailService {
 
     const message = this.provider === "resend"
       ? "Email delivery is not configured. Set RESEND_API_KEY and EMAIL_FROM_ADDRESS to use the Resend API."
-      : "Email delivery is not configured. Set ADMIN_EMAIL and the SMTP environment variables.";
+      : "Email delivery is not configured. Set SMTP_USER, SMTP_PASS and either SMTP_SERVICE or SMTP_HOST.";
 
     throw new AppError(message, 503, "EMAIL_SERVICE_NOT_CONFIGURED");
   }
@@ -107,7 +143,7 @@ export class EmailService {
     this.transporterVerification = null;
   }
 
-  private get provider(): "smtp" | "resend" {
+  private get provider(): EmailProvider {
     return this.options.provider ?? appConfig.EMAIL_PROVIDER;
   }
 
@@ -116,7 +152,11 @@ export class EmailService {
   }
 
   private get fromAddress(): string {
-    return this.options.fromAddress ?? appConfig.EMAIL_FROM_ADDRESS ?? appConfig.ADMIN_EMAIL ?? "";
+    return this.options.fromAddress
+      ?? appConfig.EMAIL_FROM_ADDRESS
+      ?? appConfig.SMTP_USER
+      ?? appConfig.ADMIN_EMAIL
+      ?? "";
   }
 
   private get apiTimeoutMs(): number {
@@ -128,7 +168,8 @@ export class EmailService {
   }
 
   private async deliver(message: OutgoingEmail): Promise<void> {
-    if (this.provider === "resend") {
+    const provider = this.provider;
+    if (provider === "resend") {
       await this.deliverViaResend(message);
       return;
     }
@@ -139,7 +180,7 @@ export class EmailService {
       await this.verifyTransporter(transporter);
       await transporter.sendMail(message);
     } catch (error) {
-      this.logDeliveryFailure(error, "smtp");
+      this.logDeliveryFailure(error, provider);
       this.close();
       throw this.createProviderUnavailableError();
     }
@@ -199,19 +240,29 @@ export class EmailService {
     );
   }
 
-  private logDeliveryFailure(error: unknown, provider: "smtp" | "resend"): void {
+  private logDeliveryFailure(error: unknown, provider: EmailProvider): void {
     const details = error instanceof Error ? (error as DeliveryErrorDetails) : null;
     let message = error instanceof Error ? error.message : String(error);
 
-    for (const secret of [appConfig.SMTP_PASSWORD, appConfig.SMTP_USER, this.resendApiKey, this.fromAddress]) {
+    for (const secret of [
+      appConfig.SMTP_PASSWORD,
+      appConfig.SMTP_PASS,
+      appConfig.SMTP_USER,
+      this.resendApiKey,
+      this.fromAddress,
+    ]) {
       if (secret) message = message.split(secret).join("[REDACTED]");
     }
 
+    const isResend = provider === "resend";
+    const usesServicePreset = !isResend && Boolean(appConfig.SMTP_SERVICE);
+
     console.error("[EMAIL_DELIVERY_FAILED]", {
       provider,
-      host: provider === "smtp" ? appConfig.SMTP_HOST : "api.resend.com",
-      port: provider === "smtp" ? appConfig.SMTP_PORT : 443,
-      secure: provider === "smtp" ? appConfig.SMTP_SECURE : true,
+      service: usesServicePreset ? appConfig.SMTP_SERVICE : undefined,
+      host: isResend ? "api.resend.com" : usesServicePreset ? undefined : appConfig.SMTP_HOST,
+      port: isResend ? 443 : usesServicePreset ? undefined : appConfig.SMTP_PORT,
+      secure: isResend ? true : usesServicePreset ? undefined : appConfig.SMTP_SECURE,
       name: error instanceof Error ? error.name : "UnknownError",
       code: typeof details?.code === "string" ? details.code : undefined,
       command: typeof details?.command === "string" ? details.command : undefined,
