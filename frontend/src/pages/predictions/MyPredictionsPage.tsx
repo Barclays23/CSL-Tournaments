@@ -160,7 +160,6 @@ export function MyPredictionsPage() {
   const [filter, setFilter] = useState<HistoryFilter>("all");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
-  const [now, setNow] = useState(() => new Date());
 
   useEffect(() => {
     let active = true;
@@ -255,11 +254,6 @@ export function MyPredictionsPage() {
       window.clearInterval(timer);
     };
   }, [seasonId, isAuthenticated, user?._id]);
-
-  useEffect(() => {
-    const timer = window.setInterval(() => setNow(new Date()), 30_000);
-    return () => window.clearInterval(timer);
-  }, []);
 
   const totals = useMemo<PredictionTotals>(() => {
     const base = predictions.reduce(
