@@ -38,7 +38,7 @@ export const emailVerificationLimiter: RequestHandler = rateLimit({
 
 export const resendVerificationLimiter: RequestHandler = rateLimit({
   windowMs: 60 * 60 * 1000,
-  limit: 5,
+  limit: 7,
   standardHeaders: "draft-8",
   legacyHeaders: false,
   message: { success: false, message: "Too many resend requests. Try again later.", errorCode: "RESEND_RATE_LIMIT" },

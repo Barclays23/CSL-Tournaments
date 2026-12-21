@@ -98,7 +98,7 @@ export function ProfilePage() {
               <Input
                 type="email"
                 autoComplete="email"
-                className={`min-w-0 flex-1 ${user.emailVerified === true ? "cursor-not-allowed opacity-80" : ""}`}
+                className={`min-w-0 flex-1 ${user.emailVerified === true ? "opacity-80" : ""}`}
                 placeholder="you@example.com"
                 disabled={USE_MOCK_API}
                 readOnly={user.emailVerified === true}
@@ -127,8 +127,8 @@ export function ProfilePage() {
               <>
                 <EmailOtpVerification email={user.email} onVerified={loadCurrentUser} sendOnMount />
                 <div className="mt-2 text-center">
-                  <Button type="button" size="sm" variant="ghost" onClick={() => setShowEmailOtp(false)}>
-                    Cancel verification
+                  <Button type="button" size="sm" variant="surface" onClick={() => setShowEmailOtp(false)}>
+                    Cancel Verification
                   </Button>
                 </div>
               </>

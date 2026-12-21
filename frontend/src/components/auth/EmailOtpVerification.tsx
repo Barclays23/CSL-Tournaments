@@ -170,7 +170,7 @@ export function EmailOtpVerification({
       </div>
       {error ? <p role="alert" className="mt-3 text-center text-sm text-danger">{error}</p> : null}
       <Button type="button" className="mt-5 w-full" disabled={otp.some((digit) => !digit) || verifying} onClick={() => void verify()}>
-        {verifying ? "Verifying…" : "Verify email"}
+        {verifying ? "Verifying…" : "Verify Email"}
       </Button>
       <div className="mt-4 text-center">
         {countdown > 0 ? (
