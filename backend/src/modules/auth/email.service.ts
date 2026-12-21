@@ -13,11 +13,19 @@ interface OutgoingEmail {
   html: string;
 }
 
-type SmtpErrorDetails = Error & {
+type DeliveryErrorDetails = Error & {
   code?: unknown;
   command?: unknown;
   responseCode?: unknown;
 };
+
+interface EmailServiceOptions {
+  provider?: "smtp" | "resend";
+  resendApiKey?: string;
+  fromAddress?: string;
+  apiTimeoutMs?: number;
+  fetcher?: typeof fetch;
+}
 
 export class EmailService {
   private transporter: SmtpTransporter | null = null;
@@ -40,9 +48,14 @@ export class EmailService {
         greetingTimeout: 10_000,
         socketTimeout: 20_000,
       }),
+    private readonly options: EmailServiceOptions = {},
   ) {}
 
   isConfigured(): boolean {
+    if (this.provider === "resend") {
+      return Boolean(this.resendApiKey && this.fromAddress);
+    }
+
     return Boolean(
       appConfig.ADMIN_EMAIL &&
       appConfig.SMTP_HOST &&
@@ -52,13 +65,13 @@ export class EmailService {
   }
 
   assertConfigured(): void {
-    if (!this.isConfigured()) {
-      throw new AppError(
-        "Email delivery is not configured. Set ADMIN_EMAIL and the SMTP environment variables.",
-        503,
-        "EMAIL_SERVICE_NOT_CONFIGURED",
-      );
-    }
+    if (this.isConfigured()) return;
+
+    const message = this.provider === "resend"
+      ? "Email delivery is not configured. Set RESEND_API_KEY and EMAIL_FROM_ADDRESS to use the Resend API."
+      : "Email delivery is not configured. Set ADMIN_EMAIL and the SMTP environment variables.";
+
+    throw new AppError(message, 503, "EMAIL_SERVICE_NOT_CONFIGURED");
   }
 
   async sendVerificationEmail(to: string, otp: string): Promise<void> {
@@ -67,7 +80,7 @@ export class EmailService {
     const template = createVerificationEmailTemplate(otp, expiryMinutes);
 
     await this.deliver({
-      from: { name: "CSL Tournaments", address: appConfig.ADMIN_EMAIL! },
+      from: { name: "CSL Tournaments", address: this.fromAddress },
       to,
       subject: template.subject,
       text: template.text,
@@ -80,7 +93,7 @@ export class EmailService {
     const template = createWelcomeEmailTemplate(name, setupUrl);
 
     await this.deliver({
-      from: { name: "CSL Tournaments", address: appConfig.ADMIN_EMAIL! },
+      from: { name: "CSL Tournaments", address: this.fromAddress },
       to,
       subject: template.subject,
       text: template.text,
@@ -94,20 +107,73 @@ export class EmailService {
     this.transporterVerification = null;
   }
 
+  private get provider(): "smtp" | "resend" {
+    return this.options.provider ?? appConfig.EMAIL_PROVIDER;
+  }
+
+  private get resendApiKey(): string | undefined {
+    return this.options.resendApiKey ?? appConfig.RESEND_API_KEY;
+  }
+
+  private get fromAddress(): string {
+    return this.options.fromAddress ?? appConfig.EMAIL_FROM_ADDRESS ?? appConfig.ADMIN_EMAIL ?? "";
+  }
+
+  private get apiTimeoutMs(): number {
+    return this.options.apiTimeoutMs ?? appConfig.EMAIL_API_TIMEOUT_MS;
+  }
+
+  private get fetcher(): typeof fetch {
+    return this.options.fetcher ?? fetch;
+  }
+
   private async deliver(message: OutgoingEmail): Promise<void> {
+    if (this.provider === "resend") {
+      await this.deliverViaResend(message);
+      return;
+    }
+
     const transporter = this.getTransporter();
 
     try {
       await this.verifyTransporter(transporter);
       await transporter.sendMail(message);
     } catch (error) {
-      this.logDeliveryFailure(error);
+      this.logDeliveryFailure(error, "smtp");
       this.close();
-      throw new AppError(
-        "The configured email provider could not deliver the message.",
-        503,
-        "EMAIL_PROVIDER_UNAVAILABLE",
-      );
+      throw this.createProviderUnavailableError();
+    }
+  }
+
+  private async deliverViaResend(message: OutgoingEmail): Promise<void> {
+    try {
+      const response = await this.fetcher("https://api.resend.com/emails", {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${this.resendApiKey}`,
+          "Content-Type": "application/json",
+          "User-Agent": "CSL-Tournaments/1.0",
+        },
+        body: JSON.stringify({
+          from: `${message.from.name} <${message.from.address}>`,
+          to: [message.to],
+          subject: message.subject,
+          text: message.text,
+          html: message.html,
+        }),
+        signal: AbortSignal.timeout(this.apiTimeoutMs),
+      });
+
+      if (!response.ok) {
+        throw Object.assign(new Error(`Resend API returned HTTP ${response.status}`), {
+          code: "RESEND_API_ERROR",
+          command: "POST /emails",
+          responseCode: response.status,
+        });
+      }
+    } catch (error) {
+      this.logDeliveryFailure(error, "resend");
+      throw this.createProviderUnavailableError();
     }
   }
 
@@ -125,18 +191,27 @@ export class EmailService {
     await this.transporterVerification;
   }
 
-  private logDeliveryFailure(error: unknown): void {
-    const details = error instanceof Error ? (error as SmtpErrorDetails) : null;
+  private createProviderUnavailableError(): AppError {
+    return new AppError(
+      "The configured email provider could not deliver the message.",
+      503,
+      "EMAIL_PROVIDER_UNAVAILABLE",
+    );
+  }
+
+  private logDeliveryFailure(error: unknown, provider: "smtp" | "resend"): void {
+    const details = error instanceof Error ? (error as DeliveryErrorDetails) : null;
     let message = error instanceof Error ? error.message : String(error);
 
-    for (const secret of [appConfig.SMTP_PASSWORD, appConfig.SMTP_USER, appConfig.ADMIN_EMAIL]) {
+    for (const secret of [appConfig.SMTP_PASSWORD, appConfig.SMTP_USER, this.resendApiKey, this.fromAddress]) {
       if (secret) message = message.split(secret).join("[REDACTED]");
     }
 
-    console.error("[SMTP_DELIVERY_FAILED]", {
-      host: appConfig.SMTP_HOST,
-      port: appConfig.SMTP_PORT,
-      secure: appConfig.SMTP_SECURE,
+    console.error("[EMAIL_DELIVERY_FAILED]", {
+      provider,
+      host: provider === "smtp" ? appConfig.SMTP_HOST : "api.resend.com",
+      port: provider === "smtp" ? appConfig.SMTP_PORT : 443,
+      secure: provider === "smtp" ? appConfig.SMTP_SECURE : true,
       name: error instanceof Error ? error.name : "UnknownError",
       code: typeof details?.code === "string" ? details.code : undefined,
       command: typeof details?.command === "string" ? details.command : undefined,
