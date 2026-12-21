@@ -30,16 +30,14 @@ const envSchema = z.object({
   UPSTASH_REDIS_REST_TIMEOUT_MS: z.coerce.number().int().min(1000).max(30000).default(8000),
   EMAIL_OTP_TTL_SECONDS: z.coerce.number().int().min(60).max(3600).default(600),
   EMAIL_OTP_RESEND_SECONDS: z.coerce.number().int().min(60).max(300).default(60),
+  SMTP_SERVICE: z.string().trim().min(1).optional(),
   SMTP_HOST: z.string().trim().min(1).optional(),
   SMTP_PORT: z.coerce.number().int().min(1).max(65535).default(587),
   SMTP_SECURE: z.enum(["true", "false"]).default("false").transform((value) => value === "true"),
   SMTP_USER: z.string().trim().min(1).optional(),
+  SMTP_PASS: z.string().min(1).optional(),
   SMTP_PASSWORD: z.string().min(1).optional(),
-  // Render Free blocks outbound SMTP ports. Use the HTTPS provider by default in production;
-  // local development keeps SMTP unless EMAIL_PROVIDER is explicitly overridden.
-  EMAIL_PROVIDER: z.enum(["smtp", "resend"]).default(
-    process.env.NODE_ENV === "production" ? "resend" : "smtp",
-  ),
+  EMAIL_PROVIDER: z.enum(["smtp", "nodemailer", "resend"]).default("smtp"),
   EMAIL_FROM_ADDRESS: z.email("EMAIL_FROM_ADDRESS must be a valid sender email").optional(),
   RESEND_API_KEY: z.string().trim().min(1).optional(),
   EMAIL_API_TIMEOUT_MS: z.coerce.number().int().min(1000).max(30000).default(10000),
