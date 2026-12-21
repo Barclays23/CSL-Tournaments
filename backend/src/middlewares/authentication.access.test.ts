@@ -21,21 +21,36 @@ function createRequest(user: {
   _id: string;
   email: string;
   role: "user" | "admin";
-  status: "active" | "blocked";
+  status?: "active" | "blocked";
   emailVerified?: boolean;
   emailVerifiedAt?: Date | null;
-}): Request {
+}, tokenRole: "user" | "admin" = user.role): Request {
   const token = jwt.sign(
-    { role: user.role, email: user.email },
+    { role: tokenRole, email: user.email },
     secret,
     { subject: user._id, expiresIn: "1h" },
   );
   return { cookies: { csl_token: token } } as unknown as Request;
 }
 
-async function invoke(middleware: RequestHandler, request: Request): Promise<unknown> {
+function createResponseWithCookieCapture(): { response: Response; clearedCookies: string[] } {
+  const clearedCookies: string[] = [];
+  const response = {
+    clearCookie: (name: string) => {
+      clearedCookies.push(name);
+      return response;
+    },
+  } as unknown as Response;
+  return { response, clearedCookies };
+}
+
+async function invoke(
+  middleware: RequestHandler,
+  request: Request,
+  response: Response = {} as Response,
+): Promise<unknown> {
   let nextError: unknown;
-  await middleware(request, {} as Response, (error?: unknown) => { nextError = error; });
+  await middleware(request, response, (error?: unknown) => { nextError = error; });
   return nextError;
 }
 
@@ -76,7 +91,7 @@ test("legacy users without verification fields authenticate as unverified", asyn
   assert.equal(error, undefined);
 });
 
-test("authentication continues to reject inactive accounts", async () => {
+test("authentication rejects blocked accounts with the account-inactive error", async () => {
   const blockedUser = {
     _id: userId,
     email: "blocked@example.com",
@@ -88,11 +103,72 @@ test("authentication continues to reject inactive accounts", async () => {
   const middleware = createAuthenticateMiddleware({
     findUserById: async () => blockedUser as never,
   });
+  const { response, clearedCookies } = createResponseWithCookieCapture();
 
-  const error = await invoke(middleware, createRequest(blockedUser));
+  const error = await invoke(middleware, createRequest(blockedUser), response);
 
   assert.ok(error instanceof AppError);
   assert.equal(error.errorCode, "ACCOUNT_INACTIVE");
+  assert.deepEqual(clearedCookies, ["csl_token"]);
+});
+
+test("a deleted or missing account is reported as an unavailable saved session", async () => {
+  const activeTokenUser = {
+    _id: userId,
+    email: "member@example.com",
+    role: "user" as const,
+    status: "active" as const,
+  };
+  const middleware = createAuthenticateMiddleware({
+    findUserById: async () => null,
+  });
+  const { response, clearedCookies } = createResponseWithCookieCapture();
+
+  const error = await invoke(middleware, createRequest(activeTokenUser), response);
+
+  assert.ok(error instanceof AppError);
+  assert.equal(error.statusCode, 401);
+  assert.equal(error.errorCode, "SESSION_ACCOUNT_UNAVAILABLE");
+  assert.deepEqual(clearedCookies, ["csl_token"]);
+});
+
+test("an active account with a changed role must sign in again", async () => {
+  const activeUser = {
+    _id: userId,
+    email: "member@example.com",
+    role: "user" as const,
+    status: "active" as const,
+  };
+  const middleware = createAuthenticateMiddleware({
+    findUserById: async () => activeUser as never,
+  });
+  const { response, clearedCookies } = createResponseWithCookieCapture();
+
+  const error = await invoke(middleware, createRequest(activeUser, "admin"), response);
+
+  assert.ok(error instanceof AppError);
+  assert.equal(error.statusCode, 401);
+  assert.equal(error.errorCode, "SESSION_ROLE_CHANGED");
+  assert.deepEqual(clearedCookies, ["csl_token"]);
+});
+
+test("an account without a recognized status is not mislabeled as blocked", async () => {
+  const legacyUserWithoutStatus = {
+    _id: userId,
+    email: "legacy@example.com",
+    role: "user" as const,
+  };
+  const middleware = createAuthenticateMiddleware({
+    findUserById: async () => legacyUserWithoutStatus as never,
+  });
+  const { response, clearedCookies } = createResponseWithCookieCapture();
+
+  const error = await invoke(middleware, createRequest(legacyUserWithoutStatus), response);
+
+  assert.ok(error instanceof AppError);
+  assert.equal(error.statusCode, 403);
+  assert.equal(error.errorCode, "ACCOUNT_STATUS_UNAVAILABLE");
+  assert.deepEqual(clearedCookies, ["csl_token"]);
 });
 
 test("admin authorization requires both the admin role and verified email", async () => {
