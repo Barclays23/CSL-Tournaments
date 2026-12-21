@@ -593,7 +593,7 @@ export function MyPredictionsPage() {
                     {filteredHistoryRows.map(({ fixture, prediction }) => {
                       const kickoffPassed = now.getTime() >= new Date(fixture.kickoffAt).getTime();
                       const actual = scores[fixture._id];
-                      const showActual = kickoffPassed && Boolean(actual);
+                      const showActual = (fixture.status === "live" || fixture.status === "completed") && kickoffPassed && Boolean(actual);
                       const points = prediction?.scoreBreakdown;
                       const isLive = prediction?.scoreSource === "live_match";
                       const isExact = (points?.exactScorePoints ?? 0) > 0;
@@ -615,6 +615,9 @@ export function MyPredictionsPage() {
                           <td className="px-3 py-3.5">
                             <div>
                               <div className="flex flex-wrap items-center gap-2 text-sm font-bold text-fg">
+                                <span className="inline-flex h-7 w-7 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-line/70 bg-surface/90 p-1">
+                                  {fixture.homeTeam.logo?.url ? <img src={fixture.homeTeam.logo.url} alt="" className="h-full w-full object-contain" /> : <span className="text-[9px] text-muted">{fixture.homeTeam.name.slice(0, 2).toUpperCase()}</span>}
+                                </span>
                                 <span>{fixture.homeTeam.name}</span>
                                 {showActual && actual ? (
                                   <span className="inline-flex items-center rounded-lg border border-line bg-bg/70 px-2 py-0.5 font-display text-sm text-fg tabular">
@@ -624,6 +627,10 @@ export function MyPredictionsPage() {
                                   <span className="text-xs font-semibold text-faint">vs</span>
                                 )}
                                 <span>{fixture.awayTeam.name}</span>
+                                <span className="inline-flex h-7 w-7 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-line/70 bg-surface/90 p-1">
+                                  {fixture.awayTeam.logo?.url ? <img src={fixture.awayTeam.logo.url} alt="" className="h-full w-full object-contain" /> : <span className="text-[9px] text-muted">{fixture.awayTeam.name.slice(0, 2).toUpperCase()}</span>}
+                                </span>
+                                {!showActual ? <span className="rounded-full border border-line bg-surface/70 px-2 py-0.5 text-[9px] font-bold uppercase tracking-wide text-muted">{fixture.status.replaceAll("_", " ")}</span> : null}
                               </div>
                               <p className="mt-1 inline-flex items-center gap-1 text-[11px] text-faint tabular">
                                 <Clock3 className="h-3 w-3 text-info" />
@@ -734,7 +741,7 @@ export function MyPredictionsPage() {
                                   {fixture.awayTeam.name}
                                 </>
                               ) : (
-                                `${fixture.homeTeam.name} vs ${fixture.awayTeam.name}`
+                                <><span className="inline-flex h-6 w-6 shrink-0 items-center justify-center overflow-hidden rounded-md border border-line/70 bg-surface/90 p-0.5">{fixture.homeTeam.logo?.url ? <img src={fixture.homeTeam.logo.url} alt="" className="h-full w-full object-contain" /> : fixture.homeTeam.name.slice(0, 2).toUpperCase()}</span>{fixture.homeTeam.name} <span className="text-[10px] font-semibold text-faint">vs</span> <span className="inline-flex h-6 w-6 shrink-0 items-center justify-center overflow-hidden rounded-md border border-line/70 bg-surface/90 p-0.5">{fixture.awayTeam.logo?.url ? <img src={fixture.awayTeam.logo.url} alt="" className="h-full w-full object-contain" /> : fixture.awayTeam.name.slice(0, 2).toUpperCase()}</span>{fixture.awayTeam.name} <span className="rounded-full border border-line bg-surface/70 px-2 py-0.5 text-[9px] font-bold uppercase text-muted">{fixture.status.replaceAll("_", " ")}</span></>
                               )}
                             </p>
 
