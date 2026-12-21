@@ -35,6 +35,10 @@ const envSchema = z.object({
   SMTP_SECURE: z.enum(["true", "false"]).default("false").transform((value) => value === "true"),
   SMTP_USER: z.string().trim().min(1).optional(),
   SMTP_PASSWORD: z.string().min(1).optional(),
+  EMAIL_PROVIDER: z.enum(["smtp", "resend"]).default("smtp"),
+  EMAIL_FROM_ADDRESS: z.email("EMAIL_FROM_ADDRESS must be a valid sender email").optional(),
+  RESEND_API_KEY: z.string().trim().min(1).optional(),
+  EMAIL_API_TIMEOUT_MS: z.coerce.number().int().min(1000).max(30000).default(10000),
 });
 
 export const appConfig = envSchema.parse(process.env);
