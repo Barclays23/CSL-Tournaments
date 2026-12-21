@@ -76,15 +76,23 @@ The prediction competition reuses the existing User, Season and SeasonMatch coll
 
 Prediction API endpoints are public for fixtures, standings, and match prediction results after the match deadline. Submission, bulk submission, editing and personal prediction history require an authenticated and email-verified account.
 
-## Production email delivery (Render)
+## Production email delivery (Nodemailer / Gmail)
 
-Render Free web services cannot open outbound SMTP ports 25, 465 or 587. For production deployments, the backend defaults to the Resend HTTPS API when `NODE_ENV=production`; local development continues to default to SMTP. Configure these Render environment variables:
+The backend supports both explicit SMTP connection settings and Nodemailer's well-known service presets. To use the same Gmail configuration pattern as another Nodemailer application, set:
 
-- `NODE_ENV=production`
-- `EMAIL_PROVIDER=resend` (recommended explicitly, even though production now defaults to it)
-- `RESEND_API_KEY` - Resend API key
-- `EMAIL_FROM_ADDRESS` - sender address on a domain verified with Resend
+- `EMAIL_PROVIDER=nodemailer`
+- `SMTP_SERVICE=gmail`
+- `SMTP_USER=<your Gmail address>`
+- `SMTP_PASS=<your Google App Password>`
 
-Do not set `EMAIL_PROVIDER=smtp` on a Render Free service. SMTP remains available only on hosting that permits outbound SMTP connections. The API intentionally fails user creation if the invitation cannot be delivered, and removes the newly created account so it does not leave an unusable account without its password-setup link.
+With `SMTP_SERVICE=gmail`, Nodemailer supplies Gmail's SMTP host, port and TLS settings. You do not need to set `SMTP_HOST`, `SMTP_PORT` or `SMTP_SECURE`. `SMTP_PASS` is accepted as an alias for the existing `SMTP_PASSWORD`. The sender address defaults to `SMTP_USER`, unless `EMAIL_FROM_ADDRESS` is explicitly provided.
 
-After deploying, verify the Render service is running the latest `main` commit and check its startup/runtime logs. If logs still show the `ERR_ERL_UNEXPECTED_X_FORWARDED_FOR` validation, the deployed process is not running the current rate-limit middleware: the current implementation uses a custom key generator and does not trust the forwarded-for chain.
+For providers without a Nodemailer service preset, keep using `EMAIL_PROVIDER=smtp`, `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER` and `SMTP_PASS` (or `SMTP_PASSWORD`). The existing Resend HTTPS option remains available with `EMAIL_PROVIDER=resend`, `RESEND_API_KEY` and `EMAIL_FROM_ADDRESS`.
+
+**Render networking matters:** Nodemailer's Gmail preset is still SMTP; it selects Gmail's SMTP endpoint and TLS settings rather than switching to an HTTPS API. Render Free web services block outbound SMTP ports 465 and 587, so this preset cannot bypass that restriction. Gmail SMTP requires a Render paid compute instance that permits port 465, or use an HTTPS email API such as Resend on a Free instance. Workspace plan upgrades alone do not remove a Free service's compute restrictions.
+
+For Gmail accounts, use a Google App Password where eligible (with 2-Step Verification enabled), not the normal Google account password. Gmail is intended primarily for individual use and may restrict automated production traffic; OAuth 2.0 or a transactional email provider is preferable for a high-volume production system.
+
+The API intentionally fails admin user creation if the invitation cannot be delivered, and removes the newly created account so it does not leave an unusable account without its password-setup link.
+
+If `ERR_ERL_UNEXPECTED_X_FORWARDED_FOR` still appears after deploying the latest backend, verify the Render service is running the latest `main` commit. The current user-creation route does not attach a rate limiter, and the current authentication limiters use a custom key generator rather than Express's default forwarded-for handling.
