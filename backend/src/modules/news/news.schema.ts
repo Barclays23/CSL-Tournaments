@@ -1,16 +1,25 @@
 import { z } from "zod";
 
-const slugPattern = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+const newsSlugPattern = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const assetSchema = z.object({ url: z.url(), publicId: z.string().trim().min(1) }).strict().nullable();
+
+export const newsTitleSchema = z.string().trim().min(3).max(160);
+export const newsSlugSchema = z.string().trim().max(160).optional()
+  .refine((value) => !value || newsSlugPattern.test(value), "Use lowercase letters, numbers and hyphens for the slug");
+export const newsExcerptSchema = z.string().trim().min(10).max(500);
+export const newsContentSchema = z.string().trim().min(10).max(100000);
+export const newsTagsSchema = z.array(z.string().trim().min(1).max(30)).max(15).optional();
+export const newsPublishedAtSchema = z.coerce.date().nullable().optional();
+
 const fields = {
-  title: z.string().trim().min(3).max(160),
-  slug: z.string().trim().max(160).optional().refine((value) => !value || slugPattern.test(value), "Use lowercase letters, numbers and hyphens for the slug"),
-  excerpt: z.string().trim().min(10).max(500),
-  content: z.string().trim().min(10).max(100000),
+  title: newsTitleSchema,
+  slug: newsSlugSchema,
+  excerpt: newsExcerptSchema,
+  content: newsContentSchema,
   coverImage: assetSchema.optional(),
-  tags: z.array(z.string().trim().min(1).max(30)).max(15).optional(),
+  tags: newsTagsSchema,
   status: z.enum(["draft", "published", "archived"]),
-  publishedAt: z.coerce.date().nullable().optional(),
+  publishedAt: newsPublishedAtSchema,
 };
 
 export const newsCreateSchema = z.object({
