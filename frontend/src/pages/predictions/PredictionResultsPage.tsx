@@ -105,22 +105,6 @@ function getSubmissionRowVisual(
   return { leftBar: "border-l-line", rowBg: "", pointsText: "text-muted", isExact: false };
 }
 
-function CompactTeam({ name, logo, align = "left" }: { name: string; logo: Asset | null; align?: "left" | "right" }) {
-  const isRight = align === "right";
-  return (
-    <div className={`flex min-w-0 items-center gap-2 ${isRight ? "flex-row-reverse text-right" : "text-left"}`}>
-      <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-line/70 bg-surface/90 p-1">
-        {logo?.url ? (
-          <img src={logo.url} alt="" className="h-full w-full object-contain" />
-        ) : (
-          <span className="font-display text-[10px] text-muted">{name.slice(0, 2).toUpperCase()}</span>
-        )}
-      </span>
-      <span className="min-w-0 truncate text-xs font-bold text-fg">{name}</span>
-    </div>
-  );
-}
-
 function ScoreboardTeam({
   name,
   logo,
