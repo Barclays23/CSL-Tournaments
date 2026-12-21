@@ -47,3 +47,10 @@ test("official result scores, not unadjusted goal counts, drive aggregate scorin
   const second = leg(2, "B", "A", ["A", "B"]);
   assert.equal(calculateKnockoutTieAggregate([first, second])?.winnerSeasonTeamRef, "B");
 });
+
+test("incomplete legacy fixture format objects safely default missing knockout stages", () => {
+  const partial = { groupStage: "single_leg", thirdPlace: "single_leg" } as const;
+  assert.equal(getFixtureLegFormat("group", partial), "single_leg");
+  assert.equal(getFixtureLegFormat("third_place", partial), "single_leg");
+  assert.equal(getFixtureLegFormat("semi_final", partial), "single_leg");
+});

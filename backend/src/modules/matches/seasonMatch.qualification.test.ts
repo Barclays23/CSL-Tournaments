@@ -166,3 +166,57 @@ test("void group fixtures do not add standings points or goals", () => {
   assert.equal(qualified.has("a1"), true);
   assert.equal(qualified.has("a2"), false);
 });
+
+test("group qualification applies lower Fair Play score after earlier criteria and counts only group-stage card events", () => {
+  const fairPlayTeams = [
+    { _id: "champion", displayName: "Cherukunnu Guys", groupRef: "group-a", status: "active" },
+    { _id: "al-mattu", displayName: "Al Mattu Boys", groupRef: "group-a", status: "active" },
+    { _id: "anjooran", displayName: "Anjooran FC", groupRef: "group-a", status: "active" },
+    { _id: "vibe", displayName: "Vibe Teams", groupRef: "group-a", status: "active" },
+    { _id: "ooty", displayName: "Ooty Boys", groupRef: "group-a", status: "active" },
+    { _id: "era", displayName: "Era 90s", groupRef: "group-a", status: "active" },
+  ];
+  type TestCard = { seasonTeamRef: string; cardType: "yellow_card" | "second_yellow" | "red_card" };
+  const fixture = (
+    stage: "group" | "semi_final",
+    status: string,
+    home: string,
+    away: string,
+    scoringTeams: string[],
+    cards: TestCard[] = [],
+    decision?: string,
+  ) => ({
+    stage,
+    status,
+    homeSeasonTeamRef: home,
+    awaySeasonTeamRef: away,
+    goals: scoringTeams.map((scoringSeasonTeamRef) => ({ scoringSeasonTeamRef })),
+    winnerSeasonTeamRef: scoringTeams[0] ?? null,
+    cards,
+    ...(decision ? { resolution: { decision, officialResult: null } } : {}),
+  });
+
+  const matches = [
+    fixture("group", "completed", "champion", "era", ["champion"]),
+    fixture("group", "completed", "al-mattu", "anjooran", []),
+    fixture("group", "completed", "vibe", "ooty", []),
+    fixture("group", "cancelled", "ooty", "era", [], [
+      { seasonTeamRef: "ooty", cardType: "yellow_card" },
+    ], "void"),
+    fixture("semi_final", "completed", "vibe", "champion", ["vibe"], [
+      { seasonTeamRef: "vibe", cardType: "red_card" },
+    ]),
+  ];
+
+  const qualified = groupStageQualifiers(
+    fairPlayTeams,
+    matches,
+    { win: 3, draw: 1, loss: 0 },
+    ["points", "goalDifference", "goalsScored", "fairPlayScore", "teamNameAsc"],
+    4,
+  );
+
+  assert.deepEqual([...qualified].sort(), ["al-mattu", "anjooran", "champion", "vibe"]);
+  assert.equal(qualified.has("ooty"), false);
+  assert.equal(qualified.has("era"), false);
+});
