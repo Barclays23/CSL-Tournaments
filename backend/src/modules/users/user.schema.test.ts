@@ -57,6 +57,10 @@ test("User mobile schema is shared and normalizes Indian country code", () => {
   assert.equal(myProfileUpdateSchema.parse(validProfile).mobile, "9876543210");
   assert.equal(userMobileSchema.parse("+91 98765 43210"), "9876543210");
   assert.equal(optionalUserMobileSchema.parse(""), null);
+  assert.equal(optionalUserMobileSchema.parse(undefined), undefined);
+  const partialUpdate = userUpdateSchema.parse({ name: "CSL Member" });
+  assert.equal(partialUpdate.mobile, undefined);
+  assert.equal(partialUpdate.username, undefined);
   for (const mobile of ["1234567890", "98765ABC10", "987654321"]) {
     assert.equal(userMobileSchema.safeParse(mobile).success, false, mobile);
     assert.equal(optionalUserMobileSchema.safeParse(mobile).success, false, mobile);

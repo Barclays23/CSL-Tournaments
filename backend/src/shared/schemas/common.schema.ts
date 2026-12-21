@@ -36,14 +36,16 @@ export const emailBase = z
   .toLowerCase()
   .email("Enter a valid email address");
 
-export const optionalEmail = z
-  .union([z.string(), z.null(), z.undefined()])
+const optionalEmailValue = z
+  .union([z.string(), z.null()])
   .transform((value) => (typeof value === "string" ? value.trim().toLowerCase() : ""))
   .refine(
     (value) => value === "" || z.string().email().safeParse(value).success,
     "Enter a valid email address"
   )
   .transform((value) => (value === "" ? null : value));
+
+export const optionalEmail = optionalEmailValue.optional();
 
 export const mobileBase = z
   .string()
@@ -78,8 +80,8 @@ export const mobileBase = z
   })
   .transform((value) => (value.startsWith("+91") ? value.slice(3) : value));
 
-export const optionalMobile = z
-  .union([z.string(), z.null(), z.undefined()])
+const optionalMobileValue = z
+  .union([z.string(), z.null()])
   .transform((value) =>
     typeof value === "string" ? value.trim().replace(/[\s()-]/g, "") : ""
   )
@@ -114,6 +116,8 @@ export const optionalMobile = z
     if (!value) return null;
     return value.startsWith("+91") ? value.slice(3) : value;
   });
+
+export const optionalMobile = optionalMobileValue.optional();
 
 export const passwordBase = z
   .string()
@@ -165,8 +169,8 @@ export const auctionPriceBase = z
   .refine((value) => value >= 0, "Auction price cannot be negative")
   .refine((value) => value <= 100000, "Auction price cannot exceed ₹1,00,000");
 
-export const optionalContactMobile = z
-  .union([z.string(), z.null(), z.undefined()])
+const optionalContactMobileValue = z
+  .union([z.string(), z.null()])
   .transform((value) => typeof value === "string" ? value.trim() : "")
   .refine((value) => value.length <= 20, "Mobile number cannot exceed 20 characters")
   .superRefine((value, context) => {
@@ -177,8 +181,10 @@ export const optionalContactMobile = z
   })
   .transform((value) => value.replace(/[()\s-]/g, "") || null);
 
-export const optionalUrl = z
-  .union([z.string(), z.null(), z.undefined()])
+export const optionalContactMobile = optionalContactMobileValue.optional();
+
+const optionalUrlValue = z
+  .union([z.string(), z.null()])
   .transform((value) => typeof value === "string" ? value.trim() : "")
   .refine((value) => {
     if (!value) return true;
@@ -190,6 +196,8 @@ export const optionalUrl = z
     }
   }, "Enter a valid website URL")
   .transform((value) => value || null);
+
+export const optionalUrl = optionalUrlValue.optional();
 
 export const assetSchema = z.object({
   url: z.url("Invalid asset URL"),

@@ -33,14 +33,16 @@ export const userUsernameSchema = z
   .toLowerCase()
   .regex(/^[a-z0-9_]{3,30}$/, "Use 3–30 letters, numbers or underscores");
 
-export const optionalUserUsernameSchema = z
-  .union([z.string(), z.null(), z.undefined()])
+const optionalUserUsernameValueSchema = z
+  .union([z.string(), z.null()])
   .transform((value) => typeof value === "string" ? value.trim().toLowerCase() : "")
   .refine(
     (value) => !value || /^[a-z0-9_]{3,30}$/.test(value),
     "Use 3–30 letters, numbers or underscores",
   )
   .transform((value) => value || null);
+
+export const optionalUserUsernameSchema = optionalUserUsernameValueSchema.optional();
 
 export const userPasswordSchema = z
   .string()
