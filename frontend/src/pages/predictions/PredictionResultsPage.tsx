@@ -206,7 +206,7 @@ export function PredictionResultsPage() {
     if (!seasonId) return;
     let active = true;
     getAllPredictionFixtures(seasonId)
-      .then((rows) => {
+      .then(async (rows) => {
         if (!active) return;
         const visible = getRevealedPredictionFixtures(rows);
         setFixtures(visible);
