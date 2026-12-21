@@ -591,9 +591,8 @@ export function MyPredictionsPage() {
                   </thead>
                   <tbody className="divide-y divide-line/50">
                     {filteredHistoryRows.map(({ fixture, prediction }) => {
-                      const kickoffPassed = now.getTime() >= new Date(fixture.kickoffAt).getTime();
                       const actual = scores[fixture._id];
-                      const showActual = (fixture.status === "live" || fixture.status === "completed") && kickoffPassed && Boolean(actual);
+                      const showActual = (fixture.status === "live" || fixture.status === "completed") && Boolean(actual);
                       const points = prediction?.scoreBreakdown;
                       const isLive = prediction?.scoreSource === "live_match";
                       const isExact = (points?.exactScorePoints ?? 0) > 0;
