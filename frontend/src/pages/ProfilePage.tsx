@@ -46,12 +46,14 @@ export function ProfilePage() {
   }, [form, isAuthenticated, isLoading, navigate, user]);
 
   const submit = form.handleSubmit(async (values) => {
-    const currentEmail = user?.email.toLowerCase() ?? "";
-    const emailChanged = values.email.trim().toLowerCase() !== currentEmail;
+    const emailVerified = user?.emailVerified === true;
+    const currentEmail = user?.email ?? "";
+    const emailChanged = !emailVerified && values.email.trim().toLowerCase() !== currentEmail.toLowerCase();
     setSaving(true);
     try {
       await updateMyProfile({
         ...values,
+        email: emailVerified ? currentEmail : values.email,
         ...(profilePhoto ? { profilePic: profilePhoto } : { profilePic: null }),
       });
       await loadCurrentUser();
@@ -96,15 +98,18 @@ export function ProfilePage() {
               <Input
                 type="email"
                 autoComplete="email"
-                className="min-w-0 flex-1"
+                className={`min-w-0 flex-1 ${user.emailVerified === true ? "cursor-not-allowed opacity-80" : ""}`}
                 placeholder="you@example.com"
                 disabled={USE_MOCK_API}
+                readOnly={user.emailVerified === true}
                 {...form.register("email")}
               />
               {user.emailVerified === true ? <Badge tone="accent">Verified</Badge> : <Badge tone="danger">Not verified</Badge>}
             </div>
             <span className="mt-1 block text-xs text-muted">
-              You can change this email address. Any new address must be verified before you can submit or edit predictions.
+              {user.emailVerified === true
+                ? "Your email address is verified and cannot be changed."
+                : "You can change this email address. Any new address must be verified before you can submit or edit predictions."}
             </span>
           </FormField>
           <FormField label="Mobile number" required error={form.formState.errors.mobile?.message}>
