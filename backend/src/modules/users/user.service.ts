@@ -15,8 +15,12 @@ import { EmailService } from "../auth/email.service.js";
 export class UserService implements IUserService {
   constructor(private readonly _userRepository: IUserRepository, private readonly _emailService: EmailService) {}
 
-  async createInitialAdmin(): Promise<void> {
+  async ensureSuperAdminAccount(): Promise<void> {
     await this._userRepository.ensureSuperAdminByEmail?.("itsemesajeer@gmail.com");
+  }
+
+  async createInitialAdmin(): Promise<void> {
+    await this.ensureSuperAdminAccount();
     if (!appConfig.ADMIN_EMAIL || !appConfig.ADMIN_PASSWORD) {
       console.warn("ADMIN_EMAIL/ADMIN_PASSWORD not set; skipping admin seed");
       return;
@@ -162,6 +166,9 @@ export class UserService implements IUserService {
     this.ensureId(userId);
     const existing = await this._userRepository.findUserById(userId);
     if (!existing) throw new AppError("User not found", 404, "USER_NOT_FOUND");
+    if (existing.isSuperAdmin === true && !actorIsSuperAdmin) {
+      throw new AppError("Only the super admin can modify the super-admin account.", 403, "SUPER_ADMIN_REQUIRED");
+    }
     if (input.role === "admin" && existing.role !== "admin" && !actorIsSuperAdmin) {
       throw new AppError("Only the super admin can promote a user to administrator.", 403, "SUPER_ADMIN_REQUIRED");
     }
