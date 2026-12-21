@@ -600,9 +600,14 @@ export function MyPredictionsPage() {
                           className={`border-l-[3px] transition-colors hover:bg-surface/65 ${visual.leftBar} ${visual.rowBg}`}
                         >
                           <td className="py-3.5 pl-4 pr-2">
-                            <span className="font-display text-sm tracking-wider text-accent tabular">
-                              M{String(fixture.matchNumber).padStart(2, "0")}
-                            </span>
+                            <div className="flex flex-col items-start gap-1">
+                              <span className="font-display text-sm tracking-wider text-accent tabular">
+                                M{String(fixture.matchNumber).padStart(2, "0")}
+                              </span>
+                              <span className="max-w-[76px] rounded-full border border-line bg-surface/70 px-1.5 py-0.5 text-center text-[8px] font-bold uppercase leading-tight tracking-wide text-muted">
+                                {fixture.status.replaceAll("_", " ")}
+                              </span>
+                            </div>
                           </td>
 
                           <td className="px-3 py-3.5">
