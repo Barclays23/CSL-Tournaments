@@ -1036,9 +1036,9 @@ function assertMockGroupStageOpen(db: SeasonMockDatabase, match: MockSeasonMatch
 
 function mockGroupQualifiers(db: SeasonMockDatabase, season: MockSeason) {
   const qualified = new Set<string>();
-  for (const group of db.groups.filter(
-    (item) => item.seasonRef === season._id,
-  )) {
+  const groupCardCounts = mockDisciplineCounts(db, season._id, true);
+
+  for (const group of db.groups.filter((item) => item.seasonRef === season._id)) {
     const teams = db.seasonTeams.filter(
       (team) =>
         team.seasonRef === season._id &&
@@ -1050,19 +1050,21 @@ function mockGroupQualifiers(db: SeasonMockDatabase, season: MockSeason) {
       points: 0,
       goalsFor: 0,
       goalsAgainst: 0,
+      fairPlayScore: getFairPlayScore(groupCardCounts.get(team._id) ?? emptyFairPlayCardCounts()),
     }));
     const byId = new Map(rows.map((row) => [row.team._id, row]));
+
     for (const match of db.matches.filter(
       (item) =>
         item.seasonRef === season._id &&
         item.stage === "group" &&
         (item.status === "completed" || item.status === "live" || ((item.status === "cancelled" || item.status === "abandoned") && item.resolution?.decision === "official_result")),
     )) {
-      const home = byId.get(match.homeSeasonTeamRef),
-        away = byId.get(match.awaySeasonTeamRef);
+      const home = byId.get(match.homeSeasonTeamRef);
+      const away = byId.get(match.awaySeasonTeamRef);
       if (!home || !away) continue;
-      const homeGoals = matchScore(match, home.team._id),
-        awayGoals = matchScore(match, away.team._id);
+      const homeGoals = matchScore(match, home.team._id);
+      const awayGoals = matchScore(match, away.team._id);
       home.goalsFor += homeGoals;
       home.goalsAgainst += awayGoals;
       away.goalsFor += awayGoals;
@@ -1078,13 +1080,7 @@ function mockGroupQualifiers(db: SeasonMockDatabase, season: MockSeason) {
         away.points += season.pointsRules.draw;
       }
     }
-    rows.sort(
-      (a, b) =>
-        b.points - a.points ||
-        b.goalsFor - b.goalsAgainst - (a.goalsFor - a.goalsAgainst) ||
-        b.goalsFor - a.goalsFor ||
-        a.team.displayName.localeCompare(b.team.displayName),
-    );
+
     const tieBreakers = normalizeSeasonTieBreakers(
       season.standingsTieBreakers,
       season.groupStageEnabled !== false,
@@ -1094,6 +1090,7 @@ function mockGroupQualifiers(db: SeasonMockDatabase, season: MockSeason) {
         const difference = key === "points" ? b.points - a.points
           : key === "goalDifference" ? (b.goalsFor - b.goalsAgainst) - (a.goalsFor - a.goalsAgainst)
           : key === "goalsScored" ? b.goalsFor - a.goalsFor
+          : key === "fairPlayScore" ? a.fairPlayScore - b.fairPlayScore
           : a.team.displayName.localeCompare(b.team.displayName);
         if (difference) return difference;
       }
@@ -1103,7 +1100,6 @@ function mockGroupQualifiers(db: SeasonMockDatabase, season: MockSeason) {
   }
   return qualified;
 }
-
 function mockKnockoutEligibleTeams(
   db: SeasonMockDatabase,
   season: MockSeason,
