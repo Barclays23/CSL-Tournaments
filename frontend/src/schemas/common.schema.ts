@@ -5,7 +5,7 @@ import {
   PHOTO_MIME_TYPES,
   PHOTO_VALIDATION_MESSAGES,
   type SupportedPhotoMimeType,
-} from "@/constants/file.constants";
+} from "../constants/file.constants.js";
 
 export const nameBase = z
   .string()

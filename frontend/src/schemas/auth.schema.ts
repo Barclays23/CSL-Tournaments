@@ -5,7 +5,7 @@ import {
   userNameBase,
   userPasswordBase,
   userUsernameBase,
-} from "@/schemas/user.schema";
+} from "./user.schema.js";
 
 export const loginSchema = z.object({
   identifier: z
@@ -29,7 +29,7 @@ import {
   PHOTO_MIME_TYPES,
   PHOTO_VALIDATION_MESSAGES,
   type SupportedPhotoMimeType,
-} from "@/constants/file.constants";
+} from "../constants/file.constants.js";
 
 const profilePhotoSchema = z
   .custom<File>(

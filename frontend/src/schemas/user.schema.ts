@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { emailBase, mobileBase, optionalMobile } from "@/schemas/common.schema";
+import { emailBase, mobileBase, optionalMobile } from "./common.schema.js";
 
 /**
  * Canonical User field validators.
