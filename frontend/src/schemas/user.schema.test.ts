@@ -48,6 +48,8 @@ test("registration, profile and Admin User forms share User mobile rules", () =>
   assert.equal(registrationFormSchema.shape.mobile, userMobileBase);
   assert.equal(userMobileBase.parse("+91 98765 43210"), "9876543210");
   assert.equal(optionalUserMobileBase.parse(""), null);
+  assert.equal(optionalUserMobileBase.parse(undefined), undefined);
+  assert.equal(userFormSchema.safeParse({ ...validUser, mobile: undefined, username: "", password: "", role: "user", status: "active" }).success, true);
   for (const mobile of ["1234567890", "98765ABC10", "987654321"]) {
     assert.equal(userMobileBase.safeParse(mobile).success, false, mobile);
     assert.equal(optionalUserMobileBase.safeParse(mobile).success, false, mobile);

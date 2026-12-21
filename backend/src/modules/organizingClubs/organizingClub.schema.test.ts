@@ -39,6 +39,7 @@ test("organizing club update requires a field and preserves omitted optional fie
   if (!result.success) return;
   assert.equal(Object.hasOwn(result.data, "website"), false);
   assert.equal(Object.hasOwn(result.data, "email"), false);
+  assert.equal(Object.hasOwn(result.data, "mobile"), false);
 });
 
 test("organizing club update can explicitly clear website and email", () => {
