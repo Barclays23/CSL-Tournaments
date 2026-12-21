@@ -33,3 +33,24 @@ test("legacy seasons map the old Home/Away flag to group-stage format only", () 
     thirdPlace: "single_leg",
   });
 });
+
+test("partially populated fixture formats receive nested defaults and preserve explicit leg choices", () => {
+  assert.deepEqual(getSeasonFixtureFormats({
+    groupStage: "single_leg",
+    thirdPlace: "two_leg",
+    knockoutStages: { semi_final: "two_leg" },
+  }), {
+    groupStage: "single_leg",
+    knockoutStages: { semi_final: "two_leg" },
+    thirdPlace: "two_leg",
+  });
+
+  assert.deepEqual(getSeasonFixtureFormats({
+    groupStage: "single_leg",
+    thirdPlace: "single_leg",
+  }), {
+    groupStage: "single_leg",
+    knockoutStages: {},
+    thirdPlace: "single_leg",
+  });
+});
