@@ -168,6 +168,7 @@ export const auctionPriceBase = z
 export const optionalContactMobile = z
   .union([z.string(), z.null(), z.undefined()])
   .transform((value) => typeof value === "string" ? value.trim() : "")
+  .refine((value) => value.length <= 20, "Mobile number cannot exceed 20 characters")
   .superRefine((value, context) => {
     if (!value) return;
     if (!/^\+?[0-9()\s-]+$/.test(value) || value.replace(/[()\s-]/g, "").length < 7) {
