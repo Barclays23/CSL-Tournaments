@@ -29,6 +29,8 @@ export function SeasonOrganizerManagementSection({ selected }: { selected: Seaso
 
   useEffect(() => {
     if (!management) return;
+    // Reset editable drafts whenever the server-owned organizer snapshot changes.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     setDesignationDrafts(Object.fromEntries(
       management.organizingCommittee.map((member) => [member.committeeMemberRef, member.designation]),
     ));
