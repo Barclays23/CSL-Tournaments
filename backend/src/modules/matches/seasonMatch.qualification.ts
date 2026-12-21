@@ -1,12 +1,24 @@
 import type { SeasonPointsRules, SeasonTieBreaker } from "../seasons/season.types.js";
+import { calculateFairPlayCardCounts, emptyFairPlayCardCounts, getFairPlayScore, type FairPlayCardType } from "../statistics/fairPlayScoring.js";
 import type { SeasonMatchStage } from "./seasonMatch.types.js";
 import { calculateKnockoutTieAggregate, getKnockoutTieDecidingWinner, type KnockoutTieLeg } from "./seasonMatch.knockoutTieRules.js";
 
 type QualificationTeam = { _id: unknown; displayName: string; groupRef: unknown; status: string };
-type QualificationMatch = KnockoutTieLeg & { winnerSeasonTeamRef: unknown };
+type QualificationMatch = KnockoutTieLeg & {
+  winnerSeasonTeamRef: unknown;
+  cards?: Array<{ seasonTeamRef: unknown; cardType: FairPlayCardType }>;
+};
 const id = (value: unknown) => String(value);
 
-export function groupStageQualifiers(teams: QualificationTeam[], matches: QualificationMatch[], points: SeasonPointsRules, tieBreakers: readonly SeasonTieBreaker[] = ["points", "goalDifference", "goalsScored", "teamNameAsc"], placesPerGroup = 1): Set<string> {
+export function groupStageQualifiers(teams: QualificationTeam[], matches: QualificationMatch[], points: SeasonPointsRules, tieBreakers: readonly SeasonTieBreaker[] = ["points", "goalDifference", "goalsScored", "fairPlayScore", "teamNameAsc"], placesPerGroup = 1): Set<string> {
+  const groupFairPlayCounts = calculateFairPlayCardCounts(
+    matches
+      .filter((match) => match.stage === "group")
+      .flatMap((match) => (match.cards ?? []).map((card) => ({
+        seasonTeamRef: id(card.seasonTeamRef),
+        cardType: card.cardType,
+      }))),
+  );
   const groups = new Map<string, QualificationTeam[]>();
   for (const team of teams) {
     if (!(team.status === "registered" || team.status === "active") || !team.groupRef) continue;
@@ -15,7 +27,13 @@ export function groupStageQualifiers(teams: QualificationTeam[], matches: Qualif
   }
   const qualified = new Set<string>();
   for (const groupTeams of groups.values()) {
-    const standings = groupTeams.map((team) => ({ team, points: 0, goalsFor: 0, goalsAgainst: 0 }));
+    const standings = groupTeams.map((team) => ({
+      team,
+      points: 0,
+      goalsFor: 0,
+      goalsAgainst: 0,
+      fairPlayScore: getFairPlayScore(groupFairPlayCounts.get(id(team._id)) ?? emptyFairPlayCardCounts()),
+    }));
     const rows = new Map(standings.map((row) => [id(row.team._id), row]));
     for (const match of matches) {
       if (match.stage !== "group") continue;
@@ -38,6 +56,7 @@ export function groupStageQualifiers(teams: QualificationTeam[], matches: Qualif
         const difference = key === "points" ? b.points - a.points
           : key === "goalDifference" ? (b.goalsFor - b.goalsAgainst) - (a.goalsFor - a.goalsAgainst)
           : key === "goalsScored" ? b.goalsFor - a.goalsFor
+          : key === "fairPlayScore" ? a.fairPlayScore - b.fairPlayScore
           : a.team.displayName.localeCompare(b.team.displayName);
         if (difference) return difference;
       }
