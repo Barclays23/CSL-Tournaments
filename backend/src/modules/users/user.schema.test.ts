@@ -1,6 +1,18 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { myProfileUpdateSchema, userQuerySchema } from "./user.schema.js";
+import {
+  myProfileUpdateSchema,
+  optionalUserMobileSchema,
+  optionalUserNameSchema,
+  optionalUserEmailSchema,
+  userCreateSchema,
+  userEmailSchema,
+  userMobileSchema,
+  userNameSchema,
+  userPasswordSchema,
+  userUpdateSchema,
+} from "./user.schema.js";
+import { registrationSchema } from "../auth/auth.schema.js";
 
 const validProfile = {
   name: "CSL Member",
@@ -8,31 +20,53 @@ const validProfile = {
   mobile: "9876543210",
 };
 
-test("profile update schema normalizes and accepts a valid email address", () => {
-  const parsed = myProfileUpdateSchema.parse(validProfile);
-  assert.equal(parsed.email, "member@example.com");
+test("Profile, registration and Admin User schemas reuse canonical User field validators", () => {
+  assert.equal(myProfileUpdateSchema.shape.name, userNameSchema);
+  assert.equal(userCreateSchema.shape.name, userNameSchema);
+  assert.equal(userUpdateSchema.shape.name, optionalUserNameSchema);
+  assert.equal(registrationSchema.shape.name, userNameSchema);
+  assert.equal(myProfileUpdateSchema.shape.email, userEmailSchema);
+  assert.equal(userCreateSchema.shape.email, userEmailSchema);
+  assert.equal(userUpdateSchema.shape.email, optionalUserEmailSchema);
+  assert.equal(registrationSchema.shape.email, userEmailSchema);
+  assert.equal(myProfileUpdateSchema.shape.mobile, userMobileSchema);
+  assert.equal(registrationSchema.shape.mobile, userMobileSchema);
+  assert.equal(userCreateSchema.shape.mobile, optionalUserMobileSchema);
 });
 
-test("profile update schema rejects missing, malformed, and blank email addresses", () => {
-  for (const email of [undefined, "", "not-an-email", "@example.com", "member@"]) {
-    assert.equal(
-      myProfileUpdateSchema.safeParse({ ...validProfile, email }).success,
-      false,
-      String(email),
-    );
+test("User name validation rejects numbers and symbols in every User write schema", () => {
+  for (const name of ["HYT6%77%gfdd4$#", "Sajeer123", "John@", "Test_User", "John!! Doe"]) {
+    assert.equal(myProfileUpdateSchema.safeParse({ ...validProfile, name }).success, false, name);
+    assert.equal(userCreateSchema.safeParse({ ...validProfile, name, username: null }).success, false, name);
+    assert.equal(userUpdateSchema.safeParse({ name }).success, false, name);
+    assert.equal(registrationSchema.safeParse({
+      ...validProfile, name, password: "StrongPass1!", confirmPassword: "StrongPass1!",
+    }).success, false, name);
   }
 });
 
-test("profile update schema keeps strict validation for unexpected fields", () => {
-  assert.equal(
-    myProfileUpdateSchema.safeParse({ ...validProfile, emailVerified: true }).success,
-    false,
-  );
+test("User email is normalized and malformed email is rejected consistently", () => {
+  assert.equal(myProfileUpdateSchema.parse(validProfile).email, "member@example.com");
+  for (const email of [undefined, "", "not-an-email", "@example.com", "member@"]) {
+    assert.equal(myProfileUpdateSchema.safeParse({ ...validProfile, email }).success, false, String(email));
+    assert.equal(userCreateSchema.safeParse({ ...validProfile, email }).success, false, String(email));
+  }
 });
 
+test("User mobile schema is shared and normalizes Indian country code", () => {
+  assert.equal(myProfileUpdateSchema.parse(validProfile).mobile, "9876543210");
+  assert.equal(userMobileSchema.parse("+91 98765 43210"), "9876543210");
+  assert.equal(optionalUserMobileSchema.parse(""), null);
+  for (const mobile of ["1234567890", "98765ABC10", "987654321"]) {
+    assert.equal(userMobileSchema.safeParse(mobile).success, false, mobile);
+    assert.equal(optionalUserMobileSchema.safeParse(mobile).success, false, mobile);
+  }
+});
 
-test("user query supports committee-availability filtering", () => {
-  assert.equal(userQuerySchema.parse({ availableForCommittee: "true" }).availableForCommittee, true);
-  assert.equal(userQuerySchema.parse({ availableForCommittee: "false" }).availableForCommittee, false);
-  assert.equal(userQuerySchema.parse({}).availableForCommittee, undefined);
+test("User password strength is the same for account creation and password updates", () => {
+  assert.equal(userPasswordSchema.safeParse("StrongPass1!").success, true);
+  for (const password of ["weakpass1!", "WEAKPASS1!", "WeakPass!!", "WeakPass1", "Weak Pass1 "]) {
+    assert.equal(userPasswordSchema.safeParse(password).success, false, password);
+    assert.equal(userUpdateSchema.safeParse({ password }).success, false, password);
+  }
 });

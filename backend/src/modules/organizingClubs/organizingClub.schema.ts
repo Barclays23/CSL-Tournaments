@@ -1,21 +1,20 @@
 import { z } from "zod";
+import {
+  assetSchema,
+  optionalContactMobile,
+  optionalEmail,
+  optionalUrl,
+} from "../../shared/schemas/common.schema.js";
 
-const assetSchema = z.object({
-  url: z.url(),
-  publicId: z.string().trim().min(1),
-}).strict().nullable();
-
-const mobileSchema = z.string().trim().min(7).max(20)
-  .regex(/^\+?[0-9()\s-]+$/, "Enter a valid mobile number")
-  .transform((value) => value.replace(/[()\s-]/g, "")).nullable().optional();
+const clubAssetSchema = assetSchema.strict().nullable();
 
 const fields = {
   name: z.string().trim().min(2).max(100),
-  logo: assetSchema.optional(),
+  logo: clubAssetSchema.optional(),
   description: z.string().trim().max(1000).nullable().optional(),
-  website: z.union([z.url(), z.literal(""), z.null()]).transform((value) => value || null).optional(),
-  email: z.union([z.email().trim().toLowerCase(), z.literal(""), z.null()]).transform((value) => value || null).optional(),
-  mobile: mobileSchema,
+  website: optionalUrl,
+  email: optionalEmail,
+  mobile: optionalContactMobile,
   address: z.string().trim().max(500).nullable().optional(),
   displayOrder: z.coerce.number().int().min(0).max(10000).optional(),
   status: z.enum(["active", "inactive"]).optional(),
@@ -30,7 +29,7 @@ export const organizingClubCreateSchema = z.object({
 
 export const organizingClubUpdateSchema = z.object({
   name: fields.name.optional(),
-  logo: assetSchema.optional(),
+  logo: fields.logo,
   description: fields.description,
   website: fields.website,
   email: fields.email,
