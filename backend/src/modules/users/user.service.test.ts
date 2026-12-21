@@ -37,6 +37,7 @@ class FakeUserRepository {
   created: unknown = null;
   verifiedEmail: string | null = null;
   verifiedAt: Date | null = null;
+  hasReferences = false;
 
   async findUserByEmail(email: string) {
     return [this.existing, this.duplicateEmailUser].find((user) => user?.email === email) ?? null;
@@ -44,6 +45,9 @@ class FakeUserRepository {
   async findUserById(userId: string) { return this.existing && String(this.existing._id) === userId ? this.existing : null; }
   async findUserByUsername(_username: string) { return null; }
   async findUserByMobile(_mobile: string) { return null; }
+  async hasUserReferences(_userId: string) { return this.hasReferences; }
+  async countActiveAdmins() { return 2; }
+  async deleteUser(_userId: string) { return true; }
   async createAdminUser(input: unknown) { this.created = input; return admin(); }
   async markBootstrapAdminEmailVerified(email: string, at: Date) {
     this.verifiedEmail = email;
@@ -218,4 +222,26 @@ test("a regular admin cannot modify the super-admin account", async () => {
     (error: unknown) => error instanceof Error && "errorCode" in error
       && (error as { errorCode?: string }).errorCode === "SUPER_ADMIN_REQUIRED",
   );
+});
+
+
+test("a super admin cannot delete a user who has existing predictions or other linked records", async () => {
+  const repository = new FakeUserRepository();
+  repository.existing = { ...admin("member@example.com"), role: "user" };
+  repository.hasReferences = true;
+
+  await assert.rejects(
+    () => createService(repository).deleteUser(String(repository.existing!._id), "super-admin-id", true),
+    (error: unknown) => error instanceof Error && "errorCode" in error
+      && (error as { errorCode?: string }).errorCode === "USER_HAS_REFERENCES"
+      && error.message.includes("predictions")
+      && error.message.includes("organizing committee"),
+  );
+});
+
+test("a super admin can delete a user when no other collection references the account", async () => {
+  const repository = new FakeUserRepository();
+  repository.existing = { ...admin("member@example.com"), role: "user" };
+
+  await createService(repository).deleteUser(String(repository.existing!._id), "super-admin-id", true);
 });
