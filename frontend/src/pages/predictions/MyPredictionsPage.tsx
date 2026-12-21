@@ -607,23 +607,21 @@ export function MyPredictionsPage() {
 
                           <td className="px-3 py-3.5">
                             <div>
-                              <div className="flex flex-wrap items-center gap-2 text-sm font-bold text-fg">
+                              <div className="grid grid-cols-[minmax(0,1fr)_auto_auto_auto_minmax(0,1fr)] items-center gap-2 text-sm font-bold text-fg">
+                                <span className="min-w-0 truncate text-right">{fixture.homeTeam.name}</span>
                                 <span className="inline-flex h-7 w-7 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-line/70 bg-surface/90 p-1">
                                   {fixture.homeTeam.logo?.url ? <img src={fixture.homeTeam.logo.url} alt="" className="h-full w-full object-contain" /> : <span className="text-[9px] text-muted">{fixture.homeTeam.name.slice(0, 2).toUpperCase()}</span>}
                                 </span>
-                                <span>{fixture.homeTeam.name}</span>
                                 {showActual && actual ? (
-                                  <span className="inline-flex items-center rounded-lg border border-line bg-bg/70 px-2 py-0.5 font-display text-sm text-fg tabular">
-                                    {actual.homeScore} – {actual.awayScore}
-                                  </span>
-                                ) : (
-                                  <span className="text-xs font-semibold text-faint">vs</span>
-                                )}
-                                <span>{fixture.awayTeam.name}</span>
+                                  <span className="inline-flex items-center justify-center rounded-lg border border-line bg-bg/70 px-2 py-1 font-display text-sm text-fg tabular">{actual.homeScore} – {actual.awayScore}</span>
+                                ) : <span className="px-1 text-xs font-semibold text-faint">vs</span>}
                                 <span className="inline-flex h-7 w-7 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-line/70 bg-surface/90 p-1">
                                   {fixture.awayTeam.logo?.url ? <img src={fixture.awayTeam.logo.url} alt="" className="h-full w-full object-contain" /> : <span className="text-[9px] text-muted">{fixture.awayTeam.name.slice(0, 2).toUpperCase()}</span>}
                                 </span>
-                                {!showActual ? <span className="rounded-full border border-line bg-surface/70 px-2 py-0.5 text-[9px] font-bold uppercase tracking-wide text-muted">{fixture.status.replaceAll("_", " ")}</span> : null}
+                                <span className="min-w-0 truncate text-left">{fixture.awayTeam.name}</span>
+                              </div>
+                              <div className="mt-1 flex justify-center">
+                                <span className="rounded-full border border-line bg-surface/70 px-2 py-0.5 text-[9px] font-bold uppercase tracking-wide text-muted">{fixture.status.replaceAll("_", " ")}</span>
                               </div>
                               <p className="mt-1 inline-flex items-center gap-1 text-[11px] text-faint tabular">
                                 <Clock3 className="h-3 w-3 text-info" />
@@ -723,19 +721,18 @@ export function MyPredictionsPage() {
                               </span>
                             </div>
 
-                            <p className="mt-1 text-sm font-bold leading-snug text-fg">
-                              {showActual && actual ? (
-                                <>
-                                  {fixture.homeTeam.name}{" "}
-                                  <span className="mx-1 inline-block rounded-md border border-line bg-bg/70 px-1.5 py-0.5 font-display text-xs tabular">
-                                    {actual.homeScore}–{actual.awayScore}
-                                  </span>{" "}
-                                  {fixture.awayTeam.name}
-                                </>
-                              ) : (
-                                <><span className="inline-flex h-6 w-6 shrink-0 items-center justify-center overflow-hidden rounded-md border border-line/70 bg-surface/90 p-0.5">{fixture.homeTeam.logo?.url ? <img src={fixture.homeTeam.logo.url} alt="" className="h-full w-full object-contain" /> : fixture.homeTeam.name.slice(0, 2).toUpperCase()}</span>{fixture.homeTeam.name} <span className="text-[10px] font-semibold text-faint">vs</span> <span className="inline-flex h-6 w-6 shrink-0 items-center justify-center overflow-hidden rounded-md border border-line/70 bg-surface/90 p-0.5">{fixture.awayTeam.logo?.url ? <img src={fixture.awayTeam.logo.url} alt="" className="h-full w-full object-contain" /> : fixture.awayTeam.name.slice(0, 2).toUpperCase()}</span>{fixture.awayTeam.name} <span className="rounded-full border border-line bg-surface/70 px-2 py-0.5 text-[9px] font-bold uppercase text-muted">{fixture.status.replaceAll("_", " ")}</span></>
-                              )}
-                            </p>
+                            <div className="mt-1">
+                              <div className="grid grid-cols-[minmax(0,1fr)_auto_auto_auto_minmax(0,1fr)] items-center gap-1.5 text-sm font-bold leading-snug text-fg">
+                                <span className="min-w-0 truncate text-right">{fixture.homeTeam.name}</span>
+                                <span className="inline-flex h-6 w-6 shrink-0 items-center justify-center overflow-hidden rounded-md border border-line/70 bg-surface/90 p-0.5">{fixture.homeTeam.logo?.url ? <img src={fixture.homeTeam.logo.url} alt="" className="h-full w-full object-contain" /> : fixture.homeTeam.name.slice(0, 2).toUpperCase()}</span>
+                                {showActual && actual ? <span className="rounded-md border border-line bg-bg/70 px-1.5 py-0.5 font-display text-xs tabular">{actual.homeScore}–{actual.awayScore}</span> : <span className="px-0.5 text-[10px] font-semibold text-faint">vs</span>}
+                                <span className="inline-flex h-6 w-6 shrink-0 items-center justify-center overflow-hidden rounded-md border border-line/70 bg-surface/90 p-0.5">{fixture.awayTeam.logo?.url ? <img src={fixture.awayTeam.logo.url} alt="" className="h-full w-full object-contain" /> : fixture.awayTeam.name.slice(0, 2).toUpperCase()}</span>
+                                <span className="min-w-0 truncate text-left">{fixture.awayTeam.name}</span>
+                              </div>
+                              <div className="mt-1 flex justify-center">
+                                <span className="rounded-full border border-line bg-surface/70 px-2 py-0.5 text-[9px] font-bold uppercase text-muted">{fixture.status.replaceAll("_", " ")}</span>
+                              </div>
+                            </div>
 
                             <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] tabular">
                               {prediction ? (
