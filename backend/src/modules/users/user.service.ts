@@ -54,6 +54,7 @@ export class UserService implements IUserService {
       name: appConfig.ADMIN_NAME.trim(), email, passwordHash,
       ...(mobile ? { mobile } : {}), ...(username ? { username } : {}),
     });
+    await this.ensureSuperAdminAccount();
     console.log("Administrator account created");
   }
 
