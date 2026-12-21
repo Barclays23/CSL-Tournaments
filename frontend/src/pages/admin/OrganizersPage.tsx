@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { Check, Phone } from "lucide-react";
 import { toast } from "sonner";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm, type Resolver } from "react-hook-form";
@@ -372,27 +373,101 @@ function OrganizingCommitteeForm({ committee, members, users, userPagination, us
       try { await onSubmit(values); }
       catch (error) { applyFieldErrors(error, form.setError); throw error; }
     })}>
-      <FormField label="Search existing Users"><SearchBar value={userSearch} onChange={onUserSearch} placeholder="Search name, email or mobile" /></FormField>
-      <FormField label="Existing user" required error={form.formState.errors.userRef?.message}>
-        <Select {...form.register("userRef")}>
-          <option value="">Select a user</option>
-          {availableUsers.map((user) => <option key={user._id} value={user._id}>{user.name} · {user.email}</option>)}
-          {committee && !availableUsers.some((user) => user._id === committee.userRef)
-            ? <option value={committee.userRef}>{committee.user.name} · {committee.user.email}</option>
-            : null}
-        </Select>
-      </FormField>
-      <Pagination pagination={userPagination} onPage={onUserPage} />
-      {selectedName ? (
-        <div className="flex items-center gap-3 rounded-card border border-line bg-surface p-3">
-          <Avatar name={selectedName} asset={selectedPhoto} />
-          <div className="min-w-0">
-            <p className="font-semibold text-fg">{selectedName}</p>
-            <p className="break-all text-xs text-muted">{selectedEmail}</p>
-            <p className="text-xs text-muted">{selectedMobile ?? "No mobile number"}</p>
+      <FormField label="Choose a User" required error={form.formState.errors.userRef?.message}>
+        <div className="space-y-3">
+          <SearchBar
+            value={userSearch}
+            onChange={onUserSearch}
+            placeholder="Search by name, email or mobile number"
+          />
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="text-xs text-muted">Select an active account to assign to this committee position.</p>
+            <Badge tone="neutral">{availableUsers.length} available on this page</Badge>
           </div>
+
+          {availableUsers.length ? (
+            <div
+              role="group"
+              aria-label="Available Users"
+              className="max-h-80 space-y-2 overflow-y-auto overscroll-contain pr-1"
+            >
+              {availableUsers.map((user) => {
+                const isSelected = selectedRef === user._id;
+                return (
+                  <button
+                    key={user._id}
+                    type="button"
+                    aria-pressed={isSelected}
+                    onClick={() => form.setValue("userRef", user._id, {
+                      shouldDirty: true,
+                      shouldTouch: true,
+                      shouldValidate: true,
+                    })}
+                    className={`flex w-full items-center gap-3 rounded-2xl border p-3 text-left transition duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60 ${
+                      isSelected
+                        ? "border-accent bg-accent/10 shadow-glass"
+                        : "border-line bg-glass-strong hover:border-accent/60 hover:bg-surface"
+                    }`}
+                  >
+                    <Avatar
+                      name={user.name}
+                      asset={user.profilePic}
+                      className="h-12 w-12 shrink-0 ring-2 ring-line"
+                    />
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-sm font-semibold text-fg">{user.name}</span>
+                      <span className="mt-1 flex min-w-0 items-center gap-1.5 text-xs text-muted">
+                        <Phone className="h-3.5 w-3.5 shrink-0" />
+                        <span className="truncate">{user.mobile ?? "Mobile number not added"}</span>
+                      </span>
+                      <span className="mt-0.5 block truncate text-[11px] text-muted/80">{user.email}</span>
+                    </span>
+                    <span
+                      className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full border transition ${
+                        isSelected
+                          ? "border-accent bg-accent text-accent-fg"
+                          : "border-line bg-surface text-transparent"
+                      }`}
+                      aria-hidden="true"
+                    >
+                      <Check className="h-4 w-4" />
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          ) : (
+            <div className="rounded-2xl border border-dashed border-line bg-surface/60 px-4 py-6 text-center">
+              <p className="text-sm font-semibold text-fg">
+                {userSearch.trim() ? "No matching Users found" : "No available Users"}
+              </p>
+              <p className="mt-1 text-xs text-muted">
+                {userSearch.trim()
+                  ? "Try another name, email or mobile number."
+                  : "All active Users may already be assigned to the organizing committee."}
+              </p>
+            </div>
+          )}
+          <Pagination pagination={userPagination} onPage={onUserPage} />
         </div>
-      ) : <p className="text-xs text-muted">The selected account's name, profile photo, email and mobile will be displayed here.</p>}
+      </FormField>
+
+      {selectedName ? (
+        <div className="flex items-center gap-3 rounded-2xl border border-accent/40 bg-accent/5 p-3">
+          <Avatar name={selectedName} asset={selectedPhoto} className="h-12 w-12 shrink-0" />
+          <div className="min-w-0 flex-1">
+            <p className="text-[11px] font-semibold uppercase tracking-wide text-accent">Selected User</p>
+            <p className="truncate text-sm font-semibold text-fg">{selectedName}</p>
+            <p className="mt-1 flex items-center gap-1.5 text-xs text-muted">
+              <Phone className="h-3.5 w-3.5 shrink-0" />
+              {selectedMobile ?? "Mobile number not added"}
+            </p>
+          </div>
+          <Badge tone="accent">Selected</Badge>
+        </div>
+      ) : (
+        <p className="text-xs text-muted">Choose a User above. Their profile photo, name and mobile number will be shown here.</p>
+      )}
       <FormField label="Committee designation" required error={form.formState.errors.designation?.message}><Input {...form.register("designation")} placeholder="General Secretary" /></FormField>
       <div className="grid gap-3 sm:grid-cols-2">
         <FormField label="Display order"><Input type="number" min="0" max="10000" {...form.register("displayOrder", { valueAsNumber: true })} /></FormField>
