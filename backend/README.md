@@ -75,3 +75,16 @@ All write routes require an authenticated admin, except login/logout. Public GET
 The prediction competition reuses the existing User, Season and SeasonMatch collections. It adds a season-scoped Prediction collection, enforces one prediction per user and fixture, validates the 15-minute kickoff deadline in the backend, and scores only authoritative completed match results. Penalty shootout scores are excluded. See [Prediction Competition](../docs/prediction-competition.md) for scoring, privacy, standings, endpoints and database indexes.
 
 Prediction API endpoints are public for fixtures, standings, and match prediction results after the match deadline. Submission, bulk submission, editing and personal prediction history require an authenticated and email-verified account.
+
+## Production email delivery (Render)
+
+Render Free web services cannot open outbound SMTP ports 25, 465 or 587. For production deployments, the backend defaults to the Resend HTTPS API when `NODE_ENV=production`; local development continues to default to SMTP. Configure these Render environment variables:
+
+- `NODE_ENV=production`
+- `EMAIL_PROVIDER=resend` (recommended explicitly, even though production now defaults to it)
+- `RESEND_API_KEY` - Resend API key
+- `EMAIL_FROM_ADDRESS` - sender address on a domain verified with Resend
+
+Do not set `EMAIL_PROVIDER=smtp` on a Render Free service. SMTP remains available only on hosting that permits outbound SMTP connections. The API intentionally fails user creation if the invitation cannot be delivered, and removes the newly created account so it does not leave an unusable account without its password-setup link.
+
+After deploying, verify the Render service is running the latest `main` commit and check its startup/runtime logs. If logs still show the `ERR_ERL_UNEXPECTED_X_FORWARDED_FOR` validation, the deployed process is not running the current rate-limit middleware: the current implementation uses a custom key generator and does not trust the forwarded-for chain.
