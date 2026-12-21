@@ -495,7 +495,6 @@ export function PredictionResultsPage() {
                 {visibleFixtures.map((fixture) => {
                   const selected = selectedMatchId === fixture._id;
                   const isLive = fixture.status === "live";
-                  const isScheduled = fixture.status === "scheduled";
                   const actualScoreForFixture = fixtureScores[fixture._id];
                   const hasStarted = fixture.status === "live" || fixture.status === "completed";
                   const statusLabel = fixture.status.replaceAll("_", " ");
