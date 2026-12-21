@@ -34,41 +34,12 @@ export interface SeasonOrganizingClub {
   displayOrder: number;
 }
 
-export interface SeasonOrganizerPublicUser {
-  _id: string;
-  name: string;
-  profilePic: Asset | null;
-}
-export interface SeasonOrganizerAdminUser extends SeasonOrganizerPublicUser {
-  email: string;
-  mobile: string | null;
-}
 export interface SeasonOrganizingCommitteeMember {
   committeeMemberRef: string;
   userRef: string;
   designation: string;
   isSelected: boolean;
   displayOrder: number;
-  user?: SeasonOrganizerPublicUser | null;
-}
-export interface SeasonOrganizersUpdateInput {
-  organizingClubs?: Array<{ organizingClubRef: string; isSelected: boolean }>;
-  organizingCommittee?: Array<{ committeeMemberRef: string; isSelected?: boolean; designation?: string }>;
-  addOrganizingClubRefs?: string[];
-  addOrganizingCommitteeRefs?: string[];
-}
-export interface SeasonOrganizerManagement {
-  season: { _id: string; name: string; status: SeasonStatus };
-  organizingClubs: SeasonOrganizingClub[];
-  organizingCommittee: Array<SeasonOrganizingCommitteeMember & { user: SeasonOrganizerAdminUser | null }>;
-  availableOrganizingClubs: Array<{ _id: string; name: string; logo: Asset | null; displayOrder: number }>;
-  availableOrganizingCommittee: Array<{
-    committeeMemberRef: string;
-    userRef: string;
-    designation: string;
-    displayOrder: number;
-    user: SeasonOrganizerAdminUser | null;
-  }>;
 }
 
 export interface Season {

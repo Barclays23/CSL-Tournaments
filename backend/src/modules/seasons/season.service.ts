@@ -6,7 +6,7 @@ import type { ITeamRepository } from "../teams/team.interfaces.js";
 import { SeasonTeamRepository } from "../seasonTeams/seasonTeam.repository.js";
 import type { SeasonTeamEntity } from "../seasonTeams/seasonTeam.types.js";
 import type { ISeasonRepository, ISeasonService } from "./season.interfaces.js";
-import type { CreateSeasonDto, UpdateSeasonDto, SeasonQueryDto, SeasonResponseDto, RegisterSeasonTeamsDto, SeasonLifecycleDto, SeasonOrganizersUpdateDto, SeasonOrganizerManagementResponseDto } from "./season.dto.js";
+import type { CreateSeasonDto, UpdateSeasonDto, SeasonQueryDto, SeasonResponseDto, RegisterSeasonTeamsDto, SeasonLifecycleDto } from "./season.dto.js";
 import { getSeasonFixtureFormats } from "./season.types.js";
 import type { SeasonEntity, SeasonFields, SeasonStatus } from "./season.types.js";
 
@@ -28,62 +28,6 @@ export class SeasonService implements ISeasonService {
     const season = await this.repo.findById(id);
     if (!season) throw new AppError("Season not found", 404, "SEASON_NOT_FOUND");
     return this.map(season);
-  }
-
-  async getOrganizerManagement(id: string): Promise<SeasonOrganizerManagementResponseDto> {
-    this.ensureId(id);
-    const data = await this.repo.getOrganizerManagement(id);
-    if (!data) throw new AppError("Season not found", 404, "SEASON_NOT_FOUND");
-
-    const usersById = new Map(data.users.map((user) => [String(user._id), user]));
-    const adminUser = (userRef: string) => {
-      const user = usersById.get(userRef);
-      return user ? {
-        _id: String(user._id),
-        name: user.name,
-        email: user.email,
-        mobile: user.mobile ?? null,
-        profilePic: user.profilePic ?? null,
-      } : null;
-    };
-    const season = this.map(data.season);
-
-    return {
-      season: { _id: season._id, name: season.name, status: season.status },
-      organizingClubs: season.organizingClubs,
-      organizingCommittee: season.organizingCommittee.map((member) => ({
-        ...member,
-        user: adminUser(member.userRef),
-      })),
-      availableOrganizingClubs: data.availableClubs.map((club) => ({
-        _id: String(club._id),
-        name: club.name,
-        logo: club.logo ? { url: club.logo.url, publicId: club.logo.publicId } : null,
-        displayOrder: club.displayOrder,
-      })),
-      availableOrganizingCommittee: data.availableCommittee.map((member) => ({
-        committeeMemberRef: String(member._id),
-        userRef: String(member.userRef),
-        designation: member.designation,
-        displayOrder: member.displayOrder,
-        user: adminUser(String(member.userRef)),
-      })),
-    };
-  }
-
-  async updateOrganizers(
-    id: string,
-    input: SeasonOrganizersUpdateDto,
-  ): Promise<SeasonOrganizerManagementResponseDto> {
-    this.ensureId(id);
-    const current = await this.repo.findById(id);
-    if (!current) throw new AppError("Season not found", 404, "SEASON_NOT_FOUND");
-    if (current.status === "completed" || current.status === "archived") {
-      throw new AppError("Completed and archived seasons are permanently read-only", 409, "SEASON_READ_ONLY");
-    }
-    const updated = await this.repo.updateOrganizers(id, input);
-    if (!updated) throw new AppError("Season state changed while updating organizers. Refresh and try again.", 409, "SEASON_STATE_CONFLICT");
-    return this.getOrganizerManagement(id);
   }
 
   async create(input: CreateSeasonDto): Promise<SeasonResponseDto> {
@@ -543,11 +487,6 @@ export class SeasonService implements ISeasonService {
         designation: item.designation,
         isSelected: item.isSelected,
         displayOrder: item.displayOrder,
-        user: item.user ? {
-          _id: String(item.user._id),
-          name: item.user.name,
-          profilePic: item.user.profilePic ?? null,
-        } : null,
       })),
       status: season.status,
       historyCompleteness: season.historyCompleteness ?? "not_applicable",

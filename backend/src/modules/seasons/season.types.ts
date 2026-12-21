@@ -46,20 +46,12 @@ export interface SeasonOrganizingClub {
   displayOrder: number;
 }
 
-export interface SeasonCommitteeUserPreview {
-  _id: Types.ObjectId;
-  name: string;
-  profilePic: Asset | null;
-}
-
 export interface SeasonOrganizingCommitteeMember {
   committeeMemberRef: Types.ObjectId;
   userRef: Types.ObjectId;
   designation: string;
   isSelected: boolean;
   displayOrder: number;
-  /** Populated from Users for public display only; never persisted in the Season document. */
-  user?: SeasonCommitteeUserPreview | null;
 }
 
 export interface SeasonFields {

@@ -2,7 +2,7 @@ import { USE_MOCK_API } from "@/config/env";
 import { seasonPreviewRepository } from "@/mocks/seasonRepository";
 import { api, run } from "@/services/api";
 import type { ApiResponse } from "@/types/api.types";
-import type { AuctionLot, AuctionLotsQuery, AuctionLotStatus, AuctionSummary, NominatePlayerInput, Season, SeasonTeam, SeasonWrite, SeasonPatch, UpdateAuctionLotInput, SeasonTeamJerseyNumberChange, SeasonStatus, SeasonOrganizerManagement, SeasonOrganizersUpdateInput } from "@/types/season.types";
+import type { AuctionLot, AuctionLotsQuery, AuctionLotStatus, AuctionSummary, NominatePlayerInput, Season, SeasonTeam, SeasonWrite, SeasonPatch, UpdateAuctionLotInput, SeasonTeamJerseyNumberChange, SeasonStatus } from "@/types/season.types";
 
 export function getSeasons() {
   return run(() => USE_MOCK_API ? seasonPreviewRepository.getSeasons() : api.get<ApiResponse<Season[]>>("/seasons").then((r) => r.data));
@@ -16,16 +16,6 @@ export function getSeasonById(id: string) {
         return { ...response, data: season };
       })
     : api.get<ApiResponse<Season>>("/seasons/" + id).then((response) => response.data));
-}
-export function getSeasonOrganizerManagement(id: string) {
-  return run(() => USE_MOCK_API
-    ? seasonPreviewRepository.getSeasonOrganizerManagement(id)
-    : api.get<ApiResponse<SeasonOrganizerManagement>>("/seasons/" + id + "/organizers/manage").then((response) => response.data));
-}
-export function updateSeasonOrganizers(id: string, data: SeasonOrganizersUpdateInput) {
-  return run(() => USE_MOCK_API
-    ? seasonPreviewRepository.updateSeasonOrganizers(id, data)
-    : api.patch<ApiResponse<SeasonOrganizerManagement>>("/seasons/" + id + "/organizers/manage", data).then((response) => response.data));
 }
 export function createSeason(data: SeasonWrite) {
   return run(() => USE_MOCK_API ? seasonPreviewRepository.createSeason(data) : api.post<ApiResponse<Season>>("/seasons", data).then((r) => r.data));

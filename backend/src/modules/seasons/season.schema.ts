@@ -138,38 +138,3 @@ export const registerSeasonTeamsSchema = z.object({
 export const seasonLifecycleSchema = z.object({
   status: z.enum(["draft", "upcoming", "active"]),
 }).strict();
-
-
-const uniqueObjectIds = z.array(objectId).min(1).max(100).refine(
-  (items) => new Set(items.map((item) => item.toLowerCase())).size === items.length,
-  "References must not contain duplicates",
-);
-
-export const seasonOrganizersUpdateSchema = z.object({
-  organizingClubs: z.array(z.object({
-    organizingClubRef: objectId,
-    isSelected: z.boolean(),
-  }).strict()).min(1).max(100).optional(),
-  organizingCommittee: z.array(z.object({
-    committeeMemberRef: objectId,
-    isSelected: z.boolean().optional(),
-    designation: z.string().trim().min(2).max(80).optional(),
-  }).strict().refine(
-    (item) => item.isSelected !== undefined || item.designation !== undefined,
-    "Provide a selection or designation change",
-  )).min(1).max(100).optional(),
-  addOrganizingClubRefs: uniqueObjectIds.optional(),
-  addOrganizingCommitteeRefs: uniqueObjectIds.optional(),
-}).strict().refine(
-  (value) => Object.values(value).some((items) => items !== undefined),
-  "At least one organizer change is required",
-).superRefine((value, context) => {
-  const clubRefs = (value.organizingClubs ?? []).map((item) => item.organizingClubRef.toLowerCase());
-  if (new Set(clubRefs).size !== clubRefs.length) {
-    context.addIssue({ code: "custom", path: ["organizingClubs"], message: "A club can only be updated once per request" });
-  }
-  const committeeRefs = (value.organizingCommittee ?? []).map((item) => item.committeeMemberRef.toLowerCase());
-  if (new Set(committeeRefs).size !== committeeRefs.length) {
-    context.addIssue({ code: "custom", path: ["organizingCommittee"], message: "A committee member can only be updated once per request" });
-  }
-});

@@ -22,6 +22,7 @@ import {
 } from "@/services/seasonStatisticsService";
 import { getSeasonMatches } from "@/services/seasonMatchService";
 import { getSeasonAwards } from "@/services/seasonAwardService";
+import { getOrganizers } from "@/services/organizerService";
 import { getNews } from "@/services/newsService";
 import type { TopScorer, GroupStanding } from "@/types/statistics.types";
 import type { SeasonMatch } from "@/types/seasonMatch.types";
@@ -102,6 +103,10 @@ export function HomePage() {
   );
   const latestNews = useServiceQuery(
     () => getNews({ page: 1, limit: 3, status: "published" }),
+    [],
+  );
+  const organizers = useServiceQuery(
+    () => getOrganizers({ page: 1, limit: 8, status: "active" }),
     [],
   );
   const sponsors = useServiceQuery(
@@ -202,8 +207,8 @@ export function HomePage() {
         />
 
         <OrganizersSection
-          season={activeSeason ?? null}
-          loading={seasons.loading}
+          organizers={organizers.data?.data ?? []}
+          loading={organizers.loading}
         />
 
         <SponsorsSection
