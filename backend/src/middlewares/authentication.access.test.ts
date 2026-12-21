@@ -38,7 +38,7 @@ function createResponseWithCookieCapture(): { response: Response; clearedCookies
   const response = {
     clearCookie: (name: string) => {
       clearedCookies.push(name);
-      return response;
+      return {} as Response;
     },
   } as unknown as Response;
   return { response, clearedCookies };
