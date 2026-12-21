@@ -2846,3 +2846,112 @@ test("Best Discipline Team detects card-correction staleness and accepts reassig
     [...currentLeaders].sort(),
   );
 });
+
+test("mock group finalization uses Fair Play to qualify Vibe Teams ahead of Ooty Boys", async () => {
+  const db = readSeasonDb();
+  const season = db.seasons.find((item) => item.status === "active");
+  assert.ok(season, "an active season is required");
+  const group = db.groups.find((item) => item.seasonRef === season._id);
+  assert.ok(group, "a group is required");
+  const participants = db.seasonTeams
+    .filter((item) => item.seasonRef === season._id)
+    .slice(0, 6);
+  assert.equal(participants.length, 6, "the active mock season must have six participants");
+
+  const names = [
+    "Cherukunnu Guys",
+    "Al Mattu Boys",
+    "Anjooran FC",
+    "Vibe Teams",
+    "Ooty Boys",
+    "Era 90s",
+  ];
+  participants.forEach((team, index) => {
+    team.displayName = names[index]!;
+    team.groupRef = group._id;
+    team.status = "active";
+  });
+  for (const extra of db.seasonTeams.filter((item) => item.seasonRef === season._id).slice(6)) {
+    extra.status = "withdrawn";
+  }
+  season.knockoutQualifiersPerGroup = 4;
+  season.standingsTieBreakers = ["points", "goalDifference", "goalsScored", "fairPlayScore", "teamNameAsc"];
+
+  const groupFixtures = db.matches
+    .filter((item) => item.seasonRef === season._id && item.stage === "group")
+    .sort((a, b) => a.matchNumber - b.matchNumber);
+  assert.ok(groupFixtures.length >= 4, "four group fixtures are required for this regression");
+  const [champion, alMattu, anjooran, vibe, ooty, era] = participants;
+  assert.ok(champion && alMattu && anjooran && vibe && ooty && era);
+
+  const configureFixture = (
+    fixture: MockSeasonMatch,
+    homeSeasonTeamRef: string,
+    awaySeasonTeamRef: string,
+    status: "completed" | "cancelled",
+    goals: MockSeasonMatch["goals"],
+    cards: NonNullable<MockSeasonMatch["cards"]>,
+    resolution: MockSeasonMatch["resolution"] = null,
+  ) => {
+    Object.assign(fixture, {
+      stage: "group",
+      groupRef: group._id,
+      homeSeasonTeamRef,
+      awaySeasonTeamRef,
+      status,
+      phase: status === "completed" ? "full_time" : null,
+      actualStartedAt: status === "completed" ? fixture.kickoffAt : null,
+      goals,
+      cards,
+      resolution,
+      winnerSeasonTeamRef: goals.length ? homeSeasonTeamRef : null,
+    });
+  };
+
+  const [championFixture, alMattuFixture, vibeFixture, voidFixture] = groupFixtures;
+  configureFixture(
+    championFixture!,
+    champion._id,
+    era._id,
+    "completed",
+    [goal({ _id: "e10000000000000000000001", scoringSeasonTeamRef: champion._id })],
+    [],
+  );
+  configureFixture(alMattuFixture!, alMattu._id, anjooran._id, "completed", [], []);
+  configureFixture(vibeFixture!, vibe._id, ooty._id, "completed", [], []);
+  configureFixture(
+    voidFixture!,
+    ooty._id,
+    era._id,
+    "cancelled",
+    [],
+    [card({ _id: "c10000000000000000000004", seasonTeamRef: ooty._id, cardType: "yellow_card" })],
+    {
+      decision: "void",
+      reason: "Void fixture retained for the qualification regression",
+      decidedAt: "2026-11-27T12:00:00.000Z",
+      decidedBy: readDb().user._id,
+      officialResult: null,
+      scheduledAt: null,
+    },
+  );
+
+  const retainedGroupFixtureIds = new Set(groupFixtures.slice(0, 4).map((item) => item._id));
+  db.matches = db.matches.filter((item) =>
+    item.seasonRef !== season._id ||
+    item.stage !== "group" ||
+    retainedGroupFixtureIds.has(item._id)
+  );
+  commitSeasonDb(db);
+
+  await seasonPreviewRepository.finalizeGroupStage(season._id);
+
+  const finalized = readSeasonDb().seasonTeams.filter((item) => item.seasonRef === season._id);
+  const statusByName = new Map(finalized.map((item) => [item.displayName, item.status]));
+  assert.equal(statusByName.get("Cherukunnu Guys"), "active");
+  assert.equal(statusByName.get("Al Mattu Boys"), "active");
+  assert.equal(statusByName.get("Anjooran FC"), "active");
+  assert.equal(statusByName.get("Vibe Teams"), "active");
+  assert.equal(statusByName.get("Ooty Boys"), "eliminated");
+  assert.equal(statusByName.get("Era 90s"), "eliminated");
+});
