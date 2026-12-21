@@ -467,21 +467,25 @@ export function PredictionCompetitionPage() {
           <>
             <div className="overflow-hidden rounded-3xl border border-line bg-glass-strong/90 shadow-glass backdrop-blur-xl">
               {/* Unified Matchday Header Bar */}
-              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line/70 bg-linear-to-r from-primary/18 via-surface/75 to-surface/50 px-4 py-3.5 sm:px-5">
+              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line/70 bg-linear-to-r from-primary/22 via-surface/80 to-surface/50 px-4 py-4 sm:px-6">
                 <div className="flex flex-wrap items-center gap-3">
-                  <span className="inline-flex items-center gap-2 text-sm font-bold text-fg">
-                    <CalendarDays className="h-4 w-4 text-accent" />
-                    {formatMatchDay(matchDay.dateKey)}
+                  <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-accent/30 bg-accent/15 text-accent">
+                    <CalendarDays className="h-4.5 w-4.5" />
                   </span>
-                  <span className="rounded-full border border-line bg-bg/50 px-2.5 py-0.5 text-[11px] font-semibold text-muted tabular">
-                    {dayStats.total} {dayStats.total === 1 ? "match" : "matches"}
-                  </span>
+                  <div>
+                    <p className="font-display text-base tracking-wide text-fg sm:text-lg">
+                      {formatMatchDay(matchDay.dateKey)}
+                    </p>
+                    <p className="text-xs font-medium text-muted tabular">
+                      {dayStats.total} {dayStats.total === 1 ? "match" : "matches"} scheduled
+                    </p>
+                  </div>
                 </div>
 
                 <div className="flex flex-wrap items-center gap-3">
                   {isAuthenticated ? (
-                    <div className="flex items-center gap-2">
-                      <div className="h-1.5 w-16 overflow-hidden rounded-full bg-bg/80">
+                    <div className="flex items-center gap-2.5 rounded-full border border-line/80 bg-bg/55 px-3 py-1.5">
+                      <div className="h-2 w-20 overflow-hidden rounded-full bg-surface">
                         <div
                           className="h-full rounded-full bg-accent transition-all duration-300"
                           style={{ width: `${dayStats.pct}%` }}
@@ -505,7 +509,9 @@ export function PredictionCompetitionPage() {
                         ? "Saving…"
                         : dayStats.pending > 0
                           ? `Submit all (${dayStats.pending})`
-                          : "All synced"}
+                          : dayStats.saved === dayStats.total && dayStats.total > 0
+                            ? "All saved"
+                            : "Submit all"}
                     </Button>
                   ) : null}
                 </div>

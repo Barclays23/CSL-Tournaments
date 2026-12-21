@@ -23,6 +23,7 @@ import { errorMessage } from "@/utils/errorHandler";
 import { buildPredictionHistoryRows, formatPredictionDateTime } from "@/utils/predictionRules";
 import type { PredictionHistoryRow } from "@/utils/predictionRules";
 import type { Season } from "@/types/season.types";
+import type { Asset } from "@/types/api.types";
 import type { PredictionFixture, PredictionResponse, PredictionStanding } from "@/types/prediction.types";
 
 interface MatchScore {
@@ -47,6 +48,12 @@ interface RowVisual {
   readonly leftBar: string;
   readonly rowBg: string;
   readonly pointsText: string;
+}
+
+interface StatusStyle {
+  readonly label: string;
+  readonly pillClass: string;
+  readonly pulsing: boolean;
 }
 
 const FINISHED_OR_ACTIVE_STATUSES = new Set(["live", "completed", "abandoned", "cancelled"]);
@@ -97,39 +104,76 @@ function getPredictionStatus(item: PredictionResponse): Exclude<HistoryFilter, "
   return item.points === null ? "pending" : "settled";
 }
 
-function getRowVisual(item: PredictionResponse): RowVisual {
-  if (item.scoreSource === "live_match") {
-    return {
-      leftBar: "border-l-danger",
-      rowBg: "bg-danger/[0.04]",
-      pointsText: "text-danger",
-    };
-  }
-  if (item.points === null) {
+function getRowVisual(prediction: PredictionResponse | null): RowVisual {
+  if (!prediction) {
     return {
       leftBar: "border-l-transparent",
-      rowBg: "",
+      rowBg: "odd:bg-transparent even:bg-surface/20",
       pointsText: "text-muted",
     };
   }
-  if ((item.scoreBreakdown?.exactScorePoints ?? 0) > 0) {
+  if (prediction.scoreSource === "live_match") {
+    return {
+      leftBar: "border-l-danger",
+      rowBg: "bg-linear-to-r from-danger/[0.08] via-danger/[0.02] to-transparent",
+      pointsText: "text-danger",
+    };
+  }
+  if (prediction.points === null) {
+    return {
+      leftBar: "border-l-info/50",
+      rowBg: "odd:bg-transparent even:bg-surface/20",
+      pointsText: "text-muted",
+    };
+  }
+  if ((prediction.scoreBreakdown?.exactScorePoints ?? 0) > 0) {
     return {
       leftBar: "border-l-gold",
-      rowBg: "bg-gold/[0.05]",
+      rowBg: "bg-linear-to-r from-gold/[0.09] via-gold/[0.03] to-transparent",
       pointsText: "text-gold",
     };
   }
-  if (item.points > 0) {
+  if (prediction.points > 0) {
     return {
       leftBar: "border-l-success",
-      rowBg: "bg-success/[0.03]",
+      rowBg: "bg-linear-to-r from-success/[0.07] via-primary/[0.02] to-transparent",
       pointsText: "text-accent",
     };
   }
   return {
     leftBar: "border-l-line",
-    rowBg: "",
+    rowBg: "odd:bg-transparent even:bg-surface/20",
     pointsText: "text-muted",
+  };
+}
+
+function getMatchStatusStyle(status: string): StatusStyle {
+  const normalized = status.toLowerCase();
+  if (normalized === "live") {
+    return {
+      label: "Live",
+      pillClass: "border-danger/50 bg-danger/15 text-danger",
+      pulsing: true,
+    };
+  }
+  if (normalized === "completed") {
+    return {
+      label: "FT",
+      pillClass: "border-success/35 bg-success/12 text-success",
+      pulsing: false,
+    };
+  }
+  if (normalized === "scheduled" || normalized === "upcoming") {
+    return {
+      label: "Scheduled",
+      pillClass: "border-info/35 bg-info/12 text-info",
+      pulsing: false,
+    };
+  }
+  return {
+    label: status.replaceAll("_", " "),
+    pillClass: "border-warning/35 bg-warning/10 text-warning",
+    pulsing: false,
   };
 }
 
@@ -140,12 +184,154 @@ function getRankTone(rankNumber?: number): string {
   return "text-accent";
 }
 
-function BreakdownValue({ value, activeClass }: { value: number | null; activeClass: string }) {
-  if (value === null) return <span className="text-xs text-faint">—</span>;
+function MatchStatusPill({ status }: { status: string }) {
+  const style = getMatchStatusStyle(status);
   return (
-    <span className={`text-sm font-semibold tabular ${value > 0 ? activeClass : "text-faint"}`}>
-      {value}
+    <span
+      className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider ${style.pillClass}`}
+    >
+      {style.pulsing ? <span className="h-1.5 w-1.5 animate-ping rounded-full bg-danger" /> : null}
+      {style.label}
     </span>
+  );
+}
+
+function TeamCrest({
+  name,
+  logo,
+  side,
+  compact = false,
+}: {
+  name: string;
+  logo: Asset | null;
+  side: "home" | "away";
+  compact?: boolean;
+}) {
+  const haloClass = side === "home" ? "bg-primary/25" : "bg-info/25";
+  const boxSize = compact ? "h-8 w-8 rounded-xl p-1" : "h-10 w-10 rounded-xl p-1.5";
+
+  return (
+    <span className="relative inline-flex shrink-0">
+      <span
+        aria-hidden="true"
+        className={`pointer-events-none absolute -inset-1 rounded-2xl opacity-55 blur-sm ${haloClass}`}
+      />
+      <span
+        className={`relative inline-flex items-center justify-center overflow-hidden border border-line/85 bg-linear-to-b from-surface to-bg-secondary shadow-xs ${boxSize}`}
+      >
+        {logo?.url ? (
+          <img src={logo.url} alt="" className="h-full w-full object-contain" />
+        ) : (
+          <span className="font-display text-[10px] tracking-wide text-muted">
+            {name.slice(0, 2).toUpperCase()}
+          </span>
+        )}
+      </span>
+    </span>
+  );
+}
+
+function BreakdownBadge({
+  value,
+  activePillClass,
+}: {
+  value: number | null;
+  activePillClass: string;
+}) {
+  if (value === null) {
+    return <span className="text-xs text-faint">—</span>;
+  }
+  if (value === 0) {
+    return <span className="text-xs font-semibold text-faint tabular">0</span>;
+  }
+  return (
+    <span
+      className={`inline-flex min-w-7 items-center justify-center rounded-lg border px-2 py-0.5 text-xs font-extrabold tabular ${activePillClass}`}
+    >
+      +{value}
+    </span>
+  );
+}
+
+function PredictedScorePill({
+  prediction,
+  isExact,
+  scored,
+}: {
+  prediction: PredictionResponse | null;
+  isExact: boolean;
+  scored: boolean;
+}) {
+  if (!prediction) {
+    return (
+      <span className="inline-flex items-center rounded-xl border border-dashed border-line/80 bg-surface/40 px-2.5 py-1 text-[11px] font-semibold text-faint">
+        No pick
+      </span>
+    );
+  }
+
+  const pillTone = isExact
+    ? "border-gold/55 bg-gold/15 text-gold shadow-[0_0_20px_-8px_var(--csl-gold)]"
+    : scored
+      ? "border-success/40 bg-success/10 text-fg"
+      : "border-line/85 bg-surface/85 text-fg";
+
+  return (
+    <span
+      className={`inline-flex items-center gap-1 rounded-xl border px-3 py-1 font-display text-base leading-none tabular ${pillTone}`}
+    >
+      <span>{prediction.predictedHomeScore}</span>
+      <span className="text-xs opacity-60">:</span>
+      <span>{prediction.predictedAwayScore}</span>
+    </span>
+  );
+}
+
+function MatchupScoreDisplay({
+  fixture,
+  actual,
+  showActual,
+  compact = false,
+}: {
+  fixture: PredictionFixture;
+  actual?: MatchScore;
+  showActual: boolean;
+  compact?: boolean;
+}) {
+  const isLive = fixture.status === "live";
+
+  return (
+    <div className={`grid grid-cols-[minmax(0,1fr)_auto_auto_auto_minmax(0,1fr)] items-center ${compact ? "gap-2" : "gap-2.5"}`}>
+      <span className={`min-w-0 truncate text-right font-extrabold text-fg ${compact ? "text-xs sm:text-sm" : "text-sm"}`}>
+        {fixture.homeTeam.name}
+      </span>
+
+      <TeamCrest name={fixture.homeTeam.name} logo={fixture.homeTeam.logo} side="home" compact={compact} />
+
+      {showActual && actual ? (
+        <span
+          className={`inline-flex items-center justify-center rounded-xl border px-2.5 py-1 font-display leading-none tabular ${
+            compact ? "text-sm" : "text-base"
+          } ${
+            isLive
+              ? "border-danger/50 bg-danger/15 text-fg shadow-[0_0_16px_-6px_var(--csl-danger)]"
+              : "border-line/90 bg-bg/75 text-fg"
+          }`}
+        >
+          {actual.homeScore} – {actual.awayScore}
+        </span>
+      ) : (
+        <span className="inline-flex items-center justify-center rounded-lg border border-line/60 bg-surface/65 px-2 py-0.5 font-display text-[10px] tracking-widest text-muted">
+          VS
+        </span>
+      )}
+
+      <TeamCrest name={fixture.awayTeam.name} logo={fixture.awayTeam.logo} side="away" compact={compact} />
+
+      <span className={`min-w-0 truncate text-left font-extrabold text-fg ${compact ? "text-xs sm:text-sm" : "text-sm"}`}>
+        {fixture.awayTeam.name}
+      </span>
+    </div>
   );
 }
 
@@ -334,6 +520,7 @@ export function MyPredictionsPage() {
 
   const season = seasons.find((item) => item._id === seasonId);
   const rankTone = getRankTone(rank?.rank);
+  const submittedCount = historyRows.filter((row) => row.prediction !== null).length;
 
   const filterTabs: readonly { readonly id: HistoryFilter; readonly label: string; readonly count: number }[] = [
     { id: "all", label: "All", count: historyRows.length },
@@ -343,10 +530,10 @@ export function MyPredictionsPage() {
   ];
 
   const breakdownItems = [
-    { label: "Exact score", value: totals.exact, color: "text-gold" },
-    { label: "1 Team score", value: totals.oneTeam, color: "text-accent" },
-    { label: "Match result", value: totals.result, color: "text-success" },
-    { label: "Goal diff", value: totals.goalDifference, color: "text-info" },
+    { label: "Exact", value: totals.exact, pill: "border-gold/35 bg-gold/10 text-gold" },
+    { label: "1 Score", value: totals.oneTeam, pill: "border-accent/35 bg-accent/10 text-accent" },
+    { label: "Result", value: totals.result, pill: "border-success/35 bg-success/10 text-success" },
+    { label: "GD", value: totals.goalDifference, pill: "border-info/35 bg-info/10 text-info" },
   ] as const;
 
   const handleSeasonChange = (nextSeasonId: string) => {
@@ -375,7 +562,7 @@ export function MyPredictionsPage() {
         />
 
         <div className="relative p-5 sm:p-8">
-          <div className="flex flex-col gap-5 lg:flex-row lg:items-end lg:justify-between">
+          <div className="flex flex-col gap-5 lg:flex-row lg:items-stretch lg:justify-between">
             <div className="max-w-2xl">
               <span className="inline-flex items-center gap-1.5 rounded-full border border-accent/35 bg-accent/12 px-3 py-1 text-[11px] font-bold uppercase tracking-widest text-accent">
                 <span
@@ -392,10 +579,10 @@ export function MyPredictionsPage() {
               </p>
             </div>
 
-            {/* Season Switcher + Quick Links */}
-            <div className="flex flex-wrap items-center gap-2.5">
+            {/* Right Column: Season Switcher (top-right) & Link Buttons (bottom-right) */}
+            <div className="flex shrink-0 flex-col justify-between gap-4 lg:items-end">
               {seasons.length > 0 ? (
-                <div className="relative">
+                <div className="relative self-start lg:self-end">
                   <select
                     aria-label="Select season"
                     value={seasonId}
@@ -415,67 +602,84 @@ export function MyPredictionsPage() {
                 </div>
               ) : null}
 
-              <Link
-                to="/predictions"
-                className="group inline-flex h-10 items-center gap-2 rounded-2xl border border-line bg-accent/55 px-4 text-sm font-bold text-fg backdrop-blur-md transition hover:border-accent/60 hover:bg-surface"
-              >
-                <Sparkles className="h-4 w-4 text-accent" />
-                Make predictions
-                <ArrowUpRight className="h-3.5 w-3.5 text-muted transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
-              </Link>
+              <div className="mt-auto flex flex-wrap items-center gap-2.5 lg:justify-end">
+                <Link
+                  to="/predictions"
+                  className="group inline-flex h-10 shrink-0 items-center gap-2 whitespace-nowrap rounded-2xl border border-line bg-accent/55 px-4 text-sm font-bold text-fg backdrop-blur-md transition hover:border-accent/60 hover:bg-surface"
+                >
+                  <Sparkles className="h-4 w-4 text-accent" />
+                  Make Predictions
+                  <ArrowUpRight className="h-3.5 w-3.5 text-muted transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
+                </Link>
 
-              <Link
-                to="/prediction-results"
-                className="group inline-flex h-10 items-center gap-2 rounded-2xl border border-line bg-gold/55 px-4 text-sm font-bold text-fg backdrop-blur-md transition hover:border-gold/60 hover:bg-surface"
-              >
-                <BarChart3 className="h-4 w-4 text-gold" />
-                Results
-                <ArrowUpRight className="h-3.5 w-3.5 text-muted transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
-              </Link>
+                <Link
+                  to="/prediction-results"
+                  className="group inline-flex h-10 shrink-0 items-center gap-2 whitespace-nowrap rounded-2xl border border-line bg-gold/55 px-4 text-sm font-bold text-fg backdrop-blur-md transition hover:border-gold/60 hover:bg-surface"
+                >
+                  <BarChart3 className="h-4 w-4 text-gold" />
+                  Prediction Results
+                  <ArrowUpRight className="h-3.5 w-3.5 text-muted transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
+                </Link>
+              </div>
             </div>
           </div>
 
-          {/* Integrated Season KPI Strip */}
-          <div className="mt-6 grid gap-4 border-t border-line/60 pt-5 sm:grid-cols-2 lg:grid-cols-[auto_auto_minmax(0,1fr)] lg:items-center lg:gap-8">
-            {/* Rank */}
-            <div className="flex items-center gap-3">
-              <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl border border-gold/30 bg-gold/12 text-gold">
+          {/* Sculpted Season KPI Strip */}
+          <div className="mt-6 grid gap-3 border-t border-line/60 pt-5 sm:grid-cols-2 lg:grid-cols-[1fr_1.2fr_1.5fr]">
+            {/* Season Rank */}
+            <div className="flex items-center gap-3.5 rounded-2xl border border-gold/25 bg-linear-to-br from-gold/10 via-surface/75 to-surface/40 px-4 py-3 backdrop-blur-md">
+              <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl border border-gold/35 bg-gold/15 text-gold shadow-xs">
                 {rank?.rank === 1 ? <Crown className="h-5 w-5" /> : <Trophy className="h-5 w-5" />}
               </span>
-              <div>
+              <div className="min-w-0">
                 <p className="text-[10px] font-bold uppercase tracking-widest text-muted">Season rank</p>
-                <p className={`font-display text-3xl leading-none tabular ${rankTone}`}>
+                <p className={`mt-0.5 font-display text-3xl leading-none tabular ${rankTone}`}>
                   {rank ? `#${rank.rank}` : "—"}
                 </p>
               </div>
             </div>
 
             {/* Total Points */}
-            <div className="flex items-center gap-3 lg:border-l lg:border-line/60 lg:pl-8">
-              <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl border border-accent/30 bg-accent/12 text-accent">
+            <div className="flex items-center gap-3.5 rounded-2xl border border-accent/25 bg-linear-to-br from-accent/10 via-surface/75 to-surface/40 px-4 py-3 backdrop-blur-md">
+              <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl border border-accent/35 bg-accent/15 text-accent shadow-xs">
                 <BarChart3 className="h-5 w-5" />
               </span>
-              <div>
+              <div className="min-w-0">
                 <p className="text-[10px] font-bold uppercase tracking-widest text-muted">Total points</p>
-                <div className="flex items-baseline gap-2">
+                <div className="mt-0.5 flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
                   <span className="font-display text-3xl leading-none text-accent tabular">{totals.total}</span>
-                  <span className="text-xs text-muted tabular">
+                  <span className="text-[11px] font-medium text-muted tabular">
                     {totals.settled} settled · {totals.live} live · {totals.pending} pending
                   </span>
                 </div>
               </div>
             </div>
 
-            {/* Breakdown Pills */}
-            <div className="flex flex-wrap items-center gap-x-5 gap-y-2 sm:col-span-2 lg:col-span-1 lg:justify-end lg:border-l lg:border-line/60 lg:pl-8">
-              {breakdownItems.map((item) => (
-                <div key={item.label} className="flex items-baseline gap-1.5">
-                  <strong className={`font-display text-lg leading-none tabular ${item.value > 0 ? item.color : "text-faint"}`}>
-                    {item.value}
-                  </strong>
-                  <span className="text-xs text-muted">{item.label}</span>
-                </div>
-              ))}
+            {/* Breakdown Chips */}
+            <div className="flex flex-col justify-center rounded-2xl border border-line/80 bg-surface/65 px-4 py-3 backdrop-blur-md sm:col-span-2 lg:col-span-1">
+              <div className="mb-2 flex items-center justify-between gap-2">
+                <p className="text-[10px] font-bold uppercase tracking-widest text-muted">Points breakdown</p>
+                <span className="text-[11px] font-semibold text-fg/80 tabular">
+                  {submittedCount}/{historyRows.length} predicted
+                </span>
+              </div>
+              <div className="grid grid-cols-4 gap-1.5">
+                {breakdownItems.map((item) => (
+                  <div
+                    key={item.label}
+                    className={`rounded-xl border px-2 py-1 text-center transition-colors ${
+                      item.value > 0 ? item.pill : "border-line/60 bg-bg/40 text-faint"
+                    }`}
+                  >
+                    <span className="block text-[9px] font-bold uppercase tracking-wider opacity-80">
+                      {item.label}
+                    </span>
+                    <strong className="font-display text-base leading-tight tabular">
+                      {item.value}
+                    </strong>
+                  </div>
+                ))}
+              </div>
             </div>
           </div>
         </div>
@@ -497,7 +701,7 @@ export function MyPredictionsPage() {
               <div
                 role="tablist"
                 aria-label="Filter prediction history"
-                className="inline-flex rounded-full border border-line bg-surface/80 p-1 backdrop-blur-md"
+                className="inline-flex flex-wrap rounded-full border border-line bg-surface/80 p-1 backdrop-blur-md"
               >
                 {filterTabs.map((tab) => {
                   const active = filter === tab.id;
@@ -532,10 +736,10 @@ export function MyPredictionsPage() {
               {Array.from({ length: 5 }, (_, index) => (
                 <div key={index} className="flex items-center justify-between gap-4 px-5 py-4">
                   <div className="flex items-center gap-3">
-                    <div className="h-5 w-10 animate-pulse rounded bg-surface/80" />
-                    <div className="h-4 w-48 animate-pulse rounded bg-surface/80" />
+                    <div className="h-7 w-12 animate-pulse rounded-xl bg-surface/80" />
+                    <div className="h-5 w-56 animate-pulse rounded bg-surface/80" />
                   </div>
-                  <div className="h-7 w-14 animate-pulse rounded-lg bg-surface/80" />
+                  <div className="h-8 w-16 animate-pulse rounded-xl bg-surface/80" />
                 </div>
               ))}
             </div>
@@ -570,17 +774,17 @@ export function MyPredictionsPage() {
             <>
               {/* Desktop Broadcast History Table */}
               <div className="hidden overflow-x-auto md:block">
-                <table className="w-full min-w-195 border-collapse text-left text-sm">
+                <table className="w-full min-w-205 border-collapse text-left text-sm">
                   <thead>
-                    <tr className="border-b border-line/70 bg-linear-to-r from-primary/15 via-surface/75 to-surface/50 text-[11px] font-bold uppercase tracking-wider text-muted">
-                      <th className="w-20 py-3.5 pl-5 pr-2">Match</th>
-                      <th className="px-3 py-3.5">Fixture &amp; Actual</th>
-                      <th className="px-3 py-3.5 text-center">Predicted</th>
-                      <th className="px-2.5 py-3.5 text-center text-gold">Exact</th>
-                      <th className="px-2.5 py-3.5 text-center text-accent">1 Score</th>
-                      <th className="px-2.5 py-3.5 text-center text-success">Result</th>
-                      <th className="px-2.5 py-3.5 text-center text-info">GD</th>
-                      <th className="py-3.5 pl-3 pr-5 text-right text-fg">Pts</th>
+                    <tr className="border-b border-line/70 bg-linear-to-r from-primary/20 via-surface/80 to-surface/50 text-[11px] font-bold uppercase tracking-wider text-muted">
+                      <th className="w-28 py-3.5 pl-5 pr-2">Match</th>
+                      <th className="px-3 py-3.5 text-center">Fixture &amp; Score</th>
+                      <th className="w-32 px-3 py-3.5 text-center">Your Prediction</th>
+                      <th className="w-16 px-2 py-3.5 text-center text-gold">Exact</th>
+                      <th className="w-16 px-2 py-3.5 text-center text-accent">1 Score</th>
+                      <th className="w-16 px-2 py-3.5 text-center text-success">Result</th>
+                      <th className="w-16 px-2 py-3.5 text-center text-info">GD</th>
+                      <th className="w-28 py-3.5 pl-3 pr-5 text-right text-fg">Pts</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-line/50">
@@ -590,97 +794,90 @@ export function MyPredictionsPage() {
                       const points = prediction?.scoreBreakdown;
                       const isLive = prediction?.scoreSource === "live_match";
                       const isExact = (points?.exactScorePoints ?? 0) > 0;
-                      const visual = prediction
-                        ? getRowVisual(prediction)
-                        : { leftBar: "border-l-transparent", rowBg: "", pointsText: "text-muted" };
+                      const scored = (prediction?.points ?? 0) > 0;
+                      const visual = getRowVisual(prediction);
 
                       return (
                         <tr
                           key={fixture._id}
-                          className={`border-l-[3px] transition-colors hover:bg-surface/65 ${visual.leftBar} ${visual.rowBg}`}
+                          className={`border-l-4 transition-colors hover:bg-surface/65 ${visual.leftBar} ${visual.rowBg}`}
                         >
-                          <td className="py-3.5 pl-4 pr-2">
-                            <div className="flex flex-col items-start gap-1">
-                              <span className="font-display text-sm tracking-wider text-accent tabular">
+                          {/* Match Number & Single Status Pill */}
+                          <td className="py-4 pl-4 pr-2 align-middle">
+                            <div className="flex flex-col items-start gap-1.5">
+                              <span className="inline-flex items-center rounded-xl border border-accent/35 bg-linear-to-br from-accent/18 to-primary/15 px-2.5 py-0.5 font-display text-sm tracking-wider text-accent tabular">
                                 M{String(fixture.matchNumber).padStart(2, "0")}
                               </span>
-                              <span className="max-w-[76px] rounded-full border border-line bg-surface/70 px-1.5 py-0.5 text-center text-[8px] font-bold uppercase leading-tight tracking-wide text-muted">
-                                {fixture.status.replaceAll("_", " ")}
-                              </span>
+                              <MatchStatusPill status={fixture.status} />
                             </div>
                           </td>
 
-                          <td className="px-3 py-3.5">
-                            <div>
-                              <div className="grid grid-cols-[minmax(0,1fr)_auto_auto_auto_minmax(0,1fr)] items-center gap-2 text-sm font-bold text-fg">
-                                <span className="min-w-0 truncate text-right">{fixture.homeTeam.name}</span>
-                                <span className="inline-flex h-7 w-7 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-line/70 bg-surface/90 p-1">
-                                  {fixture.homeTeam.logo?.url ? <img src={fixture.homeTeam.logo.url} alt="" className="h-full w-full object-contain" /> : <span className="text-[9px] text-muted">{fixture.homeTeam.name.slice(0, 2).toUpperCase()}</span>}
-                                </span>
-                                {showActual && actual ? (
-                                  <span className="inline-flex items-center justify-center rounded-lg border border-line bg-bg/70 px-2 py-1 font-display text-sm text-fg tabular">{actual.homeScore} – {actual.awayScore}</span>
-                                ) : <span className="px-1 text-xs font-semibold text-faint">vs</span>}
-                                <span className="inline-flex h-7 w-7 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-line/70 bg-surface/90 p-1">
-                                  {fixture.awayTeam.logo?.url ? <img src={fixture.awayTeam.logo.url} alt="" className="h-full w-full object-contain" /> : <span className="text-[9px] text-muted">{fixture.awayTeam.name.slice(0, 2).toUpperCase()}</span>}
-                                </span>
-                                <span className="min-w-0 truncate text-left">{fixture.awayTeam.name}</span>
+                          {/* Symmetrical Matchup + Styled Kickoff Pill */}
+                          <td className="px-3 py-4 align-middle">
+                            <div className="flex flex-col items-center gap-2">
+                              <div className="w-full max-w-lg">
+                                <MatchupScoreDisplay
+                                  fixture={fixture}
+                                  actual={actual}
+                                  showActual={showActual}
+                                />
                               </div>
-                              <div className="mt-1 flex justify-center">
-                                <span className="rounded-full border border-line bg-surface/70 px-2 py-0.5 text-[9px] font-bold uppercase tracking-wide text-muted">{fixture.status.replaceAll("_", " ")}</span>
-                              </div>
-                              <p className="mt-1 inline-flex items-center gap-1 text-[11px] text-faint tabular">
-                                <Clock3 className="h-3 w-3 text-info" />
+                              <span className="inline-flex items-center gap-1.5 rounded-full border border-info/25 bg-info/8 px-2.5 py-0.5 text-[11px] font-semibold text-info/90 tabular">
+                                <Clock3 className="h-3 w-3 shrink-0" aria-hidden="true" />
                                 {formatPredictionDateTime(fixture.kickoffAt)}
-                              </p>
+                              </span>
                             </div>
                           </td>
 
-                          <td className="px-3 py-3.5 text-center">
-                            {prediction ? (
-                              <span
-                                className={`inline-flex items-center rounded-xl border px-3 py-1 font-display text-base tabular ${
-                                  isExact
-                                    ? "border-gold/50 bg-gold/15 text-gold"
-                                    : "border-line bg-surface/80 text-fg"
-                                }`}
-                              >
-                                {prediction.predictedHomeScore} : {prediction.predictedAwayScore}
-                              </span>
-                            ) : (
-                              <span className="text-xs font-semibold text-faint">—</span>
-                            )}
+                          {/* Predicted Score Pill */}
+                          <td className="px-3 py-4 text-center align-middle">
+                            <PredictedScorePill prediction={prediction} isExact={isExact} scored={scored} />
                           </td>
 
-                          <td className="px-2.5 py-3.5 text-center">
-                            <BreakdownValue value={points?.exactScorePoints ?? null} activeClass="text-gold" />
+                          {/* Breakdown Columns */}
+                          <td className="px-2 py-4 text-center align-middle">
+                            <BreakdownBadge
+                              value={points?.exactScorePoints ?? null}
+                              activePillClass="border-gold/45 bg-gold/15 text-gold"
+                            />
                           </td>
-                          <td className="px-2.5 py-3.5 text-center">
-                            <BreakdownValue value={points?.oneTeamScorePoints ?? null} activeClass="text-accent" />
+                          <td className="px-2 py-4 text-center align-middle">
+                            <BreakdownBadge
+                              value={points?.oneTeamScorePoints ?? null}
+                              activePillClass="border-accent/45 bg-accent/15 text-accent"
+                            />
                           </td>
-                          <td className="px-2.5 py-3.5 text-center">
-                            <BreakdownValue value={points?.matchResultPoints ?? null} activeClass="text-success" />
+                          <td className="px-2 py-4 text-center align-middle">
+                            <BreakdownBadge
+                              value={points?.matchResultPoints ?? null}
+                              activePillClass="border-success/45 bg-success/15 text-success"
+                            />
                           </td>
-                          <td className="px-2.5 py-3.5 text-center">
-                            <BreakdownValue value={points?.goalDifferencePoints ?? null} activeClass="text-info" />
+                          <td className="px-2 py-4 text-center align-middle">
+                            <BreakdownBadge
+                              value={points?.goalDifferencePoints ?? null}
+                              activePillClass="border-info/45 bg-info/15 text-info"
+                            />
                           </td>
 
-                          <td className="py-3.5 pl-3 pr-5 text-right">
+                          {/* Total Points */}
+                          <td className="py-4 pl-3 pr-5 text-right align-middle">
                             <div className="flex flex-col items-end">
                               {!prediction ? (
-                                <span className="font-display text-xl leading-none text-muted tabular">0</span>
+                                <span className="font-display text-2xl leading-none text-faint tabular">0</span>
                               ) : prediction.points === null ? (
-                                <span className="rounded-full border border-line bg-surface/70 px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-muted">
+                                <span className="rounded-full border border-info/30 bg-info/10 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-info">
                                   Pending
                                 </span>
                               ) : (
-                                <span className={`font-display text-xl leading-none tabular ${visual.pointsText}`}>
+                                <span className={`font-display text-2xl leading-none tabular ${visual.pointsText}`}>
                                   {prediction.points}
                                 </span>
                               )}
                               {isLive ? (
-                                <span className="mt-1 inline-flex items-center gap-1 text-[10px] font-bold text-danger">
+                                <span className="mt-1 inline-flex items-center gap-1 rounded-full border border-danger/35 bg-danger/10 px-2 py-0.5 text-[10px] font-bold text-danger">
                                   <Flame className="h-2.5 w-2.5 animate-pulse" />
-                                  Live · provisional
+                                  Live
                                 </span>
                               ) : null}
                             </div>
@@ -692,10 +889,10 @@ export function MyPredictionsPage() {
                 </table>
               </div>
 
-              {/* Mobile Compact Hairline List (no boxy cards) */}
+              {/* Mobile Broadcast Hairline List */}
               <div className="md:hidden">
-                <div className="flex items-center justify-between border-b border-line/70 bg-surface/65 px-3.5 py-2.5 text-[10px] font-bold uppercase tracking-wider text-muted">
-                  <span>Fixture &amp; Prediction</span>
+                <div className="flex items-center justify-between border-b border-line/70 bg-linear-to-r from-primary/18 via-surface/75 to-surface/50 px-4 py-2.5 text-[10px] font-bold uppercase tracking-wider text-muted">
+                  <span>Match &amp; Prediction</span>
                   <span>Pts</span>
                 </div>
 
@@ -706,105 +903,88 @@ export function MyPredictionsPage() {
                     const points = prediction?.scoreBreakdown;
                     const isLive = prediction?.scoreSource === "live_match";
                     const isExact = (points?.exactScorePoints ?? 0) > 0;
-                    const visual = prediction
-                      ? getRowVisual(prediction)
-                      : { leftBar: "border-l-transparent", rowBg: "", pointsText: "text-muted" };
+                    const scored = (prediction?.points ?? 0) > 0;
+                    const visual = getRowVisual(prediction);
 
                     return (
                       <div
                         key={fixture._id}
-                        className={`border-l-[3px] px-3.5 py-3 ${visual.leftBar} ${visual.rowBg}`}
+                        className={`border-l-4 px-3.5 py-3.5 ${visual.leftBar} ${visual.rowBg}`}
                       >
-                        <div className="flex items-start justify-between gap-3">
-                          <div className="min-w-0 flex-1">
-                            <div className="flex flex-wrap items-center gap-2 text-[11px]">
-                              <span className="font-display tracking-wider text-accent tabular">
-                                M{String(fixture.matchNumber).padStart(2, "0")}
-                              </span>
-                              <span className="text-faint tabular">
-                                {formatPredictionDateTime(fixture.kickoffAt)}
-                              </span>
-                            </div>
-
-                            <div className="mt-1">
-                              <div className="grid grid-cols-[minmax(0,1fr)_auto_auto_auto_minmax(0,1fr)] items-center gap-1.5 text-sm font-bold leading-snug text-fg">
-                                <span className="min-w-0 truncate text-right">{fixture.homeTeam.name}</span>
-                                <span className="inline-flex h-6 w-6 shrink-0 items-center justify-center overflow-hidden rounded-md border border-line/70 bg-surface/90 p-0.5">{fixture.homeTeam.logo?.url ? <img src={fixture.homeTeam.logo.url} alt="" className="h-full w-full object-contain" /> : fixture.homeTeam.name.slice(0, 2).toUpperCase()}</span>
-                                {showActual && actual ? <span className="rounded-md border border-line bg-bg/70 px-1.5 py-0.5 font-display text-xs tabular">{actual.homeScore}–{actual.awayScore}</span> : <span className="px-0.5 text-[10px] font-semibold text-faint">vs</span>}
-                                <span className="inline-flex h-6 w-6 shrink-0 items-center justify-center overflow-hidden rounded-md border border-line/70 bg-surface/90 p-0.5">{fixture.awayTeam.logo?.url ? <img src={fixture.awayTeam.logo.url} alt="" className="h-full w-full object-contain" /> : fixture.awayTeam.name.slice(0, 2).toUpperCase()}</span>
-                                <span className="min-w-0 truncate text-left">{fixture.awayTeam.name}</span>
-                              </div>
-                              <div className="mt-1 flex justify-center">
-                                <span className="rounded-full border border-line bg-surface/70 px-2 py-0.5 text-[9px] font-bold uppercase text-muted">{fixture.status.replaceAll("_", " ")}</span>
-                              </div>
-                            </div>
-
-                            <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] tabular">
-                              {prediction ? (
-                                <span
-                                  className={`inline-flex items-center gap-1 rounded-lg border px-2 py-0.5 font-bold ${
-                                    isExact
-                                      ? "border-gold/45 bg-gold/15 text-gold"
-                                      : "border-line bg-surface/80 text-fg"
-                                  }`}
-                                >
-                                  <span className="text-[10px] font-medium text-muted">Pick</span>
-                                  {prediction.predictedHomeScore}:{prediction.predictedAwayScore}
-                                </span>
-                              ) : (
-                                <span className="text-faint">No prediction submitted</span>
-                              )}
-
-                              {points ? (
-                                <>
-                                  <span className="text-muted">
-                                    EX <strong className={points.exactScorePoints > 0 ? "text-gold" : "text-faint"}>{points.exactScorePoints}</strong>
-                                  </span>
-                                  <span className="text-muted">
-                                    1S <strong className={points.oneTeamScorePoints > 0 ? "text-accent" : "text-faint"}>{points.oneTeamScorePoints}</strong>
-                                  </span>
-                                  <span className="text-muted">
-                                    R <strong className={points.matchResultPoints > 0 ? "text-success" : "text-faint"}>{points.matchResultPoints}</strong>
-                                  </span>
-                                  <span className="text-muted">
-                                    GD <strong className={points.goalDifferencePoints > 0 ? "text-info" : "text-faint"}>{points.goalDifferencePoints}</strong>
-                                  </span>
-                                </>
-                              ) : (
-                                <span className="text-faint">—</span>
-                              )}
-                            </div>
-
-                            {isLive ? (
-                              <span className="mt-1.5 inline-flex items-center gap-1 text-[10px] font-bold text-danger">
-                                <Flame className="h-2.5 w-2.5 animate-pulse" />
-                                Live · provisional until Full Time
-                              </span>
-                            ) : null}
+                        {/* Top Meta + Points Row */}
+                        <div className="flex items-center justify-between gap-2">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span className="inline-flex items-center rounded-lg border border-accent/35 bg-accent/15 px-2 py-0.5 font-display text-xs tracking-wider text-accent tabular">
+                              M{String(fixture.matchNumber).padStart(2, "0")}
+                            </span>
+                            <MatchStatusPill status={fixture.status} />
+                            <span className="inline-flex items-center gap-1 text-[11px] font-medium text-info/90 tabular">
+                              <Clock3 className="h-3 w-3 shrink-0" aria-hidden="true" />
+                              {formatPredictionDateTime(fixture.kickoffAt)}
+                            </span>
                           </div>
 
                           <div className="shrink-0 text-right">
                             {!prediction ? (
-                              <>
-                                <span className="block font-display text-2xl leading-none text-muted tabular">0</span>
-                                <span className="mt-0.5 block text-[10px] font-semibold uppercase text-faint">pts</span>
-                              </>
+                              <span className="font-display text-xl leading-none text-faint tabular">0</span>
                             ) : prediction.points === null ? (
-                              <span className="inline-block rounded-full border border-line bg-surface/70 px-2 py-0.5 text-[10px] font-semibold text-muted">
+                              <span className="rounded-full border border-info/30 bg-info/10 px-2 py-0.5 text-[10px] font-bold uppercase text-info">
                                 Pending
                               </span>
                             ) : (
-                              <>
-                                <span className={`block font-display text-2xl leading-none tabular ${visual.pointsText}`}>
-                                  {prediction.points}
-                                </span>
-                                <span className="mt-0.5 block text-[10px] font-semibold uppercase text-faint">
+                              <span className={`font-display text-2xl leading-none tabular ${visual.pointsText}`}>
+                                {prediction.points}
+                                <span className="ml-0.5 font-sans text-[10px] font-semibold uppercase text-faint">
                                   pts
                                 </span>
-                              </>
+                              </span>
                             )}
                           </div>
                         </div>
+
+                        {/* Center Matchup Stage */}
+                        <div className="mt-3">
+                          <MatchupScoreDisplay
+                            fixture={fixture}
+                            actual={actual}
+                            showActual={showActual}
+                            compact
+                          />
+                        </div>
+
+                        {/* Bottom Pick & Breakdown Strip */}
+                        <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-line/45 pt-2.5">
+                          <div className="flex items-center gap-2">
+                            <span className="text-[10px] font-bold uppercase tracking-wider text-muted">
+                              Pick
+                            </span>
+                            <PredictedScorePill prediction={prediction} isExact={isExact} scored={scored} />
+                          </div>
+
+                          {points ? (
+                            <div className="flex items-center gap-1.5 text-[11px] tabular">
+                              <span className="rounded-md bg-surface/75 px-1.5 py-0.5 text-muted">
+                                EX <strong className={points.exactScorePoints > 0 ? "text-gold" : "text-faint"}>{points.exactScorePoints}</strong>
+                              </span>
+                              <span className="rounded-md bg-surface/75 px-1.5 py-0.5 text-muted">
+                                1S <strong className={points.oneTeamScorePoints > 0 ? "text-accent" : "text-faint"}>{points.oneTeamScorePoints}</strong>
+                              </span>
+                              <span className="rounded-md bg-surface/75 px-1.5 py-0.5 text-muted">
+                                R <strong className={points.matchResultPoints > 0 ? "text-success" : "text-faint"}>{points.matchResultPoints}</strong>
+                              </span>
+                              <span className="rounded-md bg-surface/75 px-1.5 py-0.5 text-muted">
+                                GD <strong className={points.goalDifferencePoints > 0 ? "text-info" : "text-faint"}>{points.goalDifferencePoints}</strong>
+                              </span>
+                            </div>
+                          ) : null}
+                        </div>
+
+                        {isLive ? (
+                          <span className="mt-2 inline-flex items-center gap-1 rounded-full border border-danger/35 bg-danger/10 px-2 py-0.5 text-[10px] font-bold text-danger">
+                            <Flame className="h-2.5 w-2.5 animate-pulse" />
+                            Live · provisional until Full Time
+                          </span>
+                        ) : null}
                       </div>
                     );
                   })}
@@ -812,18 +992,18 @@ export function MyPredictionsPage() {
               </div>
 
               {/* Overall Season Summary Footer */}
-              <div className="flex items-center justify-between gap-3 border-t border-line/70 bg-linear-to-r from-surface/50 via-surface/75 to-accent/8 px-4 py-3.5 sm:px-5">
-                <div className="text-xs text-muted">
-                  <span className="font-semibold text-fg">Season points total</span>
-                  <span className="ml-2 hidden text-faint tabular sm:inline">
-                    · {historyRows.length} {historyRows.length === 1 ? "match" : "matches"}
+              <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line/70 bg-linear-to-r from-surface/55 via-surface/80 to-accent/10 px-4 py-4 sm:px-6">
+                <div className="flex flex-wrap items-center gap-2 text-xs text-muted">
+                  <span className="font-bold text-fg">Season points total</span>
+                  <span className="rounded-full border border-line bg-bg/50 px-2.5 py-0.5 text-[11px] font-semibold tabular">
+                    {submittedCount}/{historyRows.length} predicted
                   </span>
                 </div>
                 <div className="flex items-baseline gap-1.5">
-                  <span className="font-display text-2xl leading-none text-accent tabular sm:text-3xl">
+                  <span className="font-display text-3xl leading-none text-accent tabular">
                     {totals.total}
                   </span>
-                  <span className="text-xs font-semibold uppercase text-muted">pts</span>
+                  <span className="text-xs font-bold uppercase tracking-wider text-muted">pts</span>
                 </div>
               </div>
             </>

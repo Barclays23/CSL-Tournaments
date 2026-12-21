@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { arePredictionResultsAvailable, getPredictionDeadline, getPredictionDeadlineState, isPredictionDeadlineOpen } from "./prediction.deadline.js";
 
-test("prediction cutoff is exactly 15 minutes before the scheduled kickoff", () => {
+test("prediction deadline is exactly 15 minutes before the scheduled kickoff", () => {
   const kickoff = new Date("2026-12-21T14:30:00.000Z");
   assert.equal(getPredictionDeadline(kickoff).toISOString(), "2026-12-21T14:15:00.000Z");
 });
@@ -25,7 +25,7 @@ test("results become public at actual kickoff even when the scheduled kickoff is
   assert.equal(arePredictionResultsAvailable(scheduledKickoff, actualStartedAt, now), true);
 });
 
-test("results remain private before the scheduled cutoff when the match has not started", () => {
+test("results remain private before the scheduled deadline when the match has not started", () => {
   const scheduledKickoff = new Date("2026-12-21T14:30:00.000Z");
   assert.equal(
     arePredictionResultsAvailable(scheduledKickoff, null, new Date("2026-12-21T14:14:59.999Z")),
