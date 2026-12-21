@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { myProfileUpdateSchema } from "./user.schema.js";
+import { myProfileUpdateSchema, userQuerySchema } from "./user.schema.js";
 
 const validProfile = {
   name: "CSL Member",
@@ -28,4 +28,11 @@ test("profile update schema keeps strict validation for unexpected fields", () =
     myProfileUpdateSchema.safeParse({ ...validProfile, emailVerified: true }).success,
     false,
   );
+});
+
+
+test("user query supports committee-availability filtering", () => {
+  assert.equal(userQuerySchema.parse({ availableForCommittee: "true" }).availableForCommittee, true);
+  assert.equal(userQuerySchema.parse({ availableForCommittee: "false" }).availableForCommittee, false);
+  assert.equal(userQuerySchema.parse({}).availableForCommittee, undefined);
 });
