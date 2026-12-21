@@ -18,7 +18,7 @@ export interface IUserRepository {
   findUserByMobile(mobile: string): Promise<UserEntity | null>;
   findUserByUsername(username: string): Promise<UserEntity | null>;
   findUserById(userId: string): Promise<SafeUserEntity | null>;
-  findUsers(filter: UserListFilter, page: number, limit: number): Promise<{ items: SafeUserEntity[]; total: number }>;
+  findUsers(filter: UserListFilter, page: number, limit: number, options?: { excludeCommitteeMembers?: boolean }): Promise<{ items: SafeUserEntity[]; total: number }>;
   countActiveAdmins(): Promise<number>;
   markEmailVerified(email: string, verifiedAt: Date): Promise<UserEntity | null>;
   markBootstrapAdminEmailVerified(email: string, verifiedAt: Date): Promise<void>;

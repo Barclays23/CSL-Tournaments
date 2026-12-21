@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { organizingCommitteeCreateSchema, organizingCommitteeUpdateSchema } from "./organizingCommittee.schema.js";
+import { organizingCommitteeCreateSchema, organizingCommitteeQuerySchema, organizingCommitteeUpdateSchema } from "./organizingCommittee.schema.js";
 
 const validUserRef = "507f1f77bcf86cd799439011";
 
@@ -21,4 +21,10 @@ test("organizing committee requires a valid existing User ObjectId", () => {
 test("organizing committee update rejects an empty patch", () => {
   assert.equal(organizingCommitteeUpdateSchema.safeParse({}).success, false);
   assert.equal(organizingCommitteeUpdateSchema.safeParse({ designation: "General Secretary" }).success, true);
+});
+
+test("organizing committee status query accepts All, Active and Inactive filters", () => {
+  assert.equal(organizingCommitteeQuerySchema.parse({ status: "" }).status, undefined);
+  assert.equal(organizingCommitteeQuerySchema.parse({ status: "active" }).status, "active");
+  assert.equal(organizingCommitteeQuerySchema.parse({ status: "inactive" }).status, "inactive");
 });

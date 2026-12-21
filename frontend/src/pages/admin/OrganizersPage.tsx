@@ -63,18 +63,25 @@ function OrganizersBody() {
   const [editingClub, setEditingClub] = useState<AdminOrganizingClub | null | undefined>(undefined);
   const [editingCommittee, setEditingCommittee] = useState<AdminOrganizingCommittee | null | undefined>(undefined);
   const [saving, setSaving] = useState(false);
+  const [userSearch, setUserSearch] = useState("");
+  const [userPage, setUserPage] = useState(1);
 
   const clubNeedle = useDebounce(clubSearch);
   const committeeNeedle = useDebounce(committeeSearch);
+  const userNeedle = useDebounce(userSearch);
   const clubs = useServiceQuery(
-    () => getOrganizingClubs({ page: clubPage, limit: 12, search: clubNeedle, status: clubStatus }),
+    () => getOrganizingClubs({ page: clubPage, limit: 12, search: clubNeedle, ...(clubStatus ? { status: clubStatus } : {}) }),
     [clubPage, clubNeedle, clubStatus],
   );
   const committee = useServiceQuery(
-    () => getOrganizingCommittee({ page: committeePage, limit: 12, search: committeeNeedle, status: committeeStatus }),
+    () => getOrganizingCommittee({ page: committeePage, limit: 12, search: committeeNeedle, ...(committeeStatus ? { status: committeeStatus } : {}) }),
     [committeePage, committeeNeedle, committeeStatus],
   );
-  const users = useServiceQuery(() => getUsers({ page: 1, limit: 100 }), []);
+  const users = useServiceQuery(
+    () => getUsers({ page: userPage, limit: 10, search: userNeedle, status: "active", availableForCommittee: true }),
+    [userPage, userNeedle],
+    editingCommittee !== undefined,
+  );
 
   const saveClub = async (values: OrganizingClubFormValues, logo: Asset | null) => {
     setSaving(true);
@@ -324,10 +331,14 @@ function OrganizingClubForm({ club, submitting, onSubmit }: {
   );
 }
 
-function OrganizingCommitteeForm({ committee, members, users, submitting, onSubmit }: {
+function OrganizingCommitteeForm({ committee, members, users, userPagination, userSearch, onUserSearch, onUserPage, submitting, onSubmit }: {
   committee?: AdminOrganizingCommittee | null;
   members: AdminOrganizingCommittee[];
   users: User[];
+  userPagination?: import("@/types/api.types").IPagination;
+  userSearch: string;
+  onUserSearch: (value: string) => void;
+  onUserPage: (page: number) => void;
   submitting: boolean;
   onSubmit: (values: OrganizingCommitteeFormValues) => Promise<void>;
 }) {
@@ -357,6 +368,7 @@ function OrganizingCommitteeForm({ committee, members, users, submitting, onSubm
       try { await onSubmit(values); }
       catch (error) { applyFieldErrors(error, form.setError); throw error; }
     })}>
+      <FormField label="Search existing Users"><SearchBar value={userSearch} onChange={onUserSearch} placeholder="Search name, email or mobile" /></FormField>
       <FormField label="Existing user" required error={form.formState.errors.userRef?.message}>
         <Select {...form.register("userRef")}>
           <option value="">Select a user</option>
@@ -366,6 +378,7 @@ function OrganizingCommitteeForm({ committee, members, users, submitting, onSubm
             : null}
         </Select>
       </FormField>
+      <Pagination pagination={userPagination} onPage={onUserPage} />
       {selectedName ? (
         <div className="flex items-center gap-3 rounded-card border border-line bg-surface p-3">
           <Avatar name={selectedName} asset={selectedPhoto} />

@@ -156,6 +156,7 @@ export const organizingPreviewRepository = {
     const db = readSeasonDb();
     const user = db.users.find((record) => record._id === input.userRef);
     if (!user) return fail(404, "The selected user does not exist");
+    if (user.status !== "active") return fail(409, "Blocked Users cannot be assigned to the organizing committee");
     if (db.organizingCommittee.some((record) => record.userRef === input.userRef)) {
       return fail(409, "This user is already an organizing committee member");
     }
@@ -182,7 +183,9 @@ export const organizingPreviewRepository = {
     const item = db.organizingCommittee.find((record) => record._id === id);
     if (!item) return fail(404, "Organizing committee record not found");
     if (input.userRef !== undefined && input.userRef !== item.userRef) {
-      if (!db.users.some((user) => user._id === input.userRef)) return fail(404, "The selected user does not exist");
+      const selectedUser = db.users.find((user) => user._id === input.userRef);
+      if (!selectedUser) return fail(404, "The selected user does not exist");
+      if (selectedUser.status !== "active") return fail(409, "Blocked Users cannot be assigned to the organizing committee");
       if (db.organizingCommittee.some((record) => record.userRef === input.userRef && record._id !== id)) {
         return fail(409, "This user is already an organizing committee member");
       }

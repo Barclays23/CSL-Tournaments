@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { useConfirm } from "@/contexts/ConfirmContext";
 import { Plus, Users } from "lucide-react";
 import { toast } from "sonner";
 
@@ -14,6 +15,7 @@ import { errorMessage } from "@/utils/errorHandler";
 import type { Season } from "@/types/season.types";
 
 export function SeasonOrganizerManagementSection({ selected }: { selected: Season }) {
+  const confirm = useConfirm();
   const query = useServiceQuery(
     () => getSeasonOrganizerManagement(selected._id),
     [selected._id],
@@ -35,7 +37,21 @@ export function SeasonOrganizerManagementSection({ selected }: { selected: Seaso
   const save = async (payload: Parameters<typeof updateSeasonOrganizers>[1], successMessage: string): Promise<boolean> => {
     setSaving(true);
     try {
-      await updateSeasonOrganizers(selected._id, payload);
+      let requestPayload = payload;
+      if (selected.status === "active") {
+        const reason = await confirm.withInput({
+          title: "Audit active-season organizer change",
+          description: "Active-season organizer changes are limited to selection changes. Enter a reason to record who changed the selection and why.",
+          inputLabel: "Reason for this change",
+          inputPlaceholder: "Explain the correction or decision",
+          minLength: 3,
+          maxLength: 500,
+          confirmLabel: "Save with audit",
+        });
+        if (!reason) return false;
+        requestPayload = { ...payload, reason };
+      }
+      await updateSeasonOrganizers(selected._id, requestPayload);
       toast.success(successMessage);
       query.reload();
       return true;
@@ -69,6 +85,11 @@ export function SeasonOrganizerManagementSection({ selected }: { selected: Seaso
       {readOnly ? (
         <p className="mb-3 rounded-lg border border-line bg-surface/60 p-2.5 text-xs text-muted">
           This {selected.status} season is read-only. Its historical organizer information is preserved.
+        </p>
+      ) : null}
+      {selected.status === "active" ? (
+        <p className="mb-3 rounded-lg border border-line bg-surface/60 p-2.5 text-xs text-muted">
+          Active-season changes are limited to opting organizers in or out. Additions and designation edits are locked. Every selection change requires a reason and is recorded in the audit history below.
         </p>
       ) : null}
 
@@ -113,6 +134,7 @@ export function SeasonOrganizerManagementSection({ selected }: { selected: Seaso
               <p className="rounded-lg border border-dashed border-line p-4 text-center text-xs text-muted">No organizing clubs assigned to this season.</p>
             )}
 
+            {selected.status !== "active" ? (
             <div className="mt-3 flex flex-col gap-2 sm:flex-row">
               <select
                 aria-label="Add an active organizing club"
@@ -135,6 +157,7 @@ export function SeasonOrganizerManagementSection({ selected }: { selected: Seaso
                 <Plus className="h-3.5 w-3.5" /> Add club
               </Button>
             </div>
+            ) : null}
           </section>
 
           <section className="min-w-0 rounded-xl border border-line/70 bg-surface/35 p-3">
@@ -169,6 +192,9 @@ export function SeasonOrganizerManagementSection({ selected }: { selected: Seaso
                         {member.isSelected ? "Opt out" : "Opt in"}
                       </Button>
                     </div>
+                    {selected.status === "active" ? (
+                      <p className="mt-2 text-xs text-muted">Season designation: {member.designation}</p>
+                    ) : (
                     <div className="mt-2 flex flex-col gap-2 sm:flex-row sm:items-end">
                       <label className="min-w-0 flex-1">
                         <span className="mb-1 block text-[10px] font-medium text-muted">Season designation</span>
@@ -198,6 +224,7 @@ export function SeasonOrganizerManagementSection({ selected }: { selected: Seaso
                         Save designation
                       </Button>
                     </div>
+                    )}
                   </div>
                 ))}
               </div>
@@ -208,6 +235,7 @@ export function SeasonOrganizerManagementSection({ selected }: { selected: Seaso
               </div>
             )}
 
+            {selected.status !== "active" ? (
             <div className="mt-3 flex flex-col gap-2 sm:flex-row">
               <select
                 aria-label="Add an active committee member"
@@ -232,8 +260,32 @@ export function SeasonOrganizerManagementSection({ selected }: { selected: Seaso
                 <Plus className="h-3.5 w-3.5" /> Add member
               </Button>
             </div>
+            ) : null}
           </section>
         </div>
+      ) : null}
+      {management.organizerAuditHistory.length ? (
+        <section className="mt-4 rounded-xl border border-line/70 bg-surface/35 p-3">
+          <h3 className="text-sm font-semibold text-fg">Active-season organizer audit history</h3>
+          <div className="mt-3 space-y-2">
+            {management.organizerAuditHistory.slice().reverse().map((entry, index) => (
+              <div key={`${entry.changedAt}-${index}`} className="rounded-lg border border-line/60 bg-glass/60 p-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <p className="text-xs font-semibold text-fg">{entry.actorName ?? "Administrator"}</p>
+                  <p className="text-[10px] text-muted">{new Date(entry.changedAt).toLocaleString()}</p>
+                </div>
+                <p className="mt-1 text-xs text-muted">{entry.reason}</p>
+                <ul className="mt-2 space-y-1 text-xs text-muted">
+                  {entry.changes.map((change, changeIndex) => (
+                    <li key={`${change.organizerRef}-${changeIndex}`}>
+                      {change.labelSnapshot}: {change.previousIsSelected ? "Selected" : "Hidden"} → {change.nextIsSelected ? "Selected" : "Hidden"}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ))}
+          </div>
+        </section>
       ) : null}
     </GlassCard>
   );

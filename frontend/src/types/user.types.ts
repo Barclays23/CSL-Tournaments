@@ -23,6 +23,7 @@ export interface UserQuery {
   search?: string;
   role?: UserRole | "";
   status?: UserStatus | "";
+  availableForCommittee?: boolean;
 }
 export interface UserWrite {
   name: string;

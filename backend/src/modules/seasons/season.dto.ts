@@ -75,6 +75,7 @@ export interface SeasonOrganizingCommitteeMemberResponseDto {
 }
 
 export interface SeasonOrganizersUpdateDto {
+  reason?: string;
   organizingClubs?: Array<{ organizingClubRef: string; isSelected: boolean }>;
   organizingCommittee?: Array<{
     committeeMemberRef: string;
@@ -85,8 +86,25 @@ export interface SeasonOrganizersUpdateDto {
   addOrganizingCommitteeRefs?: string[];
 }
 
+export interface SeasonOrganizerAuditChangeResponseDto {
+  organizerType: "club" | "committee";
+  organizerRef: string;
+  labelSnapshot: string;
+  previousIsSelected: boolean;
+  nextIsSelected: boolean;
+}
+
+export interface SeasonOrganizerAuditEntryResponseDto {
+  actorRef: string;
+  actorName: string | null;
+  reason: string;
+  changedAt: string;
+  changes: SeasonOrganizerAuditChangeResponseDto[];
+}
+
 export interface SeasonOrganizerManagementResponseDto {
   season: { _id: string; name: string; status: SeasonStatus };
+  organizerAuditHistory: SeasonOrganizerAuditEntryResponseDto[];
   organizingClubs: SeasonOrganizingClubResponseDto[];
   organizingCommittee: Array<SeasonOrganizingCommitteeMemberResponseDto & {
     user: SeasonOrganizerUserAdminDto | null;

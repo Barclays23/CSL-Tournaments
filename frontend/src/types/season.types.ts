@@ -52,12 +52,28 @@ export interface SeasonOrganizingCommitteeMember {
   user?: SeasonOrganizerPublicUser | null;
 }
 export interface SeasonOrganizersUpdateInput {
+  reason?: string;
   organizingClubs?: Array<{ organizingClubRef: string; isSelected: boolean }>;
   organizingCommittee?: Array<{ committeeMemberRef: string; isSelected?: boolean; designation?: string }>;
   addOrganizingClubRefs?: string[];
   addOrganizingCommitteeRefs?: string[];
 }
+export interface SeasonOrganizerAuditChange {
+  organizerType: "club" | "committee";
+  organizerRef: string;
+  labelSnapshot: string;
+  previousIsSelected: boolean;
+  nextIsSelected: boolean;
+}
+export interface SeasonOrganizerAuditEntry {
+  actorRef: string;
+  actorName: string | null;
+  reason: string;
+  changedAt: string;
+  changes: SeasonOrganizerAuditChange[];
+}
 export interface SeasonOrganizerManagement {
+  organizerAuditHistory: SeasonOrganizerAuditEntry[];
   season: { _id: string; name: string; status: SeasonStatus };
   organizingClubs: SeasonOrganizingClub[];
   organizingCommittee: Array<SeasonOrganizingCommitteeMember & { user: SeasonOrganizerAdminUser | null }>;

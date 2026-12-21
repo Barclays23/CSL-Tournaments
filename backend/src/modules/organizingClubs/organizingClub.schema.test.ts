@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { organizingClubCreateSchema, organizingClubUpdateSchema } from "./organizingClub.schema.js";
+import { organizingClubCreateSchema, organizingClubQuerySchema, organizingClubUpdateSchema } from "./organizingClub.schema.js";
 
 test("organizing club create applies defaults and accepts a Cloudinary asset", () => {
   const result = organizingClubCreateSchema.safeParse({
@@ -43,4 +43,10 @@ test("organizing club update can explicitly clear website and email", () => {
   if (!result.success) return;
   assert.equal(result.data.website, null);
   assert.equal(result.data.email, null);
+});
+
+test("organizing club status query accepts All, Active and Inactive filters", () => {
+  assert.equal(organizingClubQuerySchema.parse({ status: "" }).status, undefined);
+  assert.equal(organizingClubQuerySchema.parse({ status: "active" }).status, "active");
+  assert.equal(organizingClubQuerySchema.parse({ status: "inactive" }).status, "inactive");
 });

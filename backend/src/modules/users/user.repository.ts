@@ -25,8 +25,12 @@ export class UserRepository implements IUserRepository {
     return UserModel.findOne({ username }).select("+passwordHash").lean<UserEntity>().exec();
   }
 
-  async findUsers(filter: UserListFilter, page: number, limit: number): Promise<{ items: SafeUserEntity[]; total: number }> {
+  async findUsers(filter: UserListFilter, page: number, limit: number, options: { excludeCommitteeMembers?: boolean } = {}): Promise<{ items: SafeUserEntity[]; total: number }> {
     const mongoFilter = filter as QueryFilter<UserRecord>;
+    if (options.excludeCommitteeMembers) {
+      const assignedUserRefs = await OrganizingCommitteeModel.distinct("userRef").exec();
+      mongoFilter._id = { $nin: assignedUserRefs };
+    }
     const [items, total] = await Promise.all([
       UserModel.find(mongoFilter).select(safeProjection).sort({ name: 1, _id: 1 })
         .skip((page - 1) * limit).limit(limit).lean<SafeUserEntity[]>().exec(),

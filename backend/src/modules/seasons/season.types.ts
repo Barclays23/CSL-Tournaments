@@ -62,6 +62,21 @@ export interface SeasonOrganizingCommitteeMember {
   user?: SeasonCommitteeUserPreview | null;
 }
 
+export interface SeasonOrganizerAuditChange {
+  organizerType: "club" | "committee";
+  organizerRef: Types.ObjectId;
+  labelSnapshot: string;
+  previousIsSelected: boolean;
+  nextIsSelected: boolean;
+}
+
+export interface SeasonOrganizerAuditEntry {
+  actorRef: Types.ObjectId;
+  reason: string;
+  changedAt: Date;
+  changes: SeasonOrganizerAuditChange[];
+}
+
 export interface SeasonFields {
   seasonNumber: number;
   name: string;
@@ -81,6 +96,7 @@ export interface SeasonFields {
   historyCompleteness: SeasonHistoryCompleteness;
   organizingClubs?: SeasonOrganizingClub[];
   organizingCommittee?: SeasonOrganizingCommitteeMember[];
+  organizerAuditHistory?: SeasonOrganizerAuditEntry[];
   auctionSettings: SeasonAuctionSettings | null;
   auctionLifecycleStatus: AuctionLifecycleStatus;
   pointsRules: SeasonPointsRules | null;

@@ -51,6 +51,7 @@ export interface UserQueryDto {
   search?: string;
   role?: UserRole;
   status?: UserStatus;
+  availableForCommittee?: boolean;
 }
 export interface UserListFilter {
   role?: UserRole;

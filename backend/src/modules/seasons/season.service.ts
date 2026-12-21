@@ -46,10 +46,23 @@ export class SeasonService implements ISeasonService {
         profilePic: user.profilePic ?? null,
       } : null;
     };
-    const season = this.map(data.season);
+    const season = this.map(data.season, true);
 
     return {
       season: { _id: season._id, name: season.name, status: season.status },
+      organizerAuditHistory: (data.season.organizerAuditHistory ?? []).map((entry) => ({
+        actorRef: String(entry.actorRef),
+        actorName: usersById.get(String(entry.actorRef))?.name ?? null,
+        reason: entry.reason,
+        changedAt: entry.changedAt.toISOString(),
+        changes: entry.changes.map((change) => ({
+          organizerType: change.organizerType,
+          organizerRef: String(change.organizerRef),
+          labelSnapshot: change.labelSnapshot,
+          previousIsSelected: change.previousIsSelected,
+          nextIsSelected: change.nextIsSelected,
+        })),
+      })),
       organizingClubs: season.organizingClubs,
       organizingCommittee: season.organizingCommittee.map((member) => ({
         ...member,
@@ -74,6 +87,7 @@ export class SeasonService implements ISeasonService {
   async updateOrganizers(
     id: string,
     input: SeasonOrganizersUpdateDto,
+    actorId: string,
   ): Promise<SeasonOrganizerManagementResponseDto> {
     this.ensureId(id);
     const current = await this.repo.findById(id);
@@ -81,7 +95,38 @@ export class SeasonService implements ISeasonService {
     if (current.status === "completed" || current.status === "archived") {
       throw new AppError("Completed and archived seasons are permanently read-only", 409, "SEASON_READ_ONLY");
     }
-    const updated = await this.repo.updateOrganizers(id, input);
+    if (current.status === "active") {
+      const hasRestrictedChanges =
+        (input.addOrganizingClubRefs?.length ?? 0) > 0
+        || (input.addOrganizingCommitteeRefs?.length ?? 0) > 0
+        || (input.organizingCommittee ?? []).some((change) => change.designation !== undefined);
+      if (hasRestrictedChanges) {
+        throw new AppError(
+          "Active seasons allow organizer selection changes only. Adding organizers and changing season designations are locked.",
+          409,
+          "ACTIVE_SEASON_ORGANIZERS_RESTRICTED",
+        );
+      }
+      const clubsByRef = new Map((current.organizingClubs ?? []).map((item) => [String(item.organizingClubRef), item]));
+      const committeeByRef = new Map((current.organizingCommittee ?? []).map((item) => [String(item.committeeMemberRef), item]));
+      const clubSelectionChanged = (input.organizingClubs ?? []).some((change) => {
+        const currentSelected = clubsByRef.get(change.organizingClubRef)?.isSelected !== false;
+        return currentSelected !== change.isSelected;
+      });
+      const committeeSelectionChanged = (input.organizingCommittee ?? []).some((change) => {
+        if (change.isSelected === undefined) return false;
+        const currentSelected = committeeByRef.get(change.committeeMemberRef)?.isSelected !== false;
+        return currentSelected !== change.isSelected;
+      });
+      const hasSelectionChanges = clubSelectionChanged || committeeSelectionChanged;
+      if (hasSelectionChanges && (!input.reason || input.reason.trim().length < 3)) {
+        throw new AppError("A reason is required for active-season organizer changes", 422, "ACTIVE_SEASON_AUDIT_REQUIRED");
+      }
+      if (hasSelectionChanges && !Types.ObjectId.isValid(actorId)) {
+        throw new AppError("A valid administrator identity is required to audit this change", 401, "ACTIVE_SEASON_AUDIT_ACTOR_REQUIRED");
+      }
+    }
+    const updated = await this.repo.updateOrganizers(id, input, actorId);
     if (!updated) throw new AppError("Season state changed while updating organizers. Refresh and try again.", 409, "SEASON_STATE_CONFLICT");
     return this.getOrganizerManagement(id);
   }
@@ -514,7 +559,7 @@ export class SeasonService implements ISeasonService {
     }
   }
 
-  private map(season: SeasonEntity): SeasonResponseDto {
+  private map(season: SeasonEntity, includeUnselectedOrganizers = false): SeasonResponseDto {
     return {
       _id: String(season._id),
       seasonNumber: season.seasonNumber,
@@ -530,14 +575,14 @@ export class SeasonService implements ISeasonService {
       thirdPlaceMatchEnabled: season.thirdPlaceMatchEnabled ?? DEFAULT_THIRD_PLACE_MATCH_ENABLED,
       homeAndAwayFixtures: season.homeAndAwayFixtures ?? false,
       fixtureFormats: getSeasonFixtureFormats(season.fixtureFormats, season.homeAndAwayFixtures ?? false),
-      organizingClubs: (season.organizingClubs ?? []).map((item) => ({
+      organizingClubs: (season.organizingClubs ?? []).filter((item) => includeUnselectedOrganizers || item.isSelected !== false).map((item) => ({
         organizingClubRef: String(item.organizingClubRef),
         clubNameSnapshot: item.clubNameSnapshot,
         clubLogoSnapshot: item.clubLogoSnapshot ? { url: item.clubLogoSnapshot.url, publicId: item.clubLogoSnapshot.publicId } : null,
         isSelected: item.isSelected,
         displayOrder: item.displayOrder,
       })),
-      organizingCommittee: (season.organizingCommittee ?? []).map((item) => ({
+      organizingCommittee: (season.organizingCommittee ?? []).filter((item) => includeUnselectedOrganizers || item.isSelected !== false).map((item) => ({
         committeeMemberRef: String(item.committeeMemberRef),
         userRef: String(item.userRef),
         designation: item.designation,

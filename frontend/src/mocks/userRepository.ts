@@ -38,6 +38,9 @@ export const userPreviewRepository = {
     }
     if (query.role) items = items.filter((u) => u.role === query.role);
     if (query.status) items = items.filter((u) => u.status === query.status);
+    if (query.availableForCommittee) {
+      items = items.filter((user) => !db.organizingCommittee.some((member) => member.userRef === user._id));
+    }
     items.sort((a, b) => a.name.localeCompare(b.name));
     const page = Math.max(1, query.page ?? 1);
     const limit = Math.min(100, Math.max(1, query.limit ?? 20));
