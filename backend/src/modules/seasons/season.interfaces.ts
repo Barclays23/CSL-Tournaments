@@ -1,6 +1,10 @@
 import type { ControllerMethod } from "../../shared/types/common.types.js";
 import type { SeasonEntity, SeasonListFilter, SeasonStatus } from "./season.types.js";
-import type { CreateSeasonDto, UpdateSeasonDto, SeasonQueryDto, SeasonResponseDto, RegisterSeasonTeamsDto, SeasonLifecycleDto } from "./season.dto.js";
+import type { Types } from "mongoose";
+import type { Asset } from "../../shared/types/common.types.js";
+import type { OrganizingClubEntity } from "../organizingClubs/organizingClub.types.js";
+import type { OrganizingCommitteeFields } from "../organizingCommittee/organizingCommittee.types.js";
+import type { CreateSeasonDto, UpdateSeasonDto, SeasonQueryDto, SeasonResponseDto, RegisterSeasonTeamsDto, SeasonLifecycleDto, SeasonOrganizersUpdateDto, SeasonOrganizerManagementResponseDto } from "./season.dto.js";
 import type { SeasonTeamEntity, SeasonTeamFields } from "../seasonTeams/seasonTeam.types.js";
 import type { SeasonMatchEntity } from "../matches/seasonMatch.types.js";
 
@@ -11,12 +15,27 @@ export interface SeasonGroupReadiness {
   emptyGroups: string[];
 }
 
+export interface SeasonOrganizerManagementData {
+  season: SeasonEntity;
+  users: Array<{
+    _id: Types.ObjectId;
+    name: string;
+    email: string;
+    mobile?: string | null;
+    profilePic: Asset | null;
+  }>;
+  availableClubs: OrganizingClubEntity[];
+  availableCommittee: Array<OrganizingCommitteeFields & { _id: Types.ObjectId }>;
+}
+
 export interface ISeasonRepository {
   findSeasons(filter: SeasonListFilter): Promise<SeasonEntity[]>;
   findById(id: string): Promise<SeasonEntity | null>;
   findByNumber(number: number, excludeId?: string): Promise<SeasonEntity | null>;
   findByNormalizedName(name: string, excludeId?: string): Promise<SeasonEntity | null>;
   findActive(excludeId?: string): Promise<SeasonEntity | null>;
+  getOrganizerManagement(id: string): Promise<SeasonOrganizerManagementData | null>;
+  updateOrganizers(id: string, input: SeasonOrganizersUpdateDto): Promise<SeasonEntity | null>;
   createSeason(data: CreateSeasonDto, normalizedName: string): Promise<SeasonEntity>;
   update(
     id: string,
@@ -50,6 +69,8 @@ export interface ISeasonRepository {
 export interface ISeasonService {
   list(query: SeasonQueryDto): Promise<SeasonResponseDto[]>;
   get(id: string): Promise<SeasonResponseDto>;
+  getOrganizerManagement(id: string): Promise<SeasonOrganizerManagementResponseDto>;
+  updateOrganizers(id: string, input: SeasonOrganizersUpdateDto): Promise<SeasonOrganizerManagementResponseDto>;
   create(input: CreateSeasonDto): Promise<SeasonResponseDto>;
   update(id: string, input: UpdateSeasonDto): Promise<SeasonResponseDto>;
   transition(id: string, input: SeasonLifecycleDto): Promise<SeasonResponseDto>;
@@ -67,6 +88,8 @@ export interface ISeasonService {
 export interface ISeasonController {
   list: ControllerMethod;
   get: ControllerMethod;
+  getOrganizerManagement: ControllerMethod;
+  updateOrganizers: ControllerMethod;
   create: ControllerMethod;
   update: ControllerMethod;
   transition: ControllerMethod;
