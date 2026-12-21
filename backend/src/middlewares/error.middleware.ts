@@ -33,7 +33,14 @@ function mapMongooseValidationErrors(error: mongoose.Error.ValidationError): Rec
   return fieldErrors;
 }
 
-export const errorMiddleware: ErrorRequestHandler = (error: unknown, _request, response, _next): void => {
+export const errorMiddleware: ErrorRequestHandler = (error: unknown, request, response, _next): void => {
+  console.log("[API_ERROR]", {
+    route: `${request.method} ${request.originalUrl.split("?")[0]}`,
+    error,
+    errorName: error instanceof Error ? error.name : undefined,
+    errorMessage: error instanceof Error ? error.message : undefined,
+    errorStack: error instanceof Error ? error.stack : undefined,
+  });
   if (error instanceof AppError) {
     const payload: ApiErrorResponse = {
       success: false,
@@ -105,7 +112,6 @@ export const errorMiddleware: ErrorRequestHandler = (error: unknown, _request, r
     return;
   }
 
-  console.error("[API_ERROR]", error);
   sendApiError(response, HTTP_STATUS.INTERNAL_SERVER_ERROR, {
     success: false,
     message: "An unexpected server error occurred",
