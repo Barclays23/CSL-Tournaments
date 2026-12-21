@@ -513,36 +513,52 @@ export function PredictionResultsPage() {
                             : "border-l-transparent hover:bg-surface/55"
                       }`}
                     >
-                      <div className="mb-2 flex items-center justify-between gap-2">
+                      <div className="mb-2 flex flex-col items-start gap-1">
                         <span className="font-display text-xs tracking-wider text-accent tabular">
                           M{String(fixture.matchNumber).padStart(2, "0")}
                         </span>
-                        <span
-                          className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider ${
-                            isLive
-                              ? "border-success/45 bg-accent/10 text-success"
-                              : fixture.status === "completed"
-                                ? "border-success/35 bg-success/10 text-success"
-                                : fixture.status === "cancelled" || fixture.status === "abandoned"
-                                  ? "border-danger/35 bg-danger/10 text-danger"
-                                  : "border-info/35 bg-info/10 text-info"
-                          }`}
-                        >
+                        <span className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[9px] font-bold uppercase tracking-wider ${
+                          isLive
+                            ? "border-success/45 bg-accent/10 text-success"
+                            : fixture.status === "completed"
+                              ? "border-success/35 bg-success/10 text-success"
+                              : fixture.status === "cancelled" || fixture.status === "abandoned"
+                                ? "border-danger/35 bg-danger/10 text-danger"
+                                : "border-info/35 bg-info/10 text-info"
+                        }`}>
                           {isLive ? <Flame className="h-2.5 w-2.5 animate-pulse" /> : null}
                           {statusLabel}
                         </span>
                       </div>
 
-                      <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2">
-                        <CompactTeam name={fixture.homeTeam.name} logo={fixture.homeTeam.logo} align="left" />
+                      <div className="grid grid-cols-[minmax(0,1fr)_auto_auto_auto_minmax(0,1fr)] items-center gap-1.5">
+                        <span className="min-w-0 truncate text-right text-xs font-bold text-fg">{fixture.homeTeam.name}</span>
+                        <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-line/70 bg-surface/90 p-1">
+                          {fixture.homeTeam.logo?.url ? <img src={fixture.homeTeam.logo.url} alt="" className="h-full w-full object-contain" /> : <span className="font-display text-[10px] text-muted">{fixture.homeTeam.name.slice(0, 2).toUpperCase()}</span>}
+                        </span>
                         {hasStarted && actualScoreForFixture ? (
                           <span className="inline-flex items-center rounded-lg border border-line bg-bg/70 px-2 py-1 font-display text-sm font-bold text-fg tabular">
                             {actualScoreForFixture.homeScore}–{actualScoreForFixture.awayScore}
                           </span>
-                        ) : (
-                          <span className="font-display text-[10px] tracking-widest text-faint">VS</span>
-                        )}
-                        <CompactTeam name={fixture.awayTeam.name} logo={fixture.awayTeam.logo} align="right" />
+                        ) : <span className="px-1 font-display text-[10px] tracking-widest text-faint">VS</span>}
+                        <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-line/70 bg-surface/90 p-1">
+                          {fixture.awayTeam.logo?.url ? <img src={fixture.awayTeam.logo.url} alt="" className="h-full w-full object-contain" /> : <span className="font-display text-[10px] text-muted">{fixture.awayTeam.name.slice(0, 2).toUpperCase()}</span>}
+                        </span>
+                        <span className="min-w-0 truncate text-left text-xs font-bold text-fg">{fixture.awayTeam.name}</span>
+                      </div>
+                      <div className="mt-1 flex justify-center">
+                        <span className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[9px] font-bold uppercase tracking-wider ${
+                          isLive
+                            ? "border-success/45 bg-accent/10 text-success"
+                            : fixture.status === "completed"
+                              ? "border-success/35 bg-success/10 text-success"
+                              : fixture.status === "cancelled" || fixture.status === "abandoned"
+                                ? "border-danger/35 bg-danger/10 text-danger"
+                                : "border-info/35 bg-info/10 text-info"
+                        }`}>
+                          {isLive ? <Flame className="h-2.5 w-2.5 animate-pulse" /> : null}
+                          {statusLabel}
+                        </span>
                       </div>
 
                       <p className="mt-2 inline-flex items-center gap-1 text-[10px] text-faint tabular">
