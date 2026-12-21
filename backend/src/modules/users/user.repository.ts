@@ -3,7 +3,7 @@ import { OrganizingCommitteeModel } from "../organizingCommittee/organizingCommi
 import { PredictionModel } from "../predictions/prediction.model.js";
 import { SeasonModel } from "../seasons/season.model.js";
 import { SeasonMatchModel } from "../matches/seasonMatch.model.js";
-import type { QueryFilter, UpdateQuery } from "mongoose";
+import { Types, type QueryFilter, type UpdateQuery } from "mongoose";
 import type { IUserRepository } from "./user.interfaces.js";
 import type { SafeUserEntity, UserEntity } from "./user.types.js";
 import type { AdminUserCreateDTO, CreateUserDto, UserListFilter } from "./user.dto.js";
@@ -165,7 +165,7 @@ export class UserRepository implements IUserRepository {
   }
 
   async hasUserReferences(userId: string): Promise<boolean> {
-    const userRef = new (await import("mongoose")).Types.ObjectId(userId);
+    const userRef = new Types.ObjectId(userId);
     const matchActorPaths = [
       "statusHistory.changedBy",
       "correctionHistory.correctedBy",
