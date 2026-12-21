@@ -3,11 +3,11 @@ import type { SeasonFixtureFormats, SeasonFixtureLegFormat, SeasonKnockoutStage 
 
 export function getFixtureLegFormat(
   stage: SeasonMatchStage,
-  formats: SeasonFixtureFormats,
+  formats: Partial<SeasonFixtureFormats> | null | undefined,
 ): SeasonFixtureLegFormat {
-  if (stage === "group") return formats.groupStage;
-  if (stage === "third_place") return formats.thirdPlace;
-  return formats.knockoutStages[stage as SeasonKnockoutStage] ?? "single_leg";
+  if (stage === "group") return formats?.groupStage === "two_leg" ? "two_leg" : "single_leg";
+  if (stage === "third_place") return formats?.thirdPlace === "two_leg" ? "two_leg" : "single_leg";
+  return formats?.knockoutStages?.[stage as SeasonKnockoutStage] === "two_leg" ? "two_leg" : "single_leg";
 }
 
 export interface KnockoutTieLeg {
