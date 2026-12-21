@@ -17,6 +17,7 @@ export interface CommitteeUserEntity {
   email: string;
   mobile: string | null;
   profilePic: Asset | null;
+  status: "active" | "blocked";
 }
 
 export interface OrganizingCommitteeEntity extends OrganizingCommitteeFields {

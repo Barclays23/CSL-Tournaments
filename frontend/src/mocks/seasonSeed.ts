@@ -17,6 +17,7 @@ export interface MockSeason {
   matchRules:{defaultMatchDurationMinutes:number;extraTime:{isAllowedByDefault:boolean;defaultDurationMinutes:number};penaltyShootout:{isAllowedByDefault:boolean};shootoutCountsForMatchScore:false;shootoutCountsForPlayerGoals:false};
   organizingClubs?: import("@/types/season.types").SeasonOrganizingClub[];
   organizingCommittee?: import("@/types/season.types").SeasonOrganizingCommitteeMember[];
+  organizerAuditHistory?: Array<Omit<import("@/types/season.types").SeasonOrganizerAuditEntry, "actorName">>;
   auctionRevision: number; createdAt: string; updatedAt: string;
 }
 export interface MockTeam {

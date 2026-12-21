@@ -23,6 +23,7 @@ export interface SeasonOrganizerManagementData {
     email: string;
     mobile?: string | null;
     profilePic: Asset | null;
+    status: "active" | "blocked";
   }>;
   availableClubs: OrganizingClubEntity[];
   availableCommittee: Array<OrganizingCommitteeFields & { _id: Types.ObjectId }>;
@@ -35,7 +36,7 @@ export interface ISeasonRepository {
   findByNormalizedName(name: string, excludeId?: string): Promise<SeasonEntity | null>;
   findActive(excludeId?: string): Promise<SeasonEntity | null>;
   getOrganizerManagement(id: string): Promise<SeasonOrganizerManagementData | null>;
-  updateOrganizers(id: string, input: SeasonOrganizersUpdateDto): Promise<SeasonEntity | null>;
+  updateOrganizers(id: string, input: SeasonOrganizersUpdateDto, actorId?: string): Promise<SeasonEntity | null>;
   createSeason(data: CreateSeasonDto, normalizedName: string): Promise<SeasonEntity>;
   update(
     id: string,
@@ -70,7 +71,7 @@ export interface ISeasonService {
   list(query: SeasonQueryDto): Promise<SeasonResponseDto[]>;
   get(id: string): Promise<SeasonResponseDto>;
   getOrganizerManagement(id: string): Promise<SeasonOrganizerManagementResponseDto>;
-  updateOrganizers(id: string, input: SeasonOrganizersUpdateDto): Promise<SeasonOrganizerManagementResponseDto>;
+  updateOrganizers(id: string, input: SeasonOrganizersUpdateDto, actorId: string): Promise<SeasonOrganizerManagementResponseDto>;
   create(input: CreateSeasonDto): Promise<SeasonResponseDto>;
   update(id: string, input: UpdateSeasonDto): Promise<SeasonResponseDto>;
   transition(id: string, input: SeasonLifecycleDto): Promise<SeasonResponseDto>;

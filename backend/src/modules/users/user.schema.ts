@@ -51,4 +51,5 @@ export const userQuerySchema = z.object({
   search: z.string().trim().max(80).optional(),
   role: z.union([z.enum(["user", "admin"]), z.literal("")]).optional().transform((value) => value || undefined),
   status: z.union([z.enum(["active", "blocked"]), z.literal("")]).optional().transform((value) => value || undefined),
+  availableForCommittee: z.enum(["true", "false"]).optional().transform((value) => value === undefined ? undefined : value === "true"),
 }).strict();

@@ -36,7 +36,7 @@ export class SeasonController {
       const input = seasonOrganizersUpdateSchema.parse(request.body) as SeasonOrganizersUpdateDto;
       response.status(HTTP_STATUS.OK).json(ApiResponse.success(
         "Season Organizers Updated",
-        await this.service.updateOrganizers(getRequiredRouteParam(request.params.id, "id"), input),
+        await this.service.updateOrganizers(getRequiredRouteParam(request.params.id, "id"), input, request.user?.id ?? ""),
       ));
     } catch (error) { next(error); }
   };

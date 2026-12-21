@@ -102,10 +102,7 @@ export class OrganizingCommitteeRepository implements IOrganizingCommitteeReposi
   async isReferenced(id: string): Promise<boolean> {
     const reference = new Types.ObjectId(id);
     const count = await SeasonModel.collection.countDocuments({
-      $or: [
-        { organizingCommitteeRef: { $in: [reference, id] } },
-        { organizingCommitteeRefs: { $in: [reference, id] } },
-      ],
+      "organizingCommittee.committeeMemberRef": { $in: [reference, id] },
     });
     return count > 0;
   }

@@ -6,7 +6,11 @@ import { SeasonRepository } from "./season.repository.js";
 import { SeasonService } from "./season.service.js";
 import { SeasonModel } from "./season.model.js";
 import { OrganizingClubModel } from "../organizingClubs/organizingClub.model.js";
+import { OrganizingClubRepository } from "../organizingClubs/organizingClub.repository.js";
+import { OrganizingClubService } from "../organizingClubs/organizingClub.service.js";
 import { OrganizingCommitteeModel } from "../organizingCommittee/organizingCommittee.model.js";
+import { OrganizingCommitteeRepository } from "../organizingCommittee/organizingCommittee.repository.js";
+import { OrganizingCommitteeService } from "../organizingCommittee/organizingCommittee.service.js";
 import { UserModel } from "../users/user.model.js";
 import type { CreateSeasonDto } from "./season.dto.js";
 
@@ -80,6 +84,22 @@ test("season organizer management preserves snapshots, keeps User details privat
     notes: null,
   });
 
+  const blockedUser = await UserModel.create({
+    name: "Blocked Committee User",
+    email: "blocked-season-committee@example.com",
+    passwordHash: "not-used-in-tests",
+    role: "user",
+    profilePic: null,
+    status: "blocked",
+  });
+  const blockedCommittee = await OrganizingCommitteeModel.create({
+    userRef: blockedUser._id,
+    designation: "Blocked Secretary",
+    displayOrder: 2,
+    status: "active",
+    notes: null,
+  });
+
   const season = await repository.createSeason(seasonInput, "organizer-management-season");
   const seasonId = String(season._id);
   const clubId = String(club._id);
@@ -88,6 +108,7 @@ test("season organizer management preserves snapshots, keeps User details privat
   assert.equal(season.organizingClubs?.length, 1);
   assert.equal(season.organizingCommittee?.length, 1);
   assert.equal(season.organizingCommittee?.[0]?.designation, "General Secretary");
+  assert.equal(season.organizingCommittee?.some((item) => String(item.committeeMemberRef) === String(blockedCommittee._id)), false);
 
   let updated = await repository.updateOrganizers(seasonId, {
     organizingClubs: [{ organizingClubRef: clubId, isSelected: false }],
@@ -130,6 +151,33 @@ test("season organizer management preserves snapshots, keeps User details privat
   assert.equal(adminView.organizingCommittee[0]?.user?.mobile, "9847000011");
   assert.equal(adminView.organizingClubs.length, 1);
   assert.equal(adminView.organizingCommittee.length, 1);
+  assert.equal(adminView.availableOrganizingCommittee.some((item) => item.committeeMemberRef === String(blockedCommittee._id)), false);
+
+  await repository.updateOrganizers(seasonId, {
+    organizingClubs: [{ organizingClubRef: clubId, isSelected: false }],
+    organizingCommittee: [{ committeeMemberRef: committeeId, isSelected: false }],
+  });
+  const hiddenPublicSeason = await service.get(seasonId);
+  assert.equal(hiddenPublicSeason.organizingClubs.length, 0);
+  assert.equal(hiddenPublicSeason.organizingCommittee.length, 0);
+  const hiddenAdminView = await service.getOrganizerManagement(seasonId);
+  assert.equal(hiddenAdminView.organizingClubs.length, 1);
+  assert.equal(hiddenAdminView.organizingCommittee.length, 1);
+
+  const clubService = new OrganizingClubService(new OrganizingClubRepository());
+  const committeeService = new OrganizingCommitteeService(new OrganizingCommitteeRepository());
+  await assert.rejects(
+    () => clubService.delete(clubId),
+    (error: unknown) => error instanceof AppError && error.errorCode === "MASTER_RECORD_IN_USE",
+  );
+  await assert.rejects(
+    () => committeeService.delete(committeeId),
+    (error: unknown) => error instanceof AppError && error.errorCode === "MASTER_RECORD_IN_USE",
+  );
+  await assert.rejects(
+    () => service.updateOrganizers(seasonId, { addOrganizingCommitteeRefs: [String(blockedCommittee._id)] }, String(user._id)),
+    (error: unknown) => error instanceof AppError && error.errorCode === "SEASON_ORGANIZER_USER_BLOCKED",
+  );
 
   const additionalClub = await OrganizingClubModel.create({
     name: "Added Active Club", logo: null, description: null, website: null, email: null,
@@ -166,6 +214,40 @@ test("season organizer management preserves snapshots, keeps User details privat
   assert.equal(withAdditions?.organizingCommittee?.length, 2);
   assert.equal(withAdditions?.organizingClubs?.filter((item) => String(item.organizingClubRef) === String(additionalClub._id)).length, 1);
   assert.equal(withAdditions?.organizingCommittee?.filter((item) => String(item.committeeMemberRef) === String(additionalCommittee._id)).length, 1);
+
+  const administrator = await UserModel.create({
+    name: "Audit Administrator",
+    email: "organizer-audit-admin@example.com",
+    passwordHash: "not-used-in-tests",
+    role: "admin",
+    profilePic: null,
+    status: "active",
+  });
+  await SeasonModel.updateOne({ _id: new Types.ObjectId(seasonId) }, { $set: { status: "active" } }).exec();
+
+  await assert.rejects(
+    () => service.updateOrganizers(seasonId, {
+      organizingClubs: [{ organizingClubRef: clubId, isSelected: true }],
+    }, String(administrator._id)),
+    (error: unknown) => error instanceof AppError && error.errorCode === "ACTIVE_SEASON_AUDIT_REQUIRED",
+  );
+  await assert.rejects(
+    () => service.updateOrganizers(seasonId, {
+      organizingCommittee: [{ committeeMemberRef: committeeId, designation: "Active Season Chair" }],
+    }, String(administrator._id)),
+    (error: unknown) => error instanceof AppError && error.errorCode === "ACTIVE_SEASON_ORGANIZERS_RESTRICTED",
+  );
+
+  await service.updateOrganizers(seasonId, {
+    organizingClubs: [{ organizingClubRef: clubId, isSelected: true }],
+    organizingCommittee: [{ committeeMemberRef: committeeId, isSelected: true }],
+    reason: "Approved organizer selection correction",
+  }, String(administrator._id));
+  const auditedManagement = await service.getOrganizerManagement(seasonId);
+  assert.equal(auditedManagement.organizerAuditHistory.length, 1);
+  assert.equal(auditedManagement.organizerAuditHistory[0]?.actorName, "Audit Administrator");
+  assert.equal(auditedManagement.organizerAuditHistory[0]?.reason, "Approved organizer selection correction");
+  assert.equal(auditedManagement.organizerAuditHistory[0]?.changes.length, 2);
 
   await SeasonModel.updateOne({ _id: new Types.ObjectId(seasonId) }, { $set: { status: "completed" } }).exec();
   await assert.rejects(

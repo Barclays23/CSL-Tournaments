@@ -64,6 +64,20 @@ const seasonOrganizingCommitteeSchema = new Schema({
   displayOrder: { type: Number, required: true, min: 0 },
 }, { _id: false });
 
+const seasonOrganizerAuditChangeSchema = new Schema({
+  organizerType: { type: String, enum: ["club", "committee"], required: true },
+  organizerRef: { type: Schema.Types.ObjectId, required: true },
+  labelSnapshot: { type: String, required: true, trim: true, maxlength: 100 },
+  previousIsSelected: { type: Boolean, required: true },
+  nextIsSelected: { type: Boolean, required: true },
+}, { _id: false });
+const seasonOrganizerAuditEntrySchema = new Schema({
+  actorRef: { type: Schema.Types.ObjectId, ref: "User", required: true },
+  reason: { type: String, required: true, trim: true, minlength: 3, maxlength: 500 },
+  changedAt: { type: Date, required: true },
+  changes: { type: [seasonOrganizerAuditChangeSchema], required: true, validate: (items: unknown[]) => items.length > 0 },
+}, { _id: false });
+
 const seasonSchema = new Schema<SeasonFields>({
   seasonNumber: { type: Number, required: true, min: 1, validate: { validator: Number.isInteger, message: "Season number must be a positive integer" } },
   name: { type: String, required: true, trim: true, minlength: 2, maxlength: 100 },
@@ -97,6 +111,7 @@ const seasonSchema = new Schema<SeasonFields>({
       message: "A season cannot contain duplicate organizing committee members or Users",
     },
   },
+  organizerAuditHistory: { type: [seasonOrganizerAuditEntrySchema], default: [] },
   status: { type: String, enum: ["draft", "upcoming", "active", "completed", "archived"], default: "draft", required: true },
   historyCompleteness: { type: String, enum: ["not_applicable", "metadata_only", "partial", "full"], default: "not_applicable", required: true },
   auctionSettings: { type: auctionSettingsSchema, default: null },

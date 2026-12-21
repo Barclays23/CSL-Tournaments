@@ -34,10 +34,7 @@ export class OrganizingClubRepository implements IOrganizingClubRepository {
   async isReferenced(id: string): Promise<boolean> {
     const reference = new Types.ObjectId(id);
     const count = await SeasonModel.collection.countDocuments({
-      $or: [
-        { organizingClubRef: { $in: [reference, id] } },
-        { organizingClubRefs: { $in: [reference, id] } },
-      ],
+      "organizingClubs.organizingClubRef": { $in: [reference, id] },
     });
     return count > 0;
   }

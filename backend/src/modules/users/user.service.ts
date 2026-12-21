@@ -79,7 +79,9 @@ export class UserService implements IUserService {
         { mobile: { $regex: escaped, $options: "i" } },
       ];
     }
-    const result = await this._userRepository.findUsers(filter, query.page, query.limit);
+    const result = await this._userRepository.findUsers(filter, query.page, query.limit, {
+      excludeCommitteeMembers: query.availableForCommittee === true,
+    });
     return {
       items: result.items.map((user) => this.mapUser(user)),
       pagination: { page: query.page, limit: query.limit, total: result.total, totalPages: Math.ceil(result.total / query.limit) },

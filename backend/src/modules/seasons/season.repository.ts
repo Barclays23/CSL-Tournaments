@@ -87,25 +87,32 @@ export class SeasonRepository implements ISeasonRepository {
     const assignedCommitteeRefs = new Set((season.organizingCommittee ?? []).map((item) => String(item.committeeMemberRef)));
     const assignedUserRefs = new Set((season.organizingCommittee ?? []).map((item) => String(item.userRef)));
     const availableClubs = activeClubs.filter((club) => !assignedClubRefs.has(String(club._id)));
-    const availableCommittee = activeCommittee.filter((member) =>
-      !assignedCommitteeRefs.has(String(member._id)) && !assignedUserRefs.has(String(member.userRef)),
-    );
 
     const userIds = [...new Set([
       ...(season.organizingCommittee ?? []).map((member) => String(member.userRef)),
       ...activeCommittee.map((member) => String(member.userRef)),
+      ...(season.organizerAuditHistory ?? []).map((entry) => String(entry.actorRef)),
     ])];
     const users = userIds.length
       ? await UserModel.find({ _id: { $in: userIds.map((userId) => new Types.ObjectId(userId)) } })
-        .select("_id name email mobile profilePic")
+        .select("_id name email mobile profilePic status")
         .lean<SeasonOrganizerManagementData["users"]>()
         .exec()
       : [];
 
+    const activeUserRefs = new Set(users
+      .filter((user) => user.status === "active")
+      .map((user) => String(user._id)));
+    const availableCommittee = activeCommittee.filter((member) =>
+      !assignedCommitteeRefs.has(String(member._id))
+      && !assignedUserRefs.has(String(member.userRef))
+      && activeUserRefs.has(String(member.userRef)),
+    );
+
     return { season, users, availableClubs, availableCommittee };
   }
 
-  async updateOrganizers(id: string, input: SeasonOrganizersUpdateDto): Promise<SeasonEntity | null> {
+  async updateOrganizers(id: string, input: SeasonOrganizersUpdateDto, actorId?: string): Promise<SeasonEntity | null> {
     const session = await mongoose.startSession();
     try {
       const result: { season: SeasonEntity | null } = { season: null };
@@ -122,22 +129,58 @@ export class SeasonRepository implements ISeasonRepository {
           throw new AppError("Completed and archived seasons are permanently read-only", 409, "SEASON_READ_ONLY");
         }
 
+        const isActiveSeason = season.status === "active";
+        if (isActiveSeason && (
+          (input.addOrganizingClubRefs?.length ?? 0) > 0
+          || (input.addOrganizingCommitteeRefs?.length ?? 0) > 0
+          || (input.organizingCommittee ?? []).some((change) => change.designation !== undefined)
+        )) {
+          throw new AppError(
+            "Active seasons allow organizer selection changes only. Adding organizers and changing season designations are locked.",
+            409,
+            "ACTIVE_SEASON_ORGANIZERS_RESTRICTED",
+          );
+        }
+
         const clubs = (season.organizingClubs ?? []).map((item) => ({
           ...item,
           clubLogoSnapshot: item.clubLogoSnapshot ? { ...item.clubLogoSnapshot } : null,
         }));
         const committee = (season.organizingCommittee ?? []).map((item) => ({ ...item }));
+        const auditChanges: NonNullable<SeasonFields["organizerAuditHistory"]>[number]["changes"] = [];
 
         for (const change of input.organizingClubs ?? []) {
           const target = clubs.find((item) => String(item.organizingClubRef) === change.organizingClubRef);
           if (!target) throw new AppError("The organizing club is not assigned to this season", 404, "SEASON_ORGANIZER_NOT_ASSIGNED");
+          const previousIsSelected = target.isSelected !== false;
+          if (isActiveSeason && previousIsSelected !== change.isSelected) {
+            auditChanges.push({
+              organizerType: "club",
+              organizerRef: target.organizingClubRef,
+              labelSnapshot: target.clubNameSnapshot,
+              previousIsSelected,
+              nextIsSelected: change.isSelected,
+            });
+          }
           target.isSelected = change.isSelected;
         }
 
         for (const change of input.organizingCommittee ?? []) {
           const target = committee.find((item) => String(item.committeeMemberRef) === change.committeeMemberRef);
           if (!target) throw new AppError("The committee member is not assigned to this season", 404, "SEASON_ORGANIZER_NOT_ASSIGNED");
-          if (change.isSelected !== undefined) target.isSelected = change.isSelected;
+          if (change.isSelected !== undefined) {
+            const previousIsSelected = target.isSelected !== false;
+            if (isActiveSeason && previousIsSelected !== change.isSelected) {
+              auditChanges.push({
+                organizerType: "committee",
+                organizerRef: target.committeeMemberRef,
+                labelSnapshot: target.designation,
+                previousIsSelected,
+                nextIsSelected: change.isSelected,
+              });
+            }
+            target.isSelected = change.isSelected;
+          }
           if (change.designation !== undefined) target.designation = change.designation.trim();
         }
 
@@ -175,6 +218,19 @@ export class SeasonRepository implements ISeasonRepository {
           if (addedCommittee.length !== newCommitteeRefs.length) {
             throw new AppError("Only active committee members can be added to a season", 409, "SEASON_ORGANIZER_MASTER_INACTIVE");
           }
+
+          const activeUsers = await UserModel.find({
+            _id: { $in: addedCommittee.map((member) => member.userRef) },
+            status: "active",
+          }).select("_id").session(session).lean<Array<{ _id: Types.ObjectId }>>().exec();
+          if (activeUsers.length !== addedCommittee.length) {
+            throw new AppError(
+              "Only committee records linked to active Users can be added to a season",
+              409,
+              "SEASON_ORGANIZER_USER_BLOCKED",
+            );
+          }
+
           for (const member of addedCommittee) {
             if (assignedUserRefs.has(String(member.userRef))) {
               throw new AppError("This User is already represented in the season committee", 409, "DUPLICATE_SEASON_ORGANIZER_USER");
@@ -192,9 +248,31 @@ export class SeasonRepository implements ISeasonRepository {
 
         clubs.sort((a, b) => a.displayOrder - b.displayOrder || a.clubNameSnapshot.localeCompare(b.clubNameSnapshot));
         committee.sort((a, b) => a.displayOrder - b.displayOrder || a.designation.localeCompare(b.designation));
+
+        const update: import("mongoose").UpdateQuery<SeasonFields> = {
+          $set: { organizingClubs: clubs, organizingCommittee: committee },
+        };
+        if (isActiveSeason && auditChanges.length) {
+          const reason = input.reason?.trim();
+          if (!reason || reason.length < 3 || reason.length > 500) {
+            throw new AppError("A reason of 3 to 500 characters is required for active-season organizer changes", 422, "ACTIVE_SEASON_AUDIT_REQUIRED");
+          }
+          if (!actorId || !Types.ObjectId.isValid(actorId)) {
+            throw new AppError("A valid administrator identity is required to audit this change", 401, "ACTIVE_SEASON_AUDIT_ACTOR_REQUIRED");
+          }
+          update.$push = {
+            organizerAuditHistory: {
+              actorRef: new Types.ObjectId(actorId),
+              reason,
+              changedAt: new Date(),
+              changes: auditChanges,
+            },
+          };
+        }
+
         result.season = await SeasonModel.findOneAndUpdate(
           { _id: seasonId, status: { $in: ["draft", "upcoming", "active"] } },
-          { $set: { organizingClubs: clubs, organizingCommittee: committee } },
+          update,
           { session, returnDocument: "after", runValidators: true },
         ).lean<SeasonEntity>().exec();
 
@@ -223,7 +301,16 @@ export class SeasonRepository implements ISeasonRepository {
           .lean<Array<OrganizingCommitteeFields & { _id: Types.ObjectId }>>()
           .exec();
 
-        const organizerSnapshots = buildSeasonOrganizerSnapshots(activeClubs, activeCommittee);
+        const committeeUserRefs = [...new Set(activeCommittee.map((member) => String(member.userRef)))];
+        const activeCommitteeUsers = committeeUserRefs.length
+          ? await UserModel.find({
+            _id: { $in: committeeUserRefs.map((userRef) => new Types.ObjectId(userRef)) },
+            status: "active",
+          }).select("_id").session(session).lean<Array<{ _id: Types.ObjectId }>>().exec()
+          : [];
+        const activeUserRefs = new Set(activeCommitteeUsers.map((user) => String(user._id)));
+        const eligibleCommittee = activeCommittee.filter((member) => activeUserRefs.has(String(member.userRef)));
+        const organizerSnapshots = buildSeasonOrganizerSnapshots(activeClubs, eligibleCommittee);
         const [created] = await SeasonModel.create([{
           seasonNumber: data.seasonNumber,
           name: data.name.trim(),

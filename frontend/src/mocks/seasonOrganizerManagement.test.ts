@@ -172,3 +172,81 @@ test("mock organizer management preserves read-only rules for completed and arch
     }),
   );
 });
+
+
+test("mock active-season organizer changes require an audit reason and preserve public selection filtering", async () => {
+  const { club, committee } = addMockMasters();
+  const created = await seasonPreviewRepository.createSeason(nextSeasonInput());
+  const seasonId = created.data._id;
+
+  await seasonPreviewRepository.updateSeasonOrganizers(seasonId, {
+    organizingClubs: [{ organizingClubRef: club._id, isSelected: false }],
+    organizingCommittee: [{ committeeMemberRef: committee._id, isSelected: false }],
+  });
+  const db = readSeasonDb();
+  const seasonRecord = db.seasons.find((item) => item._id === seasonId);
+  assert.ok(seasonRecord);
+  const hiddenPublic = (await seasonPreviewRepository.getSeasons()).data.find((item) => item._id === seasonId);
+  assert.equal(hiddenPublic?.organizingClubs?.length, 0);
+  assert.equal(hiddenPublic?.organizingCommittee?.length, 0);
+  const hiddenAdmin = (await seasonPreviewRepository.getSeasonOrganizerManagement(seasonId)).data;
+  assert.equal(hiddenAdmin.organizingClubs.length, 1);
+  assert.equal(hiddenAdmin.organizingCommittee.length, 1);
+  seasonRecord.status = "active";
+  commitSeasonDb(db);
+
+  await assert.rejects(() => seasonPreviewRepository.updateSeasonOrganizers(seasonId, {
+    organizingClubs: [{ organizingClubRef: club._id, isSelected: true }],
+  }));
+
+  await assert.rejects(() => seasonPreviewRepository.updateSeasonOrganizers(seasonId, {
+    organizingCommittee: [{ committeeMemberRef: committee._id, designation: "Active Chair" }],
+  }));
+
+  const addClub = {
+    _id: createMockObjectId(), name: "Active-season blocked addition", logo: null, description: null,
+    website: null, email: null, mobile: null, address: null, displayOrder: 9, status: "active" as const,
+    notes: null, createdAt: timestamp, updatedAt: timestamp,
+  };
+  const updatedDb = readSeasonDb();
+  updatedDb.organizingClubs.push(addClub);
+  commitSeasonDb(updatedDb);
+  await assert.rejects(() => seasonPreviewRepository.updateSeasonOrganizers(seasonId, {
+    addOrganizingClubRefs: [addClub._id],
+  }));
+
+  await seasonPreviewRepository.updateSeasonOrganizers(seasonId, {
+    organizingClubs: [{ organizingClubRef: club._id, isSelected: true }],
+    organizingCommittee: [{ committeeMemberRef: committee._id, isSelected: true }],
+    reason: "Approved active-season selection correction",
+  });
+
+  const management = (await seasonPreviewRepository.getSeasonOrganizerManagement(seasonId)).data;
+  assert.equal(management.organizingClubs.length, 1);
+  assert.equal(management.organizingCommittee.length, 1);
+  assert.equal(management.organizerAuditHistory.length, 1);
+  assert.equal(management.organizerAuditHistory[0]?.reason, "Approved active-season selection correction");
+  assert.equal(management.organizerAuditHistory[0]?.changes.length, 2);
+});
+
+test("mock season organizer snapshots and additions reject blocked committee Users", async () => {
+  const blockedUser = addMockUser("Blocked Committee User", "blocked-committee@example.com");
+  const db = readSeasonDb();
+  const blocked = db.users.find((item) => item._id === blockedUser._id);
+  assert.ok(blocked);
+  blocked.status = "blocked";
+  const blockedCommittee: MockOrganizingCommittee = {
+    _id: createMockObjectId(), userRef: blockedUser._id, designation: "Blocked Secretary",
+    displayOrder: 9, status: "active", notes: null, createdAt: timestamp, updatedAt: timestamp,
+  };
+  db.organizingCommittee.push(blockedCommittee);
+  commitSeasonDb(db);
+
+  const created = await seasonPreviewRepository.createSeason(nextSeasonInput());
+  assert.equal(created.data.organizingCommittee?.some((item) => item.committeeMemberRef === blockedCommittee._id), false);
+  await assert.rejects(() => seasonPreviewRepository.updateSeasonOrganizers(created.data._id, {
+    addOrganizingCommitteeRefs: [blockedCommittee._id],
+  }));
+  const management = (await seasonPreviewRepository.getSeasonOrganizerManagement(created.data._id)).data;
+  assert.equal(management.availableOrganizingCommittee.some((item) => item.committeeMemberRef === blockedCommittee._id), false);
+});

@@ -35,7 +35,7 @@ export class OrganizingCommitteeService implements IOrganizingCommitteeService {
 
   async create(input: CreateOrganizingCommitteeDto): Promise<AdminOrganizingCommitteeDTO> {
     this.ensureId(input.userRef);
-    await this.assertUserExists(input.userRef);
+    await this.assertUserExists(input.userRef, true);
     if (await this.repository.findByUserRef(input.userRef)) {
       throw new AppError("This user is already an organizing committee member", 409, "USER_ALREADY_ON_COMMITTEE");
     }
@@ -58,9 +58,9 @@ export class OrganizingCommitteeService implements IOrganizingCommitteeService {
     const current = await this.repository.findById(id);
     if (!current) throw new AppError("Organizing committee record not found", 404, "ORGANIZING_COMMITTEE_NOT_FOUND");
     const update: Partial<OrganizingCommitteeInput> = {};
-    if (input.userRef !== undefined) {
+    if (input.userRef !== undefined && input.userRef !== String(current.userRef)) {
       this.ensureId(input.userRef);
-      await this.assertUserExists(input.userRef);
+      await this.assertUserExists(input.userRef, true);
       if (await this.repository.findByUserRef(input.userRef, id)) {
         throw new AppError("This user is already an organizing committee member", 409, "USER_ALREADY_ON_COMMITTEE");
       }
@@ -92,9 +92,11 @@ export class OrganizingCommitteeService implements IOrganizingCommitteeService {
     if (!(await this.repository.delete(id))) throw new AppError("Organizing committee record not found", 404, "ORGANIZING_COMMITTEE_NOT_FOUND");
   }
 
-  private async assertUserExists(userRef: string): Promise<void> {
-    if (!(await this.repository.findUserById(userRef))) {
-      throw new AppError("The selected user does not exist", 404, "USER_NOT_FOUND");
+  private async assertUserExists(userRef: string, requireActive = false): Promise<void> {
+    const user = await this.repository.findUserById(userRef);
+    if (!user) throw new AppError("The selected user does not exist", 404, "USER_NOT_FOUND");
+    if (requireActive && user.status !== "active") {
+      throw new AppError("Blocked Users cannot be assigned to the organizing committee", 409, "USER_BLOCKED");
     }
   }
 

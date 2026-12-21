@@ -161,7 +161,7 @@ export const seasonOrganizersUpdateSchema = z.object({
   addOrganizingClubRefs: uniqueObjectIds.optional(),
   addOrganizingCommitteeRefs: uniqueObjectIds.optional(),
 }).strict().refine(
-  (value) => Object.values(value).some((items) => items !== undefined),
+  (value) => Boolean(value.organizingClubs?.length || value.organizingCommittee?.length || value.addOrganizingClubRefs?.length || value.addOrganizingCommitteeRefs?.length),
   "At least one organizer change is required",
 ).superRefine((value, context) => {
   const clubRefs = (value.organizingClubs ?? []).map((item) => item.organizingClubRef.toLowerCase());
