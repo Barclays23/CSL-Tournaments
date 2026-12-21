@@ -365,7 +365,6 @@ function OrganizingCommitteeForm({ committee, members, users, userPagination, us
   );
   const selectedName = currentUser?.name ?? (selectedRef === committee?.userRef ? committee.user.name : "");
   const selectedPhoto = currentUser?.profilePic ?? (selectedRef === committee?.userRef ? committee.user.profilePic : null);
-  const selectedEmail = currentUser?.email ?? (selectedRef === committee?.userRef ? committee.user.email : "");
   const selectedMobile = currentUser?.mobile ?? (selectedRef === committee?.userRef ? committee.user.mobile : null);
 
   return (
