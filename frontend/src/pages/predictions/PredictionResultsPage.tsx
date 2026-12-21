@@ -16,6 +16,7 @@ import { PredictionPagination, ProfileAvatar, SectionHeading } from "@/component
 import { useAuth } from "@/contexts/AuthContext";
 import { getAllPredictionFixtures, getMatchPredictionResults } from "@/services/predictionService";
 import { getSeasons } from "@/services/seasonService";
+import { getSeasonMatchScoreboard } from "@/services/seasonMatchService";
 import { getDefaultSeason } from "@/utils/defaultSeason";
 import { errorMessage, toApiError } from "@/utils/errorHandler";
 import { formatPredictionDateTime, getRevealedPredictionFixtures } from "@/utils/predictionRules";
@@ -25,6 +26,21 @@ import type { Asset, Pagination } from "@/types/api.types";
 import { Route } from "@/routes/prediction-results";
 
 const MATCHES_PER_PAGE = 8;
+
+type FixtureScore = { homeScore: number; awayScore: number };
+
+async function fetchFixtureScores(rows: readonly PredictionFixture[]): Promise<Record<string, FixtureScore>> {
+  const eligible = rows.filter((fixture) => fixture.status === "live" || fixture.status === "completed");
+  const entries = await Promise.all(eligible.map(async (fixture) => {
+    try {
+      const response = await getSeasonMatchScoreboard(fixture.seasonRef, fixture._id);
+      return [fixture._id, response.data.score] as const;
+    } catch {
+      return null;
+    }
+  }));
+  return Object.fromEntries(entries.filter((entry): entry is readonly [string, FixtureScore] => entry !== null));
+}
 
 interface ScoreSourceMeta {
   readonly label: string;
@@ -153,6 +169,7 @@ export function PredictionResultsPage() {
   const [seasons, setSeasons] = useState<Season[]>([]);
   const [seasonId, setSeasonId] = useState(requestedSeasonId ?? "");
   const [fixtures, setFixtures] = useState<PredictionFixture[]>([]);
+  const [fixtureScores, setFixtureScores] = useState<Record<string, FixtureScore>>({});
   const [matchPage, setMatchPage] = useState(1);
   const [selectedMatchId, setSelectedMatchId] = useState(requestedMatchId ?? "");
   const [results, setResults] = useState<PredictionMatchResults | null>(null);
@@ -193,6 +210,9 @@ export function PredictionResultsPage() {
         if (!active) return;
         const visible = getRevealedPredictionFixtures(rows);
         setFixtures(visible);
+        const nextScores = await fetchFixtureScores(visible);
+        if (!active) return;
+        setFixtureScores(nextScores);
         setMatchLoading(false);
 
         const preferredMatchId = initialRequestedMatchId.current;
@@ -225,6 +245,9 @@ export function PredictionResultsPage() {
         if (!active) return;
         const visible = getRevealedPredictionFixtures(rows);
         setFixtures(visible);
+        const nextScores = await fetchFixtureScores(visible);
+        if (!active) return;
+        setFixtureScores(nextScores);
         setSelectedMatchId((current) =>
           current && visible.some((item) => item._id === current) ? current : visible[0]?._id ?? "",
         );
@@ -303,6 +326,7 @@ export function PredictionResultsPage() {
     setMatchLoading(true);
     setError("");
     setFixtures([]);
+    setFixtureScores({});
     setResults(null);
     setResultError("");
     setResultLoading(false);
@@ -472,6 +496,9 @@ export function PredictionResultsPage() {
                   const selected = selectedMatchId === fixture._id;
                   const isLive = fixture.status === "live";
                   const isScheduled = fixture.status === "scheduled";
+                  const actualScoreForFixture = fixtureScores[fixture._id];
+                  const hasStarted = fixture.status === "live" || fixture.status === "completed";
+                  const statusLabel = fixture.status.replaceAll("_", " ");
 
                   return (
                     <button
@@ -495,19 +522,27 @@ export function PredictionResultsPage() {
                           className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider ${
                             isLive
                               ? "border-success/45 bg-accent/10 text-success"
-                              : isScheduled
-                                ? "border-info/35 bg-info/10 text-info"
-                                : "border-success/35 bg-success/10 text-success"
+                              : fixture.status === "completed"
+                                ? "border-success/35 bg-success/10 text-success"
+                                : fixture.status === "cancelled" || fixture.status === "abandoned"
+                                  ? "border-danger/35 bg-danger/10 text-danger"
+                                  : "border-info/35 bg-info/10 text-info"
                           }`}
                         >
                           {isLive ? <Flame className="h-2.5 w-2.5 animate-pulse" /> : null}
-                          {isLive ? "Live" : isScheduled ? "Scheduled" : "FT"}
+                          {statusLabel}
                         </span>
                       </div>
 
                       <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2">
                         <CompactTeam name={fixture.homeTeam.name} logo={fixture.homeTeam.logo} align="left" />
-                        <span className="font-display text-[10px] tracking-widest text-faint">VS</span>
+                        {hasStarted && actualScoreForFixture ? (
+                          <span className="inline-flex items-center rounded-lg border border-line bg-bg/70 px-2 py-1 font-display text-sm font-bold text-fg tabular">
+                            {actualScoreForFixture.homeScore}–{actualScoreForFixture.awayScore}
+                          </span>
+                        ) : (
+                          <span className="font-display text-[10px] tracking-widest text-faint">VS</span>
+                        )}
                         <CompactTeam name={fixture.awayTeam.name} logo={fixture.awayTeam.logo} align="right" />
                       </div>
 
