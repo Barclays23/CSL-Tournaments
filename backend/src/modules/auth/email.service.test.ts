@@ -9,7 +9,7 @@ process.env.SMTP_HOST ||= "smtp.example.test";
 process.env.SMTP_USER ||= "test-sender@example.com";
 process.env.SMTP_PASSWORD ||= "test-smtp-password";
 
-const { EmailService } = await import("./email.service.js");
+const { EmailService, buildSmtpConnectionOptions } = await import("./email.service.js");
 const { AppError } = await import("../../shared/errors/appError.js");
 
 type TransporterFactory = NonNullable<ConstructorParameters<typeof EmailService>[0]>;
@@ -155,3 +155,54 @@ test("EmailService maps Resend API failures to the safe provider error", async (
     service.close();
   }
 });
+
+test("Nodemailer Gmail service preset supplies its own SMTP connection settings", () => {
+  assert.deepEqual(
+    buildSmtpConnectionOptions({
+      service: "gmail",
+      host: "smtp.example.test",
+      port: 587,
+      secure: false,
+    }),
+    { service: "gmail" },
+  );
+});
+
+test("Nodemailer supports explicit SMTP connection settings when no service preset is supplied", () => {
+  assert.deepEqual(
+    buildSmtpConnectionOptions({
+      host: "smtp.example.test",
+      port: 587,
+      secure: false,
+    }),
+    { host: "smtp.example.test", port: 587, secure: false },
+  );
+});
+
+test("EmailService accepts Nodemailer as a provider alias", async () => {
+  let verificationCalls = 0;
+  let sendCalls = 0;
+  const transporter = {
+    verify: async () => {
+      verificationCalls += 1;
+      return true;
+    },
+    sendMail: async () => {
+      sendCalls += 1;
+      return { messageId: "nodemailer-alias-message" };
+    },
+    close: () => undefined,
+  } as unknown as TestTransporter;
+
+  const service = new EmailService(() => transporter, {
+    provider: "nodemailer",
+    fromAddress: "test-sender@example.com",
+  });
+
+  assert.equal(service.isConfigured(), true);
+  await service.sendWelcomeEmail("member@example.com", "Nodemailer Member");
+  assert.equal(verificationCalls, 1);
+  assert.equal(sendCalls, 1);
+  service.close();
+});
+
