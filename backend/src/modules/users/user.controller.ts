@@ -19,7 +19,7 @@ export class UserController {
   createUserByAdmin = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {
       const input = userCreateSchema.parse(req.body);
-      const user = await this.service.createUserByAdmin(input);
+      const user = await this.service.createUserByAdmin(input, req.user?.isSuperAdmin === true);
       res.status(HTTP_STATUS.CREATED).json(ApiResponse.success("User created. A password setup link has been sent to the user email address.", user));
     } catch (error) { next(error); }
   };
@@ -35,7 +35,7 @@ export class UserController {
   update = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {
       const input = userUpdateSchema.parse(req.body);
-      const user = await this.service.updateUser(getRequiredRouteParam(req.params.id, "id"), input, req.user?.id ?? "");
+      const user = await this.service.updateUser(getRequiredRouteParam(req.params.id, "id"), input, req.user?.id ?? "", req.user?.isSuperAdmin === true);
       res.status(HTTP_STATUS.OK).json(ApiResponse.success("User updated", user));
     } catch (error) { next(error); }
   };
@@ -43,14 +43,14 @@ export class UserController {
   updateStatus = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {
       const input = userStatusSchema.parse(req.body);
-      const user = await this.service.updateUserStatus(getRequiredRouteParam(req.params.id, "id"), input.status, req.user?.id ?? "");
+      const user = await this.service.updateUserStatus(getRequiredRouteParam(req.params.id, "id"), input.status, req.user?.id ?? "", req.user?.isSuperAdmin === true);
       res.status(HTTP_STATUS.OK).json(ApiResponse.success("User status updated", user));
     } catch (error) { next(error); }
   };
 
   delete = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {
-      await this.service.deleteUser(getRequiredRouteParam(req.params.id, "id"), req.user?.id ?? "");
+      await this.service.deleteUser(getRequiredRouteParam(req.params.id, "id"), req.user?.id ?? "", req.user?.isSuperAdmin === true);
       res.status(HTTP_STATUS.OK).json(ApiResponse.success("User deleted", null));
     } catch (error) { next(error); }
   };
