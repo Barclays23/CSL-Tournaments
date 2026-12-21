@@ -14,6 +14,7 @@ const userSchema = new Schema<UserFields>({
   mobile: { type: String, unique: true, sparse: true, trim: true },
   passwordHash: { type: String, required: true, select: false },
   role: { type: String, enum: ["user", "admin"], default: "user", required: true },
+  isSuperAdmin: { type: Boolean, default: false, required: true },
   profilePic: { type: assetSchema, default: null },
   emailVerified: { type: Boolean, default: false, required: true },
   emailVerifiedAt: { type: Date, default: null },
