@@ -47,7 +47,7 @@ export const registrationSchema = z
 export const verifyEmailSchema = z
   .object({
     email: userEmailSchema,
-    otp: z.string().regex(/^\\d{6}$/, "Enter the six-digit verification code"),
+    otp: z.string().regex(/^\d{6}$/, "Enter the six-digit verification code"),
   })
   .strict();
 

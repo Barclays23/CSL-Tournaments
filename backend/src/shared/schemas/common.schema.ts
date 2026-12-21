@@ -170,11 +170,11 @@ export const optionalContactMobile = z
   .transform((value) => typeof value === "string" ? value.trim() : "")
   .superRefine((value, context) => {
     if (!value) return;
-    if (!/^\\+?[0-9()\\s-]+$/.test(value) || value.replace(/[()\\s-]/g, "").length < 7) {
+    if (!/^\+?[0-9()\s-]+$/.test(value) || value.replace(/[()\s-]/g, "").length < 7) {
       context.addIssue({ code: "custom", message: "Enter a valid mobile number" });
     }
   })
-  .transform((value) => value.replace(/[()\\s-]/g, "") || null);
+  .transform((value) => value.replace(/[()\s-]/g, "") || null);
 
 export const optionalUrl = z
   .union([z.string(), z.null(), z.undefined()])

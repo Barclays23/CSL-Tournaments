@@ -12,7 +12,7 @@ export const userNameBase = z
   .min(5, "Full name must contain at least 5 characters")
   .max(20, "Name cannot exceed 20 characters")
   .regex(
-    /^[\\p{L}\\p{M}]+(?:[ .'-][\\p{L}\\p{M}]+)*\\.?$/u,
+    /^[\p{L}\p{M}]+(?:[ .'-][\p{L}\p{M}]+)*\.?$/u,
     "Enter a real name using letters. (spaces, dots, apostrophes and hyphens are allowed)",
   );
 
@@ -44,8 +44,8 @@ export const userPasswordBase = z
   .max(128, "Password cannot exceed 128 characters")
   .regex(/[a-z]/, "Include at least one lowercase letter")
   .regex(/[A-Z]/, "Include at least one uppercase letter")
-  .regex(/\\d/, "Include at least one number")
-  .regex(/[^\\p{L}\\p{N}\\s]/u, "Include at least one special character");
+  .regex(/\d/, "Include at least one number")
+  .regex(/[^\p{L}\p{N}\s]/u, "Include at least one special character");
 
 export const userFormSchema = z.object({
   name: userNameBase,

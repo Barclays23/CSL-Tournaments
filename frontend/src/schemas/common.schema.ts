@@ -120,10 +120,10 @@ export const optionalContactMobile = z
   .trim()
   .max(20, "Mobile number cannot exceed 20 characters")
   .refine(
-    (value) => !value || (/^\\+?[0-9()\\s-]+$/.test(value) && value.replace(/[()\\s-]/g, "").length >= 7),
+    (value) => !value || (/^\+?[0-9()\s-]+$/.test(value) && value.replace(/[()\s-]/g, "").length >= 7),
     "Enter a valid mobile number",
   )
-  .transform((value) => value.replace(/[()\\s-]/g, "") || null);
+  .transform((value) => value.replace(/[()\s-]/g, "") || null);
 
 export const passwordBase = z
   .string()
