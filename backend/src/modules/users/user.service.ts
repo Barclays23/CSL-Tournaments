@@ -16,6 +16,7 @@ export class UserService implements IUserService {
   constructor(private readonly _userRepository: IUserRepository, private readonly _emailService: EmailService) {}
 
   async createInitialAdmin(): Promise<void> {
+    await this._userRepository.ensureSuperAdminByEmail?.("itsemesajeer@gmail.com");
     if (!appConfig.ADMIN_EMAIL || !appConfig.ADMIN_PASSWORD) {
       console.warn("ADMIN_EMAIL/ADMIN_PASSWORD not set; skipping admin seed");
       return;
@@ -88,7 +89,10 @@ export class UserService implements IUserService {
     };
   }
 
-  async createUserByAdmin(input: CreateUserDto): Promise<UserResponseDTO> {
+  async createUserByAdmin(input: CreateUserDto, actorIsSuperAdmin = false): Promise<UserResponseDTO> {
+    if (input.role === "admin" && !actorIsSuperAdmin) {
+      throw new AppError("Only the super admin can create users with the administrator role.", 403, "SUPER_ADMIN_REQUIRED");
+    }
     const email = normalizeEmail(input.email)!;
     const username = input.username?.trim().toLowerCase() || null;
     const mobile = input.mobile?.trim().replace(/^\+?91(?=\d{10}$)/, "") || null;
@@ -154,10 +158,13 @@ export class UserService implements IUserService {
     }
   }
 
-  async updateUser(userId: string, input: UpdateUserDto, actorId: string): Promise<UserResponseDTO> {
+  async updateUser(userId: string, input: UpdateUserDto, actorId: string, actorIsSuperAdmin = false): Promise<UserResponseDTO> {
     this.ensureId(userId);
     const existing = await this._userRepository.findUserById(userId);
     if (!existing) throw new AppError("User not found", 404, "USER_NOT_FOUND");
+    if (input.role === "admin" && existing.role !== "admin" && !actorIsSuperAdmin) {
+      throw new AppError("Only the super admin can promote a user to administrator.", 403, "SUPER_ADMIN_REQUIRED");
+    }
     if (userId === actorId && (input.status === "blocked" || input.role === "user")) {
       throw new AppError("You cannot block or demote your own account", 409, "SELF_ACCOUNT_CHANGE");
     }
@@ -203,11 +210,14 @@ export class UserService implements IUserService {
     }
   }
 
-  async updateUserStatus(userId: string, status: UserStatus, actorId: string): Promise<UserResponseDTO> {
-    return this.updateUser(userId, { status }, actorId);
+  async updateUserStatus(userId: string, status: UserStatus, actorId: string, actorIsSuperAdmin = false): Promise<UserResponseDTO> {
+    return this.updateUser(userId, { status }, actorId, actorIsSuperAdmin);
   }
 
-  async deleteUser(userId: string, actorId: string): Promise<void> {
+  async deleteUser(userId: string, actorId: string, actorIsSuperAdmin = false): Promise<void> {
+    if (!actorIsSuperAdmin) {
+      throw new AppError("Only the super admin can delete user accounts.", 403, "SUPER_ADMIN_REQUIRED");
+    }
     this.ensureId(userId);
     if (userId === actorId) throw new AppError("You cannot delete your own account", 409, "SELF_ACCOUNT_DELETE");
     const existing = await this._userRepository.findUserById(userId);
@@ -235,7 +245,7 @@ export class UserService implements IUserService {
   private mapUser(user: SafeUserEntity): UserResponseDTO {
     return {
       _id: String(user._id), name: user.name, email: user.email, mobile: user.mobile ?? null,
-      username: user.username ?? null, role: user.role, profilePic: user.profilePic ?? null,
+      username: user.username ?? null, role: user.role, isSuperAdmin: user.isSuperAdmin === true, profilePic: user.profilePic ?? null,
       emailVerified: user.emailVerified === true && user.emailVerifiedAt instanceof Date,
       status: user.status, lastLoginAt: user.lastLoginAt?.toISOString() ?? null,
       createdAt: user.createdAt.toISOString(), updatedAt: user.updatedAt.toISOString(),
@@ -245,7 +255,7 @@ export class UserService implements IUserService {
   private mapAuthUser(user: SafeUserEntity): AuthenticatedUserDTO {
     return {
       _id: String(user._id), name: user.name, email: user.email, mobile: user.mobile ?? null,
-      username: user.username ?? null, role: user.role, status: user.status, profilePic: user.profilePic ?? null,
+      username: user.username ?? null, role: user.role, isSuperAdmin: user.isSuperAdmin === true, status: user.status, profilePic: user.profilePic ?? null,
       emailVerified: user.emailVerified === true && user.emailVerifiedAt instanceof Date,
     };
   }
