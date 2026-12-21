@@ -38,6 +38,9 @@ test("EmailService reuses one verified SMTP transporter", async () => {
   const service = new EmailService(() => {
     factoryCalls += 1;
     return transporter;
+  }, {
+    provider: "smtp",
+    fromAddress: "test-sender@example.com",
   });
 
   await service.sendVerificationEmail("user@example.com", "123456");
@@ -64,7 +67,10 @@ test("EmailService logs SMTP failure details but returns a safe provider error",
     close: () => undefined,
   } as unknown as TestTransporter;
 
-  const service = new EmailService(() => transporter);
+  const service = new EmailService(() => transporter, {
+    provider: "smtp",
+    fromAddress: "test-sender@example.com",
+  });
   const originalConsoleError = console.error;
   const logged: unknown[][] = [];
   console.error = (...args: unknown[]) => {
