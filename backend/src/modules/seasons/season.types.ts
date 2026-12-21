@@ -13,8 +13,25 @@ export interface SeasonFixtureFormats {
   knockoutStages: Partial<Record<SeasonKnockoutStage, SeasonFixtureLegFormat>>;
   thirdPlace: SeasonFixtureLegFormat;
 }
-export function getSeasonFixtureFormats(formats: SeasonFixtureFormats | null | undefined, legacyHomeAndAway = false): SeasonFixtureFormats {
-  return formats ?? { groupStage: legacyHomeAndAway ? "two_leg" : "single_leg", knockoutStages: {}, thirdPlace: "single_leg" };
+export function getSeasonFixtureFormats(formats: Partial<SeasonFixtureFormats> | null | undefined, legacyHomeAndAway = false): SeasonFixtureFormats {
+  const configuredGroupStage = formats?.groupStage;
+  const configuredThirdPlace = formats?.thirdPlace;
+  const knockoutStages: Partial<Record<SeasonKnockoutStage, SeasonFixtureLegFormat>> = {};
+
+  for (const stage of ["round_of_16", "quarter_final", "semi_final", "final"] as const) {
+    const format = formats?.knockoutStages?.[stage];
+    if (format === "single_leg" || format === "two_leg") knockoutStages[stage] = format;
+  }
+
+  return {
+    groupStage: configuredGroupStage === "single_leg" || configuredGroupStage === "two_leg"
+      ? configuredGroupStage
+      : legacyHomeAndAway ? "two_leg" : "single_leg",
+    knockoutStages,
+    thirdPlace: configuredThirdPlace === "single_leg" || configuredThirdPlace === "two_leg"
+      ? configuredThirdPlace
+      : "single_leg",
+  };
 }
 
 export interface SeasonAuctionSettings {
