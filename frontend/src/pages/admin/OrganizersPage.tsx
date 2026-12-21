@@ -283,6 +283,10 @@ function OrganizersBody() {
             committee={editingCommittee}
             members={committee.data?.data ?? []}
             users={users.data?.data ?? []}
+            userPagination={users.data?.pagination}
+            userSearch={userSearch}
+            onUserSearch={(value) => { setUserSearch(value); setUserPage(1); }}
+            onUserPage={setUserPage}
             submitting={saving}
             onSubmit={saveCommittee}
           />

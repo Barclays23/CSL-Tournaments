@@ -223,7 +223,16 @@ export class SeasonRepository implements ISeasonRepository {
           .lean<Array<OrganizingCommitteeFields & { _id: Types.ObjectId }>>()
           .exec();
 
-        const organizerSnapshots = buildSeasonOrganizerSnapshots(activeClubs, activeCommittee);
+        const committeeUserRefs = [...new Set(activeCommittee.map((member) => String(member.userRef)))];
+        const activeCommitteeUsers = committeeUserRefs.length
+          ? await UserModel.find({
+            _id: { $in: committeeUserRefs.map((userRef) => new Types.ObjectId(userRef)) },
+            status: "active",
+          }).select("_id").session(session).lean<Array<{ _id: Types.ObjectId }>>().exec()
+          : [];
+        const activeUserRefs = new Set(activeCommitteeUsers.map((user) => String(user._id)));
+        const eligibleCommittee = activeCommittee.filter((member) => activeUserRefs.has(String(member.userRef)));
+        const organizerSnapshots = buildSeasonOrganizerSnapshots(activeClubs, eligibleCommittee);
         const [created] = await SeasonModel.create([{
           seasonNumber: data.seasonNumber,
           name: data.name.trim(),

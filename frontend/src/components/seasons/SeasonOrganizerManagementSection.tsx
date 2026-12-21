@@ -264,7 +264,7 @@ export function SeasonOrganizerManagementSection({ selected }: { selected: Seaso
           </section>
         </div>
       ) : null}
-      {management.organizerAuditHistory.length ? (
+      {management && management.organizerAuditHistory.length ? (
         <section className="mt-4 rounded-xl border border-line/70 bg-surface/35 p-3">
           <h3 className="text-sm font-semibold text-fg">Active-season organizer audit history</h3>
           <div className="mt-3 space-y-2">
