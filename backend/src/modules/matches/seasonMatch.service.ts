@@ -2605,7 +2605,7 @@ export class SeasonMatchService implements ISeasonMatchService {
       if (!season.pointsRules) throw new AppError("Season points rules are required to validate group qualification", 409, "SEASON_POINTS_RULES_UNAVAILABLE");
       firstStageParticipants = groupStageQualifiers(
         teams, groupMatches, season.pointsRules,
-        season.standingsTieBreakers ?? ["points", "goalDifference", "goalsScored", "teamNameAsc"],
+        season.standingsTieBreakers ?? ["points", "goalDifference", "goalsScored", "fairPlayScore", "teamNameAsc"],
         season.knockoutQualifiersPerGroup ?? 1,
       );
     } else {
