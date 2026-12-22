@@ -80,6 +80,7 @@ function createService(overrides: Partial<HeadToHeadRepository> = {}) {
     findSeasonTeamsForTeams: async () => seasonTeams,
     findSeasonsByIds: async () => seasons,
     findMatchesBetweenTeams: async () => [],
+    findRecentMatchesForTeam: async () => [],
     ...overrides,
   };
   return new HeadToHeadService(repository as unknown as HeadToHeadRepository);
