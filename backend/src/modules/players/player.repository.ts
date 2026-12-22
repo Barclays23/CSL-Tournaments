@@ -29,18 +29,42 @@ export class PlayerRepository implements IPlayerRepository {
 
   async countPlayerReferences(playerId: string) {
     const id = new Types.ObjectId(playerId);
-    const [auctionLots, seasonMatches, legacyMatches, awards] = await Promise.all([
+    const legacyMatchReferenceFilter = { $or: [
+      { "goals.scorerRef": id },
+      { "goals.ownGoalPlayerRef": id },
+    ] };
+
+    const [
+      auctionLots,
+      seasonMatches,
+      legacyMatches,
+      legacyMatchesWithDefaultStrictQuery,
+      awards,
+    ] = await Promise.all([
       AuctionLotModel.countDocuments({ playerRef: id }).exec(),
       SeasonMatchModel.countDocuments({ $or: [
         { "goals.scorerPlayerRef": id },
         { "penaltyShootout.kicks.playerRef": id },
       ] }).exec(),
-      SeasonMatchModel.countDocuments({ $or: [
-        { "goals.scorerRef": id },
-        { "goals.ownGoalPlayerRef": id },
-      ] }).exec(),
+      // These legacy fields are intentionally absent from the current schema.
+      // Disable strictQuery so Mongoose does not strip them from this historical lookup.
+      SeasonMatchModel.countDocuments(legacyMatchReferenceFilter)
+        .setOptions({ strictQuery: false })
+        .exec(),
+      // Keep the default behavior as a read-only comparison while diagnosing deployed data.
+      SeasonMatchModel.countDocuments(legacyMatchReferenceFilter).exec(),
       SeasonAwardModel.countDocuments({ "recipients.playerRef": id }).exec(),
     ]);
+
+    console.info("[PLAYER_REFERENCE_DIAGNOSTIC]", {
+      database: mongoose.connection.name || null,
+      host: mongoose.connection.host || null,
+      collection: SeasonMatchModel.collection.name,
+      playerId,
+      legacyMatchesWithStrictQueryDisabled: legacyMatches,
+      legacyMatchesWithDefaultStrictQuery,
+    });
+
     return { auctionLots, seasonMatches, legacyMatches, awards };
   }
 
@@ -69,10 +93,11 @@ export class PlayerRepository implements IPlayerRepository {
             { "goals.scorerPlayerRef": id },
             { "penaltyShootout.kicks.playerRef": id },
           ] }).session(session).exec(),
+          // Preserve legacy paths that are no longer declared in the current schema.
           SeasonMatchModel.countDocuments({ $or: [
             { "goals.scorerRef": id },
             { "goals.ownGoalPlayerRef": id },
-          ] }).session(session).exec(),
+          ] }).setOptions({ strictQuery: false }).session(session).exec(),
           SeasonAwardModel.countDocuments({ "recipients.playerRef": id }).session(session).exec(),
         ]);
         if (auctionLots + seasonMatches + legacyMatches + awards > 0) return;
