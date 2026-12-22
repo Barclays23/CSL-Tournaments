@@ -16,8 +16,8 @@ const ids = {
   b2: "507f1f77bcf86cd799439018",
 };
 const oid = (id: string) => new Types.ObjectId(id);
-const teamA = { _id: oid(ids.teamA), name: "Team A", shortName: "A", logo: null } as TeamEntity;
-const teamB = { _id: oid(ids.teamB), name: "Team B", shortName: "B", logo: null } as TeamEntity;
+const teamA = { _id: oid(ids.teamA), name: "Team A", logo: null } as TeamEntity;
+const teamB = { _id: oid(ids.teamB), name: "Team B", logo: null } as TeamEntity;
 const seasonTeams: HeadToHeadSeasonTeamRecord[] = [
   { _id: oid(ids.a1), seasonRef: oid(ids.season1), teamRef: oid(ids.teamA), displayName: "A", logoSnapshot: null },
   { _id: oid(ids.b1), seasonRef: oid(ids.season1), teamRef: oid(ids.teamB), displayName: "B", logoSnapshot: null },
