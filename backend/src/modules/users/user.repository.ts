@@ -3,7 +3,7 @@ import { OrganizingCommitteeModel } from "../organizingCommittee/organizingCommi
 import { PredictionModel } from "../predictions/prediction.model.js";
 import { SeasonModel } from "../seasons/season.model.js";
 import { SeasonMatchModel } from "../matches/seasonMatch.model.js";
-import { Types, type QueryFilter, type UpdateQuery } from "mongoose";
+import mongoose, { Types, type QueryFilter, type UpdateQuery } from "mongoose";
 import type { IUserRepository } from "./user.interfaces.js";
 import type { SafeUserEntity, UserEntity } from "./user.types.js";
 import type { AdminUserCreateDTO, CreateUserDto, UserListFilter } from "./user.dto.js";
@@ -196,7 +196,7 @@ export class UserRepository implements IUserRepository {
   }
 
   async deleteUserIfUnreferenced(userId: string): Promise<boolean> {
-    const session = await import("mongoose").then(({ default: mongoose }) => mongoose.startSession());
+    const session = await mongoose.startSession();
     let deleted = false;
     try {
       await session.withTransaction(async () => {
@@ -244,4 +244,6 @@ export class UserRepository implements IUserRepository {
   async deleteUser(userId: string): Promise<boolean> {
     const deleted = await UserModel.findByIdAndDelete(userId).select("_id").lean().exec();
     return deleted !== null;
-  }}
+  }
+}
+
