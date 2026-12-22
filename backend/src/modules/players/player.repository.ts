@@ -29,18 +29,7 @@ export class PlayerRepository implements IPlayerRepository {
 
   async countPlayerReferences(playerId: string) {
     const id = new Types.ObjectId(playerId);
-    const legacyMatchReferenceFilter = { $or: [
-      { "goals.scorerRef": id },
-      { "goals.ownGoalPlayerRef": id },
-    ] };
-
-    const [
-      auctionLots,
-      seasonMatches,
-      legacyMatches,
-      legacyMatchesWithDefaultStrictQuery,
-      awards,
-    ] = await Promise.all([
+    const [auctionLots, seasonMatches, legacyMatches, awards] = await Promise.all([
       AuctionLotModel.countDocuments({ playerRef: id }).exec(),
       SeasonMatchModel.countDocuments({ $or: [
         { "goals.scorerPlayerRef": id },
@@ -48,23 +37,12 @@ export class PlayerRepository implements IPlayerRepository {
       ] }).exec(),
       // These legacy fields are intentionally absent from the current schema.
       // Disable strictQuery so Mongoose does not strip them from this historical lookup.
-      SeasonMatchModel.countDocuments(legacyMatchReferenceFilter)
-        .setOptions({ strictQuery: false })
-        .exec(),
-      // Keep the default behavior as a read-only comparison while diagnosing deployed data.
-      SeasonMatchModel.countDocuments(legacyMatchReferenceFilter).exec(),
+      SeasonMatchModel.countDocuments({ $or: [
+        { "goals.scorerRef": id },
+        { "goals.ownGoalPlayerRef": id },
+      ] }).setOptions({ strictQuery: false }).exec(),
       SeasonAwardModel.countDocuments({ "recipients.playerRef": id }).exec(),
     ]);
-
-    console.info("[PLAYER_REFERENCE_DIAGNOSTIC]", {
-      database: mongoose.connection.name || null,
-      host: mongoose.connection.host || null,
-      collection: SeasonMatchModel.collection.name,
-      playerId,
-      legacyMatchesWithStrictQueryDisabled: legacyMatches,
-      legacyMatchesWithDefaultStrictQuery,
-    });
-
     return { auctionLots, seasonMatches, legacyMatches, awards };
   }
 
