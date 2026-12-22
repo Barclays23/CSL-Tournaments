@@ -33,6 +33,7 @@ export class AuthController implements IAuthController {
         name: parsed.name,
         email: parsed.email,
         mobile: parsed.mobile,
+        dateOfBirth: parsed.dateOfBirth,
         password: parsed.password,
       };
       if (!request.file) {
