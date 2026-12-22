@@ -15,7 +15,7 @@ export function AdminLayout() {
   const [mobileOpen, setMobileOpen] = useState(false);
 
   return (
-    <div className="flex min-h-screen bg-bg">
+    <div className="flex min-h-screen min-w-0 overflow-x-clip bg-bg">
       <AdminSidebar
         collapsed={collapsed}
         mobileOpen={mobileOpen}
@@ -49,8 +49,8 @@ export function AdminLayout() {
           </div>
         </header>
 
-        <main className="w-full flex-1 px-4 py-6 sm:px-6 lg:px-8">
-          <div className="mx-auto w-full max-w-screen-2xl">
+        <main className="min-w-0 w-full flex-1 overflow-x-clip px-4 py-6 sm:px-6 lg:px-8">
+          <div className="mx-auto min-w-0 w-full max-w-screen-2xl">
             <Outlet />
           </div>
         </main>

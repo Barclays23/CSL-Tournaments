@@ -126,12 +126,12 @@ function GroupStandingsCard({
   fairPlayApplicable: boolean;
 }) {
   return (
-    <GlassCard className="p-4 sm:p-5">
+    <GlassCard className="min-w-0 p-4 sm:p-5">
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <h4 className="font-display text-2xl text-fg">{group.groupName}</h4>
         <Badge>{group.rows.length} teams</Badge>
       </div>
-      <div className="overflow-x-auto rounded-2xl border border-line bg-surface/40">
+      <div className="min-w-0 max-w-full overflow-x-auto overscroll-x-contain rounded-2xl border border-line bg-surface/40">
         <table className="w-full min-w-2xl text-left text-sm">
           <thead className="border-b border-line text-xs uppercase tracking-wide text-muted">
             <tr>
@@ -461,7 +461,7 @@ export function TeamDetailsPage({ teamId, adminMode = false }: { teamId: string;
             {standings.loading ? <Skeleton className="h-48" /> : null}
             {standings.error ? <ErrorState message={standings.error} onRetry={standings.reload} /> : null}
             {!standings.loading && !standings.error && standings.data?.data.groups.length ? (
-              <div className="grid gap-4">
+              <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-4">
                 {standings.data.data.groups.map((group) => (
                   <GroupStandingsCard
                     key={group.groupRef ?? group.groupName}
