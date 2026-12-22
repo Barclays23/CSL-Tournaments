@@ -14,8 +14,8 @@ const a1 = objectId(101);
 const b1 = objectId(102);
 const a2 = objectId(201);
 const b2 = objectId(202);
-const teamA = { _id: teamAId, name: "Alpha", shortName: "A", logo: null } as TeamEntity;
-const teamB = { _id: teamBId, name: "Beta", shortName: "B", logo: null } as TeamEntity;
+const teamA = { _id: teamAId, name: "Alpha", logo: null } as TeamEntity;
+const teamB = { _id: teamBId, name: "Beta", logo: null } as TeamEntity;
 const seasonTeams: HeadToHeadSeasonTeamRecord[] = [
   { _id: a1, seasonRef: seasonOne, teamRef: teamAId, displayName: "Alpha", logoSnapshot: null },
   { _id: b1, seasonRef: seasonOne, teamRef: teamBId, displayName: "Beta", logoSnapshot: null },
