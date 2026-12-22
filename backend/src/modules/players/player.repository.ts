@@ -48,6 +48,8 @@ export class PlayerRepository implements IPlayerRepository {
       SeasonMatchModel.countDocuments({ $or: [
         { "goals.scorerRef": id },
         { "goals.ownGoalPlayerRef": id },
+        { "replayHistory.goals.scorerRef": id },
+        { "replayHistory.goals.ownGoalPlayerRef": id },
       ] }).setOptions({ strictQuery: false }).exec(),
       SeasonAwardModel.countDocuments({ "recipients.playerRef": id }).exec(),
     ]);
@@ -91,12 +93,6 @@ export class PlayerRepository implements IPlayerRepository {
           { "eventAuditHistory.newValue.playerRef": id },
         ] }).session(session).exec();
         // Preserve legacy paths that are no longer declared in the current schema.
-        const legacyMatches = await SeasonMatchModel.countDocuments({ $or: [
-          { "goals.scorerRef": id },
-          { "goals.ownGoalPlayerRef": id },
-          { "replayHistory.goals.scorerRef": id },
-          { "replayHistory.goals.ownGoalPlayerRef": id },
-        ] }).setOptions({ strictQuery: false }).session(session).exec();
         const legacyMatches = await SeasonMatchModel.countDocuments({ $or: [
           { "goals.scorerRef": id },
           { "goals.ownGoalPlayerRef": id },
