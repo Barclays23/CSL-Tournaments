@@ -1,4 +1,4 @@
-import type { Types } from "mongoose";
+import { Types } from "mongoose";
 import type { TeamEntity } from "../teams/team.types.js";
 import type { SeasonHistoryCompleteness } from "../seasons/season.types.js";
 import type { HeadToHeadCompletenessDto, HeadToHeadDecidingMethod, HeadToHeadDisciplineDto, HeadToHeadMatchHistoryDto, HeadToHeadOutcome, HeadToHeadRecentMeetingDto, HeadToHeadRecordDto, HeadToHeadSeasonBreakdownDto, HeadToHeadTeamDto, HeadToHeadTeamSummaryDto, HeadToHeadWdlDto } from "./headToHead.dto.js";
@@ -34,7 +34,11 @@ interface CalculatedMeeting {
 }
 
 function id(value: unknown): string {
-  if (value && typeof value === "object" && "_id" in value) return id(value._id);
+  if (value instanceof Types.ObjectId) return value.toHexString();
+  if (value && typeof value === "object" && "_id" in value) {
+    const nestedId = value._id;
+    if (nestedId !== value) return id(nestedId);
+  }
   return value === null || value === undefined ? "" : String(value);
 }
 
