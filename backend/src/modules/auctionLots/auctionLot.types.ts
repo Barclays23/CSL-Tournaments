@@ -38,7 +38,6 @@ export interface AuctionLotQuery {
 export interface PopulatedAuctionLotTeam {
   _id: Types.ObjectId;
   name: string;
-  shortName: string | null;
   logo: Asset | null;
 }
 
