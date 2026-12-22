@@ -199,6 +199,9 @@ function UserForm({ user, submitting, canManageAdminRole, onSubmit }: {
         <FormField label="Mobile number" error={form.formState.errors.mobile?.message}><Input {...form.register("mobile")} placeholder="Optional" /></FormField>
         <FormField label="Username" error={form.formState.errors.username?.message}><Input {...form.register("username")} placeholder="Optional" /></FormField>
       </div>
+      <FormField label="Date of birth" required error={form.formState.errors.dateOfBirth?.message}>
+        <Input type="date" autoComplete="bday" {...form.register("dateOfBirth")} />
+      </FormField>
       {user ? (
         <FormField label="New password (optional)" error={form.formState.errors.password?.message}>
           <Input type="password" autoComplete="new-password" {...form.register("password")} placeholder="Leave blank to keep current password" />
