@@ -67,7 +67,6 @@ export const userFormSchema = z.object({
   email: userEmailBase,
   mobile: optionalUserMobileBase,
   dateOfBirth: userDateOfBirthBase,
-  dateOfBirth: userDateOfBirthBase,
   username: optionalUserUsernameBase,
   password: z.union([userPasswordBase, z.literal("")]).optional(),
   role: z.enum(["user", "admin"]),
@@ -79,7 +78,6 @@ export const userProfileSchema = z.object({
   name: userNameBase,
   email: userEmailBase,
   mobile: userMobileBase,
-  dateOfBirth: userDateOfBirthBase,
   dateOfBirth: userDateOfBirthBase,
 });
 export type UserProfileValues = z.infer<typeof userProfileSchema>;
