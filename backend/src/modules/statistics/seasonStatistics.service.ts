@@ -74,7 +74,7 @@ export class SeasonStatisticsService implements ISeasonStatisticsService{
     const team=teamRef&&!(teamRef instanceof Types.ObjectId)?teamRef:null;
     if(team)goalTeamByPlayer.set(id,{
      _id:String(goalTeam._id),teamId:String(team._id),displayName:goalTeam.displayName,
-     shortName:team.shortName,logo:goalTeam.logoSnapshot,groupRef:null,groupName:null
+     logo:goalTeam.logoSnapshot,groupRef:null,groupName:null
     });
    }
   }
@@ -95,7 +95,7 @@ export class SeasonStatisticsService implements ISeasonStatisticsService{
  async getTeamDashboard(teamId:string,seasonId:string):Promise<SeasonTeamDashboardDto>{
   this.id(teamId,"team");this.id(seasonId,"season");const [season,team,participation]=await Promise.all([this.requireSeason(seasonId),this.repo.findTeam(teamId),this.repo.findSeasonTeam(seasonId,teamId)]);
   if(!team||team.status!=="active")throw new AppError("Team not found",404,"TEAM_NOT_FOUND");
-  const teamInfo={_id:String(team._id),name:team.name,shortName:team.shortName,logo:team.logo};
+  const teamInfo={_id:String(team._id),name:team.name,logo:team.logo};
   if(!participation)return {participates:false,season:this.seasonBrief(season),team:teamInfo,seasonTeam:null,managers:[],squad:[],stats:{played:0,won:0,drawn:0,lost:0,goalsScored:0,goalsConceded:0,goalDifference:0,cleanSheets:0,topScorer:null,topScorers:[]},recentFixtures:[],upcomingFixtures:[]};
   const [lots,matches]=await Promise.all([this.repo.findSquadLots(seasonId),this.repo.findMatchesForSeasonTeam(seasonId,String(participation._id))]);
   const teamLots=lots.filter(l=>l.seasonTeamRef&&this.refId(l.seasonTeamRef)===String(participation._id));
@@ -136,7 +136,7 @@ export class SeasonStatisticsService implements ISeasonStatisticsService{
  private compare(a:Standing,b:Standing,keys:readonly string[]):number{for(const key of keys){let d=0;if(key==="points")d=b.points-a.points;else if(key==="goalDifference")d=b.goalDifference-a.goalDifference;else if(key==="goalsScored")d=b.goalsScored-a.goalsScored;else if(key==="fairPlayScore")d=a.fairPlayScore-b.fairPlayScore;else if(key==="teamNameAsc")d=a.team.displayName.localeCompare(b.team.displayName);if(d)return d;}return a.team.displayName.localeCompare(b.team.displayName);}
  private score(match:PopulatedSeasonMatch,teamId:string):number{if(match.resolution?.decision==="official_result")return this.refId(match.homeSeasonTeamRef)===teamId?(match.resolution.officialResult?.homeScore??0):(match.resolution.officialResult?.awayScore??0);if(match.resolution?.decision==="void")return 0;return match.goals.filter(g=>this.refId(g.scoringSeasonTeamRef)===teamId).length;}
  private fixture(m:PopulatedSeasonMatch):SeasonFixtureDto{const home=this.teamBrief(m.homeSeasonTeamRef as any),away=this.teamBrief(m.awaySeasonTeamRef as any);return {_id:String(m._id),matchNumber:m.matchNumber,stage:m.stage,kickoffAt:m.kickoffAt.toISOString(),status:m.status,home,away,homeScore:this.score(m,String((m.homeSeasonTeamRef as any)._id)),awayScore:this.score(m,String((m.awaySeasonTeamRef as any)._id)),winnerSeasonTeamRef:m.winnerSeasonTeamRef?this.refId(m.winnerSeasonTeamRef):null,penaltyShootout:m.penaltyShootout?{homeTeamScore:m.penaltyShootout.homeTeamScore,awayTeamScore:m.penaltyShootout.awayTeamScore,status:m.penaltyShootout.status}:null};}
- private teamBrief(st:PopulatedSeasonTeam|any):SeasonTeamBriefDto{return {_id:String(st._id),teamId:String(st.teamRef?._id??st.teamRef),displayName:st.teamRef?.name??st.displayName,shortName:st.teamRef?.shortName??null,logo:st.teamRef?.logo??st.logoSnapshot??null,groupRef:st.groupRef?String(st.groupRef._id??st.groupRef):null,groupName:st.groupRef?.groupName??null};}
+ private teamBrief(st:PopulatedSeasonTeam|any):SeasonTeamBriefDto{return {_id:String(st._id),teamId:String(st.teamRef?._id??st.teamRef),displayName:st.teamRef?.name??st.displayName,logo:st.teamRef?.logo??st.logoSnapshot??null,groupRef:st.groupRef?String(st.groupRef._id??st.groupRef):null,groupName:st.groupRef?.groupName??null};}
  private seasonBrief(s:any):SeasonBriefDto{return {_id:String(s._id),name:s.name,seasonNumber:s.seasonNumber,year:s.year,status:s.status,groupStageEnabled:s.groupStageEnabled??true,isGroupStageCompleted:s.isGroupStageCompleted??false,knockoutQualifiersPerGroup:s.knockoutQualifiersPerGroup??1};}
  private async requireSeason(id:string):Promise<NonNullable<Awaited<ReturnType<SeasonStatisticsRepository["findSeason"]>>> & {
   pointsRules: NonNullable<NonNullable<Awaited<ReturnType<SeasonStatisticsRepository["findSeason"]>>>["pointsRules"]>;
