@@ -22,6 +22,7 @@ import { getHeadToHead } from "@/services/headToHeadService";
 import type {
   HeadToHeadMatchHistory,
   HeadToHeadOutcome,
+  HeadToHeadOverallRecentForm,
   HeadToHeadRecord,
   HeadToHeadTeam,
 } from "@/types/headToHead.types";
@@ -440,6 +441,59 @@ function FormTokens({ outcomes, scores, side }: { outcomes: HeadToHeadOutcome[];
           {scores?.[index] ? <span className="text-[8px] font-semibold opacity-80">{scores[index]}</span> : null}
         </span>
       ))}
+    </div>
+  );
+}
+
+
+function OverallRecentFormColumn({
+  team,
+  form,
+  side,
+}: {
+  team: HeadToHeadTeam;
+  form: HeadToHeadOverallRecentForm;
+  side: "a" | "b";
+}) {
+  const tone = side === "a" ? "text-gold" : "text-accent";
+  return (
+    <div className={"rounded-2xl p-3 sm:p-4 " + GLASS_INSET}>
+      <TeamChip team={team} side={side} />
+      <p className="mt-3 text-[11px] font-semibold text-muted">
+        Last {form.played} recorded {form.played === 1 ? "match" : "matches"} · W {form.wins} · D {form.draws} · L {form.losses}
+      </p>
+      {form.items.length ? (
+        <div className="mt-3 space-y-2">
+          {form.items.map((item) => (
+            <Link
+              key={item.matchId}
+              to="/matches/$matchId"
+              params={{ matchId: item.matchId }}
+              search={{ seasonId: item.seasonId }}
+              className={"flex min-w-0 items-center gap-2 rounded-xl p-2 " + GLASS_INSET_LINK + " " + FOCUS_RING}
+            >
+              <Avatar name={item.opponentName} asset={item.opponentLogo} className="h-9 w-9 shrink-0 rounded-lg object-contain p-1" />
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-xs font-semibold text-fg">{item.opponentName}</p>
+                <p className="truncate text-[10px] text-muted">{item.seasonName} · {formatDate(item.matchDate)}</p>
+              </div>
+              <div className="flex shrink-0 items-center gap-2">
+                <span className={"font-display text-base tabular-nums " + tone}>{item.teamScore}–{item.opponentScore}</span>
+                <span className={
+                  "flex h-7 w-7 items-center justify-center rounded-lg border text-[11px] font-black " +
+                  (item.outcome === "W"
+                    ? "border-success/35 bg-success/15 text-success"
+                    : item.outcome === "D"
+                      ? "border-line/60 bg-surface/60 text-muted"
+                      : "border-danger/35 bg-danger/15 text-danger")
+                }>{item.outcome}</span>
+              </div>
+            </Link>
+          ))}
+        </div>
+      ) : (
+        <p className="mt-3 text-xs text-muted">No completed matches are recorded for this team yet.</p>
+      )}
     </div>
   );
 }
