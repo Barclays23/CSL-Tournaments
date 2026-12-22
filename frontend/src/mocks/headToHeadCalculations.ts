@@ -1,4 +1,4 @@
-import type { HeadToHeadMatchHistory, HeadToHeadOutcome, HeadToHeadRecord, HeadToHeadResponse, HeadToHeadTeamSummary } from "@/types/headToHead.types";
+import type { HeadToHeadMatchHistory, HeadToHeadOutcome, HeadToHeadOverallRecentForm, HeadToHeadRecord, HeadToHeadResponse, HeadToHeadTeamSummary } from "@/types/headToHead.types";
 import type { MockSeasonMatch, MockTeam, SeasonMockDatabase } from "@/mocks/seasonSeed";
 import { emptyFairPlayCardCounts, getFairPlayCardPoints } from "../utils/fairPlayScoring.js";
 
@@ -14,7 +14,7 @@ interface MockMeeting {
 }
 
 function teamDto(team: MockTeam) {
-  return { _id: team._id, name: team.name, shortName: team.shortName, logo: team.logo };
+  return { _id: team._id, name: team.name, logo: team.logo };
 }
 
 function emptyWdl() {
@@ -81,6 +81,68 @@ function decidingOutcome(match: MockSeasonMatch, score: { home: number; away: nu
     return { winnerId: score.home > score.away ? homeId : awayId, draw: false, method: isExtraTime(match) ? "extra_time" as const : "regular_time" as const };
   }
   return match.stage === "group" ? { winnerId: null, draw: true, method: "regular_time" as const } : null;
+}
+
+
+function buildOverallRecentForm(db: SeasonMockDatabase, permanentTeamId: string): HeadToHeadOverallRecentForm {
+  const ownSeasonTeamIds = new Set(
+    db.seasonTeams
+      .filter((seasonTeam) => seasonTeam.teamRef === permanentTeamId)
+      .map((seasonTeam) => seasonTeam._id),
+  );
+  const teamsById = new Map(db.teams.map((team) => [team._id, team]));
+  const seasonsById = new Map(db.seasons.map((season) => [season._id, season]));
+  const form: HeadToHeadOverallRecentForm = { played: 0, wins: 0, draws: 0, losses: 0, items: [] };
+
+  const matches = db.matches
+    .filter((match) =>
+      (match.status === "completed" || match.resolution?.decision === "official_result")
+      && match.resolution?.decision !== "void"
+      && (ownSeasonTeamIds.has(match.homeSeasonTeamRef) || ownSeasonTeamIds.has(match.awaySeasonTeamRef)),
+    )
+    .sort((a, b) => b.kickoffAt.localeCompare(a.kickoffAt) || b.matchNumber - a.matchNumber);
+
+  for (const match of matches) {
+    const isHome = ownSeasonTeamIds.has(match.homeSeasonTeamRef);
+    const isAway = ownSeasonTeamIds.has(match.awaySeasonTeamRef);
+    if (isHome === isAway) continue;
+
+    const ownSeasonTeamId = isHome ? match.homeSeasonTeamRef : match.awaySeasonTeamRef;
+    const opponentSeasonTeamId = isHome ? match.awaySeasonTeamRef : match.homeSeasonTeamRef;
+    const score = actualScore(match);
+    const decision = decidingOutcome(match, score);
+    if (!decision) continue;
+
+    const outcome: HeadToHeadOutcome = decision.draw
+      ? "D"
+      : decision.winnerId === ownSeasonTeamId
+        ? "W"
+        : "L";
+    const opponentSeasonTeam = db.seasonTeams.find((seasonTeam) => seasonTeam._id === opponentSeasonTeamId);
+    const opponent = opponentSeasonTeam ? teamsById.get(opponentSeasonTeam.teamRef) : null;
+    const season = seasonsById.get(match.seasonRef);
+    if (!opponent || !season) continue;
+
+    form.items.push({
+      matchId: match._id,
+      seasonId: match.seasonRef,
+      seasonName: season.name,
+      matchDate: match.kickoffAt,
+      stage: match.stage,
+      opponentName: opponent.name,
+      opponentLogo: opponent.logo,
+      teamScore: isHome ? score.home : score.away,
+      opponentScore: isHome ? score.away : score.home,
+      outcome,
+    });
+    form.played += 1;
+    if (outcome === "W") form.wins += 1;
+    else if (outcome === "D") form.draws += 1;
+    else form.losses += 1;
+    if (form.items.length >= 5) break;
+  }
+
+  return form;
 }
 
 function sideRecord(meetings: MockMeeting[], teamId: string, opponentName: string, side: "A" | "B"): HeadToHeadTeamSummary["records"] {
@@ -338,6 +400,10 @@ export function calculateMockHeadToHead(
       decidingMethod: meeting.history.decidingMethod,
     })),
     seasonBreakdown: [...seasonBreakdown.values()].sort((a, b) => b.seasonNumber - a.seasonNumber),
+    overallRecentForm: {
+      teamA: buildOverallRecentForm(db, teamA._id),
+      teamB: buildOverallRecentForm(db, teamB._id),
+    },
     allHistory,
   };
 }
