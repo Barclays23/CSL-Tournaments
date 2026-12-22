@@ -307,7 +307,6 @@ function teamById(db: SeasonMockDatabase, id: string) {
   return {
     ...team,
     name: master.name,
-    shortName: master.shortName,
     description: master.description,
     logo: master.logo,
     poster: master.poster,
@@ -360,7 +359,6 @@ function populatedSeasonTeam(
     team: {
       _id: team._id,
       name: team.name,
-      shortName: team.shortName,
       logo: team.logo,
     },
     group: group
@@ -395,8 +393,7 @@ function populatedLot(db: SeasonMockDatabase, lot: MockAuctionLot): AuctionLot {
           return {
             _id: team._id,
             name: team.name,
-            shortName: team.shortName,
-            logo: team.logo,
+                 logo: team.logo,
           };
         })(),
       }
@@ -7163,7 +7160,6 @@ export const seasonPreviewRepository = {
         team: {
           _id: team._id,
           name: team.name,
-          shortName: team.shortName,
           logo: team.logo,
         },
         seasonTeam: null,
