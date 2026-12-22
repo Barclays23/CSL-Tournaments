@@ -166,6 +166,16 @@ export function RegisterPage() {
         />
 
         <AuthInput
+          label="Date of birth"
+          required
+          icon={CalendarDays}
+          type="date"
+          autoComplete="bday"
+          error={errors.dateOfBirth?.message}
+          {...form.register("dateOfBirth")}
+        />
+
+        <AuthInput
           label="Password"
           required
           icon={LockKeyhole}
