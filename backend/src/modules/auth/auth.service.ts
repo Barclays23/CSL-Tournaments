@@ -93,6 +93,7 @@ export class AuthService implements IAuthService {
         name: input.name.trim(),
         email,
         mobile,
+        dateOfBirth: input.dateOfBirth,
         passwordHash,
         profilePic: uploadedProfile,
       });
