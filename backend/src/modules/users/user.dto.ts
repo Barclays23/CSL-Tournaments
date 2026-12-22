@@ -83,6 +83,7 @@ export interface AuthenticatedUserDTO {
   name: string;
   email: string;
   mobile: string | null;
+  dateOfBirth: string | null;
   username: string | null;
   role: UserRole;
   isSuperAdmin: boolean;
