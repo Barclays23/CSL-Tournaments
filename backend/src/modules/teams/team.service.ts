@@ -98,7 +98,6 @@ export class TeamService implements ITeamService {
     return {
       _id: String(team._id),
       name: team.name,
-      shortName: team.shortName,
       description: team.description ?? null,
       logo: team.logo,
       poster: team.poster,
