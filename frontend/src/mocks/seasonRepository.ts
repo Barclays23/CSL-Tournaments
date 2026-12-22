@@ -7353,6 +7353,7 @@ export const seasonPreviewRepository = {
       completeness: calculated.completeness,
       summary: calculated.summary,
       recentMeetings: calculated.recentMeetings,
+      overallRecentForm: calculated.overallRecentForm,
       seasonBreakdown: calculated.seasonBreakdown,
       history: {
         items: calculated.allHistory.slice(offset, offset + limit),
