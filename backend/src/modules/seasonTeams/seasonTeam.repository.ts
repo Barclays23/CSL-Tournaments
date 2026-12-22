@@ -89,14 +89,14 @@ export class SeasonTeamRepository {
 
   async findPopulatedBySeason(seasonId: string): Promise<any[]> {
     return SeasonTeamModel.find({ seasonRef: new Types.ObjectId(seasonId) }).sort({ displayName: 1 })
-      .populate({ path: "teamRef", select: "name shortName logo" })
+      .populate({ path: "teamRef", select: "name logo" })
       .populate({ path: "groupRef", select: "groupName displayOrder" })
       .populate({ path: "managerRefs", select: "name role profilePic" }).lean().exec();
   }
 
   async findPopulatedInSeason(seasonId: string, id: string): Promise<any | null> {
     return SeasonTeamModel.findOne({ _id: new Types.ObjectId(id), seasonRef: new Types.ObjectId(seasonId) })
-      .populate({ path: "teamRef", select: "name shortName logo" })
+      .populate({ path: "teamRef", select: "name logo" })
       .populate({ path: "groupRef", select: "groupName displayOrder" })
       .populate({ path: "managerRefs", select: "name role profilePic" }).lean().exec();
   }
