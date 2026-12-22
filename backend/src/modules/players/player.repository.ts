@@ -87,19 +87,23 @@ export class PlayerRepository implements IPlayerRepository {
     try {
       await session.withTransaction(async () => {
         const id = new Types.ObjectId(playerId);
-        const [auctionLots, seasonMatches, legacyMatches, awards] = await Promise.all([
-          AuctionLotModel.countDocuments({ playerRef: id }).session(session).exec(),
-          SeasonMatchModel.countDocuments({ $or: [
-            { "goals.scorerPlayerRef": id },
-            { "penaltyShootout.kicks.playerRef": id },
-          ] }).session(session).exec(),
-          // Preserve legacy paths that are no longer declared in the current schema.
-          SeasonMatchModel.countDocuments({ $or: [
-            { "goals.scorerRef": id },
-            { "goals.ownGoalPlayerRef": id },
-          ] }).setOptions({ strictQuery: false }).session(session).exec(),
-          SeasonAwardModel.countDocuments({ "recipients.playerRef": id }).session(session).exec(),
-        ]);
+        // Operations that share a transaction session must run sequentially.
+        // The MongoDB Node.js driver does not support parallel operations within one transaction.
+        const auctionLots = await AuctionLotModel.countDocuments({ playerRef: id })
+          .session(session)
+          .exec();
+        const seasonMatches = await SeasonMatchModel.countDocuments({ $or: [
+          { "goals.scorerPlayerRef": id },
+          { "penaltyShootout.kicks.playerRef": id },
+        ] }).session(session).exec();
+        // Preserve legacy paths that are no longer declared in the current schema.
+        const legacyMatches = await SeasonMatchModel.countDocuments({ $or: [
+          { "goals.scorerRef": id },
+          { "goals.ownGoalPlayerRef": id },
+        ] }).setOptions({ strictQuery: false }).session(session).exec();
+        const awards = await SeasonAwardModel.countDocuments({ "recipients.playerRef": id })
+          .session(session)
+          .exec();
         if (auctionLots + seasonMatches + legacyMatches + awards > 0) return;
         const result = await PlayerModel.deleteOne({ _id: id }).session(session).exec();
         deleted = result.deletedCount === 1;
