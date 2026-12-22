@@ -33,7 +33,12 @@ export class PlayerRepository implements IPlayerRepository {
       AuctionLotModel.countDocuments({ playerRef: id }).exec(),
       SeasonMatchModel.countDocuments({ $or: [
         { "goals.scorerPlayerRef": id },
+        { "cards.playerRef": id },
         { "penaltyShootout.kicks.playerRef": id },
+        { "eventAuditHistory.before.scorerPlayerRef": id },
+        { "eventAuditHistory.after.scorerPlayerRef": id },
+        { "eventAuditHistory.before.playerRef": id },
+        { "eventAuditHistory.after.playerRef": id },
       ] }).exec(),
       // These legacy fields are intentionally absent from the current schema.
       // Disable strictQuery so Mongoose does not strip them from this historical lookup.
@@ -72,7 +77,12 @@ export class PlayerRepository implements IPlayerRepository {
           .exec();
         const seasonMatches = await SeasonMatchModel.countDocuments({ $or: [
           { "goals.scorerPlayerRef": id },
+          { "cards.playerRef": id },
           { "penaltyShootout.kicks.playerRef": id },
+          { "eventAuditHistory.before.scorerPlayerRef": id },
+          { "eventAuditHistory.after.scorerPlayerRef": id },
+          { "eventAuditHistory.before.playerRef": id },
+          { "eventAuditHistory.after.playerRef": id },
         ] }).session(session).exec();
         // Preserve legacy paths that are no longer declared in the current schema.
         const legacyMatches = await SeasonMatchModel.countDocuments({ $or: [
