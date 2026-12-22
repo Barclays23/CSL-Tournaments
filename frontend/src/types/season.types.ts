@@ -250,7 +250,7 @@ export interface SeasonTeam {
   playersCount: number;
   status: SeasonTeamStatus;
   participationHistory?: Array<{fromStatus:string;toStatus:string;reason:string;changedAt:string}>;
-  team: { _id: string; name: string; shortName: string | null; logo: Asset | null } | null;
+  team: { _id: string; name: string; logo: Asset | null } | null;
   group: { _id: string; groupName: string; displayOrder: number } | null;
   managers: Array<{ _id: string; name: string; role: string | null; profilePic: Asset | null }>;
 }
