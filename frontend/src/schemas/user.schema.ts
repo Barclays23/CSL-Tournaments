@@ -5,6 +5,21 @@ import { emailBase, mobileBase, optionalMobile } from "./common.schema.js";
  * Canonical User field validators.
  * Registration, Profile and Admin User forms must compose these same schemas.
  */
+export const userDateOfBirthBase = z.string()
+  .regex(/^\\d{4}-\\d{2}-\\d{2}$/, "Date of birth is required")
+  .refine((value) => {
+    const [year, month, day] = value.split("-").map(Number);
+    const date = new Date(Date.UTC(year, month - 1, day));
+    return date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 && date.getUTCDate() === day;
+  }, "Enter a valid date of birth")
+  .refine((value) => {
+    const [year, month, day] = value.split("-").map(Number);
+    const today = new Date();
+    let age = today.getUTCFullYear() - year;
+    if (today.getUTCMonth() + 1 < month || (today.getUTCMonth() + 1 === month && today.getUTCDate() < day)) age -= 1;
+    return age >= 13 && age <= 120;
+  }, "User must be at least 13 years old and no older than 120 years");
+
 export const userNameBase = z
   .string()
   .trim()
