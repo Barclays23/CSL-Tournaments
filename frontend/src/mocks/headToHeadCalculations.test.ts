@@ -22,6 +22,10 @@ test("mock Head-to-Head resolves permanent teams across their season-specific re
   assert.equal(result.summary.teamA.played, result.summary.teamB.played);
   assert.equal(result.summary.teamA.wins, result.summary.teamB.losses);
   assert.equal(result.summary.teamA.draws, result.summary.teamB.draws);
+  assert.ok(result.overallRecentForm.teamA.played > 0);
+  assert.ok(result.overallRecentForm.teamB.played > 0);
+  assert.equal(result.overallRecentForm.teamA.items.length, Math.min(5, result.overallRecentForm.teamA.played));
+  assert.equal(result.overallRecentForm.teamB.items.length, Math.min(5, result.overallRecentForm.teamB.played));
 });
 
 test("mock calculation separates actual goals from shootout, Toss and official outcomes", () => {
