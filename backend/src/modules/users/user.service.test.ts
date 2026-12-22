@@ -180,6 +180,7 @@ test("saving an unchanged verified profile email preserves its verification stat
     name: "Updated Member",
     email: "UNCHANGED@example.com",
     mobile: "9876543210",
+    dateOfBirth: new Date("1990-01-01T00:00:00.000Z"),
   });
 
   assert.equal(updated.email, "unchanged@example.com");
