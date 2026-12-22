@@ -5,7 +5,6 @@ const teamAssetSchema = assetSchema.nullable();
 
 export const teamCreateSchema = z.object({
   name: teamNameBase,
-  shortName: z.string().trim().max(8).nullable().optional(),
   description: z.string().trim().max(1000).nullable().optional(),
   logo: teamAssetSchema.optional(),
   poster: teamAssetSchema.optional(),
