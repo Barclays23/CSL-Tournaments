@@ -8,7 +8,7 @@ import type { TeamEntity, TeamReferenceCounts } from "./team.types.js";
 function fixture(defaultManagers: number) {
   const teamId = new Types.ObjectId();
   const team: TeamEntity = {
-    _id: teamId, name: "Referenced Team", shortName: null, description: null, logo: null, poster: null,
+    _id: teamId, name: "Referenced Team", description: null, logo: null, poster: null,
     status: "active", createdAt: new Date("2026-01-01T00:00:00.000Z"), updatedAt: new Date("2026-01-01T00:00:00.000Z"),
   };
   const references: TeamReferenceCounts = {
