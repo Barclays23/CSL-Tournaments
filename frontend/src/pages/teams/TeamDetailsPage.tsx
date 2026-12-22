@@ -121,11 +121,13 @@ function GroupStandingsCard({
   teamId,
   adminMode,
   fairPlayApplicable,
+  isGroupStageCompleted,
 }: {
   group: SeasonStandings["groups"][number];
   teamId: string;
   adminMode: boolean;
   fairPlayApplicable: boolean;
+  isGroupStageCompleted: boolean;
 }) {
   const tableGroup: GroupStanding = {
     groupName: group.groupName,
@@ -161,6 +163,7 @@ function GroupStandingsCard({
           fairPlayApplicable={fairPlayApplicable}
           adminMode={adminMode}
           currentTeamId={teamId}
+          isGroupStageCompleted={isGroupStageCompleted}
         />
       </div>
       <p className="mt-3 text-xs text-muted">
@@ -442,6 +445,7 @@ export function TeamDetailsPage({ teamId, adminMode = false }: { teamId: string;
                     teamId={teamId}
                     adminMode={adminMode}
                     fairPlayApplicable={standings.data?.data.season.groupStageEnabled !== false}
+                    isGroupStageCompleted={standings.data?.data.season.isGroupStageCompleted === true}
                   />
                 ))}
               </div>

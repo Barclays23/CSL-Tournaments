@@ -494,6 +494,7 @@ export function StandingsPage() {
                     <StandingsTable
                       group={group}
                       fairPlayApplicable={fairPlayApplicable}
+                      isGroupStageCompleted={seasonMeta?.isGroupStageCompleted === true}
                     />
                   </div>
                 </section>
