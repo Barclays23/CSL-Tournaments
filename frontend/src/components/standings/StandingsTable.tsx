@@ -59,7 +59,17 @@ const HIDE_BELOW_SM = "hidden @sm:block"; // P
 const HIDE_BELOW_MD = "hidden @md:block"; // W D L
 const HIDE_BELOW_XL = "hidden @xl:block"; // GF GA
 
-export function StandingsTable({ group, fairPlayApplicable = true }: { group: GroupStanding; fairPlayApplicable?: boolean }) {
+export function StandingsTable({
+  group,
+  fairPlayApplicable = true,
+  adminMode = false,
+  currentTeamId,
+}: {
+  group: GroupStanding;
+  fairPlayApplicable?: boolean;
+  adminMode?: boolean;
+  currentTeamId?: string;
+}) {
   const tierOf = (row: GroupStanding["rows"][number]): RowTier =>
     row.qualified ? (row.position === 1 ? "champion" : "qualified") : "eliminated";
 
@@ -95,13 +105,14 @@ export function StandingsTable({ group, fairPlayApplicable = true }: { group: Gr
           {group.rows.map((row) => {
             const tier = tierOf(row);
             const t = TIERS[tier];
+            const isCurrentTeam = currentTeamId === row.team._id;
             const gd = row.goalDifference;
 
             return (
               <div
                 key={row.team._id}
                 role="row"
-                className={`group relative ${GRID} rounded-xl px-3 py-2.5 transition-colors hover:bg-glass-strong/60 ${t.wash}`}
+                className={`group relative ${GRID} rounded-xl px-3 py-2.5 transition-colors hover:bg-glass-strong/60 ${t.wash} ${isCurrentTeam ? "ring-1 ring-inset ring-primary/60" : ""}`}
               >
                 {/* left indicator bar */}
                 <span
@@ -121,7 +132,7 @@ export function StandingsTable({ group, fairPlayApplicable = true }: { group: Gr
                 {/* Team: logo + name are one link */}
                 <div role="cell" className="min-w-0">
                   <Link
-                    to="/teams/$teamId"
+                    to={adminMode ? "/admin/teams/$teamId" : "/teams/$teamId"}
                     params={{ teamId: row.team._id }}
                     className="flex min-w-0 items-center gap-2 rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-accent @sm:gap-3"
                   >
@@ -139,6 +150,11 @@ export function StandingsTable({ group, fairPlayApplicable = true }: { group: Gr
                       >
                         {t.label}
                       </span>
+                      {isCurrentTeam ? (
+                        <span className="block text-[9px] font-bold uppercase tracking-wide text-primary">
+                          This team
+                        </span>
+                      ) : null}
                     </span>
                   </Link>
                 </div>
