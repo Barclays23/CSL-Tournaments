@@ -3,7 +3,7 @@ import { Avatar } from "@/components/ui/Avatar";
 import { ICONS, ToneIcon } from "@/components/ui/Tones";
 import type { GroupStanding } from "@/types/statistics.types";
 
-type RowTier = "champion" | "qualified" | "eliminated" | "provisionalQualified" | "provisionalOutside";
+type RowTier = "champion" | "qualified" | "eliminated";
 
 /** Class strings are written in full so Tailwind can detect them. */
 const TIERS: Record<
@@ -45,24 +45,6 @@ const TIERS: Record<
     dot: "bg-danger",
     label: "Eliminated",
   },
-  provisionalQualified: {
-    wash: "bg-linear-to-r from-info/[0.10] via-info/[0.03] to-transparent",
-    bar: "bg-info",
-    pos: "text-info",
-    pts: "text-info",
-    tag: "text-info",
-    dot: "bg-info",
-    label: "In knockout qualification places",
-  },
-  provisionalOutside: {
-    wash: "",
-    bar: "bg-muted/60",
-    pos: "text-muted",
-    pts: "text-fg",
-    tag: "text-muted",
-    dot: "bg-muted",
-    label: "Outside knockout qualification places",
-  },
 };
 
 // Keep every standings column visible. On narrow screens, the table's
@@ -83,16 +65,8 @@ export function StandingsTable({
   currentTeamId?: string;
   isGroupStageCompleted?: boolean;
 }) {
-  const tierOf = (row: GroupStanding["rows"][number]): RowTier => {
-    if (!isGroupStageCompleted) {
-      return row.qualified ? "provisionalQualified" : "provisionalOutside";
-    }
-
-    return row.qualified ? (row.position === 1 ? "champion" : "qualified") : "eliminated";
-  };
-  const legendTiers: readonly RowTier[] = isGroupStageCompleted
-    ? ["champion", "qualified", "eliminated"]
-    : ["provisionalQualified", "provisionalOutside"];
+  const tierOf = (row: GroupStanding["rows"][number]): RowTier =>
+    row.qualified ? (row.position === 1 ? "champion" : "qualified") : "eliminated";
 
   return (
     <div className="@container grid min-w-0 max-w-full gap-3">
@@ -132,6 +106,9 @@ export function StandingsTable({
           {group.rows.map((row) => {
             const tier = tierOf(row);
             const t = TIERS[tier];
+            const tierLabel = !isGroupStageCompleted
+              ? row.qualified ? "Knockout Qualification" : "Elimination"
+              : t.label;
             const isCurrentTeam = currentTeamId === row.team._id;
             const gd = row.goalDifference;
 
@@ -150,7 +127,7 @@ export function StandingsTable({
                 {/* Position */}
                 <span
                   role="cell"
-                  aria-label={`Position ${row.position}, ${t.label}`}
+                  aria-label={`Position ${row.position}, ${tierLabel}`}
                   className={`flex items-center justify-center font-display text-base tabular ${t.pos}`}
                 >
                   {tier === "champion" ? <ToneIcon d={ICONS.trophy} /> : row.position}
@@ -175,7 +152,7 @@ export function StandingsTable({
                       <span
                         className={`hidden whitespace-nowrap text-[10px] font-bold uppercase tracking-[0.14em] @md:block ${t.tag}`}
                       >
-                        {t.label}
+                        {tierLabel}
                       </span>
                     </span>
                   </Link>
@@ -220,18 +197,17 @@ export function StandingsTable({
 
       {/* Legend */}
       <ul className="flex flex-wrap items-center gap-x-4 gap-y-1 px-1 text-xs text-muted">
-        {legendTiers.map((tier) => (
+        {(["champion", "qualified", "eliminated"] as const).map((tier) => (
           <li key={tier} className="inline-flex items-center gap-1.5">
             <span aria-hidden="true" className={`h-2 w-2 rounded-full ${TIERS[tier].dot}`} />
-            {TIERS[tier].label}
+            {!isGroupStageCompleted && tier === "qualified"
+              ? "Knockout Qualification"
+              : !isGroupStageCompleted && tier === "eliminated"
+                ? "Elimination"
+                : TIERS[tier].label}
           </li>
         ))}
       </ul>
-      {!isGroupStageCompleted ? (
-        <p className="px-1 text-xs text-muted">
-          These positions are provisional until the group stage is finalized.
-        </p>
-      ) : null}
     </div>
   );
 }
