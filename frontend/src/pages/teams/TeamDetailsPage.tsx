@@ -6,6 +6,7 @@ import { Shirt, Trophy, UsersRound } from "lucide-react";
 import { toast } from "sonner";
 import { Link } from "@tanstack/react-router";
 import { PageContainer } from "@/components/layout/PageContainer";
+import { StandingsTable } from "@/components/standings/StandingsTable";
 import { AdminPageBanner } from "@/components/admin/AdminPageBanner";
 import { FieldError } from "@/components/forms/FieldError";
 import { Avatar } from "@/components/ui/Avatar";
@@ -26,6 +27,7 @@ import { getSeasonAwards } from "@/services/seasonAwardService";
 import { formatCurrency } from "@/utils/formatCurrency";
 import type { ApiResponse } from "@/types/api.types";
 import type { SeasonStandings, SeasonTeamDashboard } from "@/types/seasonStatistics.types";
+import type { GroupStanding } from "@/types/statistics.types";
 import type { SeasonAward } from "@/types/seasonAward.types";
 import { getDefaultSeason } from "@/utils/defaultSeason";
 import { errorMessage } from "@/utils/errorHandler";
@@ -125,70 +127,41 @@ function GroupStandingsCard({
   adminMode: boolean;
   fairPlayApplicable: boolean;
 }) {
+  const tableGroup: GroupStanding = {
+    groupName: group.groupName,
+    rows: group.rows.map((row) => ({
+      position: row.position,
+      team: {
+        _id: row.team.teamId,
+        name: row.team.displayName,
+        logo: row.team.logo,
+      },
+      played: row.played,
+      won: row.won,
+      drawn: row.drawn,
+      lost: row.lost,
+      goalsFor: row.goalsScored,
+      goalsAgainst: row.goalsConceded,
+      goalDifference: row.goalDifference,
+      points: row.points,
+      fairPlayScore: row.fairPlayScore,
+      qualified: row.qualified,
+    })),
+  };
+
   return (
     <GlassCard className="min-w-0 p-4 sm:p-5">
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <h4 className="font-display text-2xl text-fg">{group.groupName}</h4>
         <Badge>{group.rows.length} teams</Badge>
       </div>
-      <div className="min-w-0 max-w-full overflow-x-auto overscroll-x-contain rounded-2xl border border-line bg-surface/40">
-        <table className="w-full min-w-2xl text-left text-sm">
-          <thead className="border-b border-line text-xs uppercase tracking-wide text-muted">
-            <tr>
-              {["#", "Team", "P", "W", "D", "L", "GF", "GA", "GD", "FP", "Pts"].map((column) => (
-                <th
-                  key={column}
-                  title={column === "FP" ? "Group Stage Fair Play Score; lower is better" : undefined}
-                  className="px-3 py-2.5 font-semibold"
-                >
-                  {column}
-                </th>
-              ))}
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-line">
-            {group.rows.map((row) => {
-              const isCurrentTeam = row.team.teamId === teamId;
-              return (
-                <tr
-                  key={row.team._id}
-                  className={isCurrentTeam ? "bg-primary/15" : "transition-colors hover:bg-glass"}
-                >
-                  <td className="px-3 py-3 tabular text-muted">{row.position}</td>
-                  <td className="px-3 py-3">
-                    <Link
-                      to={adminMode ? "/admin/teams/$teamId" : "/teams/$teamId"}
-                      params={{ teamId: row.team.teamId }}
-                      className="flex items-center gap-2 font-semibold text-fg hover:text-accent"
-                    >
-                      <Avatar name={row.team.displayName} asset={row.team.logo} className="h-7 w-7 rounded-lg" />
-                      <span>{row.team.displayName}</span>
-                      {isCurrentTeam ? <Badge tone="primary">This team</Badge> : null}
-                    </Link>
-                  </td>
-                  {[
-                    row.played,
-                    row.won,
-                    row.drawn,
-                    row.lost,
-                    row.goalsScored,
-                    row.goalsConceded,
-                    row.goalDifference,
-                  ].map((value, index) => (
-                    <td key={index} className="px-3 py-3 tabular text-fg">{value}</td>
-                  ))}
-                  <td
-                    className="px-3 py-3 tabular text-muted"
-                    title="Group Stage Fair Play Score; lower is better"
-                  >
-                    {fairPlayApplicable ? (row.fairPlayScore ?? 0) : "—"}
-                  </td>
-                  <td className="px-3 py-3 font-display text-xl tabular text-accent">{row.points}</td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
+      <div className="min-w-0 max-w-full overflow-hidden rounded-2xl border border-line bg-surface/40 p-3 sm:p-4">
+        <StandingsTable
+          group={tableGroup}
+          fairPlayApplicable={fairPlayApplicable}
+          adminMode={adminMode}
+          currentTeamId={teamId}
+        />
       </div>
       <p className="mt-3 text-xs text-muted">
         Points and positions are calculated from completed group-stage matches only.
