@@ -155,7 +155,7 @@ function GroupStandingsCard({
         <h4 className="font-display text-2xl text-fg">{group.groupName}</h4>
         <Badge>{group.rows.length} teams</Badge>
       </div>
-      <div className="min-w-0 max-w-full overflow-hidden rounded-2xl border border-line bg-surface/40 p-3 sm:p-4">
+      <div className="min-w-0 max-w-full rounded-2xl border border-line bg-surface/40 p-3 sm:p-4">
         <StandingsTable
           group={tableGroup}
           fairPlayApplicable={fairPlayApplicable}

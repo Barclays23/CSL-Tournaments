@@ -47,17 +47,10 @@ const TIERS: Record<
   },
 };
 
-// Container-query based, so columns follow the card width, not the viewport.
-// Narrow:  # | Team | GD | FP | Pts
-// ≥ 24rem: # | Team | P | GD | FP | Pts
-// ≥ 28rem: # | Team | P W D L | GD | FP | Pts
-// ≥ 36rem: # | Team | P W D L GF GA | GD | FP | Pts
+// Keep every standings column visible. On narrow screens, the table's
+// scroll container provides horizontal scrolling instead of hiding columns.
 const GRID =
-  "grid items-center gap-x-1 grid-cols-[1.5rem_minmax(0,1fr)_2.5rem_2.25rem_2.5rem] @sm:grid-cols-[1.75rem_minmax(0,1fr)_2rem_2.5rem_2.25rem_2.5rem] @md:grid-cols-[1.75rem_minmax(0,1fr)_repeat(4,1.75rem)_2.25rem_2.25rem_2.75rem] @xl:grid-cols-[2rem_minmax(0,1fr)_repeat(7,2.75rem)_2.75rem_3.5rem]";
-
-const HIDE_BELOW_SM = "hidden @sm:block"; // P
-const HIDE_BELOW_MD = "hidden @md:block"; // W D L
-const HIDE_BELOW_XL = "hidden @xl:block"; // GF GA
+  "grid items-center gap-x-2 grid-cols-[2rem_minmax(12rem,1fr)_repeat(7,2.75rem)_2.75rem_3.5rem]";
 
 export function StandingsTable({
   group,
@@ -74,12 +67,18 @@ export function StandingsTable({
     row.qualified ? (row.position === 1 ? "champion" : "qualified") : "eliminated";
 
   return (
-    <div className="@container grid gap-3">
+    <div className="@container grid min-w-0 max-w-full gap-3">
       <div
-        role="table"
-        aria-label={`Standings for ${group.groupName}`}
-        className="w-full min-w-0"
+        role="region"
+        className="min-w-0 max-w-full overflow-x-auto overscroll-x-contain touch-pan-x rounded-xl"
+        tabIndex={0}
+        aria-label={`Scrollable standings table for ${group.groupName}`}
       >
+        <div
+          role="table"
+          aria-label={`Standings for ${group.groupName}`}
+          className="w-full min-w-[46rem]"
+        >
         {/* Header */}
         <div role="rowgroup">
           <div
@@ -88,12 +87,12 @@ export function StandingsTable({
           >
             <span role="columnheader" className="text-center">#</span>
             <span role="columnheader">Team</span>
-            <span role="columnheader" className={`${HIDE_BELOW_SM} text-center`}>P</span>
-            <span role="columnheader" className={`${HIDE_BELOW_MD} text-center`}>W</span>
-            <span role="columnheader" className={`${HIDE_BELOW_MD} text-center`}>D</span>
-            <span role="columnheader" className={`${HIDE_BELOW_MD} text-center`}>L</span>
-            <span role="columnheader" className={`${HIDE_BELOW_XL} text-center`}>GF</span>
-            <span role="columnheader" className={`${HIDE_BELOW_XL} text-center`}>GA</span>
+            <span role="columnheader" className="text-center">P</span>
+            <span role="columnheader" className="text-center">W</span>
+            <span role="columnheader" className="text-center">D</span>
+            <span role="columnheader" className="text-center">L</span>
+            <span role="columnheader" className="text-center">GF</span>
+            <span role="columnheader" className="text-center">GA</span>
             <span role="columnheader" className="text-center">GD</span>
             <span role="columnheader" className="text-center" title="Group Stage Fair Play Score; lower is better">FP</span>
             <span role="columnheader" className="text-center">Pts</span>
@@ -155,12 +154,12 @@ export function StandingsTable({
                 </div>
 
                 {/* Stats */}
-                <span role="cell" className={`${HIDE_BELOW_SM} text-center tabular text-muted`}>{row.played}</span>
-                <span role="cell" className={`${HIDE_BELOW_MD} text-center tabular text-muted`}>{row.won}</span>
-                <span role="cell" className={`${HIDE_BELOW_MD} text-center tabular text-muted`}>{row.drawn}</span>
-                <span role="cell" className={`${HIDE_BELOW_MD} text-center tabular text-muted`}>{row.lost}</span>
-                <span role="cell" className={`${HIDE_BELOW_XL} text-center tabular text-muted`}>{row.goalsFor}</span>
-                <span role="cell" className={`${HIDE_BELOW_XL} text-center tabular text-muted`}>{row.goalsAgainst}</span>
+                <span role="cell" className="text-center tabular text-muted">{row.played}</span>
+                <span role="cell" className="text-center tabular text-muted">{row.won}</span>
+                <span role="cell" className="text-center tabular text-muted">{row.drawn}</span>
+                <span role="cell" className="text-center tabular text-muted">{row.lost}</span>
+                <span role="cell" className="text-center tabular text-muted">{row.goalsFor}</span>
+                <span role="cell" className="text-center tabular text-muted">{row.goalsAgainst}</span>
 
                 {/* Goal difference */}
                 <span
@@ -187,6 +186,7 @@ export function StandingsTable({
               </div>
             );
           })}
+        </div>
         </div>
       </div>
 
