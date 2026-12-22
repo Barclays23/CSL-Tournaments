@@ -138,6 +138,7 @@ test("a verified user can change their profile email and the new address require
     name: "Updated Member",
     email: "  New.Member@Example.com ",
     mobile: "9876543210",
+    dateOfBirth: new Date("1990-01-01T00:00:00.000Z"),
   });
 
   assert.equal(updated.email, "new.member@example.com");
