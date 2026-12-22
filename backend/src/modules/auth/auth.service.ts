@@ -269,6 +269,7 @@ export class AuthService implements IAuthService {
     return {
       _id: String(user._id), name: user.name, email: user.email,
       mobile: user.mobile ?? null, username: user.username ?? null,
+      dateOfBirth: user.dateOfBirth?.toISOString().slice(0, 10) ?? null,
       role: user.role, isSuperAdmin: user.isSuperAdmin === true, status: user.status, profilePic: user.profilePic ?? null,
       emailVerified: hasVerifiedEmail(user),
     };
