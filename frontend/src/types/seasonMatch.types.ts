@@ -104,7 +104,6 @@ export interface SeasonMatchTeam {
   team: {
     _id: string;
     name: string;
-    shortName: string | null;
     logo: Asset | null;
   } | null;
 }
