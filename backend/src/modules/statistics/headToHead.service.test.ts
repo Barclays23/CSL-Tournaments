@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { Types } from "mongoose";
 import { HeadToHeadService } from "./headToHead.service.js";
-import type { HeadToHeadRepository, HeadToHeadSeasonTeamRecord, HeadToHeadSeasonRecord, HeadToHeadMatchRecord } from "./headToHead.repository.js";
+import type { HeadToHeadRepository, HeadToHeadSeasonTeamRecord, HeadToHeadSeasonRecord, HeadToHeadMatchRecord, HeadToHeadOverallRecentMatchRecord } from "./headToHead.repository.js";
 import type { TeamEntity } from "../teams/team.types.js";
 
 const ids = {
@@ -114,4 +114,39 @@ test("keeps the all-time summary independent of the paginated match-history page
   assert.equal(result.history.pagination.total, 3);
   assert.equal(result.history.pagination.totalPages, 3);
   assert.equal(result.completeness.isComplete, false);
+});
+
+test("returns separate overall recent match form for both teams across opponents", async () => {
+  const base = createMatch({ matchNumber: 9, home: ids.a1, away: ids.b1, homeGoals: 2, awayGoals: 1 });
+  const populatedMatch = {
+    ...base,
+    seasonRef: { _id: oid(ids.season1), name: "Season 1", seasonNumber: 1 },
+    homeSeasonTeamRef: {
+      _id: oid(ids.a1), displayName: "Team A", logoSnapshot: null,
+      teamRef: { _id: oid(ids.teamA), name: "Team A", logo: null },
+    },
+    awaySeasonTeamRef: {
+      _id: oid(ids.b1), displayName: "Team B", logoSnapshot: null,
+      teamRef: { _id: oid(ids.teamB), name: "Team B", logo: null },
+    },
+  } as unknown as HeadToHeadOverallRecentMatchRecord;
+
+  const service = createService({
+    findRecentMatchesForTeam: async () => [populatedMatch],
+  });
+  const result = await service.getComparison({ teamAId: ids.teamA, teamBId: ids.teamB, page: 1, limit: 10 });
+
+  assert.equal(result.overallRecentForm.teamA.played, 1);
+  assert.equal(result.overallRecentForm.teamA.wins, 1);
+  assert.equal(result.overallRecentForm.teamA.items[0]?.teamScore, 2);
+  assert.equal(result.overallRecentForm.teamA.items[0]?.opponentScore, 1);
+  assert.equal(result.overallRecentForm.teamA.items[0]?.outcome, "W");
+  assert.equal(result.overallRecentForm.teamA.items[0]?.opponentName, "Team B");
+
+  assert.equal(result.overallRecentForm.teamB.played, 1);
+  assert.equal(result.overallRecentForm.teamB.losses, 1);
+  assert.equal(result.overallRecentForm.teamB.items[0]?.teamScore, 1);
+  assert.equal(result.overallRecentForm.teamB.items[0]?.opponentScore, 2);
+  assert.equal(result.overallRecentForm.teamB.items[0]?.outcome, "L");
+  assert.equal(result.overallRecentForm.teamB.items[0]?.opponentName, "Team A");
 });
