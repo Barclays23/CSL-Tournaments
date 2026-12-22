@@ -69,6 +69,7 @@ export function StandingsTable({
   return (
     <div className="@container grid min-w-0 max-w-full gap-3">
       <div
+        role="region"
         className="min-w-0 max-w-full overflow-x-auto overscroll-x-contain touch-pan-x rounded-xl"
         tabIndex={0}
         aria-label={`Scrollable standings table for ${group.groupName}`}
