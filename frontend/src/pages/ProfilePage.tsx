@@ -67,6 +67,7 @@ export function ProfilePage() {
       const apiError = toApiError(error);
       if (apiError.fieldErrors?.email) form.setError("email", { message: apiError.fieldErrors.email });
       if (apiError.fieldErrors?.mobile) form.setError("mobile", { message: apiError.fieldErrors.mobile });
+      if (apiError.fieldErrors?.dateOfBirth) form.setError("dateOfBirth", { message: apiError.fieldErrors.dateOfBirth });
       toast.error(errorMessage(error));
     } finally {
       setSaving(false);
