@@ -6,7 +6,7 @@ import { emailBase, mobileBase, optionalMobile } from "./common.schema.js";
  * Registration, Profile and Admin User forms must compose these same schemas.
  */
 export const userDateOfBirthBase = z.string()
-  .regex(/^\\d{4}-\\d{2}-\\d{2}$/, "Date of birth is required")
+  .regex(/^\d{4}-\d{2}-\d{2}$/, "Date of birth is required")
   .refine((value) => {
     const [year, month, day] = value.split("-").map(Number);
     const date = new Date(Date.UTC(year, month - 1, day));
@@ -66,6 +66,7 @@ export const userFormSchema = z.object({
   name: userNameBase,
   email: userEmailBase,
   mobile: optionalUserMobileBase,
+  dateOfBirth: userDateOfBirthBase,
   username: optionalUserUsernameBase,
   password: z.union([userPasswordBase, z.literal("")]).optional(),
   role: z.enum(["user", "admin"]),
@@ -77,5 +78,6 @@ export const userProfileSchema = z.object({
   name: userNameBase,
   email: userEmailBase,
   mobile: userMobileBase,
+  dateOfBirth: userDateOfBirthBase,
 });
 export type UserProfileValues = z.infer<typeof userProfileSchema>;
