@@ -9,8 +9,8 @@ import type { SeasonEntity } from "../seasons/season.types.js";
 import { UserModel } from "../users/user.model.js";
 
 const matchTeamPopulation = [
-  { path: "homeSeasonTeamRef", select: "displayName logoSnapshot teamRef", populate: { path: "teamRef", select: "name shortName logo" } },
-  { path: "awaySeasonTeamRef", select: "displayName logoSnapshot teamRef", populate: { path: "teamRef", select: "name shortName logo" } },
+  { path: "homeSeasonTeamRef", select: "displayName logoSnapshot teamRef", populate: { path: "teamRef", select: "name logo" } },
+  { path: "awaySeasonTeamRef", select: "displayName logoSnapshot teamRef", populate: { path: "teamRef", select: "name logo" } },
 ];
 const predictionMatchPopulation = {
   path: "matchRef",
