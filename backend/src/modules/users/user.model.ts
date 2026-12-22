@@ -12,6 +12,7 @@ const userSchema = new Schema<UserFields>({
   email: { type: String, required: true, unique: true, lowercase: true, trim: true },
   username: { type: String, unique: true, sparse: true, lowercase: true, trim: true },
   mobile: { type: String, unique: true, sparse: true, trim: true },
+  dateOfBirth: { type: Date, default: null },
   passwordHash: { type: String, required: true, select: false },
   role: { type: String, enum: ["user", "admin"], default: "user", required: true },
   isSuperAdmin: { type: Boolean, default: false, required: true },
