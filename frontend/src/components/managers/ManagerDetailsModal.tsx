@@ -80,7 +80,7 @@ export function ManagerDetailsModal({
                   <div className="min-w-0">
                     <p className="truncate font-semibold text-fg">{manager.defaultTeam.name}</p>
                     <p className="mt-0.5 text-xs text-muted">
-                      {manager.defaultTeam.shortName ?? "Permanent default team"}
+                      "Permanent default team"
                     </p>
                   </div>
                 </>
