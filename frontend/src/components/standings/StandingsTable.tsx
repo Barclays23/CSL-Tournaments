@@ -112,7 +112,7 @@ export function StandingsTable({
               <div
                 key={row.team._id}
                 role="row"
-                className={`group relative ${GRID} rounded-xl px-3 py-2.5 transition-colors hover:bg-glass-strong/60 ${t.wash} ${isCurrentTeam ? "ring-1 ring-inset ring-primary/60" : ""}`}
+                className={`group relative ${GRID} rounded-xl px-3 py-2.5 transition-colors hover:bg-glass-strong/60 ${t.wash} ${isCurrentTeam ? "bg-accent/15 ring-1 ring-inset ring-primary/60" : ""}`}
               >
                 {/* left indicator bar */}
                 <span
@@ -150,11 +150,6 @@ export function StandingsTable({
                       >
                         {t.label}
                       </span>
-                      {isCurrentTeam ? (
-                        <span className="block text-[9px] font-bold uppercase tracking-wide text-primary">
-                          This team
-                        </span>
-                      ) : null}
                     </span>
                   </Link>
                 </div>
