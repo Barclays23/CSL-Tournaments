@@ -127,9 +127,8 @@ function TeamChip({ team, side }: { team: HeadToHeadTeam; side: "a" | "b" }) {
       </span>
       <div className="min-w-0">
         <p className={"truncate font-display text-sm leading-tight sm:text-base " + (isRight ? "text-accent" : "text-gold")}>
-          {team.shortName || team.name}
+          {team.name}
         </p>
-        {team.shortName ? <p className="hidden truncate text-[11px] text-muted sm:block">{team.name}</p> : null}
       </div>
     </div>
   );
@@ -231,7 +230,7 @@ function HeroTeamPanel({ team, side }: { team: HeadToHeadTeam; side: "a" | "b" }
         <p className={"line-clamp-2 font-display text-sm leading-tight sm:text-xl " + (isRight ? "text-accent" : "text-gold")}>
           {team.name}
         </p>
-        {team.shortName ? <p className="mt-0.5 truncate text-[11px] text-muted sm:text-xs">{team.shortName}</p> : null}
+
       </div>
     </div>
   );
@@ -415,7 +414,7 @@ function RecordLink({
   );
 }
 
-function FormTokens({ outcomes, side }: { outcomes: HeadToHeadOutcome[]; side: "a" | "b" }) {
+function FormTokens({ outcomes, scores, side }: { outcomes: HeadToHeadOutcome[]; scores?: string[]; side: "a" | "b" }) {
   const justify = side === "a" ? "justify-end" : "justify-start";
 
   if (!outcomes.length) {
@@ -429,7 +428,7 @@ function FormTokens({ outcomes, side }: { outcomes: HeadToHeadOutcome[]; side: "
           key={index}
           title={outcome === "W" ? "Win" : outcome === "D" ? "Draw" : "Loss"}
           className={
-            "flex h-9 w-9 items-center justify-center rounded-xl border text-xs font-black backdrop-blur-md " +
+            "flex h-10 min-w-9 flex-col items-center justify-center rounded-xl border px-1 text-xs font-black leading-none backdrop-blur-md " +
             (outcome === "W"
               ? "border-success/35 bg-success/15 text-success"
               : outcome === "D"
@@ -437,7 +436,8 @@ function FormTokens({ outcomes, side }: { outcomes: HeadToHeadOutcome[]; side: "
                 : "border-danger/35 bg-danger/15 text-danger")
           }
         >
-          {outcome}
+          <span>{outcome}</span>
+          {scores?.[index] ? <span className="text-[8px] font-semibold opacity-80">{scores[index]}</span> : null}
         </span>
       ))}
     </div>
@@ -537,9 +537,13 @@ function SharedMeetingCard({
           search={{ seasonId: meeting.seasonId }}
           className={"mt-2 block rounded-lg transition hover:text-gold " + FOCUS_RING}
         >
-          <p className="font-display text-3xl tabular-nums text-fg">
-            {meeting.homeScore}–{meeting.awayScore}
-          </p>
+          <div className="mt-2 flex items-center justify-center gap-3">
+            <Avatar name={meeting.homeTeam.name} asset={meeting.homeTeam.logo} className="h-9 w-9 rounded-lg object-contain p-1" />
+            <p className="font-display text-3xl tabular-nums text-fg">
+              {meeting.homeScore}–{meeting.awayScore}
+            </p>
+            <Avatar name={meeting.awayTeam.name} asset={meeting.awayTeam.logo} className="h-9 w-9 rounded-lg object-contain p-1" />
+          </div>
           <p className="mt-1 truncate text-xs font-semibold text-fg sm:text-sm">
             {meeting.homeTeam.name} vs {meeting.awayTeam.name}
           </p>
@@ -779,7 +783,7 @@ export function HeadToHeadSection({
             </span>
             <h2 className="mt-3 font-display text-3xl leading-none text-fg sm:text-4xl">Head-to-Head</h2>
             <p className="mt-2 max-w-md text-xs text-muted sm:text-sm">
-              How these two teams compare across every shared season.
+              Head-to-head results from seasons recorded in CSL. Overall team form is shown separately below.
             </p>
           </div>
 
@@ -790,8 +794,8 @@ export function HeadToHeadSection({
                 draws={data.summary.draws}
                 bWins={b.wins}
                 meetings={data.summary.totalMeetings}
-                nameA={teamA.shortName || teamA.name}
-                nameB={teamB.shortName || teamB.name}
+                nameA={teamA.name}
+                nameB={teamB.name}
               />
             </div>
             <div className="sm:col-start-1 sm:row-start-1">
@@ -804,6 +808,10 @@ export function HeadToHeadSection({
 
           <div className="mx-auto mt-8 max-w-3xl">
             <MirroredComparison teamA={teamA} teamB={teamB} rows={heroRows} showHeader={false} />
+          </div>
+
+          <div className="mt-4 rounded-xl border border-info/30 bg-info/8 px-3 py-2.5 text-xs leading-relaxed text-muted">
+            Historical match data for CSL Seasons 1–8 is not available in this application and is not included in these statistics. The comparison uses only recorded season data.
           </div>
 
           {!data.completeness.isComplete ? (
@@ -880,15 +888,15 @@ export function HeadToHeadSection({
             </div>
 
             <GlassCard className={sectionCard}>
-              <SectionHeading icon={Activity} title="Recent form" subtitle="Latest meeting first." />
+              <SectionHeading icon={Activity} title="Recent H2H form" subtitle="Results from the latest meetings between these two teams." />
               <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-3 sm:gap-6">
-                <FormTokens outcomes={recentA} side="a" />
+                <FormTokens outcomes={recentA} scores={data.recentMeetings.map((meeting) => `${meeting.teamAScore}–${meeting.teamBScore}`)} side="a" />
                 <p className="text-center text-xs font-semibold text-muted">Last {data.recentMeetings.length}</p>
-                <FormTokens outcomes={recentB} side="b" />
+                <FormTokens outcomes={recentB} scores={data.recentMeetings.map((meeting) => `${meeting.teamBScore}–${meeting.teamAScore}`)} side="b" />
               </div>
               <div className="mt-4 grid grid-cols-2 gap-3 border-t border-line/40 pt-3 text-xs font-semibold">
-                <p className="text-right text-gold">{teamA.shortName || teamA.name}</p>
-                <p className="text-left text-accent">{teamB.shortName || teamB.name}</p>
+                <p className="text-right text-gold">{teamA.name}</p>
+                <p className="text-left text-accent">{teamB.name}</p>
               </div>
             </GlassCard>
 
@@ -1052,9 +1060,9 @@ export function HeadToHeadSection({
                       <tr className="text-muted">
                         <th className="px-3 py-2 font-semibold">Season</th>
                         <th className="px-3 py-2 text-center font-semibold">Meetings</th>
-                        <th className="px-3 py-2 text-center font-semibold text-gold">{teamA.shortName || "A"} W</th>
+                        <th className="px-3 py-2 text-center font-semibold text-gold">{teamA.name} W</th>
                         <th className="px-3 py-2 text-center font-semibold">Draw</th>
-                        <th className="px-3 py-2 text-center font-semibold text-accent">{teamB.shortName || "B"} W</th>
+                        <th className="px-3 py-2 text-center font-semibold text-accent">{teamB.name} W</th>
                         <th className="px-3 py-2 text-center font-semibold">Goals</th>
                         <th className="px-3 py-2 text-center font-semibold">Clean sheets</th>
                       </tr>
