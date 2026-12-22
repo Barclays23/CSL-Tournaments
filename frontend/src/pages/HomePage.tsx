@@ -185,7 +185,7 @@ export function HomePage() {
           loading={standings.loading}
           error={standings.error}
           onRetry={standings.reload}
-          isGroupStageCompleted={standings.data?.data.season.isGroupStageCompleted === true}
+          isGroupStageCompleted={standings.data?.data.season?.isGroupStageCompleted === true}
         />
 
         <TopScorersSection
