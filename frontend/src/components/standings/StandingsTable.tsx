@@ -52,7 +52,7 @@ const TIERS: Record<
     pts: "text-info",
     tag: "text-info",
     dot: "bg-info",
-    label: "In qualification places",
+    label: "In knockout qualification places",
   },
   provisionalOutside: {
     wash: "",
@@ -61,7 +61,7 @@ const TIERS: Record<
     pts: "text-fg",
     tag: "text-muted",
     dot: "bg-muted",
-    label: "Outside qualification places",
+    label: "Outside knockout qualification places",
   },
 };
 
@@ -229,7 +229,7 @@ export function StandingsTable({
       </ul>
       {!isGroupStageCompleted ? (
         <p className="px-1 text-xs text-muted">
-          Qualification positions are provisional until the group stage is finalized.
+          These positions are provisional until the group stage is finalized.
         </p>
       ) : null}
     </div>
