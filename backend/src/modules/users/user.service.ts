@@ -179,7 +179,7 @@ export class UserService implements IUserService {
       throw new AppError("You cannot block or demote your own account", 409, "SELF_ACCOUNT_CHANGE");
     }
 
-    const update: Partial<{ name: string; email: string; mobile?: string | null; username?: string | null; passwordHash: string; emailVerified: boolean; emailVerifiedAt: Date | null; role: UserRole; profilePic: import("../../shared/types/common.types.js").Asset | null; status: UserStatus }> = {};
+    const update: Partial<{ name: string; email: string; mobile?: string | null; dateOfBirth?: Date; username?: string | null; passwordHash: string; emailVerified: boolean; emailVerifiedAt: Date | null; role: UserRole; profilePic: import("../../shared/types/common.types.js").Asset | null; status: UserStatus }> = {};
     if (!existing.dateOfBirth && input.dateOfBirth === undefined) {
       throw new AppError("Please add the user date of birth before saving this account.", 422, "DATE_OF_BIRTH_REQUIRED", { dateOfBirth: "Date of birth is required" });
     }
