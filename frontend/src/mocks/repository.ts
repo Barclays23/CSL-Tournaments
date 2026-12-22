@@ -60,7 +60,6 @@ function briefTeam(team: StoredTeam): TeamBrief {
   return {
     _id: team._id,
     name: team.name,
-    shortName: team.shortName,
     logo: team.logo,
   };
 }
@@ -126,7 +125,7 @@ function presentManager(manager: StoredManager, admin: boolean, teams: StoredTea
     profilePic: manager.profilePic,
     status: manager.status,
     defaultTeamRef: manager.defaultTeamRef ?? null,
-    defaultTeam: defaultTeam ? { _id: defaultTeam._id, name: defaultTeam.name, shortName: defaultTeam.shortName, logo: defaultTeam.logo } : null,
+    defaultTeam: defaultTeam ? { _id: defaultTeam._id, name: defaultTeam.name, logo: defaultTeam.logo } : null,
   };
   if (!admin) return base;
   return {
@@ -563,7 +562,6 @@ export const previewRepository = {
     const team: StoredTeam = {
       _id: generateMockObjectId(usedTeamIds),
       name: input.name.trim(),
-      shortName: input.shortName?.trim() || null,
       description: input.description?.trim() || null,
       logo: input.logo ?? null,
       poster: input.poster ?? null,
@@ -608,7 +606,6 @@ export const previewRepository = {
     const seasonTeamMaster = seasonDb.teams.find((item) => item._id === id);
     if (seasonTeamMaster) {
       seasonTeamMaster.name = team.name;
-      seasonTeamMaster.shortName = team.shortName;
       seasonTeamMaster.description = team.description;
       seasonTeamMaster.logo = null;
       seasonTeamMaster.poster = null;
