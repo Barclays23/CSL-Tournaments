@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useState, type ChangeEvent, type FormEvent } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/Button";
 import { CollapsibleSection } from "@/components/ui/CollapsibleSection";
@@ -42,7 +42,58 @@ import { PauseClockModal, type PauseClockPayload } from "./PauseClockModal";
 import { MatchTossDecisionSection } from "./MatchTossDecisionSection";
 
 type ModalAction =
-  "postpone" | "cancel" | "abandon" | "reschedule" | "undo_start";
+  | "postpone"
+  | "cancel"
+  | "abandon"
+  | "reschedule"
+  | "undo_start";
+
+type SimpleMatchAction = "start" | "resume" | "complete" | "resume_postponed";
+
+type TimedPeriod =
+  | "first_half"
+  | "second_half"
+  | "extra_time_first_half"
+  | "extra_time_second_half";
+
+interface MatchStatusManagerProps {
+  readonly seasonId: string;
+  readonly match: SeasonMatch;
+  readonly isAdmin: boolean;
+  readonly canReopenShootout: boolean;
+  readonly onReopenShootout: () => void;
+  readonly savingShootout: boolean;
+  readonly shootoutOnFieldScoreIsLevel: boolean;
+  readonly onMatchUpdated: (updatedMatch: SeasonMatch) => void;
+}
+
+interface PhaseStep {
+  readonly label: string;
+  readonly index: number;
+}
+
+interface PeriodTimerCard {
+  readonly period: TimedPeriod;
+  readonly text: string;
+  readonly active: boolean;
+}
+
+const TIMED_PERIODS: readonly TimedPeriod[] = [
+  "first_half",
+  "second_half",
+  "extra_time_first_half",
+  "extra_time_second_half",
+];
+
+const BREAK_PHASES: ReadonlySet<string> = new Set([
+  "half_time",
+  "regular_full_time",
+  "full_time",
+  "extra_time_half_time",
+  "extra_time_completed",
+  "penalty_shootout",
+  "penalty_shootout_completed",
+]);
 
 const PHASE_ACTION: Partial<
   Record<NonNullable<SeasonMatch["phase"]>, MatchPhaseAction>
@@ -67,21 +118,31 @@ const PHASE_ACTION_LABEL: Record<MatchPhaseAction, string> = {
   complete_penalty_shootout: "Finish Penalty Shootout",
 };
 
+const SIMPLE_ACTION_LABELS: Record<SimpleMatchAction, string> = {
+  start: "Match started",
+  resume: "Clock resumed",
+  complete: "Match completed",
+  resume_postponed: "Postponed Match resumed",
+};
+
 function statusLabel(status: SeasonMatch["status"]): string {
-  return status === "scheduled"
-    ? "Scheduled"
-    : status === "live"
-      ? "Live"
-      : status === "completed"
-        ? "Completed"
-        : status === "postponed"
-          ? "Postponed"
-          : status === "cancelled"
-            ? "Cancelled"
-            : "Abandoned";
+  switch (status) {
+    case "scheduled":
+      return "Scheduled";
+    case "live":
+      return "Live";
+    case "completed":
+      return "Completed";
+    case "postponed":
+      return "Postponed";
+    case "cancelled":
+      return "Cancelled";
+    default:
+      return "Abandoned";
+  }
 }
 
-function isTimedPhase(phase: SeasonMatch["phase"]): boolean {
+function isTimedPhase(phase: SeasonMatch["phase"]): phase is TimedPeriod {
   return (
     phase === "first_half" ||
     phase === "second_half" ||
@@ -102,6 +163,23 @@ function phaseStepIndex(phase: SeasonMatch["phase"]): number {
   return -1;
 }
 
+function getModalTitle(action: ModalAction | null): string {
+  if (action === "reschedule") return "Reschedule Match";
+  if (action === "undo_start") return "Undo Accidental Start";
+  if (action) return `${action[0].toUpperCase()}${action.slice(1)} Match`;
+  return "Match action";
+}
+
+function getModalDescription(action: ModalAction | null): string {
+  if (action === "reschedule") {
+    return "Only a fixture postponed before kickoff can receive a new scheduled kickoff.";
+  }
+  if (action === "undo_start") {
+    return "This resets an accidental kickoff only when no play has progressed. The correction reason is retained in the audit history.";
+  }
+  return "A reason is required and will be retained in the Match history.";
+}
+
 export function MatchStatusManager({
   seasonId,
   match,
@@ -111,16 +189,7 @@ export function MatchStatusManager({
   savingShootout,
   shootoutOnFieldScoreIsLevel,
   onMatchUpdated,
-}: {
-  seasonId: string;
-  match: SeasonMatch;
-  isAdmin: boolean;
-  canReopenShootout: boolean;
-  onReopenShootout: () => void;
-  savingShootout: boolean;
-  shootoutOnFieldScoreIsLevel: boolean;
-  onMatchUpdated: (updatedMatch: SeasonMatch) => void;
-}) {
+}: MatchStatusManagerProps) {
   const [now, setNow] = useState(() => Date.now());
   const [saving, setSaving] = useState(false);
   const [activeModal, setActiveModal] = useState<ModalAction | null>(null);
@@ -138,37 +207,36 @@ export function MatchStatusManager({
   }, [match.clock.isRunning]);
 
   const tied = shootoutOnFieldScoreIsLevel;
-  const hasStartedShootout = Boolean(match.penaltyShootout)
-    || match.phase === "penalty_shootout"
-    || match.phase === "penalty_shootout_completed";
-  const shootoutScoreMustBeTied = hasStartedShootout
-    || (match.stage !== "group" && match.tieBreakingRules.penaltyShootout.isAllowed);
-  const shouldShowShootoutScoreWarning = shootoutScoreMustBeTied
-    && !shootoutOnFieldScoreIsLevel
-    && (
-      hasStartedShootout
-      || match.phase === "regular_full_time"
-      || match.phase === "extra_time_completed"
-    );
+  const hasStartedShootout =
+    Boolean(match.penaltyShootout) ||
+    match.phase === "penalty_shootout" ||
+    match.phase === "penalty_shootout_completed";
+  const shootoutScoreMustBeTied =
+    hasStartedShootout ||
+    (match.stage !== "group" && match.tieBreakingRules.penaltyShootout.isAllowed);
+  const shouldShowShootoutScoreWarning =
+    shootoutScoreMustBeTied &&
+    !shootoutOnFieldScoreIsLevel &&
+    (hasStartedShootout ||
+      match.phase === "regular_full_time" ||
+      match.phase === "extra_time_completed");
+
   const timedPhase = isTimedPhase(match.phase);
-  const displayedPeriod = timedPhase
-    ? (match.phase as NonNullable<SeasonMatch["phase"]> &
-        (
-          | "first_half"
-          | "second_half"
-          | "extra_time_first_half"
-          | "extra_time_second_half"
-        ))
-    : (getAvailableEventPeriods(match).at(-1) ?? null);
+  const availablePeriods = getAvailableEventPeriods(match);
+  const displayedPeriod: TimedPeriod | null = isTimedPhase(match.phase)
+    ? match.phase
+    : (availablePeriods.at(-1) ?? null);
   const periodMinutes = displayedPeriod?.startsWith("extra_time_")
     ? match.tieBreakingRules.extraTime.durationMinutes / 2
     : match.matchDurationMinutes / 2;
+
   const hasStartedClock = Boolean(match.actualStartedAt);
   const pausedDetails = getMatchPauseDetails(match);
   const interruptionActions = getMatchInterruptionActions(match);
   const phaseTransitions = getMatchPhaseTransitionDetails(match);
   const canAdvanceTimedPhase =
     match.clock.isRunning && Boolean(match.clock.clockStartedAt);
+
   const hasRecordedMatchEvent =
     match.goals.length + (match.cards?.length ?? 0) > 0 ||
     (match.eventAuditHistory ?? []).some(
@@ -187,6 +255,7 @@ export function MatchStatusManager({
       entry.action === "phase_transition" ||
       entry.action === "phase_correction",
   );
+
   const canUndoStart =
     match.status === "live" &&
     match.phase === "first_half" &&
@@ -202,6 +271,7 @@ export function MatchStatusManager({
     (match.statusHistory ?? []).length === 1 &&
     match.statusHistory?.[0]?.fromStatus === "scheduled" &&
     match.statusHistory?.[0]?.toStatus === "live";
+
   const canManage =
     isAdmin && !["completed", "cancelled", "abandoned"].includes(match.status);
 
@@ -221,7 +291,7 @@ export function MatchStatusManager({
         action,
       );
       apply(response.data, `${PHASE_ACTION_LABEL[action]} confirmed`);
-    } catch (error) {
+    } catch (error: unknown) {
       const message =
         error instanceof Error
           ? error.message
@@ -233,9 +303,7 @@ export function MatchStatusManager({
     }
   };
 
-  const runSimple = async (
-    action: "start" | "resume" | "complete" | "resume_postponed",
-  ) => {
+  const runSimple = async (action: SimpleMatchAction) => {
     setSaving(true);
     setPhaseError("");
     try {
@@ -249,14 +317,8 @@ export function MatchStatusManager({
                   action: "resume",
                 })
               : await completeSeasonMatch(seasonId, match._id);
-      const labels = {
-        start: "Match started",
-        resume: "Clock resumed",
-        complete: "Match completed",
-        resume_postponed: "Postponed Match resumed",
-      };
-      apply(response.data, labels[action]);
-    } catch (error) {
+      apply(response.data, SIMPLE_ACTION_LABELS[action]);
+    } catch (error: unknown) {
       const message =
         error instanceof Error ? error.message : "Unable to update the Match.";
       setPhaseError(message);
@@ -273,9 +335,17 @@ export function MatchStatusManager({
     setSubmitError("");
   };
 
+  const closeModal = () => {
+    if (!saving) {
+      setActiveModal(null);
+      setSubmitError("");
+    }
+  };
+
   const submitModal = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (!activeModal) return;
+
     const normalizedReason = reason.trim();
     if (activeModal !== "reschedule" && normalizedReason.length < 3) {
       setSubmitError("A reason with at least 3 characters is required.");
@@ -285,6 +355,7 @@ export function MatchStatusManager({
       setSubmitError("Choose the new date and kick-off time.");
       return;
     }
+
     setSaving(true);
     setSubmitError("");
     try {
@@ -312,7 +383,7 @@ export function MatchStatusManager({
       setActiveModal(null);
       setReason("");
       setNewKickoff("");
-    } catch (error) {
+    } catch (error: unknown) {
       const message =
         error instanceof Error
           ? error.message
@@ -329,17 +400,24 @@ export function MatchStatusManager({
     setPauseOpen(true);
   };
 
-  const submitPause = async ({ reason, details }: PauseClockPayload) => {
+  const closePauseModal = () => {
+    setPauseOpen(false);
+  };
+
+  const submitPause = async ({
+    reason: pauseReason,
+    details,
+  }: PauseClockPayload) => {
     setSaving(true);
     setPauseError("");
     try {
       const response = await pauseSeasonMatchClock(seasonId, match._id, {
-        reason,
+        reason: pauseReason,
         ...(details ? { details } : {}),
       });
       apply(response.data, "Match clock paused");
       setPauseOpen(false);
-    } catch (error) {
+    } catch (error: unknown) {
       const message =
         error instanceof Error
           ? error.message
@@ -352,24 +430,28 @@ export function MatchStatusManager({
   };
 
   const primaryPhaseAction = PHASE_ACTION[match.phase ?? "full_time"];
-  const regularOutcome = match.tieRef && match.legNumber === 1
-    ? "complete"
-    : !tied
+  const regularOutcome =
+    match.tieRef && match.legNumber === 1
       ? "complete"
-      : match.stage === "group"
+      : !tied
         ? "complete"
-        : match.tieBreakingRules.extraTime.isAllowed
-          ? "extra_time"
-          : match.tieBreakingRules.penaltyShootout.isAllowed
-            ? "penalty_shootout"
-            : "complete";
+        : match.stage === "group"
+          ? "complete"
+          : match.tieBreakingRules.extraTime.isAllowed
+            ? "extra_time"
+            : match.tieBreakingRules.penaltyShootout.isAllowed
+              ? "penalty_shootout"
+              : "complete";
   const extraTimeOutcome = !tied
     ? "complete"
     : match.tieBreakingRules.penaltyShootout.isAllowed
       ? "penalty_shootout"
       : "complete";
+
   const shootoutKickProgress = getPenaltyShootoutKickProgress(
-    (match.penaltyShootout?.kicks ?? []).map((kick) => String(kick.seasonTeamRef)),
+    (match.penaltyShootout?.kicks ?? []).map((kick) =>
+      String(kick.seasonTeamRef),
+    ),
     refId(match.homeSeasonTeamRef) ?? "",
     refId(match.awaySeasonTeamRef) ?? "",
     match.penaltyShootout
@@ -379,13 +461,15 @@ export function MatchStatusManager({
         }
       : null,
   );
+
   const canCompleteShootout = Boolean(
     match.penaltyShootout &&
-    match.penaltyShootout.status === "pending" &&
-    shootoutKickProgress.canComplete &&
-    shootoutOnFieldScoreIsLevel,
+      match.penaltyShootout.status === "pending" &&
+      shootoutKickProgress.canComplete &&
+      shootoutOnFieldScoreIsLevel,
   );
-  const phaseAction =
+
+  const phaseAction: MatchPhaseAction | null | undefined =
     match.phase === "regular_full_time"
       ? regularOutcome === "extra_time"
         ? "start_extra_time"
@@ -415,6 +499,7 @@ export function MatchStatusManager({
           ? extraTimeOutcome === "complete"
           : match.phase === "penalty_shootout_completed") &&
     !(match.resolutionEligibility?.toss?.eligible ?? false);
+
   const canPostpone = interruptionActions.canPostpone;
   const canCancel =
     (match.status === "scheduled" || match.status === "postponed") &&
@@ -424,7 +509,6 @@ export function MatchStatusManager({
   const canResumePostponed =
     match.status === "postponed" && Boolean(match.actualStartedAt);
 
-  // Tones: modal = primary
   const tModal = TONES.primary;
 
   const periodSummary =
@@ -446,21 +530,13 @@ export function MatchStatusManager({
         ? "Clock Stopped"
         : "Not Started";
 
-  const isBreakPhase = [
-    "half_time",
-    "regular_full_time",
-    "full_time",
-    "extra_time_half_time",
-    "extra_time_completed",
-    "penalty_shootout",
-    "penalty_shootout_completed",
-  ].includes(match.phase ?? "");
+  const isBreakPhase = BREAK_PHASES.has(match.phase ?? "");
+  const phaseText = getMatchPhaseLabel(match.phase);
+  const currentStatusLabel = statusLabel(match.status);
 
   const metaDisplayLabel =
-    match.status !== "abandoned" && isBreakPhase
-      ? getMatchPhaseLabel(match.phase)
-      : clockLabel;
-      
+    match.status !== "abandoned" && isBreakPhase ? phaseText : clockLabel;
+
   const isClock = metaDisplayLabel === clockLabel;
 
   const metaTone: Tone = isClock
@@ -488,7 +564,7 @@ export function MatchStatusManager({
           ? "Paused"
           : "Stopped"
       : null;
-      
+
   const heroTone = running
     ? TONES.success
     : match.status === "postponed"
@@ -497,7 +573,7 @@ export function MatchStatusManager({
 
   const stepIndex = phaseStepIndex(match.phase);
 
-  const steps = [
+  const steps: readonly PhaseStep[] = [
     { label: "1st Half", index: 0 },
     { label: "Half Time", index: 1 },
     { label: "2nd Half", index: 2 },
@@ -512,40 +588,65 @@ export function MatchStatusManager({
       : []),
   ];
 
-  const periodCards = (
-    [
-      "first_half",
-      "second_half",
-      "extra_time_first_half",
-      "extra_time_second_half",
-    ] as const
-  ).flatMap((period) => {
-    const isExtra = period.startsWith("extra_time_");
-    const extraApplicable =
-      match.stage !== "group" && match.tieBreakingRules.extraTime.isAllowed;
-    const periodReached = getAvailableEventPeriods(match).includes(period);
-    if (isExtra && !extraApplicable && !periodReached) return [];
-    const elapsed = getPeriodElapsedSeconds(match, period, now);
-    const visible =
-      periodReached ||
-      elapsed > 0 ||
-      (match.clock.isRunning && match.phase === period);
-    if (!visible) return [];
-    const text =
-      String(Math.floor(elapsed / 60)).padStart(2, "0") +
-      ":" +
-      String(Math.floor(elapsed % 60)).padStart(2, "0");
-    return [{ period, text, active: match.phase === period }];
-  });
+  const periodCards: readonly PeriodTimerCard[] = TIMED_PERIODS.flatMap(
+    (period) => {
+      const isExtra = period.startsWith("extra_time_");
+      const extraApplicable =
+        match.stage !== "group" && match.tieBreakingRules.extraTime.isAllowed;
+      const periodReached = availablePeriods.includes(period);
+      if (isExtra && !extraApplicable && !periodReached) return [];
+
+      const elapsed = getPeriodElapsedSeconds(match, period, now);
+      const visible =
+        periodReached ||
+        elapsed > 0 ||
+        (match.clock.isRunning && match.phase === period);
+      if (!visible) return [];
+
+      const text =
+        String(Math.floor(elapsed / 60)).padStart(2, "0") +
+        ":" +
+        String(Math.floor(elapsed % 60)).padStart(2, "0");
+      return [{ period, text, active: match.phase === period }];
+    },
+  );
+
+  // Separated UI event handlers
+  const handleStartMatch = () => void runSimple("start");
+  const handleResumeClock = () => void runSimple("resume");
+  const handleCompleteMatch = () => void runSimple("complete");
+  const handleResumePostponed = () => void runSimple("resume_postponed");
+  const handleOpenPostpone = () => openModal("postpone");
+  const handleOpenCancel = () => openModal("cancel");
+  const handleOpenAbandon = () => openModal("abandon");
+  const handleOpenReschedule = () => openModal("reschedule");
+  const handleOpenUndoStart = () => openModal("undo_start");
+  const handleRunPhaseAction = () => {
+    if (phaseAction) void runPhase(phaseAction);
+  };
+  const handleKickoffChange = (event: ChangeEvent<HTMLInputElement>) => {
+    setNewKickoff(event.target.value);
+  };
+  const handleReasonChange = (event: ChangeEvent<HTMLTextAreaElement>) => {
+    setReason(event.target.value);
+  };
+  const handleSubmitModalForm = (event: FormEvent<HTMLFormElement>) => {
+    void submitModal(event);
+  };
 
   return (
     <>
       <CollapsibleSection
         title="Match Status & Clock"
         description={
-          <span className="flex flex-col gap-0.5">
-            <span>Match Status · {statusLabel(match.status)}</span>
-            <span>Match Phase · {getMatchPhaseLabel(match.phase)}</span>
+          <span className="flex flex-col gap-0.5 leading-snug">
+            <span className="@2xl:hidden">
+              {currentStatusLabel} · {phaseText}
+            </span>
+            <span className="hidden @2xl:inline">
+              Match Status · {currentStatusLabel}
+            </span>
+            <span className="hidden @2xl:inline">Match Phase · {phaseText}</span>
             {pausedDetails ? (
               <span className="text-gold">
                 Clock Paused · {pausedDetails.reason ?? "Reason not recorded"} ·{" "}
@@ -556,61 +657,57 @@ export function MatchStatusManager({
         }
         icon={ICONS.clock}
         tone="success"
-        className="mt-4"
+        className="mt-4 @container"
         meta={
-          <>
+          <div className="flex flex-col items-end gap-1.5 @2xl:flex-row @2xl:flex-wrap @2xl:items-center @2xl:justify-end @2xl:gap-2">
             {/* Status pill */}
-            <span className={`${pillClass(statusTone)} uppercase tracking-wide`}>
+            <span
+              className={`${pillClass(statusTone)} shrink-0 whitespace-nowrap uppercase tracking-wide`}
+            >
               <span
                 aria-hidden="true"
-                className={`h-1.5 w-1.5 rounded-full ${TONES[statusTone].dot} ${
+                className={`h-1.5 w-1.5 shrink-0 rounded-full ${TONES[statusTone].dot} ${
                   match.status === "live" ? "animate-pulse" : ""
                 }`}
               />
-              {statusLabel(match.status)}
+              {currentStatusLabel}
             </span>
 
             {/* Clock / phase pill */}
             <span
               title={isClock ? "Current Match Clock" : "Current Match Phase"}
               role={isClock && running ? "timer" : undefined}
-              className={`inline-flex items-center gap-2 rounded-full border px-3 py-1 backdrop-blur-md ${tMeta.pill}`}
+              className={`inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border px-2.5 py-0.5 backdrop-blur-md @2xl:gap-2 @2xl:px-3 @2xl:py-1 ${tMeta.pill}`}
             >
-              <span className="text-[10px] font-bold uppercase tracking-wider opacity-70">
+              <span className="shrink-0 text-[10px] font-bold uppercase tracking-wider opacity-70">
                 {isClock ? "Clock" : "Phase"}
               </span>
               <span
-                className={`font-display text-sm font-bold text-fg ${
+                className={`shrink-0 whitespace-nowrap font-display text-xs font-bold text-fg @2xl:text-sm ${
                   isClock ? "tabular-nums" : ""
                 }`}
               >
                 {metaDisplayLabel}
               </span>
             </span>
-          </>
+          </div>
         }
       >
-        <div className="grid gap-4">
+        <div className="grid min-w-0 gap-4">
           {/* ── Hero: status + live clock ───────────────────────────── */}
           <section
-            className={`relative overflow-hidden rounded-2xl border p-4 sm:p-6 ${heroTone.glass}`}
+            className={`relative min-w-0 overflow-hidden rounded-2xl border p-4 @xl:p-6 ${heroTone.glass}`}
             aria-label="Match status and clock"
           >
             <div
               aria-hidden="true"
               className={`pointer-events-none absolute inset-0 ${heroTone.glow}`}
             />
-            <div className="relative grid gap-5 lg:grid-cols-[1fr_auto] lg:items-start">
-              <div className="grid gap-3">
+            <div className="relative grid min-w-0 gap-4 @xl:grid-cols-[minmax(0,1fr)_auto] @xl:items-start @xl:gap-5">
+              <div className="grid min-w-0 gap-3">
                 <div className="flex flex-wrap items-center gap-2">
                   <span
-                    className={pillClass(
-                      match.status === "live"
-                        ? "success"
-                        : match.status === "postponed"
-                          ? "gold"
-                          : "primary",
-                    )}
+                    className={`${pillClass(statusTone)} whitespace-nowrap`}
                   >
                     {match.status === "live" ? (
                       <span
@@ -618,16 +715,16 @@ export function MatchStatusManager({
                         aria-hidden="true"
                       />
                     ) : null}
-                    {statusLabel(match.status)}
+                    {currentStatusLabel}
                   </span>
-                  <span className={pillClass("accent")}>
-                    {getMatchPhaseLabel(match.phase)}
+                  <span className={`${pillClass("accent")} whitespace-nowrap`}>
+                    {phaseText}
                   </span>
                   {clockState ? (
                     <span
-                      className={pillClass(
+                      className={`${pillClass(
                         running ? "success" : pausedDetails ? "gold" : "info",
-                      )}
+                      )} whitespace-nowrap`}
                     >
                       Clock {clockState}
                     </span>
@@ -649,7 +746,7 @@ export function MatchStatusManager({
 
                 {pausedDetails ? (
                   <p
-                    className={`relative mt-4 rounded-xl border px-3 py-2 text-xs ${TONES.gold.note}`}
+                    className={`relative rounded-xl border px-3 py-2 text-xs ${TONES.gold.note}`}
                     role="status"
                   >
                     Clock paused · {pausedDetails.reason ?? "Reason not recorded"} ·{" "}
@@ -661,7 +758,7 @@ export function MatchStatusManager({
               <div
                 role={running ? "timer" : undefined}
                 title="Current Match Clock"
-                className={`flex min-w-48 flex-col items-center justify-center rounded-2xl border px-5 py-3 backdrop-blur-md ${
+                className={`flex w-full flex-col items-center justify-center rounded-2xl border px-5 py-3 backdrop-blur-md @xl:w-auto @xl:min-w-48 ${
                   running ? TONES.success.cardOn : "border-line bg-surface/60"
                 }`}
               >
@@ -669,7 +766,7 @@ export function MatchStatusManager({
                   Match Clock
                 </span>
                 <span
-                  className={`mt-0.5 font-display text-4xl font-bold tabular-nums ${
+                  className={`mt-0.5 font-display text-3xl font-bold tabular-nums @xl:text-4xl ${
                     running ? TONES.success.text : "text-fg"
                   }`}
                 >
@@ -681,7 +778,7 @@ export function MatchStatusManager({
             {/* Phase progress track */}
             {match.actualStartedAt ? (
               <ol
-                className="relative mt-6 flex items-start gap-1 overflow-x-auto pb-1"
+                className="relative mt-5 flex items-start gap-1 overflow-x-auto pb-1 @xl:mt-6"
                 aria-label="Match progress"
               >
                 {steps.map((step, i) => {
@@ -741,7 +838,7 @@ export function MatchStatusManager({
 
             {/* Period timers */}
             {periodCards.length ? (
-              <div className="relative mt-4 grid grid-cols-2 gap-2 sm:grid-cols-4">
+              <div className="relative mt-4 grid grid-cols-2 gap-2 @xl:grid-cols-4">
                 {periodCards.map(({ period, text, active }) => (
                   <div
                     key={period}
@@ -749,7 +846,7 @@ export function MatchStatusManager({
                       active ? TONES.gold.cardOn : "border-line/70 bg-surface/50"
                     }`}
                   >
-                    <span className="block text-[10px] font-semibold uppercase tracking-wide text-muted">
+                    <span className="block truncate text-[10px] font-semibold uppercase tracking-wide text-muted">
                       {getPeriodLabel(period)}
                     </span>
                     <span className="font-display text-lg tabular-nums text-fg">
@@ -762,10 +859,10 @@ export function MatchStatusManager({
           </section>
 
           {/* ── Action cards ────────────────────────────────────────── */}
-          <div className="grid gap-4 lg:grid-cols-2">
+          <div className="grid min-w-0 gap-4 @2xl:grid-cols-2">
             {/* Match status actions */}
             <section
-              className={`grid content-start gap-4 rounded-2xl border p-4 backdrop-blur-md ${TONES.success.section}`}
+              className={`grid min-w-0 content-start gap-4 rounded-2xl border p-4 backdrop-blur-md ${TONES.success.section}`}
             >
               <ToneHeader
                 tone="success"
@@ -779,7 +876,7 @@ export function MatchStatusManager({
                   <Button
                     size="sm"
                     disabled={saving}
-                    onClick={() => void runSimple("start")}
+                    onClick={handleStartMatch}
                   >
                     Start Match
                   </Button>
@@ -787,7 +884,7 @@ export function MatchStatusManager({
                     size="sm"
                     variant="surface"
                     disabled={saving}
-                    onClick={() => openModal("postpone")}
+                    onClick={handleOpenPostpone}
                   >
                     Postpone Match
                   </Button>
@@ -795,7 +892,7 @@ export function MatchStatusManager({
                     size="sm"
                     variant="danger"
                     disabled={saving}
-                    onClick={() => openModal("cancel")}
+                    onClick={handleOpenCancel}
                   >
                     Cancel Match
                   </Button>
@@ -809,7 +906,7 @@ export function MatchStatusManager({
                       size="sm"
                       variant="surface"
                       disabled={saving}
-                      onClick={() => openModal("postpone")}
+                      onClick={handleOpenPostpone}
                     >
                       Postpone Match
                     </Button>
@@ -819,7 +916,7 @@ export function MatchStatusManager({
                       size="sm"
                       variant="surface"
                       disabled={saving}
-                      onClick={() => openModal("undo_start")}
+                      onClick={handleOpenUndoStart}
                     >
                       Undo Accidental Start
                     </Button>
@@ -829,7 +926,7 @@ export function MatchStatusManager({
                       size="sm"
                       variant="danger"
                       disabled={saving}
-                      onClick={() => openModal("abandon")}
+                      onClick={handleOpenAbandon}
                     >
                       Abandon Match
                     </Button>
@@ -839,22 +936,28 @@ export function MatchStatusManager({
                       size="sm"
                       variant="accent"
                       disabled={saving}
-                      onClick={() => void runSimple("complete")}
+                      onClick={handleCompleteMatch}
                     >
                       Complete Match
                     </Button>
                   ) : null}
-                  {canComplete && shootoutScoreMustBeTied && !shootoutOnFieldScoreIsLevel ? (
+                  {canComplete &&
+                  shootoutScoreMustBeTied &&
+                  !shootoutOnFieldScoreIsLevel ? (
                     <p
                       className="basis-full rounded-lg border border-warning/30 bg-warning/5 px-3 py-2 text-xs text-muted"
                       role="status"
                     >
-                      Complete Match is available as an action, but the backend will reject completion while the on-field score or two-leg aggregate is not level. Correct the on-field goal events first.
+                      Complete Match is available as an action, but the backend
+                      will reject completion while the on-field score or two-leg
+                      aggregate is not level. Correct the on-field goal events
+                      first.
                     </p>
                   ) : null}
                   {timedPhase && match.clock.isRunning && !canPostpone ? (
                     <p className="self-center text-xs text-muted">
-                      Pause the running clock during play before postponing or abandoning this Match.
+                      Pause the running clock during play before postponing or
+                      abandoning this Match.
                     </p>
                   ) : null}
                 </div>
@@ -866,7 +969,7 @@ export function MatchStatusManager({
                     <Button
                       size="sm"
                       disabled={saving}
-                      onClick={() => void runSimple("resume_postponed")}
+                      onClick={handleResumePostponed}
                     >
                       Resume Same Match
                     </Button>
@@ -876,7 +979,7 @@ export function MatchStatusManager({
                       size="sm"
                       variant="surface"
                       disabled={saving}
-                      onClick={() => openModal("reschedule")}
+                      onClick={handleOpenReschedule}
                     >
                       Reschedule Match
                     </Button>
@@ -886,7 +989,7 @@ export function MatchStatusManager({
                       size="sm"
                       variant="danger"
                       disabled={saving}
-                      onClick={() => openModal("cancel")}
+                      onClick={handleOpenCancel}
                     >
                       Cancel Match
                     </Button>
@@ -896,7 +999,7 @@ export function MatchStatusManager({
                       size="sm"
                       variant="danger"
                       disabled={saving}
-                      onClick={() => openModal("abandon")}
+                      onClick={handleOpenAbandon}
                     >
                       Abandon Match
                     </Button>
@@ -916,23 +1019,32 @@ export function MatchStatusManager({
                     This Match is terminal and cannot be reopened through normal
                     controls.
                   </p>
-                  {!match.resolution || match.resolution.decision === "pending" ? (
+                  {!match.resolution ||
+                  match.resolution.decision === "pending" ? (
                     <p className="text-muted">
-                      <span className="font-semibold text-info">Next step:</span>{" "}
+                      <span className="font-semibold text-info">
+                        Next step:
+                      </span>{" "}
                       A committee decision is still required. Scroll to the{" "}
-                      <span className="font-semibold text-fg">Match Resolution</span>{" "}
+                      <span className="font-semibold text-fg">
+                        Match Resolution
+                      </span>{" "}
                       section on this page to reschedule (cancelled matches),
                       resume or replay (abandoned matches), record an official
-                      result, or void the fixture. Until it is resolved, group-stage
-                      finalization and knockout fixture management may remain
-                      blocked.
+                      result, or void the fixture. Until it is resolved,
+                      group-stage finalization and knockout fixture management
+                      may remain blocked.
                     </p>
                   ) : match.resolution.decision === "resume" &&
                     match.status === "abandoned" ? (
                     <p className="text-muted">
-                      <span className="font-semibold text-info">Next step:</span>{" "}
+                      <span className="font-semibold text-info">
+                        Next step:
+                      </span>{" "}
                       Continuation has been approved. Go to the{" "}
-                      <span className="font-semibold text-fg">Match Resolution</span>{" "}
+                      <span className="font-semibold text-fg">
+                        Match Resolution
+                      </span>{" "}
                       section to start the match when its scheduled continuation
                       time is due.
                     </p>
@@ -943,15 +1055,20 @@ export function MatchStatusManager({
                         {match.resolution.decision.replaceAll("_", " ")}
                       </span>
                       . Check the{" "}
-                      <span className="font-semibold text-fg">Match Resolution</span>{" "}
-                      section below for its details. This fixture can count toward
-                      group-stage finalization only when its resolution is eligible.
+                      <span className="font-semibold text-fg">
+                        Match Resolution
+                      </span>{" "}
+                      section below for its details. This fixture can count
+                      toward group-stage finalization only when its resolution
+                      is eligible.
                     </p>
                   )}
                 </div>
               ) : null}
               {!canManage &&
-              !["completed", "abandoned", "cancelled"].includes(match.status) ? (
+              !["completed", "abandoned", "cancelled"].includes(
+                match.status,
+              ) ? (
                 <p className="text-sm text-muted">
                   Match status operations are unavailable for this season in its
                   current lifecycle state.
@@ -961,7 +1078,7 @@ export function MatchStatusManager({
 
             {/* Clock & phase actions */}
             <section
-              className={`grid content-start gap-4 rounded-2xl border p-4 backdrop-blur-md ${TONES.gold.section}`}
+              className={`grid min-w-0 content-start gap-4 rounded-2xl border p-4 backdrop-blur-md ${TONES.gold.section}`}
             >
               <ToneHeader
                 tone="gold"
@@ -992,7 +1109,9 @@ export function MatchStatusManager({
               ) : null}
 
               {match.status === "live" && canManage ? (
-                <div className={`grid gap-2 border-t pt-4 ${TONES.gold.divider}`}>
+                <div
+                  className={`grid gap-2 border-t pt-4 ${TONES.gold.divider}`}
+                >
                   <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-muted">
                     Phase operations
                   </p>
@@ -1012,7 +1131,7 @@ export function MatchStatusManager({
                         size="sm"
                         variant="surface"
                         disabled={saving}
-                        onClick={() => void runSimple("resume")}
+                        onClick={handleResumeClock}
                       >
                         Resume Clock
                       </Button>
@@ -1023,11 +1142,13 @@ export function MatchStatusManager({
                         variant="accent"
                         disabled={
                           saving ||
-                          (phaseAction === "complete_penalty_shootout" && !canCompleteShootout) ||
-                          (phaseAction === "start_penalty_shootout" && !shootoutOnFieldScoreIsLevel) ||
+                          (phaseAction === "complete_penalty_shootout" &&
+                            !canCompleteShootout) ||
+                          (phaseAction === "start_penalty_shootout" &&
+                            !shootoutOnFieldScoreIsLevel) ||
                           (timedPhase && !canAdvanceTimedPhase)
                         }
-                        onClick={() => void runPhase(phaseAction)}
+                        onClick={handleRunPhaseAction}
                       >
                         {PHASE_ACTION_LABEL[phaseAction]}
                       </Button>
@@ -1036,7 +1157,10 @@ export function MatchStatusManager({
                   {match.phase === "penalty_shootout" &&
                   match.penaltyShootout?.status === "pending" &&
                   !canCompleteShootout ? (
-                    <p className="rounded-lg border border-info/25 bg-info/5 px-3 py-2 text-xs text-muted" role="status">
+                    <p
+                      className="rounded-lg border border-info/25 bg-info/5 px-3 py-2 text-xs text-muted"
+                      role="status"
+                    >
                       {shootoutKickProgress.reason}
                     </p>
                   ) : null}
@@ -1048,7 +1172,12 @@ export function MatchStatusManager({
                   ) : null}
                   {!phaseAction && !canComplete && !timedPhase ? (
                     <p className="text-xs text-muted">
-                      No further phase transition is currently available. Review the Tie-Breaking Rules and confirm that every enabled deciding stage has been completed. When a knockout result remains tied, use the Toss Decision section below (or the Toss option in Match Resolution) to record the winner once Toss becomes eligible.
+                      No further phase transition is currently available. Review
+                      the Tie-Breaking Rules and confirm that every enabled
+                      deciding stage has been completed. When a knockout result
+                      remains tied, use the Toss Decision section below (or the
+                      Toss option in Match Resolution) to record the winner once
+                      Toss becomes eligible.
                     </p>
                   ) : null}
                 </div>
@@ -1067,12 +1196,18 @@ export function MatchStatusManager({
                   className="rounded-lg border border-accent/25 bg-danger/5 px-3 py-2 text-xs text-accent"
                   role="status"
                 >
-                  Penalty Shootout operations remain locked because the on-field score or two-leg aggregate is not level. Correct the on-field goal events. Complete Match and Toss remain visible where applicable, and the backend will explain why either request cannot proceed yet.
+                  Penalty Shootout operations remain locked because the on-field
+                  score or two-leg aggregate is not level. Correct the on-field
+                  goal events. Complete Match and Toss remain visible where
+                  applicable, and the backend will explain why either request
+                  cannot proceed yet.
                 </p>
               ) : null}
 
               {canReopenShootout ? (
-                <div className={`grid gap-2 border-t pt-4 ${TONES.gold.divider}`}>
+                <div
+                  className={`grid gap-2 border-t pt-4 ${TONES.gold.divider}`}
+                >
                   <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-muted">
                     Penalty Shootout correction
                   </p>
@@ -1086,7 +1221,8 @@ export function MatchStatusManager({
                       Reopen Penalty Shootout
                     </Button>
                     <span className="text-xs text-muted">
-                      Keeps the recorded kicks and lets you correct the shootout before completing the Match.
+                      Keeps the recorded kicks and lets you correct the shootout
+                      before completing the Match.
                     </span>
                   </div>
                 </div>
@@ -1129,8 +1265,8 @@ export function MatchStatusManager({
             </summary>
             <ul className="mt-3 list-disc space-y-1 pl-5 leading-relaxed text-muted marker:text-info">
               <li>
-                Complete only after all required phases and tie-breaking stages have
-                been resolved.
+                Complete only after all required phases and tie-breaking stages
+                have been resolved.
               </li>
               <li>
                 Postpone when the same Match will resume later or be
@@ -1145,9 +1281,9 @@ export function MatchStatusManager({
                 choices depend on the fixture status).
               </li>
               <li>
-                An unresolved fixture can prevent group-stage finalization. Knockout
-                fixtures cannot be created or updated until every group fixture has
-                an eligible final outcome.
+                An unresolved fixture can prevent group-stage finalization.
+                Knockout fixtures cannot be created or updated until every group
+                fixture has an eligible final outcome.
               </li>
               <li>
                 If Resume is approved for an abandoned Match, return to Match
@@ -1165,34 +1301,12 @@ export function MatchStatusManager({
 
       <Modal
         open={activeModal !== null}
-        title={
-          activeModal === "reschedule"
-            ? "Reschedule Match"
-            : activeModal === "undo_start"
-              ? "Undo Accidental Start"
-              : activeModal
-                ? `${activeModal[0].toUpperCase()}${activeModal.slice(1)} Match`
-                : "Match action"
-        }
-        description={
-          activeModal === "reschedule"
-            ? "Only a fixture postponed before kickoff can receive a new scheduled kickoff."
-            : activeModal === "undo_start"
-              ? "This resets an accidental kickoff only when no play has progressed. The correction reason is retained in the audit history."
-              : "A reason is required and will be retained in the Match history."
-        }
-        onClose={() => {
-          if (!saving) {
-            setActiveModal(null);
-            setSubmitError("");
-          }
-        }}
+        title={getModalTitle(activeModal)}
+        description={getModalDescription(activeModal)}
+        onClose={closeModal}
       >
         {activeModal ? (
-          <form
-            className="grid gap-4"
-            onSubmit={(event) => void submitModal(event)}
-          >
+          <form className="grid gap-4" onSubmit={handleSubmitModalForm}>
             <div
               className={`rounded-xl border p-3 ${tModal.section} ${tModal.labels}`}
             >
@@ -1204,7 +1318,7 @@ export function MatchStatusManager({
                     type="datetime-local"
                     required
                     value={newKickoff}
-                    onChange={(event) => setNewKickoff(event.target.value)}
+                    onChange={handleKickoffChange}
                   />
                 </label>
               ) : (
@@ -1216,7 +1330,7 @@ export function MatchStatusManager({
                     minLength={3}
                     maxLength={200}
                     value={reason}
-                    onChange={(event) => setReason(event.target.value)}
+                    onChange={handleReasonChange}
                     placeholder={`Why is this Match being ${activeModal}?`}
                   />
                 </label>
@@ -1232,7 +1346,7 @@ export function MatchStatusManager({
                 type="button"
                 variant="surface"
                 disabled={saving}
-                onClick={() => setActiveModal(null)}
+                onClick={closeModal}
               >
                 Back
               </Button>
@@ -1261,7 +1375,7 @@ export function MatchStatusManager({
         open={pauseOpen}
         saving={saving}
         error={pauseError}
-        onClose={() => setPauseOpen(false)}
+        onClose={closePauseModal}
         onSubmit={submitPause}
       />
     </>
