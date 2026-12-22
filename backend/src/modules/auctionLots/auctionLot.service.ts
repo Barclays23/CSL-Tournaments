@@ -391,7 +391,7 @@ export class AuctionLotService implements IAuctionLotService{
   const teamData=populatedSeasonTeam?{
    _id:String(populatedSeasonTeam._id),
    displayName:populatedTeam?.name??populatedSeasonTeam.displayName,
-   team:populatedTeam?{_id:String(populatedTeam._id),name:populatedTeam.name,shortName:populatedTeam.shortName,logo:populatedTeam.logo}:null,
+   team:populatedTeam?{_id:String(populatedTeam._id),name:populatedTeam.name,logo:populatedTeam.logo}:null,
   }:null;
   const playerData=populatedPlayer?{_id:String(populatedPlayer._id),name:populatedPlayer.name,profilePic:populatedPlayer.profilePic}:String(player);
   return {_id:String(l._id),seasonRef:String(l.seasonRef),seasonTeamRef:teamData??(seasonTeam?this.refId(seasonTeam):null),playerRef:playerData,lotNumber:l.lotNumber,auctionStatus:l.auctionStatus,purchasePrice:l.purchasePrice,playerPosition:l.playerPosition,isIconPlayer:l.isIconPlayer,isGoalkeeper:l.isGoalkeeper,jerseyNo:l.jerseyNo,nominatedAt:l.nominatedAt?.toISOString()??null,soldAt:l.soldAt?.toISOString()??null};
