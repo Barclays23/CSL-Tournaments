@@ -11,6 +11,7 @@ import {
   userNameSchema,
   userPasswordSchema,
   userUpdateSchema,
+  userDateOfBirthSchema,
 } from "./user.schema.js";
 import { registrationSchema } from "../auth/auth.schema.js";
 
@@ -18,6 +19,7 @@ const validProfile = {
   name: "CSL Member",
   email: "  Member@Example.com  ",
   mobile: "9876543210",
+  dateOfBirth: "1990-01-01",
 };
 
 test("Profile, registration and Admin User schemas reuse canonical User field validators", () => {
@@ -30,6 +32,9 @@ test("Profile, registration and Admin User schemas reuse canonical User field va
   assert.equal(userUpdateSchema.shape.email, optionalUserEmailSchema);
   assert.equal(registrationSchema.shape.email, userEmailSchema);
   assert.equal(myProfileUpdateSchema.shape.mobile, userMobileSchema);
+  assert.equal(myProfileUpdateSchema.shape.dateOfBirth, userDateOfBirthSchema);
+  assert.equal(userCreateSchema.shape.dateOfBirth, userDateOfBirthSchema);
+  assert.equal(registrationSchema.shape.dateOfBirth, userDateOfBirthSchema);
   assert.equal(registrationSchema.shape.mobile, userMobileSchema);
   assert.equal(userCreateSchema.shape.mobile, optionalUserMobileSchema);
 });
@@ -73,4 +78,13 @@ test("User password strength is the same for account creation and password updat
     assert.equal(userPasswordSchema.safeParse(password).success, false, password);
     assert.equal(userUpdateSchema.safeParse({ password }).success, false, password);
   }
+});
+
+test("date of birth rejects future, invalid calendar dates and ages outside the allowed range", () => {
+  for (const value of ["2999-01-01", "2018-01-01", "1800-01-01", "1990-02-30", "1990-13-01", "19900101"]) {
+    assert.equal(userDateOfBirthSchema.safeParse(value).success, false, value);
+  }
+  const parsed = userDateOfBirthSchema.parse("1990-01-01");
+  assert.ok(parsed instanceof Date);
+  assert.equal(parsed.toISOString(), "1990-01-01T00:00:00.000Z");
 });
