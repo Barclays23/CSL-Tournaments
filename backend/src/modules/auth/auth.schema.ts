@@ -5,6 +5,7 @@ import {
   userNameSchema,
   userPasswordSchema,
   userUsernameSchema,
+  userDateOfBirthSchema,
 } from "../users/user.schema.js";
 
 export const loginSchema = z
@@ -30,6 +31,7 @@ export const registrationSchema = z
     name: userNameSchema,
     email: userEmailSchema,
     mobile: userMobileSchema,
+    dateOfBirth: userDateOfBirthSchema,
     password: userPasswordSchema,
     confirmPassword: z.string().min(1, "Confirm your password"),
   })
