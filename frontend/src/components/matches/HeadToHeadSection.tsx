@@ -954,6 +954,18 @@ export function HeadToHeadSection({
               </div>
             </GlassCard>
 
+            <GlassCard className={sectionCard}>
+              <SectionHeading
+                icon={Activity}
+                title="Overall recent form"
+                subtitle="Each team's latest completed matches across all recorded seasons, regardless of opponent."
+              />
+              <div className="grid gap-3 lg:grid-cols-2">
+                <OverallRecentFormColumn team={teamA} form={data.overallRecentForm.teamA} side="a" />
+                <OverallRecentFormColumn team={teamB} form={data.overallRecentForm.teamB} side="b" />
+              </div>
+            </GlassCard>
+
             <div className="grid gap-3 sm:grid-cols-2 sm:gap-4">
               <SharedMeetingCard title="Most recent meeting" meeting={data.summary.mostRecentMeeting} />
               <SharedMeetingCard title="Highest-scoring meeting" meeting={data.summary.highestScoringMeeting} />
