@@ -39,7 +39,6 @@ function mapStandings(
       team: {
         _id: row.team.teamId,
         name: row.team.displayName,
-        shortName: row.team.shortName,
         logo: row.team.logo,
         groupName: row.team.groupName,
       },
@@ -127,7 +126,6 @@ export function HomePage() {
         ? {
             _id: scorer.team.teamId,
             name: scorer.team.displayName,
-            shortName: scorer.team.shortName,
             logo: scorer.team.logo,
             groupName: scorer.team.groupName,
           }
