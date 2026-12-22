@@ -5,7 +5,7 @@ export type ManagerStatus = "active" | "inactive";
 export interface ManagerTeamSummary {
   _id: Types.ObjectId;
   name: string;
-  shortName: string | null;
+  shortName?: string | null;
   logo: Asset | null;
 }
 
