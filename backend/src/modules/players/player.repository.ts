@@ -35,10 +35,13 @@ export class PlayerRepository implements IPlayerRepository {
         { "goals.scorerPlayerRef": id },
         { "cards.playerRef": id },
         { "penaltyShootout.kicks.playerRef": id },
-        { "eventAuditHistory.before.scorerPlayerRef": id },
-        { "eventAuditHistory.after.scorerPlayerRef": id },
-        { "eventAuditHistory.before.playerRef": id },
-        { "eventAuditHistory.after.playerRef": id },
+        { "replayHistory.goals.scorerPlayerRef": id },
+        { "replayHistory.cards.playerRef": id },
+        { "replayHistory.penaltyShootout.kicks.playerRef": id },
+        { "eventAuditHistory.previousValue.scorerPlayerRef": id },
+        { "eventAuditHistory.newValue.scorerPlayerRef": id },
+        { "eventAuditHistory.previousValue.playerRef": id },
+        { "eventAuditHistory.newValue.playerRef": id },
       ] }).exec(),
       // These legacy fields are intentionally absent from the current schema.
       // Disable strictQuery so Mongoose does not strip them from this historical lookup.
@@ -79,15 +82,26 @@ export class PlayerRepository implements IPlayerRepository {
           { "goals.scorerPlayerRef": id },
           { "cards.playerRef": id },
           { "penaltyShootout.kicks.playerRef": id },
-          { "eventAuditHistory.before.scorerPlayerRef": id },
-          { "eventAuditHistory.after.scorerPlayerRef": id },
-          { "eventAuditHistory.before.playerRef": id },
-          { "eventAuditHistory.after.playerRef": id },
+        { "replayHistory.goals.scorerPlayerRef": id },
+        { "replayHistory.cards.playerRef": id },
+        { "replayHistory.penaltyShootout.kicks.playerRef": id },
+          { "eventAuditHistory.previousValue.scorerPlayerRef": id },
+          { "eventAuditHistory.newValue.scorerPlayerRef": id },
+          { "eventAuditHistory.previousValue.playerRef": id },
+          { "eventAuditHistory.newValue.playerRef": id },
         ] }).session(session).exec();
         // Preserve legacy paths that are no longer declared in the current schema.
         const legacyMatches = await SeasonMatchModel.countDocuments({ $or: [
           { "goals.scorerRef": id },
           { "goals.ownGoalPlayerRef": id },
+          { "replayHistory.goals.scorerRef": id },
+          { "replayHistory.goals.ownGoalPlayerRef": id },
+        ] }).setOptions({ strictQuery: false }).session(session).exec();
+        const legacyMatches = await SeasonMatchModel.countDocuments({ $or: [
+          { "goals.scorerRef": id },
+          { "goals.ownGoalPlayerRef": id },
+          { "replayHistory.goals.scorerRef": id },
+          { "replayHistory.goals.ownGoalPlayerRef": id },
         ] }).setOptions({ strictQuery: false }).session(session).exec();
         const awards = await SeasonAwardModel.countDocuments({ "recipients.playerRef": id })
           .session(session)
