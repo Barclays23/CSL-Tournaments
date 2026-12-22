@@ -14,7 +14,6 @@ export interface HeadToHeadSeasonTeamRecord {
   teamRef: Types.ObjectId | {
     _id: Types.ObjectId;
     name: string;
-    shortName: string | null;
     logo: Asset | null;
   };
   displayName: string;
