@@ -329,7 +329,6 @@ function teamBrief(db: SeasonMockDatabase, st: MockSeasonTeam) {
     _id: st._id,
     teamId: team._id,
     displayName: team.name,
-    shortName: team.shortName,
     logo: team.logo,
     groupRef: st.groupRef,
     groupName: group?.groupName ?? null,
@@ -1188,7 +1187,6 @@ function populatedMatchTeam(db: SeasonMockDatabase, seasonTeamId: string) {
     team: {
       _id: team._id,
       name: team.name,
-      shortName: team.shortName,
       logo: team.logo,
     },
   };
@@ -7229,7 +7227,6 @@ export const seasonPreviewRepository = {
       team: {
         _id: team._id,
         name: team.name,
-        shortName: team.shortName,
         logo: team.logo,
       },
       seasonTeam: teamBrief(db, st),
