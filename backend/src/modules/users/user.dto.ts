@@ -16,6 +16,7 @@ export interface RegisteredUserCreateDTO {
   name: string;
   email: string;
   mobile: string;
+  dateOfBirth: Date;
   passwordHash: string;
   profilePic: Asset;
 }
@@ -23,6 +24,7 @@ export interface UpdateMyProfileDto {
   name: string;
   email: string;
   mobile: string;
+  dateOfBirth: Date;
   profilePic?: Asset | null;
 }
 
@@ -30,6 +32,7 @@ export interface CreateUserDto {
   name: string;
   email: string;
   mobile?: string | null;
+  dateOfBirth: Date;
   username?: string | null;
   role?: UserRole;
   status?: UserStatus;
@@ -39,6 +42,7 @@ export interface UpdateUserDto {
   name?: string;
   email?: string;
   mobile?: string | null;
+  dateOfBirth?: Date;
   username?: string | null;
   password?: string;
   role?: UserRole;
@@ -63,6 +67,7 @@ export interface UserResponseDTO {
   name: string;
   email: string;
   mobile: string | null;
+  dateOfBirth: string | null;
   username: string | null;
   role: UserRole;
   isSuperAdmin: boolean;
