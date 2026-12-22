@@ -21,7 +21,7 @@ export interface MockSeason {
   auctionRevision: number; createdAt: string; updatedAt: string;
 }
 export interface MockTeam {
-  _id: string; __v: number; name: string; shortName: string | null; description: string | null;
+  _id: string; __v: number; name: string; description: string | null;
   logo: Asset | null; poster: Asset | null;
   status: "active" | "inactive"; createdAt: string; updatedAt: string;
 }
@@ -118,20 +118,23 @@ export interface SeasonMockDatabase {
 
 const now = timestamp("2026-11-14T08:00:00.000Z");
 const teamInfo = [
-  ["Alpha Stars", "CS", "A fast, attacking side from Cherukunnu", "#b43346"],
-  ["Malabar United", "MU", "A disciplined team with a strong midfield", "#2a62d0"],
-  ["Kozhikode Rangers", "KR", "A young side known for quick transitions", "#d4841a"],
-  ["Calicut Kings", "CK", "A balanced team with experienced players", "#6d4ca8"],
-  ["Green Valley FC", "GV", "A compact defensive unit", "#1c8a4d"],
-  ["Riverside Athletic", "RA", "An energetic team with a direct style", "#147e86"],
+  ["Alpha Stars", "A fast, attacking side from Cherukunnu", "#b43346"],
+  ["Malabar United", "A disciplined team with a strong midfield", "#2a62d0"],
+  ["Kozhikode Rangers", "A young side known for quick transitions", "#d4841a"],
+  ["Calicut Kings", "A balanced team with experienced players", "#6d4ca8"],
+  ["Green Valley FC", "A compact defensive unit", "#1c8a4d"],
+  ["Riverside Athletic", "An energetic team with a direct style", "#147e86"],
 ] as const;
 const teamIds = teamInfo.map((_, index) => oid(100 + index));
-const teams: MockTeam[] = teamInfo.map(([name, shortName, description, color], index) => ({
-  _id: teamIds[index], __v: 0, name, shortName, description,
-  logo: asset(`https://placehold.co/256x256/${color.slice(1)}/ffffff?text=${shortName}`, `mock/teams/${shortName.toLowerCase()}-logo`),
-  poster: asset(`https://images.unsplash.com/photo-1522778119026-d647f0596c20?w=1200&auto=format&fit=crop&q=80`, `mock/teams/${shortName.toLowerCase()}-poster`),
-  status: "active", createdAt: timestamp("2024-01-01T08:00:00.000Z"), updatedAt: now,
-}));
+const teams: MockTeam[] = teamInfo.map(([name, description, color], index) => {
+  const slug = name.toLowerCase().replaceAll(" ", "-");
+  return {
+    _id: teamIds[index], __v: 0, name, description,
+    logo: asset(`https://placehold.co/256x256/${color.slice(1)}/ffffff?text=${encodeURIComponent(name)}`, `mock/teams/${slug}-logo`),
+    poster: asset("https://images.unsplash.com/photo-1522778119026-d647f0596c20?w=1200&auto=format&fit=crop&q=80", `mock/teams/${slug}-poster`),
+    status: "active", createdAt: timestamp("2024-01-01T08:00:00.000Z"), updatedAt: now,
+  };
+});
 
 const playerNames = [
   "Amal Nair", "Vishnu Menon", "Arjun Kumar", "Faisal Rahman", "Jishnu Das", "Akhil Joseph",
