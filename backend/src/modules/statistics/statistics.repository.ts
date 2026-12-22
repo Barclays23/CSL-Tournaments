@@ -13,12 +13,12 @@ import type { MatchEntity, MatchPlayerReferenceEntity, MatchTeamReferenceEntity,
 
 const matchPopulation = [
   { path: "groupRef", select: "groupName" },
-  { path: "homeSeasonTeamRef", select: "displayName teamRef", populate: { path: "teamRef", select: "name shortName logo" } },
-  { path: "awaySeasonTeamRef", select: "displayName teamRef", populate: { path: "teamRef", select: "name shortName logo" } },
-  { path: "goals.scoringSeasonTeamRef", select: "displayName teamRef", populate: { path: "teamRef", select: "name shortName logo" } },
+  { path: "homeSeasonTeamRef", select: "displayName teamRef", populate: { path: "teamRef", select: "name logo" } },
+  { path: "awaySeasonTeamRef", select: "displayName teamRef", populate: { path: "teamRef", select: "name logo" } },
+  { path: "goals.scoringSeasonTeamRef", select: "displayName teamRef", populate: { path: "teamRef", select: "name logo" } },
   { path: "goals.scorerPlayerRef", select: "name profilePic" },
 ];
-type RawSeasonTeam = { _id: Types.ObjectId; teamRef: Types.ObjectId | { _id: Types.ObjectId; name: string; shortName: string | null; logo: any }; displayName?: string };
+type RawSeasonTeam = { _id: Types.ObjectId; teamRef: Types.ObjectId | { _id: Types.ObjectId; name: string; logo: any }; displayName?: string };
 type RawGoal = { _id: Types.ObjectId; scoringSeasonTeamRef: RawSeasonTeam | Types.ObjectId; scorerPlayerRef: (MatchPlayerReferenceEntity & { _id: Types.ObjectId }) | Types.ObjectId | null; goalType: "normal" | "own_goal"; createdAt?: Date };
 type RawSeasonMatch = { _id: Types.ObjectId; matchNumber: number; stage: MatchEntity["stage"]; groupRef?: { groupName?: string } | Types.ObjectId | null; kickoffAt: Date; venue: string | null; homeSeasonTeamRef: RawSeasonTeam | Types.ObjectId; awaySeasonTeamRef: RawSeasonTeam | Types.ObjectId; status: MatchEntity["status"]; goals: RawGoal[]; penaltyShootout: { homeTeamScore: number; awayTeamScore: number } | null; notes: string | null; createdAt: Date; updatedAt: Date };
 
@@ -35,7 +35,7 @@ export class StatisticsRepository implements IStatisticsRepository {
   private teamReference(ref: RawSeasonTeam | Types.ObjectId, groupName: string | null = null): Types.ObjectId | MatchTeamReferenceEntity {
     if (ref instanceof Types.ObjectId) return ref;
     if (ref.teamRef instanceof Types.ObjectId) return ref.teamRef;
-    return { _id: ref.teamRef._id, name: ref.teamRef.name, shortName: ref.teamRef.shortName, logo: ref.teamRef.logo, groupName };
+    return { _id: ref.teamRef._id, name: ref.teamRef.name, logo: ref.teamRef.logo, groupName };
   }
   private toEntity(match: RawSeasonMatch): MatchEntity {
     const groupName = match.groupRef && !(match.groupRef instanceof Types.ObjectId) ? match.groupRef.groupName ?? null : null;

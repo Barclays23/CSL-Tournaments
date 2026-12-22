@@ -7,6 +7,7 @@ export interface AdminUser {
   name: string;
   email: string;
   mobile?: string | null;
+  dateOfBirth?: string | null;
   username?: string | null;
   role: AuthRole;
   isSuperAdmin?: boolean;

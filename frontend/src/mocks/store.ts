@@ -78,7 +78,6 @@ export interface StoredMatch {
 export interface StoredTeam {
   _id: string;
   name: string;
-  shortName: string | null;
   logo: Asset | null;
   poster: Asset | null;
   description: string | null;

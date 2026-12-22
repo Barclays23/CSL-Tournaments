@@ -51,7 +51,7 @@ function UsersBody() {
     setSaving(true);
     try {
       const payload: UserWrite = {
-        name: values.name, email: values.email, mobile: values.mobile, username: values.username,
+        name: values.name, email: values.email, mobile: values.mobile, dateOfBirth: values.dateOfBirth, username: values.username,
         role: values.role, status: values.status, profilePic,
         ...(values.password?.trim() ? { password: values.password.trim() } : {}),
       };
@@ -148,7 +148,7 @@ function UsersBody() {
                       : <Badge tone="danger">Not verified</Badge>}
                   </div>
                   <p className="mt-1 text-xs text-muted">
-                    {record.username ? `@${record.username}` : "No username"} · {record.mobile ?? "No mobile number"}
+                    {record.username ? `@${record.username}` : "No username"} · {record.mobile ?? "No mobile number"} · DOB: {record.dateOfBirth ? new Date(record.dateOfBirth + "T00:00:00").toLocaleDateString() : "Not provided"}
                   </p>
                   <p className="mt-2 text-xs text-muted">
                     {record.lastLoginAt ? `Last sign in: ${new Date(record.lastLoginAt).toLocaleString()}` : "Never signed in"}
@@ -185,7 +185,7 @@ function UserForm({ user, submitting, canManageAdminRole, onSubmit }: {
     resolver: zodResolver(userFormSchema) as Resolver<UserFormValues>,
     defaultValues: {
       name: user?.name ?? "", email: user?.email ?? "", mobile: user?.mobile ?? "",
-      username: user?.username ?? "", password: "", role: user?.role ?? "user", status: user?.status ?? "active",
+      dateOfBirth: user?.dateOfBirth ?? "", username: user?.username ?? "", password: "", role: user?.role ?? "user", status: user?.status ?? "active",
     },
   });
   return (
@@ -199,6 +199,9 @@ function UserForm({ user, submitting, canManageAdminRole, onSubmit }: {
         <FormField label="Mobile number" error={form.formState.errors.mobile?.message}><Input {...form.register("mobile")} placeholder="Optional" /></FormField>
         <FormField label="Username" error={form.formState.errors.username?.message}><Input {...form.register("username")} placeholder="Optional" /></FormField>
       </div>
+      <FormField label="Date of birth" required error={form.formState.errors.dateOfBirth?.message}>
+        <Input type="date" autoComplete="bday" {...form.register("dateOfBirth")} />
+      </FormField>
       {user ? (
         <FormField label="New password (optional)" error={form.formState.errors.password?.message}>
           <Input type="password" autoComplete="new-password" {...form.register("password")} placeholder="Leave blank to keep current password" />

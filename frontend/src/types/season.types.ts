@@ -139,7 +139,7 @@ export type SeasonPatch=Omit<Partial<SeasonWrite>,"matchRules">&{auctionSettings
 export interface AuctionTeamRef {
   _id: string;
   displayName: string;
-  team: { _id: string; name: string; shortName: string | null; logo: Asset | null } | null;
+  team: { _id: string; name: string; logo: Asset | null } | null;
 }
 
 export interface AuctionPlayerRef {
@@ -250,7 +250,7 @@ export interface SeasonTeam {
   playersCount: number;
   status: SeasonTeamStatus;
   participationHistory?: Array<{fromStatus:string;toStatus:string;reason:string;changedAt:string}>;
-  team: { _id: string; name: string; shortName: string | null; logo: Asset | null } | null;
+  team: { _id: string; name: string; logo: Asset | null } | null;
   group: { _id: string; groupName: string; displayOrder: number } | null;
   managers: Array<{ _id: string; name: string; role: string | null; profilePic: Asset | null }>;
 }
@@ -270,7 +270,6 @@ export interface SeasonTeamBriefDto {
   _id: string;
   teamId: string;
   displayName: string;
-  shortName: string | null;
   logo: Asset | null;
   groupRef: string | null;
   groupName: string | null;

@@ -9,6 +9,7 @@ export interface UserFields {
   name: string;
   email: string;
   mobile?: string | null;
+  dateOfBirth?: Date | null;
   username?: string | null;
   passwordHash: string;
   role: UserRole;

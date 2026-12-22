@@ -35,7 +35,7 @@ export interface AuctionLotResponseDto {
   seasonTeamRef: string | null | {
     _id: string;
     displayName: string;
-    team: { _id: string; name: string; shortName: string | null; logo: Asset | null } | null;
+    team: { _id: string; name: string; logo: Asset | null } | null;
   };
   playerRef: { _id: string; name: string; profilePic: Asset | null } | string;
   lotNumber: number | null;

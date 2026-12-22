@@ -8,7 +8,7 @@ export function createSeed(): Database {
   const activeSeason = (source.seasons.find((season) => season.status === "active") ?? [...source.seasons].sort((a, b) => b.seasonNumber - a.seasonNumber)[0])!;
   const seasonTeams = source.seasonTeams.filter((item) => item.seasonRef === activeSeason._id);
   const teams: StoredTeam[] = source.teams.map((team) => ({
-    _id: team._id, name: team.name, shortName: team.shortName, description: team.description,
+    _id: team._id, name: team.name, description: team.description,
     logo: team.logo, poster: team.poster, status: team.status,
     createdAt: team.createdAt, updatedAt: team.updatedAt,
   }));

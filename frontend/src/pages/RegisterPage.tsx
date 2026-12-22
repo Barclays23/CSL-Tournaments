@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { AlertCircle, ArrowRight, Camera, Eye, EyeOff, Loader2, LockKeyhole, Mail, Phone, UserRound } from "lucide-react";
+import { AlertCircle, ArrowRight, CalendarDays, Camera, Eye, EyeOff, Loader2, LockKeyhole, Mail, Phone, UserRound } from "lucide-react";
 import { toast } from "sonner";
 import { AuthPageShell } from "@/components/auth/AuthPageShell";
 import { AuthInput, authSubmitClass } from "@/components/auth/AuthField";
@@ -27,7 +27,7 @@ export function RegisterPage() {
 
   const form = useForm<RegistrationFormValues>({
     resolver: zodResolver(registrationFormSchema),
-    defaultValues: { name: "", email: "", mobile: "", password: "", confirmPassword: "" },
+    defaultValues: { name: "", email: "", mobile: "", dateOfBirth: "", password: "", confirmPassword: "" },
   });
   const selectedPhoto = form.watch("profilePhoto");
   const errors = form.formState.errors;
@@ -49,6 +49,7 @@ export function RegisterPage() {
       payload.append("name", values.name);
       payload.append("email", values.email);
       payload.append("mobile", values.mobile);
+      payload.append("dateOfBirth", values.dateOfBirth);
       payload.append("password", values.password);
       payload.append("confirmPassword", values.confirmPassword);
       payload.append("profilePhoto", values.profilePhoto);
@@ -59,7 +60,7 @@ export function RegisterPage() {
     } catch (error) {
       const apiError = toApiError(error);
       const fieldErrors = apiError.fieldErrors ?? {};
-      for (const field of ["name", "email", "mobile", "password", "confirmPassword", "profilePhoto"] as const) {
+      for (const field of ["name", "email", "mobile", "dateOfBirth", "password", "confirmPassword", "profilePhoto"] as const) {
         const message = fieldErrors[field];
         if (message) form.setError(field, { type: "server", message });
       }
@@ -162,6 +163,16 @@ export function RegisterPage() {
           hint="Indian number, with or without +91"
           error={errors.mobile?.message}
           {...form.register("mobile")}
+        />
+
+        <AuthInput
+          label="Date of birth"
+          required
+          icon={CalendarDays}
+          type="date"
+          autoComplete="bday"
+          error={errors.dateOfBirth?.message}
+          {...form.register("dateOfBirth")}
         />
 
         <AuthInput

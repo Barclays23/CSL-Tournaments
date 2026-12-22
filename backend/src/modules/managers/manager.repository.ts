@@ -14,7 +14,7 @@ export class ManagerRepository implements IManagerRepository {
     const mongoFilter: QueryFilter<ManagerRecord> = filter;
     const [items, total] = await Promise.all([
       ManagerModel.find(mongoFilter)
-        .populate({ path: "defaultTeamRef", select: "name shortName logo" })
+        .populate({ path: "defaultTeamRef", select: "name logo" })
         .sort({ name: 1 })
         .skip((page - 1) * limit)
         .limit(limit)
@@ -27,7 +27,7 @@ export class ManagerRepository implements IManagerRepository {
 
   async findManagerById(managerId: string): Promise<ManagerEntity | null> {
     return ManagerModel.findById(managerId)
-      .populate({ path: "defaultTeamRef", select: "name shortName logo" })
+      .populate({ path: "defaultTeamRef", select: "name logo" })
       .lean<ManagerEntity>().exec();
   }
 
@@ -51,7 +51,7 @@ export class ManagerRepository implements IManagerRepository {
       returnDocument: "after",
       runValidators: true,
     })
-      .populate({ path: "defaultTeamRef", select: "name shortName logo" })
+      .populate({ path: "defaultTeamRef", select: "name logo" })
       .lean<ManagerEntity>().exec();
   }
 

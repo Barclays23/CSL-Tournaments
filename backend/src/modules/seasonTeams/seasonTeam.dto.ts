@@ -6,7 +6,7 @@ export interface UpdateSeasonTeamJerseyNumbersDto { items: SeasonTeamJerseyNumbe
 export interface TransferSeasonTeamManagerDto { managerId: string; sourceSeasonTeamId: string; }
 export interface SeasonTeamResponseDto{
  _id:string;seasonRef:string;teamRef:string;displayName:string;logoSnapshot:Asset|null;groupRef:string|null;
- managerRefs:string[];playersCount:number;status:SeasonTeamStatus;participationHistory?:Array<{fromStatus:string;toStatus:string;reason:string;changedAt:string}>;team:{_id:string;name:string;shortName:string|null;logo:Asset|null}|null;
+ managerRefs:string[];playersCount:number;status:SeasonTeamStatus;participationHistory?:Array<{fromStatus:string;toStatus:string;reason:string;changedAt:string}>;team:{_id:string;name:string;logo:Asset|null}|null;
  group:{_id:string;groupName:string;displayOrder:number}|null;
  managers:Array<{_id:string;name:string;role:string|null;profilePic:Asset|null}>;
  createdAt:string;updatedAt:string;

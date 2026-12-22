@@ -5,7 +5,6 @@ export type PersonStatus = "active" | "inactive";
 export interface ManagerDefaultTeam {
   _id: string;
   name: string;
-  shortName: string | null;
   logo: Asset | null;
 }
 

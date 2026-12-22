@@ -160,7 +160,7 @@ export class ManagerService implements IManagerService {
   private getDefaultTeamSummary(manager: ManagerEntity): AdminManagerDTO["defaultTeam"] {
     const value = manager.defaultTeamRef;
     if (!value || typeof value !== "object" || !("name" in value)) return null;
-    return { _id: String(value._id), name: value.name, shortName: value.shortName, logo: value.logo };
+    return { _id: String(value._id), name: value.name, logo: value.logo };
   }
 
   private getDefaultTeamRef(manager: ManagerEntity): string | null {

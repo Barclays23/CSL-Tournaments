@@ -13,7 +13,7 @@ function fixture() {
   const inactiveTeamId = new Types.ObjectId();
   const teams = new Map<string, TeamEntity>();
   const createTeam = (id: Types.ObjectId, name: string, status: "active" | "inactive"): TeamEntity => ({
-    _id: id, name, shortName: null, description: null, logo: null, poster: null, status,
+    _id: id, name, description: null, logo: null, poster: null, status,
     createdAt: new Date("2026-01-01T00:00:00.000Z"), updatedAt: new Date("2026-01-01T00:00:00.000Z"),
   });
   teams.set(String(firstTeamId), createTeam(firstTeamId, "Active Team", "active"));

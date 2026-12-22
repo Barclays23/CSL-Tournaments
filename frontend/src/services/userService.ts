@@ -31,6 +31,6 @@ export function deleteUser(id: string) {
     : api.delete<ApiResponse<null>>(`/users/${id}`).then((response) => response.data));
 }
 
-export function updateMyProfile(data: { name: string; email: string; mobile: string; profilePic?: Asset | null }) {
+export function updateMyProfile(data: { name: string; email: string; mobile: string; dateOfBirth: string; profilePic?: Asset | null }) {
   return run(() => api.patch<ApiResponse<User>>("/users/me/profile", data).then((response) => response.data));
 }

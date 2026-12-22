@@ -14,7 +14,6 @@ export interface HeadToHeadSeasonTeamRecord {
   teamRef: Types.ObjectId | {
     _id: Types.ObjectId;
     name: string;
-    shortName: string | null;
     logo: Asset | null;
   };
   displayName: string;
@@ -54,6 +53,24 @@ export interface HeadToHeadMatchRecord {
   } | null;
 }
 
+
+export interface HeadToHeadOverallPopulatedTeam {
+  _id: Types.ObjectId;
+  name: string;
+  logo: Asset | null;
+}
+export interface HeadToHeadOverallPopulatedSeasonTeam {
+  _id: Types.ObjectId;
+  displayName: string;
+  logoSnapshot: Asset | null;
+  teamRef: Types.ObjectId | HeadToHeadOverallPopulatedTeam;
+}
+export interface HeadToHeadOverallRecentMatchRecord extends Omit<HeadToHeadMatchRecord, "seasonRef" | "homeSeasonTeamRef" | "awaySeasonTeamRef"> {
+  seasonRef: Types.ObjectId | { _id: Types.ObjectId; name: string; seasonNumber: number };
+  homeSeasonTeamRef: Types.ObjectId | HeadToHeadOverallPopulatedSeasonTeam;
+  awaySeasonTeamRef: Types.ObjectId | HeadToHeadOverallPopulatedSeasonTeam;
+}
+
 export class HeadToHeadRepository {
   async findTeam(id: string): Promise<TeamEntity | null> {
     return TeamModel.findById(new Types.ObjectId(id)).lean<TeamEntity>().exec();
@@ -64,7 +81,7 @@ export class HeadToHeadRepository {
       teamRef: { $in: [new Types.ObjectId(teamAId), new Types.ObjectId(teamBId)] },
     })
       .select("_id seasonRef teamRef displayName logoSnapshot")
-      .populate({ path: "teamRef", select: "name shortName logo" })
+      .populate({ path: "teamRef", select: "name logo" })
       .lean<HeadToHeadSeasonTeamRecord[]>()
       .exec();
   }
@@ -75,6 +92,45 @@ export class HeadToHeadRepository {
       .select("_id name seasonNumber year status historyCompleteness")
       .sort({ seasonNumber: -1 })
       .lean<HeadToHeadSeasonRecord[]>()
+      .exec();
+  }
+
+
+  async findRecentMatchesForTeam(seasonTeamIds: string[]): Promise<HeadToHeadOverallRecentMatchRecord[]> {
+    if (!seasonTeamIds.length) return [];
+    const seasonTeamRefs = seasonTeamIds.map((id) => new Types.ObjectId(id));
+    return SeasonMatchModel.find({
+      $and: [
+        {
+          $or: [
+            { homeSeasonTeamRef: { $in: seasonTeamRefs } },
+            { awaySeasonTeamRef: { $in: seasonTeamRefs } },
+          ],
+        },
+        {
+          $or: [
+            { status: "completed" },
+            { "resolution.decision": "official_result" },
+          ],
+        },
+        { "resolution.decision": { $ne: "void" } },
+      ],
+    })
+      .select("_id seasonRef matchNumber stage kickoffAt status legNumber tieRef phase clock homeSeasonTeamRef awaySeasonTeamRef goals.scoringSeasonTeamRef goals.period goals.goalType winnerSeasonTeamRef tossDecision.winnerSeasonTeamRef penaltyShootout.status penaltyShootout.homeTeamScore penaltyShootout.awayTeamScore resolution.decision resolution.officialResult.homeScore resolution.officialResult.awayScore")
+      .populate({ path: "seasonRef", select: "_id name seasonNumber" })
+      .populate({
+        path: "homeSeasonTeamRef",
+        select: "_id displayName logoSnapshot teamRef",
+        populate: { path: "teamRef", select: "_id name logo" },
+      })
+      .populate({
+        path: "awaySeasonTeamRef",
+        select: "_id displayName logoSnapshot teamRef",
+        populate: { path: "teamRef", select: "_id name logo" },
+      })
+      .sort({ kickoffAt: -1, _id: -1 })
+      .limit(20)
+      .lean<HeadToHeadOverallRecentMatchRecord[]>()
       .exec();
   }
 

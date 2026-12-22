@@ -3,6 +3,7 @@ import {
   userEmailBase,
   userMobileBase,
   userNameBase,
+  userDateOfBirthBase,
   userPasswordBase,
   userUsernameBase,
 } from "./user.schema.js";
@@ -50,6 +51,7 @@ export const registrationFormSchema = z
     name: userNameBase,
     email: userEmailBase,
     mobile: userMobileBase,
+    dateOfBirth: userDateOfBirthBase,
     password: userPasswordBase,
     confirmPassword: z.string().min(1, "Confirm your password"),
     profilePhoto: profilePhotoSchema,

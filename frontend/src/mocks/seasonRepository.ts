@@ -307,7 +307,6 @@ function teamById(db: SeasonMockDatabase, id: string) {
   return {
     ...team,
     name: master.name,
-    shortName: master.shortName,
     description: master.description,
     logo: master.logo,
     poster: master.poster,
@@ -330,7 +329,6 @@ function teamBrief(db: SeasonMockDatabase, st: MockSeasonTeam) {
     _id: st._id,
     teamId: team._id,
     displayName: team.name,
-    shortName: team.shortName,
     logo: team.logo,
     groupRef: st.groupRef,
     groupName: group?.groupName ?? null,
@@ -360,7 +358,6 @@ function populatedSeasonTeam(
     team: {
       _id: team._id,
       name: team.name,
-      shortName: team.shortName,
       logo: team.logo,
     },
     group: group
@@ -395,8 +392,7 @@ function populatedLot(db: SeasonMockDatabase, lot: MockAuctionLot): AuctionLot {
           return {
             _id: team._id,
             name: team.name,
-            shortName: team.shortName,
-            logo: team.logo,
+                 logo: team.logo,
           };
         })(),
       }
@@ -1191,7 +1187,6 @@ function populatedMatchTeam(db: SeasonMockDatabase, seasonTeamId: string) {
     team: {
       _id: team._id,
       name: team.name,
-      shortName: team.shortName,
       logo: team.logo,
     },
   };
@@ -7163,7 +7158,6 @@ export const seasonPreviewRepository = {
         team: {
           _id: team._id,
           name: team.name,
-          shortName: team.shortName,
           logo: team.logo,
         },
         seasonTeam: null,
@@ -7233,7 +7227,6 @@ export const seasonPreviewRepository = {
       team: {
         _id: team._id,
         name: team.name,
-        shortName: team.shortName,
         logo: team.logo,
       },
       seasonTeam: teamBrief(db, st),
@@ -7353,6 +7346,7 @@ export const seasonPreviewRepository = {
       completeness: calculated.completeness,
       summary: calculated.summary,
       recentMeetings: calculated.recentMeetings,
+      overallRecentForm: calculated.overallRecentForm,
       seasonBreakdown: calculated.seasonBreakdown,
       history: {
         items: calculated.allHistory.slice(offset, offset + limit),

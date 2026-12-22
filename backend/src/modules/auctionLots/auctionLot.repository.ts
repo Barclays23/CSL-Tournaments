@@ -16,7 +16,7 @@ const populate = [
   {
     path: "seasonTeamRef",
     select: "displayName logoSnapshot teamRef",
-    populate: { path: "teamRef", select: "name shortName logo" },
+    populate: { path: "teamRef", select: "name logo" },
   },
 ];
 

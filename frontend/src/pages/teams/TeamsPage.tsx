@@ -130,11 +130,6 @@ export function TeamsPage() {
                 <div className="shrink-0 rounded-2xl border border-line bg-glass-strong p-1 shadow-glass backdrop-blur-xl">
                   <Avatar name={team.name} asset={team.logo} className="h-16 w-16 rounded-xl" />
                 </div>
-                {team.shortName ? (
-                  <span className="mb-1 rounded-full bg-surface px-2.5 py-0.5 text-xs font-semibold text-muted ring-1 ring-line">
-                    {team.shortName}
-                  </span>
-                ) : null}
               </div>
 
               <h2 className="mt-3 font-display text-2xl leading-tight text-fg">

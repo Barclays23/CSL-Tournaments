@@ -19,7 +19,6 @@ export interface SeasonTeamBriefDto {
   _id: string;
   teamId: string;
   displayName: string;
-  shortName: string | null;
   logo: Asset | null;
   groupRef: string | null;
   groupName: string | null;
@@ -100,7 +99,7 @@ export interface SeasonFixtureDto {
 export interface SeasonTeamDashboardDto {
   participates: boolean;
   season: SeasonBriefDto;
-  team: { _id: string; name: string; shortName: string | null; logo: Asset | null };
+  team: { _id: string; name: string; logo: Asset | null };
   seasonTeam: SeasonTeamBriefDto | null;
   managers: Array<{ _id: string; name: string; role: string | null; profilePic: Asset | null }>;
   squad: Array<{

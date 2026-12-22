@@ -10,6 +10,22 @@ import {
  * Canonical User field validators.
  * Auth registration, Profile updates and Admin User management compose these schemas.
  */
+export const userDateOfBirthSchema = z.string()
+  .regex(/^\d{4}-\d{2}-\d{2}$/, "Enter a valid date of birth")
+  .refine((value) => {
+    const [year, month, day] = value.split("-").map(Number);
+    const date = new Date(Date.UTC(year, month - 1, day));
+    return date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 && date.getUTCDate() === day;
+  }, "Enter a valid date of birth")
+  .refine((value) => {
+    const [year, month, day] = value.split("-").map(Number);
+    const today = new Date();
+    let age = today.getUTCFullYear() - year;
+    if (today.getUTCMonth() + 1 < month || (today.getUTCMonth() + 1 === month && today.getUTCDate() < day)) age -= 1;
+    return age >= 13 && age <= 120;
+  }, "User must be at least 13 years old and no older than 120 years")
+  .transform((value) => new Date(value + "T00:00:00.000Z"));
+
 export const userNameSchema = z
   .string()
   .trim()
@@ -60,6 +76,7 @@ const userFields = {
   name: userNameSchema,
   email: userEmailSchema,
   mobile: optionalUserMobileSchema,
+  dateOfBirth: userDateOfBirthSchema,
   username: optionalUserUsernameSchema,
   profilePic: userAssetSchema.optional(),
 };
@@ -74,6 +91,7 @@ export const userUpdateSchema = z.object({
   name: optionalUserNameSchema,
   email: optionalUserEmailSchema,
   mobile: optionalUserMobileSchema,
+  dateOfBirth: userDateOfBirthSchema.optional(),
   username: optionalUserUsernameSchema,
   profilePic: userAssetSchema.optional(),
   password: userPasswordSchema.optional(),
@@ -85,6 +103,7 @@ export const myProfileUpdateSchema = z.object({
   name: userNameSchema,
   email: userEmailSchema,
   mobile: userMobileSchema,
+  dateOfBirth: userDateOfBirthSchema,
   profilePic: userAssetSchema.optional(),
 }).strict();
 

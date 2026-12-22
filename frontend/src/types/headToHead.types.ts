@@ -6,7 +6,6 @@ export type HeadToHeadDecidingMethod = "regular_time" | "extra_time" | "penalty_
 export interface HeadToHeadTeam {
   _id: string;
   name: string;
-  shortName: string | null;
   logo: Asset | null;
 }
 export interface HeadToHeadRecord {
@@ -95,6 +94,25 @@ export interface HeadToHeadRecentMeeting {
   teamBOutcome: HeadToHeadOutcome;
   decidingMethod: HeadToHeadDecidingMethod;
 }
+export interface HeadToHeadOverallRecentFormMatch {
+  matchId: string;
+  seasonId: string;
+  seasonName: string;
+  matchDate: string;
+  stage: SeasonMatchStage;
+  opponentName: string;
+  opponentLogo: Asset | null;
+  teamScore: number;
+  opponentScore: number;
+  outcome: HeadToHeadOutcome;
+}
+export interface HeadToHeadOverallRecentForm {
+  played: number;
+  wins: number;
+  draws: number;
+  losses: number;
+  items: HeadToHeadOverallRecentFormMatch[];
+}
 export interface HeadToHeadSeasonBreakdown {
   seasonId: string;
   seasonName: string;
@@ -132,6 +150,7 @@ export interface HeadToHeadResponse {
     mostRecentMeeting: HeadToHeadMatchHistory | null;
   };
   recentMeetings: HeadToHeadRecentMeeting[];
+  overallRecentForm: { teamA: HeadToHeadOverallRecentForm; teamB: HeadToHeadOverallRecentForm };
   seasonBreakdown: HeadToHeadSeasonBreakdown[];
   history: {
     items: HeadToHeadMatchHistory[];

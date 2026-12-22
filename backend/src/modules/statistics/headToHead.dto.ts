@@ -5,7 +5,7 @@ import type { FairPlayCardCounts } from "./fairPlayScoring.js";
 export type HeadToHeadOutcome = "W" | "D" | "L";
 export type HeadToHeadDecidingMethod = "regular_time" | "extra_time" | "penalty_shootout" | "toss" | "official_result";
 
-export interface HeadToHeadTeamDto { _id: string; name: string; shortName: string | null; logo: Asset | null; }
+export interface HeadToHeadTeamDto { _id: string; name: string; logo: Asset | null; }
 export interface HeadToHeadRecordDto {
   matchId: string; seasonId: string; seasonName: string; seasonNumber: number; matchNumber: number;
   matchDate: string; stage: SeasonMatchStage; opponentName: string; goalsFor: number; goalsAgainst: number; goalDifference: number;
@@ -31,6 +31,25 @@ export interface HeadToHeadRecentMeetingDto {
   matchId: string; seasonId: string; seasonName: string; matchDate: string; teamAScore: number; teamBScore: number;
   teamAOutcome: HeadToHeadOutcome; teamBOutcome: HeadToHeadOutcome; decidingMethod: HeadToHeadDecidingMethod;
 }
+export interface HeadToHeadOverallRecentFormMatchDto {
+  matchId: string;
+  seasonId: string;
+  seasonName: string;
+  matchDate: string;
+  stage: SeasonMatchStage;
+  opponentName: string;
+  opponentLogo: Asset | null;
+  teamScore: number;
+  opponentScore: number;
+  outcome: HeadToHeadOutcome;
+}
+export interface HeadToHeadOverallRecentFormDto {
+  played: number;
+  wins: number;
+  draws: number;
+  losses: number;
+  items: HeadToHeadOverallRecentFormMatchDto[];
+}
 export interface HeadToHeadSeasonBreakdownDto {
   seasonId: string; seasonName: string; seasonNumber: number; meetings: number; teamAWins: number; draws: number;
   teamBWins: number; teamAGoalsScored: number; teamBGoalsScored: number; teamACleanSheets: number; teamBCleanSheets: number;
@@ -43,6 +62,6 @@ export interface HeadToHeadQueryDto { teamAId: string; teamBId: string; page: nu
 export interface HeadToHeadResponseDto {
   teams: { teamA: HeadToHeadTeamDto; teamB: HeadToHeadTeamDto; }; completeness: HeadToHeadCompletenessDto;
   summary: { totalMeetings: number; draws: number; officialResultMeetings: number; teamA: HeadToHeadTeamSummaryDto; teamB: HeadToHeadTeamSummaryDto; highestScoringMeeting: HeadToHeadMatchHistoryDto | null; mostRecentMeeting: HeadToHeadMatchHistoryDto | null; };
-  recentMeetings: HeadToHeadRecentMeetingDto[]; seasonBreakdown: HeadToHeadSeasonBreakdownDto[];
+  recentMeetings: HeadToHeadRecentMeetingDto[]; overallRecentForm: { teamA: HeadToHeadOverallRecentFormDto; teamB: HeadToHeadOverallRecentFormDto }; seasonBreakdown: HeadToHeadSeasonBreakdownDto[];
   history: { items: HeadToHeadMatchHistoryDto[]; pagination: { page: number; limit: number; total: number; totalPages: number; }; };
 }

@@ -8,6 +8,7 @@ export interface User {
   name: string;
   email: string;
   mobile: string | null;
+  dateOfBirth?: string | null;
   username: string | null;
   role: UserRole;
   isSuperAdmin?: boolean;
@@ -30,6 +31,7 @@ export interface UserWrite {
   name: string;
   email: string;
   mobile?: string | null;
+  dateOfBirth: string;
   username?: string | null;
   password?: string;
   role: UserRole;

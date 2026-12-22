@@ -1,4 +1,4 @@
-import type { Types } from "mongoose";
+import { Types } from "mongoose";
 import type { TeamEntity } from "../teams/team.types.js";
 import type { SeasonHistoryCompleteness } from "../seasons/season.types.js";
 import type { HeadToHeadCompletenessDto, HeadToHeadDecidingMethod, HeadToHeadDisciplineDto, HeadToHeadMatchHistoryDto, HeadToHeadOutcome, HeadToHeadRecentMeetingDto, HeadToHeadRecordDto, HeadToHeadSeasonBreakdownDto, HeadToHeadTeamDto, HeadToHeadTeamSummaryDto, HeadToHeadWdlDto } from "./headToHead.dto.js";
@@ -33,12 +33,17 @@ interface CalculatedMeeting {
   status: HeadToHeadMatchRecord["status"];
 }
 
-function id(value: string | Types.ObjectId | null | undefined): string {
-  return value ? String(value) : "";
+function id(value: unknown): string {
+  if (value instanceof Types.ObjectId) return value.toHexString();
+  if (value && typeof value === "object" && "_id" in value) {
+    const nestedId = value._id;
+    if (nestedId !== value) return id(nestedId);
+  }
+  return value === null || value === undefined ? "" : String(value);
 }
 
 function teamIdentity(team: TeamEntity): HeadToHeadTeamDto {
-  return { _id: String(team._id), name: team.name, shortName: team.shortName, logo: team.logo };
+  return { _id: String(team._id), name: team.name, logo: team.logo };
 }
 
 function isExtraTime(match: HeadToHeadMatchRecord): boolean {
@@ -49,7 +54,7 @@ function isExtraTime(match: HeadToHeadMatchRecord): boolean {
     || ["extra_time_first_half", "extra_time_half_time", "extra_time_second_half", "extra_time_completed"].includes(match.phase ?? "");
 }
 
-function actualScore(match: HeadToHeadMatchRecord): { home: number; away: number } {
+export function actualScore(match: HeadToHeadMatchRecord): { home: number; away: number } {
   const homeId = id(match.homeSeasonTeamRef);
   const awayId = id(match.awaySeasonTeamRef);
   let home = 0;
@@ -67,7 +72,7 @@ function validWinner(winnerId: string, homeId: string, awayId: string): boolean 
   return winnerId === homeId || winnerId === awayId;
 }
 
-function outcomeAndMethod(match: HeadToHeadMatchRecord, score: { home: number; away: number }): {
+export function outcomeAndMethod(match: HeadToHeadMatchRecord, score: { home: number; away: number }): {
   winnerSeasonTeamId: string | null;
   draw: boolean;
   method: HeadToHeadDecidingMethod;

@@ -8,6 +8,7 @@ import {
   userMobileBase,
   userNameBase,
   userPasswordBase,
+  userDateOfBirthBase,
   userProfileSchema,
   userUsernameBase,
 } from "./user.schema.js";
@@ -16,10 +17,14 @@ const validUser = {
   name: "Test User",
   email: "Member@Example.com",
   mobile: "9876543210",
+  dateOfBirth: "1990-01-01",
 };
 
 test("Profile, registration and Admin User forms reuse the same User name schema", () => {
   assert.equal(userProfileSchema.shape.name, userNameBase);
+  assert.equal(userProfileSchema.shape.dateOfBirth, userDateOfBirthBase);
+  assert.equal(userFormSchema.shape.dateOfBirth, userDateOfBirthBase);
+  assert.equal(registrationFormSchema.shape.dateOfBirth, userDateOfBirthBase);
   assert.equal(userFormSchema.shape.name, userNameBase);
   assert.equal(registrationFormSchema.shape.name, userNameBase);
   for (const name of ["Anne-Marie O'Neil", "Sajeer M.", "José García", "മുഹമ്മദ് സാജിർ"]) {
@@ -73,4 +78,11 @@ test("User username validator accepts only 3–30 lowercase letters, numbers and
   for (const username of ["ab", "member name", "member-01", "member@01"]) {
     assert.equal(userUsernameBase.safeParse(username).success, false, username);
   }
+});
+
+test("DOB validation rejects future, invalid and out-of-range dates", () => {
+  for (const value of ["2999-01-01", "2018-01-01", "1800-01-01", "1990-02-30"]) {
+    assert.equal(userDateOfBirthBase.safeParse(value).success, false, value);
+  }
+  assert.equal(userDateOfBirthBase.safeParse("1990-01-01").success, true);
 });

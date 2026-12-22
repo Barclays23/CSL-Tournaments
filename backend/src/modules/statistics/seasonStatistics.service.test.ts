@@ -24,7 +24,7 @@ function seasonTeam(id: string, teamId: string, name: string) {
     _id: new Types.ObjectId(id),
     displayName: name,
     logoSnapshot: null,
-    teamRef: { _id: new Types.ObjectId(teamId), name, shortName: name.slice(0, 3), logo: null },
+    teamRef: { _id: new Types.ObjectId(teamId), name, logo: null },
     groupRef: group,
     managerRefs: [],
   };
@@ -258,7 +258,6 @@ test("team dashboard lists every roster player with a normal goal, ordered by go
     findTeam: async () => ({
       _id: new Types.ObjectId(ids.homeTeam),
       name: "Home FC",
-      shortName: "HFC",
       logo: null,
       status: "active",
     }),

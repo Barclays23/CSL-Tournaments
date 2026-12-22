@@ -27,7 +27,6 @@ export function TeamForm({
     resolver: zodResolver(teamFormSchema) as Resolver<TeamFormValues>,
     defaultValues: {
       name: team?.name ?? "",
-      shortName: team?.shortName ?? "",
       description: team?.description ?? "",
       status: team?.status ?? "active",
     },
@@ -51,11 +50,6 @@ export function TeamForm({
       <FormField label="Description" error={form.formState.errors.description?.message}>
         <Textarea {...form.register("description")} rows={3} placeholder="A short description of the team" />
       </FormField>
-      <div className="grid gap-4 sm:grid-cols-2">
-        <FormField label="Short name" error={form.formState.errors.shortName?.message}>
-          <Input {...form.register("shortName")} placeholder="CS" />
-        </FormField>
-      </div>
       <FormField label="Status" error={form.formState.errors.status?.message}>
         <Select {...form.register("status")}>
           <option value="active">Active</option>

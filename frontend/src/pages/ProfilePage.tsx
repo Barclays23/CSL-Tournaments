@@ -27,7 +27,7 @@ export function ProfilePage() {
   const [showEmailOtp, setShowEmailOtp] = useState(false);
   const form = useForm<UserProfileValues>({
     resolver: zodResolver(userProfileSchema),
-    defaultValues: { name: "", email: "", mobile: "" },
+    defaultValues: { name: "", email: "", mobile: "", dateOfBirth: "" },
   });
 
   useEffect(() => {
@@ -40,6 +40,7 @@ export function ProfilePage() {
       name: user?.name ?? "",
       email: user?.email ?? "",
       mobile: user?.mobile ?? "",
+      dateOfBirth: user?.dateOfBirth ?? "",
     });
     setProfilePhoto(user?.profilePic ?? null);
     setShowEmailOtp(false);
@@ -66,6 +67,7 @@ export function ProfilePage() {
       const apiError = toApiError(error);
       if (apiError.fieldErrors?.email) form.setError("email", { message: apiError.fieldErrors.email });
       if (apiError.fieldErrors?.mobile) form.setError("mobile", { message: apiError.fieldErrors.mobile });
+      if (apiError.fieldErrors?.dateOfBirth) form.setError("dateOfBirth", { message: apiError.fieldErrors.dateOfBirth });
       toast.error(errorMessage(error));
     } finally {
       setSaving(false);
@@ -111,6 +113,10 @@ export function ProfilePage() {
                 ? "Your email address is verified and cannot be changed."
                 : "You can change this email address. Any new address must be verified before you can submit or edit predictions."}
             </span>
+          </FormField>
+          <FormField label="Date of birth" required error={form.formState.errors.dateOfBirth?.message}>
+            <Input type="date" autoComplete="bday" disabled={USE_MOCK_API} {...form.register("dateOfBirth")} />
+            <span className="mt-1 block text-xs text-muted">You must be at least 13 years old. Your date of birth is kept in your account profile.</span>
           </FormField>
           <FormField label="Mobile number" required error={form.formState.errors.mobile?.message}>
             <Input type="tel" inputMode="tel" autoComplete="tel" placeholder="98765 43210" disabled={USE_MOCK_API} {...form.register("mobile")} />

@@ -289,7 +289,7 @@ export class SeasonTeamService implements ISeasonTeamService {
       status: record.status,
       participationHistory: (record.participationHistory ?? []).map((entry: any) => ({ fromStatus: entry.fromStatus, toStatus: entry.toStatus, reason: entry.reason, changedAt: entry.changedAt.toISOString() })),
       team: record.teamRef && typeof record.teamRef === "object" && record.teamRef.name
-        ? { _id: String(record.teamRef._id), name: record.teamRef.name, shortName: record.teamRef.shortName, logo: record.teamRef.logo }
+        ? { _id: String(record.teamRef._id), name: record.teamRef.name, logo: record.teamRef.logo }
         : null,
       group: record.groupRef?.groupName
         ? { _id: String(record.groupRef._id), groupName: record.groupRef.groupName, displayOrder: record.groupRef.displayOrder }

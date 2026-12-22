@@ -18,6 +18,7 @@ function admin(email = "bootstrap.admin@example.com"): UserEntity {
     name: "Bootstrap Administrator",
     email,
     mobile: "9876543210",
+    dateOfBirth: new Date("1990-01-01T00:00:00.000Z"),
     username: null,
     passwordHash: "existing-password-hash",
     role: "admin",
@@ -46,6 +47,7 @@ class FakeUserRepository {
   async findUserByUsername(_username: string) { return null; }
   async findUserByMobile(_mobile: string) { return null; }
   async hasUserReferences(_userId: string) { return this.hasReferences; }
+  async deleteUserIfUnreferenced(_userId: string) { return !this.hasReferences; }
   async countActiveAdmins() { return 2; }
   async deleteUser(_userId: string) { return true; }
   async createAdminUser(input: unknown) { this.created = input; return admin(); }
@@ -59,6 +61,7 @@ class FakeUserRepository {
     emailVerified: boolean;
     emailVerifiedAt: Date | null;
     mobile: string;
+    dateOfBirth: Date;
     profilePic: null;
   }>) {
     if (!this.existing || String(this.existing._id) !== userId) return null;
@@ -113,6 +116,7 @@ test("an active unverified user can update permitted profile fields without veri
     name: "Updated Member",
     email: "member@example.com",
     mobile: "9876543210",
+    dateOfBirth: new Date("1990-01-01T00:00:00.000Z"),
   });
 
   assert.equal(updated.name, "Updated Member");
@@ -134,6 +138,7 @@ test("a verified user can change their profile email and the new address require
     name: "Updated Member",
     email: "  New.Member@Example.com ",
     mobile: "9876543210",
+    dateOfBirth: new Date("1990-01-01T00:00:00.000Z"),
   });
 
   assert.equal(updated.email, "new.member@example.com");
@@ -152,6 +157,7 @@ test("changing a profile email to an address used by another account is rejected
       name: "Current Member",
       email: "taken@example.com",
       mobile: "9876543210",
+      dateOfBirth: new Date("1990-01-01T00:00:00.000Z"),
     }),
     (error: unknown) => error instanceof Error && "errorCode" in error
       && (error as { errorCode?: string }).errorCode === "DUPLICATE_EMAIL",
@@ -174,6 +180,7 @@ test("saving an unchanged verified profile email preserves its verification stat
     name: "Updated Member",
     email: "UNCHANGED@example.com",
     mobile: "9876543210",
+    dateOfBirth: new Date("1990-01-01T00:00:00.000Z"),
   });
 
   assert.equal(updated.email, "unchanged@example.com");
@@ -189,6 +196,7 @@ test("a regular admin cannot create another administrator", async () => {
       name: "New Administrator",
       email: "new.admin@example.com",
       role: "admin",
+      dateOfBirth: new Date("1990-01-01T00:00:00.000Z"),
     }, false),
     (error: unknown) => error instanceof Error && "errorCode" in error
       && (error as { errorCode?: string }).errorCode === "SUPER_ADMIN_REQUIRED",

@@ -67,7 +67,6 @@ export class TeamRepository implements ITeamRepository {
   async createTeam(data: TeamCreateDTO): Promise<TeamEntity> {
     const fields: TeamFields = {
       name: data.name.trim(),
-      shortName: data.shortName?.trim() || null,
       description: data.description?.trim() || null,
       logo: data.logo ?? null,
       poster: data.poster ?? null,
@@ -82,7 +81,6 @@ export class TeamRepository implements ITeamRepository {
   async updateTeam(teamId: string, data: TeamUpdateDTO): Promise<TeamEntity | null> {
     const updateFields: Partial<TeamFields> = {};
     if (data.name !== undefined) updateFields.name = data.name.trim();
-    if (data.shortName !== undefined) updateFields.shortName = data.shortName?.trim() || null;
     if (data.description !== undefined) updateFields.description = data.description?.trim() || null;
     if (data.logo !== undefined) updateFields.logo = data.logo;
     if (data.poster !== undefined) updateFields.poster = data.poster;

@@ -18,6 +18,7 @@ export interface RegistrationDto {
   name: string;
   email: string;
   mobile: string;
+  dateOfBirth: Date;
   password: string;
 }
 

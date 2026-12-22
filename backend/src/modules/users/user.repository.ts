@@ -3,13 +3,13 @@ import { OrganizingCommitteeModel } from "../organizingCommittee/organizingCommi
 import { PredictionModel } from "../predictions/prediction.model.js";
 import { SeasonModel } from "../seasons/season.model.js";
 import { SeasonMatchModel } from "../matches/seasonMatch.model.js";
-import { Types, type QueryFilter, type UpdateQuery } from "mongoose";
+import mongoose, { Types, type QueryFilter, type UpdateQuery } from "mongoose";
 import type { IUserRepository } from "./user.interfaces.js";
 import type { SafeUserEntity, UserEntity } from "./user.types.js";
 import type { AdminUserCreateDTO, CreateUserDto, UserListFilter } from "./user.dto.js";
 import type { Asset } from "../../shared/types/common.types.js";
 
-const safeProjection = "name email username mobile role isSuperAdmin profilePic status lastLoginAt emailVerified emailVerifiedAt createdAt updatedAt";
+const safeProjection = "name email username mobile dateOfBirth role isSuperAdmin profilePic status lastLoginAt emailVerified emailVerifiedAt createdAt updatedAt";
 
 export class UserRepository implements IUserRepository {
   async findUserByEmail(email: string): Promise<UserEntity | null> {
@@ -106,6 +106,7 @@ export class UserRepository implements IUserRepository {
       name: data.name,
       email: data.email,
       mobile: data.mobile,
+      dateOfBirth: data.dateOfBirth,
       passwordHash: data.passwordHash,
       role: "user",
       profilePic: data.profilePic,
@@ -124,6 +125,7 @@ export class UserRepository implements IUserRepository {
       name: data.name,
       email: data.email,
       ...(data.mobile ? { mobile: data.mobile } : {}),
+      dateOfBirth: data.dateOfBirth,
       ...(data.username ? { username: data.username } : {}),
       passwordHash: data.passwordHash,
       role: data.role ?? "user",
@@ -142,7 +144,7 @@ export class UserRepository implements IUserRepository {
 
   async updateUser(
     userId: string,
-    data: Partial<{ name: string; email: string; mobile?: string | null; username?: string | null; passwordHash: string; emailVerified?: boolean; emailVerifiedAt?: Date | null; role: "user" | "admin"; profilePic: Asset | null; status: "active" | "blocked" }>,
+    data: Partial<{ name: string; email: string; mobile?: string | null; dateOfBirth?: Date; username?: string | null; passwordHash: string; emailVerified?: boolean; emailVerifiedAt?: Date | null; role: "user" | "admin"; profilePic: Asset | null; status: "active" | "blocked" }>,
   ): Promise<SafeUserEntity | null> {
     const set: Record<string, unknown> = { ...data };
     const unset: Record<string, 1> = {};
@@ -193,8 +195,55 @@ export class UserRepository implements IUserRepository {
     return checks.some(Boolean);
   }
 
+  async deleteUserIfUnreferenced(userId: string): Promise<boolean> {
+    const session = await mongoose.startSession();
+    let deleted = false;
+    try {
+      await session.withTransaction(async () => {
+        const userRef = new Types.ObjectId(userId);
+        const matchActorPaths = [
+          "statusHistory.changedBy",
+          "correctionHistory.correctedBy",
+          "resolution.decidedBy",
+          "tossDecision.decidedBy",
+          "officialResultReopenHistory.previousDecision.decidedBy",
+          "officialResultReopenHistory.reopenedBy",
+          "voidReopenHistory.previousDecision.decidedBy",
+          "voidReopenHistory.reopenedBy",
+          "tossDecisionReopenHistory.previousDecision.decidedBy",
+          "tossDecisionReopenHistory.withdrawnBy",
+          "auditHistory.actor",
+          "eventAuditHistory.actor",
+        ];
+
+        // Run transaction queries sequentially: the MongoDB driver does not
+        // support parallel operations inside a transaction.
+        const predictions = await PredictionModel.countDocuments({ userRef }).session(session).exec();
+        const committeeAssignments = await OrganizingCommitteeModel.countDocuments({ userRef }).session(session).exec();
+        const seasonAssignmentsAndAudit = await SeasonModel.countDocuments({
+          $or: [
+            { "organizingCommittee.userRef": userRef },
+            { "organizerAuditHistory.actorRef": userRef },
+          ],
+        }).session(session).exec();
+        const matchAuditHistory = await SeasonMatchModel.countDocuments({
+          $or: matchActorPaths.map((path) => ({ [path]: userRef })),
+        }).session(session).exec();
+
+        if (predictions + committeeAssignments + seasonAssignmentsAndAudit + matchAuditHistory > 0) return;
+
+        const result = await UserModel.deleteOne({ _id: userRef }).session(session).exec();
+        deleted = result.deletedCount === 1;
+      });
+    } finally {
+      await session.endSession();
+    }
+    return deleted;
+  }
+
   async deleteUser(userId: string): Promise<boolean> {
     const deleted = await UserModel.findByIdAndDelete(userId).select("_id").lean().exec();
     return deleted !== null;
   }
 }
+

@@ -80,7 +80,7 @@ export interface SeasonFixture {
 export interface SeasonTeamDashboard {
   participates: boolean;
   season: SeasonBriefDto;
-  team: { _id: string; name: string; shortName: string | null; logo: Asset | null };
+  team: { _id: string; name: string; logo: Asset | null };
   seasonTeam: SeasonTeamBriefDto | null;
   managers: Array<{ _id: string; name: string; role: string | null; profilePic: Asset | null }>;
   squad: Array<{

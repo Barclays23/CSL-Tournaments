@@ -3,7 +3,6 @@ import type { TeamStatus } from "./team.types.js";
 
 export interface CreateTeamDto {
   name: string;
-  shortName?: string | null;
   description?: string | null;
   logo?: Asset | null;
   poster?: Asset | null;
@@ -28,11 +27,10 @@ import type { TeamFields } from "./team.types.js";
 export interface TeamBriefDTO {
   _id: string;
   name: string;
-  shortName: string | null;
   logo: Asset | null;
 }
 
-export interface TeamDTO extends TeamFields {
+export interface TeamDTO extends Omit<TeamFields, "shortName"> {
   _id: string;
   createdAt: string;
   updatedAt: string;
