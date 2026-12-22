@@ -13,13 +13,13 @@ import type {AuctionLotEntity} from "../auctionLots/auctionLot.types.js";
 import type {PlayerEntity} from "../players/player.types.js";
 import type {TeamEntity} from "../teams/team.types.js";
 import type {PopulatedSeasonMatch, SeasonMatchStage} from "../matches/seasonMatch.types.js";
-const teamPopulation=[{path:"teamRef",select:"name shortName logo status"},{path:"groupRef",select:"groupName displayOrder"},{path:"managerRefs",select:"name role profilePic status"}];
+const teamPopulation=[{path:"teamRef",select:"name logo status"},{path:"groupRef",select:"groupName displayOrder"},{path:"managerRefs",select:"name role profilePic status"}];
 const matchPopulation=[
- {path:"homeSeasonTeamRef",select:"displayName logoSnapshot teamRef",populate:{path:"teamRef",select:"name shortName logo"}},
- {path:"awaySeasonTeamRef",select:"displayName logoSnapshot teamRef",populate:{path:"teamRef",select:"name shortName logo"}},
- {path:"winnerSeasonTeamRef",select:"displayName logoSnapshot teamRef",populate:{path:"teamRef",select:"name shortName logo"}},
- {path:"goals.scoringSeasonTeamRef",select:"displayName logoSnapshot teamRef",populate:{path:"teamRef",select:"name shortName logo"}},
- {path:"goals.playerSeasonTeamRef",select:"displayName logoSnapshot teamRef",populate:{path:"teamRef",select:"name shortName logo"}},
+ {path:"homeSeasonTeamRef",select:"displayName logoSnapshot teamRef",populate:{path:"teamRef",select:"name logo"}},
+ {path:"awaySeasonTeamRef",select:"displayName logoSnapshot teamRef",populate:{path:"teamRef",select:"name logo"}},
+ {path:"winnerSeasonTeamRef",select:"displayName logoSnapshot teamRef",populate:{path:"teamRef",select:"name logo"}},
+ {path:"goals.scoringSeasonTeamRef",select:"displayName logoSnapshot teamRef",populate:{path:"teamRef",select:"name logo"}},
+ {path:"goals.playerSeasonTeamRef",select:"displayName logoSnapshot teamRef",populate:{path:"teamRef",select:"name logo"}},
  {path:"goals.scorerPlayerRef",select:"name profilePic"}
 ];
 export type PopulatedSeasonManager=Pick<ManagerEntity,"_id"|"name"|"role"|"profilePic">;
@@ -38,9 +38,9 @@ export class SeasonStatisticsRepository{
  async findGroupStandingsMatches(id:string):Promise<PopulatedSeasonMatch[]>{return SeasonMatchModel.find({seasonRef:new Types.ObjectId(id),stage:"group",$or:[{status:{$in:["completed","live"]}},{status:{$in:["cancelled","abandoned"]},"resolution.decision":"official_result"}]}).sort({kickoffAt:1}).populate(matchPopulation).lean<PopulatedSeasonMatch[]>().exec();}
  async findMatchesForTopScorers(id:string):Promise<PopulatedSeasonMatch[]>{return SeasonMatchModel.find({seasonRef:new Types.ObjectId(id),$or:[{status:{$in:["completed","live"]}},{status:{$in:["cancelled","abandoned"]},"resolution.decision":"official_result"}]}).sort({kickoffAt:1}).populate(matchPopulation).lean<PopulatedSeasonMatch[]>().exec();}
  async findMatchesForSeasonTeam(id:string,teamId:string):Promise<PopulatedSeasonMatch[]>{const t=new Types.ObjectId(teamId);return SeasonMatchModel.find({seasonRef:new Types.ObjectId(id),$and:[{$or:[{homeSeasonTeamRef:t},{awaySeasonTeamRef:t}]},{$or:[{status:{$nin:["cancelled","abandoned"]}},{status:{$in:["cancelled","abandoned"]},"resolution.decision":"official_result"}]}]}).sort({kickoffAt:1}).populate(matchPopulation).lean<PopulatedSeasonMatch[]>().exec();}
- async findSquadLots(id:string):Promise<PopulatedAuctionLot[]>{return AuctionLotModel.find({seasonRef:new Types.ObjectId(id),auctionStatus:{$in:["sold","withdrawn"]}}).populate({path:"playerRef",select:"name profilePic"}).populate({path:"seasonRef"}).populate({path:"seasonTeamRef",populate:{path:"teamRef",select:"name shortName logo"}}).sort({soldAt:1}).lean<PopulatedAuctionLot[]>().exec();}
- async findSoldLots(id:string):Promise<PopulatedAuctionLot[]>{return AuctionLotModel.find({seasonRef:new Types.ObjectId(id),auctionStatus:"sold"}).populate({path:"playerRef",select:"name profilePic"}).populate({path:"seasonRef"}).populate({path:"seasonTeamRef",populate:{path:"teamRef",select:"name shortName logo"}}).sort({soldAt:1}).lean<PopulatedAuctionLot[]>().exec();}
- async findLotsForPlayer(id:string):Promise<PopulatedAuctionLot[]>{return AuctionLotModel.find({playerRef:new Types.ObjectId(id)}).populate({path:"playerRef",select:"name profilePic mobile email dateOfBirth status"}).populate({path:"seasonRef"}).populate({path:"seasonTeamRef",populate:{path:"teamRef",select:"name shortName logo"}}).sort({createdAt:1}).lean<PopulatedAuctionLot[]>().exec();}
+ async findSquadLots(id:string):Promise<PopulatedAuctionLot[]>{return AuctionLotModel.find({seasonRef:new Types.ObjectId(id),auctionStatus:{$in:["sold","withdrawn"]}}).populate({path:"playerRef",select:"name profilePic"}).populate({path:"seasonRef"}).populate({path:"seasonTeamRef",populate:{path:"teamRef",select:"name logo"}}).sort({soldAt:1}).lean<PopulatedAuctionLot[]>().exec();}
+ async findSoldLots(id:string):Promise<PopulatedAuctionLot[]>{return AuctionLotModel.find({seasonRef:new Types.ObjectId(id),auctionStatus:"sold"}).populate({path:"playerRef",select:"name profilePic"}).populate({path:"seasonRef"}).populate({path:"seasonTeamRef",populate:{path:"teamRef",select:"name logo"}}).sort({soldAt:1}).lean<PopulatedAuctionLot[]>().exec();}
+ async findLotsForPlayer(id:string):Promise<PopulatedAuctionLot[]>{return AuctionLotModel.find({playerRef:new Types.ObjectId(id)}).populate({path:"playerRef",select:"name profilePic mobile email dateOfBirth status"}).populate({path:"seasonRef"}).populate({path:"seasonTeamRef",populate:{path:"teamRef",select:"name logo"}}).sort({createdAt:1}).lean<PopulatedAuctionLot[]>().exec();}
  async findPlayer(id:string):Promise<PlayerEntity|null>{return PlayerModel.findById(id).lean<PlayerEntity>().exec();}
  async findTeam(id:string):Promise<TeamEntity|null>{return TeamModel.findById(id).lean<TeamEntity>().exec();}
  async findPlayersByIds(ids:string[]):Promise<PlayerEntity[]>{if(!ids.length)return [];return PlayerModel.find({_id:{$in:ids.map(x=>new Types.ObjectId(x))}}).lean<PlayerEntity[]>().exec();}
