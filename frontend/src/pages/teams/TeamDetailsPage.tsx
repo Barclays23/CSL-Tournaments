@@ -405,7 +405,6 @@ export function TeamDetailsPage({ teamId, adminMode = false }: { teamId: string;
           <div className="min-w-0 flex-1">
             <h1 className="font-display text-4xl text-fg sm:text-5xl">{record.name}</h1>
             <div className="mt-2 flex flex-wrap gap-2">
-              {record.shortName ? <Badge>{record.shortName}</Badge> : null}
               <Badge tone="accent">Permanent team</Badge>
             </div>
           </div>
