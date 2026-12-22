@@ -35,6 +35,28 @@ import { errorMessage, toApiError } from "@/utils/errorHandler";
 
 type EditableField = keyof UserProfileValues;
 type EditingFieldMap = Record<EditableField, boolean>;
+type SectionTone = "accent" | "primary" | "gold";
+type RowTone = "accent" | "info" | "primary" | "success" | "gold";
+
+interface SectionToneStyle {
+  readonly card: string;
+  readonly topLine: string;
+  readonly glow: string;
+  readonly header: string;
+  readonly icon: string;
+  readonly kicker: string;
+  readonly divider: string;
+}
+
+interface RowToneStyle {
+  readonly icon: string;
+  readonly hoverRow: string;
+  readonly hoverPencil: string;
+  readonly metaPill: string;
+  readonly editSurface: string;
+  readonly editIcon: string;
+  readonly editLabel: string;
+}
 
 interface ProfileCompletion {
   readonly completed: number;
@@ -42,7 +64,17 @@ interface ProfileCompletion {
   readonly percent: number;
 }
 
+interface ProfileSectionCardProps {
+  readonly tone: SectionTone;
+  readonly icon: ReactNode;
+  readonly kicker: string;
+  readonly title: string;
+  readonly aside?: ReactNode;
+  readonly children: ReactNode;
+}
+
 interface DetailRowProps {
+  readonly tone: RowTone;
   readonly icon: ReactNode;
   readonly label: string;
   readonly value: string;
@@ -55,6 +87,7 @@ interface DetailRowProps {
 
 interface EditableFieldRowProps {
   readonly id: string;
+  readonly tone: RowTone;
   readonly icon: ReactNode;
   readonly label: string;
   readonly required?: boolean;
@@ -104,6 +137,84 @@ const FIELD_INPUT_IDS: Record<EditableField, string> = {
   dateOfBirth: "profile-input-dob",
   email: "profile-input-email",
   mobile: "profile-input-mobile",
+};
+
+const SECTION_TONE_STYLES: Record<SectionTone, SectionToneStyle> = {
+  accent: {
+    card: "border-accent/30 bg-linear-to-br from-accent/8 via-glass-strong/92 to-bg-secondary/88",
+    topLine: "from-transparent via-accent/80 to-info/60",
+    glow: "bg-accent/18",
+    header: "border-accent/20 bg-linear-to-r from-accent/14 via-surface/65 to-transparent",
+    icon: "border-accent/40 bg-accent/15 text-accent",
+    kicker: "text-accent",
+    divider: "divide-accent/15",
+  },
+  primary: {
+    card: "border-primary/40 bg-linear-to-br from-primary/14 via-glass-strong/92 to-bg-secondary/88",
+    topLine: "from-transparent via-success/75 to-primary/70",
+    glow: "bg-primary/28",
+    header: "border-primary/25 bg-linear-to-r from-primary/22 via-surface/65 to-transparent",
+    icon: "border-primary/45 bg-primary/22 text-success",
+    kicker: "text-success",
+    divider: "divide-primary/20",
+  },
+  gold: {
+    card: "border-gold/40 bg-linear-to-br from-gold/12 via-glass-strong/92 to-bg-secondary/88",
+    topLine: "from-transparent via-gold/85 to-danger/50",
+    glow: "bg-gold/22",
+    header: "border-gold/25 bg-linear-to-r from-gold/18 via-surface/65 to-transparent",
+    icon: "border-gold/45 bg-gold/18 text-gold",
+    kicker: "text-gold",
+    divider: "divide-gold/18",
+  },
+};
+
+const ROW_TONE_STYLES: Record<RowTone, RowToneStyle> = {
+  accent: {
+    icon: "border-accent/35 bg-accent/12 text-accent group-hover/row:border-accent/60 group-hover/row:bg-accent/18",
+    hoverRow: "hover:bg-accent/6 focus-visible:bg-accent/8",
+    hoverPencil: "group-hover/row:bg-accent/15 group-hover/row:text-accent",
+    metaPill: "border-accent/35 bg-accent/12 text-accent",
+    editSurface: "border-l-accent bg-accent/6",
+    editIcon: "border-accent/45 bg-accent/16 text-accent",
+    editLabel: "text-accent",
+  },
+  info: {
+    icon: "border-info/35 bg-info/12 text-info group-hover/row:border-info/60 group-hover/row:bg-info/18",
+    hoverRow: "hover:bg-info/6 focus-visible:bg-info/8",
+    hoverPencil: "group-hover/row:bg-info/15 group-hover/row:text-info",
+    metaPill: "border-info/35 bg-info/12 text-info",
+    editSurface: "border-l-info bg-info/6",
+    editIcon: "border-info/45 bg-info/16 text-info",
+    editLabel: "text-info",
+  },
+  primary: {
+    icon: "border-primary/45 bg-primary/18 text-success group-hover/row:border-success/55 group-hover/row:bg-primary/25",
+    hoverRow: "hover:bg-primary/10 focus-visible:bg-primary/12",
+    hoverPencil: "group-hover/row:bg-primary/25 group-hover/row:text-success",
+    metaPill: "border-primary/40 bg-primary/18 text-success",
+    editSurface: "border-l-primary bg-primary/10",
+    editIcon: "border-primary/50 bg-primary/24 text-success",
+    editLabel: "text-success",
+  },
+  success: {
+    icon: "border-success/35 bg-success/12 text-success",
+    hoverRow: "hover:bg-success/6 focus-visible:bg-success/8",
+    hoverPencil: "group-hover/row:bg-success/15 group-hover/row:text-success",
+    metaPill: "border-success/35 bg-success/12 text-success",
+    editSurface: "border-l-success bg-success/6",
+    editIcon: "border-success/45 bg-success/16 text-success",
+    editLabel: "text-success",
+  },
+  gold: {
+    icon: "border-gold/40 bg-gold/14 text-gold group-hover/row:border-gold/65 group-hover/row:bg-gold/22",
+    hoverRow: "hover:bg-gold/8 focus-visible:bg-gold/10",
+    hoverPencil: "group-hover/row:bg-gold/18 group-hover/row:text-gold",
+    metaPill: "border-gold/40 bg-gold/14 text-gold",
+    editSurface: "border-l-gold bg-gold/8",
+    editIcon: "border-gold/45 bg-gold/18 text-gold",
+    editLabel: "text-gold",
+  },
 };
 
 function getInitials(name: string): string {
@@ -157,7 +268,58 @@ function calculateCompletion(
   };
 }
 
+function ProfileSectionCard({
+  tone,
+  icon,
+  kicker,
+  title,
+  aside,
+  children,
+}: ProfileSectionCardProps) {
+  const style = SECTION_TONE_STYLES[tone];
+
+  return (
+    <section
+      className={`relative overflow-hidden rounded-3xl border shadow-glass backdrop-blur-xl ${style.card}`}
+    >
+      <div
+        aria-hidden="true"
+        className={`pointer-events-none absolute inset-x-0 top-0 h-[1.5px] bg-linear-to-r ${style.topLine}`}
+      />
+      <div
+        aria-hidden="true"
+        className={`pointer-events-none absolute -top-14 -right-14 h-36 w-36 rounded-full opacity-55 blur-3xl ${style.glow}`}
+      />
+
+      <header
+        className={`relative flex items-center justify-between gap-3 border-b px-5 py-4 sm:px-6 ${style.header}`}
+      >
+        <div className="flex min-w-0 items-center gap-3">
+          <span
+            className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border shadow-xs ${style.icon}`}
+          >
+            {icon}
+          </span>
+          <div className="min-w-0">
+            <p className={`text-[10px] font-extrabold uppercase tracking-[0.18em] ${style.kicker}`}>
+              {kicker}
+            </p>
+            <h2 className="truncate font-display text-lg leading-tight tracking-wide text-fg">
+              {title}
+            </h2>
+          </div>
+        </div>
+
+        {aside ? <div className="shrink-0">{aside}</div> : null}
+      </header>
+
+      <div className={`relative divide-y ${style.divider}`}>{children}</div>
+    </section>
+  );
+}
+
 function DetailRow({
+  tone,
   icon,
   label,
   value,
@@ -167,12 +329,15 @@ function DetailRow({
   editable,
   onEdit,
 }: DetailRowProps) {
+  const style = ROW_TONE_STYLES[tone];
   const isEmpty = value.trim().length === 0;
 
   const content = (
     <div className="flex items-center justify-between gap-4 px-5 py-4 sm:px-6">
       <div className="flex min-w-0 items-center gap-3.5">
-        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl border border-line/80 bg-surface/80 text-muted transition-colors group-hover/row:border-accent/40 group-hover/row:text-accent">
+        <span
+          className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl border transition-colors ${style.icon}`}
+        >
           {icon}
         </span>
 
@@ -189,7 +354,9 @@ function DetailRow({
               {isEmpty ? placeholder : value}
             </span>
             {meta ? (
-              <span className="rounded-full border border-line bg-surface/75 px-2 py-0.5 text-[11px] font-semibold text-muted tabular">
+              <span
+                className={`rounded-full border px-2 py-0.5 text-[11px] font-bold tabular ${style.metaPill}`}
+              >
                 {meta}
               </span>
             ) : null}
@@ -200,7 +367,9 @@ function DetailRow({
       <div className="flex shrink-0 items-center gap-2.5">
         {badge}
         {editable ? (
-          <span className="flex h-8 w-8 items-center justify-center rounded-xl text-faint transition-all group-hover/row:bg-accent/12 group-hover/row:text-accent">
+          <span
+            className={`flex h-8 w-8 items-center justify-center rounded-xl text-faint transition-all ${style.hoverPencil}`}
+          >
             <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
           </span>
         ) : null}
@@ -216,7 +385,7 @@ function DetailRow({
     <button
       type="button"
       onClick={onEdit}
-      className="group/row block w-full text-left transition-colors hover:bg-surface/45 focus-visible:bg-surface/55 focus-visible:outline-none"
+      className={`group/row block w-full text-left transition-colors focus-visible:outline-none ${style.hoverRow}`}
     >
       {content}
     </button>
@@ -225,6 +394,7 @@ function DetailRow({
 
 function EditableFieldRow({
   id,
+  tone,
   icon,
   label,
   required = false,
@@ -233,12 +403,13 @@ function EditableFieldRow({
   hint,
   children,
 }: EditableFieldRowProps) {
+  const style = ROW_TONE_STYLES[tone];
   const hasError = Boolean(error);
 
   return (
     <div
-      className={`px-5 py-4 transition-colors sm:px-6 ${
-        hasError ? "bg-danger/5" : "bg-accent/4"
+      className={`border-l-4 px-5 py-4 transition-colors sm:px-6 ${
+        hasError ? "border-l-danger bg-danger/6" : style.editSurface
       }`}
     >
       <div className="mb-2.5 flex items-center justify-between gap-2.5">
@@ -247,17 +418,19 @@ function EditableFieldRow({
             className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border ${
               hasError
                 ? "border-danger/45 bg-danger/15 text-danger"
-                : "border-accent/40 bg-accent/15 text-accent"
+                : style.editIcon
             }`}
           >
             {icon}
           </span>
           <label
             htmlFor={id}
-            className="truncate text-[11px] font-bold uppercase tracking-wider text-fg"
+            className={`truncate text-[11px] font-extrabold uppercase tracking-wider ${
+              hasError ? "text-danger" : style.editLabel
+            }`}
           >
             {label}
-            {required ? <span className="ml-1 text-accent">*</span> : null}
+            {required ? <span className="ml-1 text-fg">*</span> : null}
           </label>
         </div>
 
@@ -804,6 +977,9 @@ export function ProfilePage() {
     watchedEmail.length > 0 &&
     watchedEmail.toLowerCase() !== user.email.toLowerCase();
 
+  const contactSectionTone: SectionTone = emailVerified ? "primary" : "gold";
+  const emailRowTone: RowTone = emailVerified ? "success" : "gold";
+
   return (
     <PageContainer className="max-w-4xl">
       {/* Hidden ImageUploader Bridge for Direct Camera Selection */}
@@ -880,189 +1056,201 @@ export function ProfilePage() {
           />
         ) : null}
 
-        {/* 3. Persistent Two-Card Detail Layout with Per-Field Inline Editing */}
+        {/* 3. Persistent Two-Card Detail Layout with Per-Field Inline Editing & Tone Variations */}
         <form onSubmit={handleProfileSubmit} className="space-y-5">
           <div className="grid items-start gap-5 md:grid-cols-2">
-            {/* Group 1: Personal Identity */}
-            <section className="overflow-hidden rounded-3xl border border-line bg-glass-strong/90 shadow-glass backdrop-blur-xl">
-              <header className="flex items-center justify-between border-b border-line/60 px-5 py-4 sm:px-6">
-                <div className="flex items-center gap-2.5">
-                  <UserRound className="h-4 w-4 text-accent" aria-hidden="true" />
-                  <h2 className="font-display text-lg tracking-wide text-fg">
-                    Personal Identity
-                  </h2>
-                </div>
-                {canEdit && !(editingFields.name && editingFields.dateOfBirth) ? (
-                  <span className="text-[11px] font-medium text-faint">Click to edit</span>
-                ) : null}
-              </header>
-
-              <div className="divide-y divide-line/55">
-                {editingFields.name && canEdit ? (
-                  <EditableFieldRow
+            {/* Group 1: Personal Identity (Tone: Accent / Info) */}
+            <ProfileSectionCard
+              tone="accent"
+              icon={<UserRound className="h-4.5 w-4.5" aria-hidden="true" />}
+              kicker="Profile Details"
+              title="Personal Identity"
+              aside={
+                canEdit && !(editingFields.name && editingFields.dateOfBirth) ? (
+                  <span className="rounded-full border border-accent/30 bg-accent/10 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-accent">
+                    Click to edit
+                  </span>
+                ) : null
+              }
+            >
+              {editingFields.name && canEdit ? (
+                <EditableFieldRow
+                  id={FIELD_INPUT_IDS.name}
+                  tone="accent"
+                  icon={<UserRound className="h-4 w-4" aria-hidden="true" />}
+                  label="Full name"
+                  required
+                  error={errors.name?.message}
+                  hint="Displayed on standings, match predictions, and leaderboards."
+                >
+                  <Input
                     id={FIELD_INPUT_IDS.name}
-                    icon={<UserRound className="h-4 w-4" aria-hidden="true" />}
-                    label="Full name"
-                    required
-                    error={errors.name?.message}
-                    hint="Displayed on standings, match predictions, and leaderboards."
-                  >
-                    <Input
-                      id={FIELD_INPUT_IDS.name}
-                      autoComplete="name"
-                      placeholder="Your full name"
-                      aria-invalid={Boolean(errors.name)}
-                      className="h-12 rounded-2xl border-line/80 bg-bg/60 px-4 text-base font-semibold text-fg transition-all focus:border-accent focus:bg-bg/90"
-                      {...form.register("name")}
-                    />
-                  </EditableFieldRow>
-                ) : (
-                  <DetailRow
-                    icon={<UserRound className="h-4 w-4" aria-hidden="true" />}
-                    label="Full name"
-                    value={displayName}
-                    placeholder="Add your full name"
-                    editable={canEdit}
-                    onEdit={handleEditName}
+                    autoComplete="name"
+                    placeholder="Your full name"
+                    aria-invalid={Boolean(errors.name)}
+                    className="h-12 rounded-2xl border-accent/35 bg-bg/65 px-4 text-base font-semibold text-fg transition-all focus:border-accent focus:bg-bg/90"
+                    {...form.register("name")}
                   />
-                )}
+                </EditableFieldRow>
+              ) : (
+                <DetailRow
+                  tone="accent"
+                  icon={<UserRound className="h-4 w-4" aria-hidden="true" />}
+                  label="Full name"
+                  value={displayName}
+                  placeholder="Add your full name"
+                  editable={canEdit}
+                  onEdit={handleEditName}
+                />
+              )}
 
-                {editingFields.dateOfBirth && canEdit ? (
-                  <EditableFieldRow
+              {editingFields.dateOfBirth && canEdit ? (
+                <EditableFieldRow
+                  id={FIELD_INPUT_IDS.dateOfBirth}
+                  tone="info"
+                  icon={<Calendar className="h-4 w-4" aria-hidden="true" />}
+                  label="Date of birth"
+                  required
+                  error={errors.dateOfBirth?.message}
+                  hint="Must be at least 13 years old."
+                  badge={
+                    liveAge !== null ? (
+                      <span className="rounded-full border border-info/40 bg-info/15 px-2.5 py-0.5 text-[11px] font-extrabold text-info tabular">
+                        {liveAge} yrs
+                      </span>
+                    ) : null
+                  }
+                >
+                  <Input
                     id={FIELD_INPUT_IDS.dateOfBirth}
-                    icon={<Calendar className="h-4 w-4" aria-hidden="true" />}
-                    label="Date of birth"
-                    required
-                    error={errors.dateOfBirth?.message}
-                    hint="Must be at least 13 years old."
-                    badge={
-                      liveAge !== null ? (
-                        <span className="rounded-full border border-info/40 bg-info/15 px-2.5 py-0.5 text-[11px] font-extrabold text-info tabular">
-                          {liveAge} yrs
-                        </span>
-                      ) : null
-                    }
-                  >
-                    <Input
-                      id={FIELD_INPUT_IDS.dateOfBirth}
-                      type="date"
-                      autoComplete="bday"
-                      aria-invalid={Boolean(errors.dateOfBirth)}
-                      className="h-12 rounded-2xl border-line/80 bg-bg/60 px-4 text-base font-semibold text-fg transition-all focus:border-info focus:bg-bg/90"
-                      {...form.register("dateOfBirth")}
-                    />
-                  </EditableFieldRow>
-                ) : (
-                  <DetailRow
-                    icon={<Calendar className="h-4 w-4" aria-hidden="true" />}
-                    label="Date of birth"
-                    value={formattedDob ?? ""}
-                    placeholder="Add your date of birth"
-                    meta={liveAge !== null ? `${liveAge} yrs` : undefined}
-                    editable={canEdit}
-                    onEdit={handleEditDob}
+                    type="date"
+                    autoComplete="bday"
+                    aria-invalid={Boolean(errors.dateOfBirth)}
+                    className="h-12 rounded-2xl border-info/35 bg-bg/65 px-4 text-base font-semibold text-fg transition-all focus:border-info focus:bg-bg/90"
+                    {...form.register("dateOfBirth")}
                   />
-                )}
-              </div>
-            </section>
+                </EditableFieldRow>
+              ) : (
+                <DetailRow
+                  tone="info"
+                  icon={<Calendar className="h-4 w-4" aria-hidden="true" />}
+                  label="Date of birth"
+                  value={formattedDob ?? ""}
+                  placeholder="Add your date of birth"
+                  meta={liveAge !== null ? `${liveAge} yrs` : undefined}
+                  editable={canEdit}
+                  onEdit={handleEditDob}
+                />
+              )}
+            </ProfileSectionCard>
 
-            {/* Group 2: Contact & Access */}
-            <section className="overflow-hidden rounded-3xl border border-line bg-glass-strong/90 shadow-glass backdrop-blur-xl">
-              <header className="flex items-center justify-between border-b border-line/60 px-5 py-4 sm:px-6">
-                <div className="flex items-center gap-2.5">
-                  <ShieldCheck className="h-4 w-4 text-success" aria-hidden="true" />
-                  <h2 className="font-display text-lg tracking-wide text-fg">
-                    Contact &amp; Access
-                  </h2>
-                </div>
-                {emailVerified ? (
-                  <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-success">
-                    <Lock className="h-3 w-3" aria-hidden="true" />
+            {/* Group 2: Contact & Access (Tone: Primary/Success when verified, Gold when unverified) */}
+            <ProfileSectionCard
+              tone={contactSectionTone}
+              icon={
+                emailVerified ? (
+                  <ShieldCheck className="h-4.5 w-4.5" aria-hidden="true" />
+                ) : (
+                  <ShieldAlert className="h-4.5 w-4.5" aria-hidden="true" />
+                )
+              }
+              kicker="Security & Login"
+              title="Contact & Access"
+              aside={
+                emailVerified ? (
+                  <span className="inline-flex items-center gap-1 rounded-full border border-success/35 bg-success/12 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-success">
+                    <Lock className="h-2.5 w-2.5" aria-hidden="true" />
                     Protected
                   </span>
-                ) : null}
-              </header>
-
-              <div className="divide-y divide-line/55">
-                {editingFields.email && canEdit && !emailVerified ? (
-                  <EditableFieldRow
+                ) : (
+                  <span className="inline-flex items-center gap-1 rounded-full border border-gold/45 bg-gold/15 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-gold">
+                    Action needed
+                  </span>
+                )
+              }
+            >
+              {editingFields.email && canEdit && !emailVerified ? (
+                <EditableFieldRow
+                  id={FIELD_INPUT_IDS.email}
+                  tone="gold"
+                  icon={<Mail className="h-4 w-4" aria-hidden="true" />}
+                  label="Email address"
+                  required
+                  error={errors.email?.message}
+                  hint="Save your new email first, then verify it to restore prediction access."
+                  badge={
+                    <span className="inline-flex items-center rounded-full border border-gold/45 bg-gold/15 px-2.5 py-0.5 text-[10px] font-extrabold uppercase tracking-wider text-gold">
+                      Editable
+                    </span>
+                  }
+                >
+                  <Input
                     id={FIELD_INPUT_IDS.email}
-                    icon={<Mail className="h-4 w-4" aria-hidden="true" />}
-                    label="Email address"
-                    required
-                    error={errors.email?.message}
-                    hint="Save your new email first, then verify it to restore prediction access."
-                    badge={
-                      <span className="inline-flex items-center rounded-full border border-gold/45 bg-gold/15 px-2.5 py-0.5 text-[10px] font-extrabold uppercase tracking-wider text-gold">
-                        Editable
+                    type="email"
+                    autoComplete="email"
+                    placeholder="you@example.com"
+                    aria-invalid={Boolean(errors.email)}
+                    className="h-12 rounded-2xl border-gold/40 bg-bg/65 px-4 text-base font-semibold text-fg transition-all focus:border-gold focus:bg-bg/90"
+                    {...form.register("email")}
+                  />
+                </EditableFieldRow>
+              ) : (
+                <DetailRow
+                  tone={emailRowTone}
+                  icon={<Mail className="h-4 w-4" aria-hidden="true" />}
+                  label="Email address"
+                  value={displayEmail}
+                  placeholder="Add email address"
+                  badge={
+                    emailVerified ? (
+                      <span className="inline-flex items-center gap-1 rounded-full border border-success/35 bg-success/12 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-success">
+                        <Lock className="h-2.5 w-2.5" aria-hidden="true" />
+                        Verified
                       </span>
-                    }
-                  >
-                    <Input
-                      id={FIELD_INPUT_IDS.email}
-                      type="email"
-                      autoComplete="email"
-                      placeholder="you@example.com"
-                      aria-invalid={Boolean(errors.email)}
-                      className="h-12 rounded-2xl border-line/80 bg-bg/60 px-4 text-base font-semibold text-fg transition-all focus:border-gold focus:bg-bg/90"
-                      {...form.register("email")}
-                    />
-                  </EditableFieldRow>
-                ) : (
-                  <DetailRow
-                    icon={<Mail className="h-4 w-4" aria-hidden="true" />}
-                    label="Email address"
-                    value={displayEmail}
-                    placeholder="Add email address"
-                    badge={
-                      emailVerified ? (
-                        <span className="inline-flex items-center gap-1 rounded-full border border-success/35 bg-success/12 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-success">
-                          <Lock className="h-2.5 w-2.5" aria-hidden="true" />
-                          Verified
-                        </span>
-                      ) : (
-                        <span className="inline-flex items-center rounded-full border border-danger/35 bg-danger/12 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-danger">
-                          Unverified
-                        </span>
-                      )
-                    }
-                    editable={canEdit && !emailVerified}
-                    onEdit={handleEditEmail}
-                  />
-                )}
+                    ) : (
+                      <span className="inline-flex items-center rounded-full border border-danger/35 bg-danger/12 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-danger">
+                        Unverified
+                      </span>
+                    )
+                  }
+                  editable={canEdit && !emailVerified}
+                  onEdit={handleEditEmail}
+                />
+              )}
 
-                {editingFields.mobile && canEdit ? (
-                  <EditableFieldRow
+              {editingFields.mobile && canEdit ? (
+                <EditableFieldRow
+                  id={FIELD_INPUT_IDS.mobile}
+                  tone="primary"
+                  icon={<Phone className="h-4 w-4" aria-hidden="true" />}
+                  label="Mobile number"
+                  required
+                  error={errors.mobile?.message}
+                  hint="Used for account recovery and league updates."
+                >
+                  <Input
                     id={FIELD_INPUT_IDS.mobile}
-                    icon={<Phone className="h-4 w-4" aria-hidden="true" />}
-                    label="Mobile number"
-                    required
-                    error={errors.mobile?.message}
-                    hint="Used for account recovery and league updates."
-                  >
-                    <Input
-                      id={FIELD_INPUT_IDS.mobile}
-                      type="tel"
-                      inputMode="tel"
-                      autoComplete="tel"
-                      placeholder="98765 43210"
-                      aria-invalid={Boolean(errors.mobile)}
-                      className="h-12 rounded-2xl border-line/80 bg-bg/60 px-4 text-base font-semibold text-fg tabular transition-all focus:border-primary focus:bg-bg/90"
-                      {...form.register("mobile")}
-                    />
-                  </EditableFieldRow>
-                ) : (
-                  <DetailRow
-                    icon={<Phone className="h-4 w-4" aria-hidden="true" />}
-                    label="Mobile number"
-                    value={displayMobile}
-                    placeholder="Add mobile number"
-                    editable={canEdit}
-                    onEdit={handleEditMobile}
+                    type="tel"
+                    inputMode="tel"
+                    autoComplete="tel"
+                    placeholder="98765 43210"
+                    aria-invalid={Boolean(errors.mobile)}
+                    className="h-12 rounded-2xl border-primary/45 bg-bg/65 px-4 text-base font-semibold text-fg tabular transition-all focus:border-primary focus:bg-bg/90"
+                    {...form.register("mobile")}
                   />
-                )}
-              </div>
-            </section>
+                </EditableFieldRow>
+              ) : (
+                <DetailRow
+                  tone="primary"
+                  icon={<Phone className="h-4 w-4" aria-hidden="true" />}
+                  label="Mobile number"
+                  value={displayMobile}
+                  placeholder="Add mobile number"
+                  editable={canEdit}
+                  onEdit={handleEditMobile}
+                />
+              )}
+            </ProfileSectionCard>
           </div>
 
           {/* Floating Cancel & Save Bar (appears only when editing a field or photo) */}
