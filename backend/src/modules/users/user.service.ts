@@ -109,7 +109,7 @@ export class UserService implements IUserService {
     let created: SafeUserEntity | null = null;
     try {
       created = await this._userRepository.createUser({
-        name: input.name.trim(), email, mobile, username, passwordHash,
+        name: input.name.trim(), email, mobile, dateOfBirth: input.dateOfBirth, username, passwordHash,
         role: input.role ?? "user", status: input.status ?? "active", profilePic: input.profilePic ?? null,
         initialPasswordSetupTokenHash: setupTokenHash,
         initialPasswordSetupExpiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000),
@@ -143,10 +143,12 @@ export class UserService implements IUserService {
       emailVerified: boolean;
       emailVerifiedAt: Date | null;
       mobile: string;
+      dateOfBirth: Date;
       profilePic: import("../../shared/types/common.types.js").Asset | null;
     }> = {
       name: input.name.trim(),
       mobile,
+      dateOfBirth: input.dateOfBirth,
     };
     if (emailChanged) {
       update.email = email;
@@ -178,6 +180,9 @@ export class UserService implements IUserService {
     }
 
     const update: Partial<{ name: string; email: string; mobile?: string | null; username?: string | null; passwordHash: string; emailVerified: boolean; emailVerifiedAt: Date | null; role: UserRole; profilePic: import("../../shared/types/common.types.js").Asset | null; status: UserStatus }> = {};
+    if (!existing.dateOfBirth && input.dateOfBirth === undefined) {
+      throw new AppError("Please add the user date of birth before saving this account.", 422, "DATE_OF_BIRTH_REQUIRED", { dateOfBirth: "Date of birth is required" });
+    }
     if (input.name !== undefined) update.name = input.name.trim();
     if (input.email !== undefined) {
       const email = normalizeEmail(input.email)!;
@@ -199,6 +204,7 @@ export class UserService implements IUserService {
       update.username = username;
     }
     if (input.password) update.passwordHash = await bcrypt.hash(input.password, 12);
+    if (input.dateOfBirth !== undefined) update.dateOfBirth = input.dateOfBirth;
     if (input.role !== undefined) update.role = input.role;
     if (input.status !== undefined) update.status = input.status;
     if (input.profilePic !== undefined) update.profilePic = input.profilePic;
@@ -233,14 +239,13 @@ export class UserService implements IUserService {
     if (existing.role === "admin" && existing.status === "active" && await this._userRepository.countActiveAdmins() <= 1) {
       throw new AppError("At least one active administrator must remain", 409, "LAST_ADMIN");
     }
-    if (await this._userRepository.hasUserReferences?.(userId)) {
+    if (!(await this._userRepository.deleteUserIfUnreferenced(userId))) {
       throw new AppError(
-        "This user cannot be deleted because their account is linked to existing records such as predictions, organizing committee membership, season assignments, or match audit history. Remove or reassign those references first.",
+        "This user cannot be deleted because their account is linked to predictions, organizing committee membership, season assignments, or match audit history. Remove or reassign those references first.",
         409,
         "USER_HAS_REFERENCES",
       );
     }
-    if (!(await this._userRepository.deleteUser(userId))) throw new AppError("User not found", 404, "USER_NOT_FOUND");
   }
 
   private async assertUnique(email: string, mobile: string | null, username: string | null, excludeId?: string): Promise<void> {
@@ -257,7 +262,7 @@ export class UserService implements IUserService {
   private mapUser(user: SafeUserEntity): UserResponseDTO {
     return {
       _id: String(user._id), name: user.name, email: user.email, mobile: user.mobile ?? null,
-      username: user.username ?? null, role: user.role, isSuperAdmin: user.isSuperAdmin === true, profilePic: user.profilePic ?? null,
+      username: user.username ?? null, dateOfBirth: user.dateOfBirth?.toISOString().slice(0, 10) ?? null, role: user.role, isSuperAdmin: user.isSuperAdmin === true, profilePic: user.profilePic ?? null,
       emailVerified: user.emailVerified === true && user.emailVerifiedAt instanceof Date,
       status: user.status, lastLoginAt: user.lastLoginAt?.toISOString() ?? null,
       createdAt: user.createdAt.toISOString(), updatedAt: user.updatedAt.toISOString(),
@@ -267,7 +272,7 @@ export class UserService implements IUserService {
   private mapAuthUser(user: SafeUserEntity): AuthenticatedUserDTO {
     return {
       _id: String(user._id), name: user.name, email: user.email, mobile: user.mobile ?? null,
-      username: user.username ?? null, role: user.role, isSuperAdmin: user.isSuperAdmin === true, status: user.status, profilePic: user.profilePic ?? null,
+      username: user.username ?? null, dateOfBirth: user.dateOfBirth?.toISOString().slice(0, 10) ?? null, role: user.role, isSuperAdmin: user.isSuperAdmin === true, status: user.status, profilePic: user.profilePic ?? null,
       emailVerified: user.emailVerified === true && user.emailVerifiedAt instanceof Date,
     };
   }
