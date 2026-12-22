@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import type { ErrorRequestHandler, Response } from "express";
+import type { ErrorRequestHandler, Request, Response } from "express";
 import mongoose from "mongoose";
 import multer from "multer";
 import { ZodError } from "zod";
@@ -94,7 +94,7 @@ function getSafeDatabaseErrorDetails(error: unknown): { databaseErrorCode?: stri
 
 function logApiDiagnostic(
   error: unknown,
-  request: Parameters<ErrorRequestHandler>[0],
+  request: Request,
   response: Response,
   classification: ErrorClassification,
 ): void {
