@@ -595,7 +595,6 @@ export const previewRepository = {
     const team: StoredTeam = {
       ...current,
       name: input.name.trim(),
-      shortName: input.shortName?.trim() || null,
       description: input.description === undefined ? current.description : input.description?.trim() || null,
       logo: input.logo === undefined ? current.logo : input.logo,
       poster: input.poster === undefined ? current.poster : input.poster,
