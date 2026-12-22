@@ -116,6 +116,7 @@ test("an active unverified user can update permitted profile fields without veri
     name: "Updated Member",
     email: "member@example.com",
     mobile: "9876543210",
+    dateOfBirth: new Date("1990-01-01T00:00:00.000Z"),
   });
 
   assert.equal(updated.name, "Updated Member");
