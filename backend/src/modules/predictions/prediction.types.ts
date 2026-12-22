@@ -24,7 +24,7 @@ export interface PredictionMatchTeamSnapshot {
   _id: Types.ObjectId;
   displayName: string;
   logoSnapshot: Asset | null;
-  teamRef: { _id: Types.ObjectId; name: string; shortName: string | null; logo: Asset | null } | Types.ObjectId;
+  teamRef: { _id: Types.ObjectId; name: string; logo: Asset | null } | Types.ObjectId;
 }
 export interface PredictionMatchSnapshot {
   _id: Types.ObjectId;
