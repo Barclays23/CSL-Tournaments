@@ -348,7 +348,6 @@ export class StatisticsService implements IStatisticsService {
     return {
       _id: String(team._id),
       name: team.name,
-      shortName: team.shortName,
       logo: team.logo,
     };
   }
@@ -393,7 +392,6 @@ export class StatisticsService implements IStatisticsService {
     return {
       _id: String(reference._id),
       name: reference.name,
-      shortName: reference.shortName,
       logo: reference.logo,
     };
   }
