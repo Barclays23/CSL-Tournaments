@@ -106,9 +106,11 @@ export function StandingsTable({
           {group.rows.map((row) => {
             const tier = tierOf(row);
             const t = TIERS[tier];
-            const tierLabel = !isGroupStageCompleted
-              ? row.qualified ? "Knockout Qualification" : "Elimination"
-              : t.label;
+            const tierLabel = row.position === 1
+              ? "Group Champion"
+              : !isGroupStageCompleted
+                ? row.qualified ? "Knockout Qualification" : "Elimination"
+                : t.label;
             const isCurrentTeam = currentTeamId === row.team._id;
             const gd = row.goalDifference;
 
