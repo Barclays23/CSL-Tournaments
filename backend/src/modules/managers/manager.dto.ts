@@ -36,7 +36,7 @@ export interface PublicManagerDTO {
   profilePic: Asset | null;
   status: ManagerStatus;
   defaultTeamRef: string | null;
-  defaultTeam: { _id: string; name: string; shortName: string | null; logo: Asset | null } | null;
+  defaultTeam: { _id: string; name: string; logo: Asset | null } | null;
 }
 export interface AdminManagerDTO extends PublicManagerDTO {
   mobile: string;
