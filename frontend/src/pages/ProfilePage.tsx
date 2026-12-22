@@ -238,7 +238,7 @@ function EditableFieldRow({
   return (
     <div
       className={`px-5 py-4 transition-colors sm:px-6 ${
-        hasError ? "bg-danger/[0.05]" : "bg-accent/[0.04]"
+        hasError ? "bg-danger/5" : "bg-accent/4"
       }`}
     >
       <div className="mb-2.5 flex items-center justify-between gap-2.5">
@@ -289,7 +289,7 @@ function ProfileHeader({
   onPickPhoto,
 }: ProfileHeaderProps) {
   return (
-    <section className="relative overflow-hidden rounded-[2rem] border border-line bg-glass-strong/95 shadow-glass backdrop-blur-2xl">
+    <section className="relative overflow-hidden rounded-4xl border border-line bg-glass-strong/95 shadow-glass backdrop-blur-2xl">
       <div
         aria-hidden="true"
         className="pointer-events-none absolute inset-x-0 top-0 h-px bg-linear-to-r from-primary/50 via-accent/60 to-info/50 opacity-70"
@@ -318,7 +318,7 @@ function ProfileHeader({
           <div className="relative shrink-0">
             <div
               aria-hidden="true"
-              className={`pointer-events-none absolute -inset-2 rounded-[2rem] opacity-60 blur-xl ${
+              className={`pointer-events-none absolute -inset-2 rounded-4xl opacity-60 blur-xl ${
                 emailVerified ? "bg-accent/30" : "bg-gold/30"
               }`}
             />
