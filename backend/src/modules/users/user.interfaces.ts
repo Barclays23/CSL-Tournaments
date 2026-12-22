@@ -28,8 +28,9 @@ export interface IUserRepository {
   createRegisteredUser(data: RegisteredUserCreateDTO): Promise<SafeUserEntity>;
   createUser(data: Omit<CreateUserDto, "password"> & { passwordHash: string; profilePic: Asset | null; initialPasswordSetupTokenHash: string; initialPasswordSetupExpiresAt: Date }): Promise<SafeUserEntity>;
   completeInitialPasswordSetup(tokenHash: string, passwordHash: string, now: Date): Promise<boolean>;
-  updateUser(userId: string, data: Partial<{ name: string; email: string; mobile?: string | null; username?: string | null; passwordHash: string; emailVerified?: boolean; emailVerifiedAt?: Date | null; role: "user" | "admin"; profilePic: Asset | null; status: "active" | "blocked" }>): Promise<SafeUserEntity | null>;
+  updateUser(userId: string, data: Partial<{ name: string; email: string; mobile?: string | null; username?: string | null; passwordHash: string; emailVerified?: boolean; emailVerifiedAt?: Date | null; role: "user" | "admin"; profilePic: Asset | null; status: "active" | "blocked"; dateOfBirth?: Date }>): Promise<SafeUserEntity | null>;
   deleteUser(userId: string): Promise<boolean>;
+  deleteUserIfUnreferenced(userId: string): Promise<boolean>;
   hasUserReferences?(userId: string): Promise<boolean>;
 }
 
