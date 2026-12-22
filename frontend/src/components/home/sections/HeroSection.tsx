@@ -107,13 +107,15 @@ export function HeroSection({
   seasonId,
   matchesLoading,
 }: HeroSectionProps) {
-  const seasonDates = dashboardSummary
-    ? formatDateRange(dashboardSummary.startDate, dashboardSummary.endDate)
-    : activeSeason?.startDate
-      ? formatDateRange(
-          activeSeason.startDate,
-          activeSeason.endDate ?? activeSeason.startDate,
-        )
+  // The selected active season is the source of truth. Dashboard summary can
+  // describe a different/default season and must never override its dates.
+  const seasonDates = activeSeason?.startDate
+    ? formatDateRange(
+        activeSeason.startDate,
+        activeSeason.endDate ?? activeSeason.startDate,
+      )
+    : dashboardSummary
+      ? formatDateRange(dashboardSummary.startDate, dashboardSummary.endDate)
       : "Season dates TBA";
 
   const tournamentTitle =
