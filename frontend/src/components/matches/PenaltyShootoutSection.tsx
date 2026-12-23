@@ -53,7 +53,7 @@ export function GoalNetIcon({ result, className = "h-3 w-5.5 @md:h-3.75 @md:w-6.
   const { Icon } = kickMeta(result);
   return (
     <span className={`relative inline-flex shrink-0 ${className}`} aria-hidden="true">
-      <svg viewBox="0 0 28 16" className="h-full w-full" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
+      <svg viewBox="0 0 28 16" className="h-full w-full" fill="none" stroke="white" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
         <path d="M2.5 14.5V3.5A1.5 1.5 0 0 1 4 2h20a1.5 1.5 0 0 1 1.5 1.5v11" />
       </svg>
       <Icon className={`absolute left-1/2 top-[60%] h-1.75 w-1.75 -translate-x-1/2 -translate-y-1/2 @md:h-2.25 @md:w-2.25 ${result === "saved" ? "rotate-20" : ""}`} />
