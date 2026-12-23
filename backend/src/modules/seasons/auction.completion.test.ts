@@ -14,7 +14,11 @@ const lot = (team: string, overrides: Partial<AuctionCompletionLot> = {}): Aucti
   auctionStatus: "sold", seasonTeamRef: team, purchasePrice: 100, isIconPlayer: false,
   isGoalkeeper: false, jerseyNo: null, soldAt: new Date("2026-01-01T00:00:00.000Z"), ...overrides,
 });
-const validLots = () => teams.flatMap((team) => [lot(String(team._id)), lot(String(team._id)), lot(String(team._id))]);
+const validLots = () => teams.flatMap((team) => [
+  lot(String(team._id)),
+  lot(String(team._id), { isIconPlayer: true }),
+  lot(String(team._id), { isGoalkeeper: true }),
+]);
 
 test("auction start requires exact configured player and team counts", () => {
   assert.deepEqual(getAuctionStartBlockers(settings, teams, 12), []);
@@ -25,6 +29,21 @@ test("auction start requires exact configured player and team counts", () => {
 
 test("auction completion accepts exactly full valid team squads", () => {
   assert.deepEqual(getAuctionCompletionBlockers(settings, teams, validLots()), []);
+});
+
+test("auction completion requires every configured Icon Player and Goalkeeper slot on every team", () => {
+  const lots = validLots();
+  lots[1] = { ...lots[1], isIconPlayer: false };
+  lots[11] = { ...lots[11], isGoalkeeper: false };
+
+  const blockers = getAuctionCompletionBlockers(settings, teams, lots);
+  assert.ok(blockers.some((message) => message.includes("Team A") && message.includes("Icon Player slots") && message.includes("expected 1, assigned 0")));
+  assert.ok(blockers.some((message) => message.includes("Team D") && message.includes("Goalkeeper slots") && message.includes("expected 1, assigned 0")));
+});
+
+test("auction completion treats each team's budget as a ceiling, not a required spend", () => {
+  const lots = validLots().map((item) => ({ ...item, purchasePrice: 1 }));
+  assert.deepEqual(getAuctionCompletionBlockers(settings, teams, lots), []);
 });
 
 test("auction re-completion accepts completed and eliminated teams with unchanged sold rosters", () => {

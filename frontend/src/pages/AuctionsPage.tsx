@@ -445,7 +445,7 @@ export function AuctionsPage() {
               onClick={() => runLifecycle(
                 {
                   title: "Complete this season auction?",
-                  description: "The server will verify every configured team slot is filled, every participating team belongs to a Season Group (when group stage is enabled), and all lot, roster, quota and budget rules pass. The auction remains open if any check fails.",
+                  description: "The server will verify every configured team, nomination, squad, Icon Player and Goalkeeper slot is filled exactly, each team stays within its budget, every participating team belongs to a Season Group (when group stage is enabled), and all other auction rules pass. The auction remains open if any check fails.",
                   confirmLabel: "Validate and complete",
                 },
                 completeSeasonAuction,

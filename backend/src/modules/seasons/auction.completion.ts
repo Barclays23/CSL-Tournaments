@@ -111,8 +111,20 @@ export function getAuctionCompletionBlockers(
     const roster = soldByTeam.get(id(team._id)) ?? [];
     const label = team.displayName?.trim() || ("Team " + id(team._id));
     if (roster.length !== settings.teamSquadSize) blockers.push(label + " must have exactly " + settings.teamSquadSize + " Sold players");
-    if (roster.filter((lot) => lot.isIconPlayer).length > settings.iconPlayerLimit) blockers.push(label + " exceeds the Icon Player limit of " + settings.iconPlayerLimit);
-    if (roster.filter((lot) => lot.isGoalkeeper).length > settings.goalkeeperLimit) blockers.push(label + " exceeds the Goalkeeper limit of " + settings.goalkeeperLimit);
+    // Icon Player and Goalkeeper settings represent required slots per team, not only maximum limits.
+    const iconPlayerCount = roster.filter((lot) => lot.isIconPlayer).length;
+    if (iconPlayerCount < settings.iconPlayerLimit) {
+      blockers.push(label + " must fill all Icon Player slots (expected " + settings.iconPlayerLimit + ", assigned " + iconPlayerCount + ")");
+    } else if (iconPlayerCount > settings.iconPlayerLimit) {
+      blockers.push(label + " exceeds the Icon Player limit of " + settings.iconPlayerLimit);
+    }
+
+    const goalkeeperCount = roster.filter((lot) => lot.isGoalkeeper).length;
+    if (goalkeeperCount < settings.goalkeeperLimit) {
+      blockers.push(label + " must fill all Goalkeeper slots (expected " + settings.goalkeeperLimit + ", assigned " + goalkeeperCount + ")");
+    } else if (goalkeeperCount > settings.goalkeeperLimit) {
+      blockers.push(label + " exceeds the Goalkeeper limit of " + settings.goalkeeperLimit);
+    }
     const spend = roster.reduce((sum, lot) => sum + (lot.purchasePrice ?? 0), 0);
     if (spend > settings.budgetPerTeam) blockers.push(label + " exceeds the team auction budget");
     const jerseys = roster.map((lot) => lot.jerseyNo).filter((value): value is number => value !== null);
