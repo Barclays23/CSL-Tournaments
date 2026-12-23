@@ -1885,12 +1885,27 @@ export class SeasonMatchRepository {
   async updateOnFieldPenaltyEvent(id: string, eventId: string, event: SeasonOnFieldPenaltyFields, expectedUpdatedAt: Date, auditEntry: MatchEventAuditHistoryEntry): Promise<SeasonMatchEntity | null> {
     const existing = await SeasonMatchModel.findById(id).select("seasonRef").lean<{ seasonRef: Types.ObjectId }>().exec();
     if (!existing) return null;
+    const updatedAt = event.updatedAt ?? new Date();
     return this.withSeasonWriteLock(String(existing.seasonRef), async (session) => {
       await this.assertGroupStageOpen(session, existing.seasonRef, id);
       return SeasonMatchModel.findOneAndUpdate(
         { _id: new Types.ObjectId(id), seasonRef: existing.seasonRef, $or: [{ status: "live" }, { status: "abandoned", "resolution.decision": { $in: ["pending", "resume"] } }], updatedAt: expectedUpdatedAt, "onFieldPenaltyEvents._id": new Types.ObjectId(eventId) },
-        { $set: { "onFieldPenaltyEvents.$": event }, $push: { eventAuditHistory: auditEntry } },
-        { session, returnDocument: "after", runValidators: true },
+        {
+          $set: {
+            "onFieldPenaltyEvents.$.seasonTeamRef": event.seasonTeamRef,
+            "onFieldPenaltyEvents.$.playerRef": event.playerRef,
+            "onFieldPenaltyEvents.$.result": event.result,
+            "onFieldPenaltyEvents.$.period": event.period ?? null,
+            "onFieldPenaltyEvents.$.minute": event.minute ?? null,
+            "onFieldPenaltyEvents.$.addedMinutes": event.addedMinutes ?? 0,
+            "onFieldPenaltyEvents.$.updatedAt": updatedAt,
+            updatedAt,
+          },
+          $push: { eventAuditHistory: auditEntry },
+        },
+        // The embedded schema has timestamps enabled. We set both timestamps explicitly
+        // so Mongoose does not add a conflicting parent/subdocument timestamp update.
+        { session, returnDocument: "after", runValidators: true, timestamps: false },
       ).lean<SeasonMatchEntity>().exec();
     }, false, false);
   }
