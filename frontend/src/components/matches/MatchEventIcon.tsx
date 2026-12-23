@@ -1,4 +1,4 @@
-import { MdBackHand, MdClose, MdSportsSoccer } from "react-icons/md";
+import { MdSportsSoccer } from "react-icons/md";
 import { GoalNetIcon } from "@/components/matches/PenaltyShootoutSection";
 import { TbRectangleVerticalFilled } from "react-icons/tb";
 
@@ -37,9 +37,9 @@ export function MatchEventIcon({
       case "penalty_goal":
         return <GoalNetIcon result="scored" className="h-4 w-7" />;
       case "penalty_saved":
-        return <MdBackHand className={className} aria-hidden="true" />;
+        return <GoalNetIcon result="saved" className="h-4 w-7" />;
       case "penalty_missed":
-        return <MdClose className={className} aria-hidden="true" />;
+        return <GoalNetIcon result="missed" className="h-4 w-7" />;
 
       case "own_goal":
         return <MdSportsSoccer className={className} aria-hidden="true" />;
@@ -60,13 +60,15 @@ export function MatchEventIcon({
     }
   })();
 
-  const tone = kind === "goal" || kind === "penalty_goal"
-    ? "text-fg"
+  const tone = kind === "penalty_goal"
+    ? "text-success"
     : kind === "own_goal" || kind === "red_card" || kind === "penalty_saved" || kind === "penalty_missed"
       ? "text-danger"
-      : kind === "yellow_card"
-        ? "text-warning"
-        : "";
+      : kind === "goal"
+        ? "text-fg"
+        : kind === "yellow_card"
+          ? "text-warning"
+          : "";
 
   return (
     <span
