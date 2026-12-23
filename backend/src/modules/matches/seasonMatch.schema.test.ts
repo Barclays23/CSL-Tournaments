@@ -48,7 +48,7 @@ test("saved and missed on-field penalty events accept only non-scoring outcomes"
     assert.equal(onFieldPenaltyEventSchema.safeParse({ ...event, result }).success, true);
   }
   assert.equal(onFieldPenaltyEventSchema.safeParse({ ...event, result: "scored" }).success, false);
-  assert.equal(onFieldPenaltyEventSchema.safeParse({ ...event, result: "saved", goalkeeperRef: thirdObjectId }).success, false);
+  assert.equal(onFieldPenaltyEventSchema.safeParse({ ...event, result: "saved", goalkeeperRef: otherObjectId }).success, false);
   assert.equal(onFieldPenaltyEventSchema.safeParse({ ...event, result: "missed", minute: 0 }).success, false);
 });
 
