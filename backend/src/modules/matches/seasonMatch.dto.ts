@@ -40,6 +40,7 @@ export interface SeasonMatchReplayAttemptDto {
     scorerPlayerRef: string | null;
     playerSeasonTeamRef: string | null;
     goalType: SeasonGoalType;
+    isPenalty?: boolean;
     period?: MatchTimedPeriod | null;
     minute?: number | null;
     addedMinutes?: number | null;
@@ -55,6 +56,7 @@ export interface SeasonMatchReplayAttemptDto {
     addedMinutes?: number | null;
     createdAt: string;
   }>;
+  onFieldPenaltyEvents?: SeasonOnFieldPenaltyEventResponseDto[];
   penaltyShootout: SeasonMatchResponseDto["penaltyShootout"];
   homeScore: number;
   awayScore: number;
@@ -131,10 +133,20 @@ export interface CorrectCompletedMatchCardDto {
   minute?: number | null;
   addedMinutes?: number;
 }
+export interface CorrectCompletedMatchOnFieldPenaltyDto {
+  _id?: string;
+  seasonTeamRef: string;
+  playerRef: string;
+  result: "saved" | "missed";
+  period?: MatchTimedPeriod | null;
+  minute?: number | null;
+  addedMinutes?: number;
+}
 export interface CorrectCompletedMatchDto {
   reason: string;
   goals: SeasonGoalDto[];
   cards?: CorrectCompletedMatchCardDto[];
+  onFieldPenaltyEvents?: CorrectCompletedMatchOnFieldPenaltyDto[];
   penaltyShootout: SeasonMatchShootoutInput | null;
 }
 export interface SeasonMatchCorrectionGoalDto {
@@ -143,6 +155,7 @@ export interface SeasonMatchCorrectionGoalDto {
   scorerPlayerRef: string | null;
   playerSeasonTeamRef: string | null;
   goalType: SeasonGoalType;
+  isPenalty?: boolean;
   period?: MatchTimedPeriod | null;
   minute?: number | null;
   addedMinutes?: number | null;
@@ -177,6 +190,7 @@ export interface SeasonMatchCorrectionResultDto {
   awayScore: number;
   goals: SeasonMatchCorrectionGoalDto[];
   cards: SeasonMatchCorrectionCardDto[];
+  onFieldPenaltyEvents?: SeasonOnFieldPenaltyEventResponseDto[];
   penaltyShootout: SeasonMatchCorrectionShootoutDto | null;
   winnerSeasonTeamRef: string | null;
 }
@@ -278,10 +292,23 @@ export type MatchEventAuditValueDto =
       scorerPlayerRef: string | null;
       playerSeasonTeamRef: string | null;
       goalType: SeasonGoalType;
+      isPenalty?: boolean;
       period: MatchTimedPeriod | null;
       minute: number | null;
       addedMinutes: number;
       createdAt: string | null;
+    }
+  | {
+      eventType: "on_field_penalty";
+      eventId: string;
+      seasonTeamRef: string;
+      playerRef: string;
+      result: "saved" | "missed";
+      period: MatchTimedPeriod | null;
+      minute: number | null;
+      addedMinutes: number;
+      createdAt: string | null;
+      updatedAt: string | null;
     }
   | {
       eventType: "card";
@@ -318,7 +345,25 @@ export interface SeasonGoalDto extends MatchEventTimingDto {
   scoringSeasonTeamRef: string;
   scorerPlayerRef?: string | null;
   goalType: SeasonGoalType;
+  isPenalty?: boolean;
   reason?: string;
+}
+export interface OnFieldPenaltyEventDto extends MatchEventTimingDto {
+  seasonTeamRef: string;
+  playerRef: string;
+  result: "saved" | "missed";
+  reason?: string;
+}
+export interface SeasonOnFieldPenaltyEventResponseDto {
+  _id: string;
+  seasonTeamRef: SeasonMatchTeamDto | string;
+  playerRef: SeasonMatchPlayerDto | string;
+  result: "saved" | "missed";
+  period?: MatchTimedPeriod | null;
+  minute?: number | null;
+  addedMinutes?: number | null;
+  createdAt: string;
+  updatedAt: string;
 }
 export interface SeasonMatchCardDto extends MatchEventTimingDto {
   seasonTeamRef: string;
@@ -363,6 +408,7 @@ export interface SeasonGoalResponseDto {
   scorerPlayerRef: SeasonMatchPlayerDto | string | null;
   playerSeasonTeamRef: SeasonMatchTeamDto | string | null;
   goalType: SeasonGoalType;
+  isPenalty?: boolean;
   period?: MatchTimedPeriod | null;
   minute?: number | null;
   addedMinutes?: number | null;
@@ -383,6 +429,7 @@ export interface SeasonMatchScoreboardDto {
   score: { homeScore: number; awayScore: number };
   goals: SeasonGoalResponseDto[];
   cards: SeasonMatchCardResponseDto[];
+  onFieldPenaltyEvents: SeasonOnFieldPenaltyEventResponseDto[];
   penaltyShootout: SeasonMatchResponseDto["penaltyShootout"];
   winnerSeasonTeamRef: string | null;
   resolution: SeasonMatchResolutionDto | null;
@@ -411,6 +458,7 @@ export interface SeasonMatchResponseDto {
   clock: Omit<MatchClock, "clockStartedAt"> & { clockStartedAt: string | null };
   goals: SeasonGoalResponseDto[];
   cards: SeasonMatchCardResponseDto[];
+  onFieldPenaltyEvents: SeasonOnFieldPenaltyEventResponseDto[];
   penaltyShootout: {
     status: ShootoutStatus;
     homeTeamScore: number;

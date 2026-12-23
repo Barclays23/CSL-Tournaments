@@ -134,6 +134,52 @@ function addCompletionAuditSnapshot(match: MockSeasonMatch): void {
   }];
 }
 
+test("mock regular penalties create, edit and delete saved/missed incidents without changing the score", async () => {
+  const { seasonId, match } = seedMockSeasonMatch();
+  const db = readSeasonDb();
+  const lot = db.auctionLots.find((item) => item.seasonRef === seasonId && item.seasonTeamRef === match.homeSeasonTeamRef && item.auctionStatus === "sold");
+  assert.ok(lot, "the active home team should have at least one sold player");
+  const player = db.players.find((item) => item._id === lot.playerRef && item.status === "active");
+  assert.ok(player, "the selected sold player should be active");
+  const scoreBefore = match.goals.length;
+  const scored = await seasonPreviewRepository.addSeasonMatchGoal(seasonId, match._id, {
+    scoringSeasonTeamRef: match.homeSeasonTeamRef,
+    scorerPlayerRef: player._id,
+    goalType: "normal",
+    isPenalty: true,
+    period: "first_half",
+    minute: 8,
+    addedMinutes: 0,
+  });
+  assert.equal(scored.data.goals.length, scoreBefore + 1, "a scored penalty adds exactly one regular goal");
+  assert.equal(scored.data.goals.filter((goal) => goal.isPenalty).length, 1);
+  assert.equal(scored.data.goals.find((goal) => goal.isPenalty)?.goalType, "normal");
+  assert.equal(scored.data.onFieldPenaltyEvents?.length ?? 0, 0);
+  const scoreAfterScoredPenalty = scored.data.goals.length;
+  const created = await seasonPreviewRepository.addSeasonMatchOnFieldPenalty(seasonId, match._id, {
+    seasonTeamRef: match.homeSeasonTeamRef, playerRef: player._id, result: "saved", period: "first_half", minute: 8, addedMinutes: 0,
+  });
+  const createdEvent = created.data.onFieldPenaltyEvents?.[0];
+  assert.ok(createdEvent);
+  assert.equal(createdEvent.result, "saved");
+  assert.equal(responseRefId(createdEvent.seasonTeamRef), match.homeSeasonTeamRef);
+  assert.equal(responseRefId(createdEvent.playerRef), player._id);
+  assert.equal(created.data.goals.length, scoreAfterScoredPenalty);
+  assert.equal(created.data.eventAuditHistory?.at(-1)?.eventType, "on_field_penalty");
+  assert.equal(created.data.eventAuditHistory?.at(-1)?.operation, "created");
+  const updated = await seasonPreviewRepository.updateSeasonMatchOnFieldPenalty(seasonId, match._id, createdEvent._id, {
+    seasonTeamRef: match.homeSeasonTeamRef, playerRef: player._id, result: "missed", period: "first_half", minute: 9, addedMinutes: 0,
+    reason: "Corrected the recorded penalty outcome after referee review.",
+  });
+  assert.equal(updated.data.onFieldPenaltyEvents?.find((event) => event._id === createdEvent._id)?.result, "missed");
+  assert.equal(updated.data.goals.length, scoreAfterScoredPenalty);
+  assert.equal(updated.data.eventAuditHistory?.at(-1)?.operation, "updated");
+  const deleted = await seasonPreviewRepository.deleteSeasonMatchOnFieldPenalty(seasonId, match._id, createdEvent._id, "The referee confirmed the incident was recorded in error.");
+  assert.equal(deleted.data.onFieldPenaltyEvents?.length, 0);
+  assert.equal(deleted.data.goals.length, scoreAfterScoredPenalty);
+  assert.equal(deleted.data.eventAuditHistory?.at(-1)?.operation, "deleted");
+});
+
 test("completed mock match reopening restores the audited phase and clock without changing recorded events", async () => {
   const recordedGoal = goal({ scoringSeasonTeamRef: "temporary" });
   const recordedCard = card({ seasonTeamRef: "temporary" });

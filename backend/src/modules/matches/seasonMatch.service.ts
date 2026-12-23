@@ -37,6 +37,8 @@ import type {
   SeasonMatchQueryDto,
   SeasonGoalDto,
   SeasonMatchCardDto,
+  OnFieldPenaltyEventDto,
+  SeasonOnFieldPenaltyEventResponseDto,
   SeasonMatchCardResponseDto,
   CreateShootoutKickDto,
   UpdateShootoutKickDto,
@@ -53,7 +55,9 @@ import type {
   PopulatedSeasonMatch,
   PopulatedSeasonGoal,
   PopulatedSeasonMatchCard,
+  PopulatedSeasonOnFieldPenalty,
   SeasonMatchCardFields,
+  SeasonOnFieldPenaltyFields,
   SeasonShootoutKick,
   MatchAuditHistoryEntry,
   MatchAuditAction,
@@ -229,10 +233,22 @@ export class SeasonMatchService implements ISeasonMatchService {
         scorerPlayerRef: mapPlayer(goal.scorerPlayerRef),
         playerSeasonTeamRef: goal.playerSeasonTeamRef ? String(goal.playerSeasonTeamRef) : null,
         goalType: goal.goalType,
+        isPenalty: goal.isPenalty ?? false,
         period: goal.period ?? null,
         minute: goal.minute ?? null,
         addedMinutes: goal.addedMinutes ?? 0,
         createdAt: (goal.createdAt ?? match.createdAt).toISOString(),
+      })),
+      onFieldPenaltyEvents: (match.onFieldPenaltyEvents ?? []).map((event) => ({
+        _id: String(event._id),
+        seasonTeamRef: String(event.seasonTeamRef),
+        playerRef: mapPlayer(event.playerRef)!,
+        result: event.result,
+        period: event.period ?? null,
+        minute: event.minute ?? null,
+        addedMinutes: event.addedMinutes ?? 0,
+        createdAt: (event.createdAt ?? match.createdAt).toISOString(),
+        updatedAt: (event.updatedAt ?? event.createdAt ?? match.createdAt).toISOString(),
       })),
       cards: (match.cards ?? []).map((card) => ({
         _id: String(card._id),
@@ -1286,14 +1302,14 @@ export class SeasonMatchService implements ISeasonMatchService {
       const awayScore = match.goals.filter(g => String(g.scoringSeasonTeamRef) === String(match.awaySeasonTeamRef)).length;
       const replayHistory = [...(match.replayHistory ?? []), {
         reason, archivedAt: now, actualStartedAt: match.actualStartedAt, phase: match.phase, clock: match.clock,
-        goals: match.goals, cards: match.cards ?? [], penaltyShootout: match.penaltyShootout ?? null, homeScore, awayScore,
+        goals: match.goals, cards: match.cards ?? [], onFieldPenaltyEvents: match.onFieldPenaltyEvents ?? [], penaltyShootout: match.penaltyShootout ?? null, homeScore, awayScore,
       }];
       const clock = { isRunning: false, clockStartedAt: null, periodElapsedSecondsByPeriod: { firstHalf: 0, secondHalf: 0, extraTimeFirstHalf: 0, extraTimeSecondHalf: 0 } };
       return this.persistOperation(match, {
         status: "scheduled",
         ...(input.kickoffAt ? { kickoffAt: input.kickoffAt } : {}),
         venueRef: new Types.ObjectId(venue._id),
-        actualStartedAt: null, phase: null, clock, goals: [], cards: [], penaltyShootout: null, winnerSeasonTeamRef: null,
+        actualStartedAt: null, phase: null, clock, goals: [], cards: [], onFieldPenaltyEvents: [], penaltyShootout: null, winnerSeasonTeamRef: null,
         replayHistory, resolution: { ...baseResolution, scheduledAt: input.kickoffAt ?? null },
       }, "status_change", actor, reason, false, true);
     }
@@ -2227,7 +2243,7 @@ export class SeasonMatchService implements ISeasonMatchService {
           // Preserve unchanged historical player/team identities even when the
           // player was later inactivated or the sold-lot record is no longer live.
           // Any explicit timing correction still goes through clock validation.
-          return { ...existingGoal, ...timing };
+          return { ...existingGoal, isPenalty: goal.isPenalty ?? existingGoal.isPenalty ?? false, ...timing };
         }
         return {
           ...(await this.buildGoal(existing, goal, true)),
@@ -2258,11 +2274,33 @@ export class SeasonMatchService implements ISeasonMatchService {
         existing,
         shootout,
       );
+    const reusedOnFieldPenaltyIds = new Set<string>();
+    const correctedOnFieldPenaltyEvents = input.onFieldPenaltyEvents === undefined
+      ? (existing.onFieldPenaltyEvents ?? []).map((event) => ({ ...event }))
+      : await Promise.all(input.onFieldPenaltyEvents.map(async (event) => {
+          const previous = event._id ? existing.onFieldPenaltyEvents?.find((candidate) => String(candidate._id) === event._id) : undefined;
+          if (event._id && !previous) throw new AppError("A corrected on-field penalty no longer exists. Refresh and try again.", 409, "MATCH_PENALTY_CORRECTION_CONFLICT");
+          if (previous && reusedOnFieldPenaltyIds.has(String(previous._id))) throw new AppError("An on-field penalty cannot appear more than once in the correction.", 422, "DUPLICATE_CORRECTED_PENALTY");
+          if (previous) reusedOnFieldPenaltyIds.add(String(previous._id));
+          const value = await this.buildCompletedCorrectionOnFieldPenalty(existing, event, previous);
+          value._id = previous?._id ?? new Types.ObjectId();
+          value.createdAt = previous?.createdAt ?? correctedAt;
+          const eventChanged = !previous
+            || String(previous.seasonTeamRef) !== String(value.seasonTeamRef)
+            || String(previous.playerRef) !== String(value.playerRef)
+            || previous.result !== value.result
+            || (previous.period ?? null) !== (value.period ?? null)
+            || (previous.minute ?? null) !== (value.minute ?? null)
+            || (previous.addedMinutes ?? 0) !== (value.addedMinutes ?? 0);
+          value.updatedAt = eventChanged ? correctedAt : previous?.updatedAt ?? previous?.createdAt ?? correctedAt;
+          return value;
+        }));
     const correctedMatch: SeasonMatchEntity = {
       ...existing,
       status: "completed",
       goals: correctedGoals,
       cards: correctedCards,
+      onFieldPenaltyEvents: correctedOnFieldPenaltyEvents,
       penaltyShootout: shootout,
       winnerSeasonTeamRef: null,
     };
@@ -2315,6 +2353,7 @@ export class SeasonMatchService implements ISeasonMatchService {
       awayScore: score.awayScore,
       goals: match.goals.map((goal) => ({ ...goal })),
       cards: (match.cards ?? []).map((card) => ({ ...card })),
+      onFieldPenaltyEvents: (match.onFieldPenaltyEvents ?? []).map((event) => ({ ...event })),
       penaltyShootout: match.penaltyShootout
         ? {
             ...match.penaltyShootout,
@@ -2350,6 +2389,24 @@ export class SeasonMatchService implements ISeasonMatchService {
     for (const previous of existing.cards ?? []) {
       if (!correctedCardIds.has(String(previous._id))) eventAuditEntries.push(this.createCardAuditEntry(previous, "deleted", new Types.ObjectId(correctedBy), previous, reason));
     }
+    if (input.onFieldPenaltyEvents !== undefined) {
+      const originalPenaltyEventsById = new Map((existing.onFieldPenaltyEvents ?? []).map((event) => [String(event._id), event]));
+      const correctedPenaltyEventIds = new Set(correctedOnFieldPenaltyEvents.map((event) => String(event._id)));
+      for (const event of correctedOnFieldPenaltyEvents) {
+        const previous = originalPenaltyEventsById.get(String(event._id)) ?? null;
+        const changed = !previous
+          || String(previous.seasonTeamRef) !== String(event.seasonTeamRef)
+          || String(previous.playerRef) !== String(event.playerRef)
+          || previous.result !== event.result
+          || (previous.period ?? null) !== (event.period ?? null)
+          || (previous.minute ?? null) !== (event.minute ?? null)
+          || (previous.addedMinutes ?? 0) !== (event.addedMinutes ?? 0);
+        if (changed) eventAuditEntries.push(this.createOnFieldPenaltyAuditEntry(event, previous ? "updated" : "created", new Types.ObjectId(correctedBy), previous, reason));
+      }
+      for (const previous of existing.onFieldPenaltyEvents ?? []) {
+        if (!correctedPenaltyEventIds.has(String(previous._id))) eventAuditEntries.push(this.createOnFieldPenaltyAuditEntry(previous, "deleted", new Types.ObjectId(correctedBy), previous, reason));
+      }
+    }
     const saved = await this._seasonMatchRepo.correctCompletedMatch(
       id,
       existing.updatedAt,
@@ -2368,6 +2425,7 @@ export class SeasonMatchService implements ISeasonMatchService {
       },
       eventAuditEntries,
       tieWinnerUpdate,
+      correctedOnFieldPenaltyEvents,
     );
     if (!saved) throw new AppError("Match not found", 404, "MATCH_NOT_FOUND");
     await this.syncPredictionScoring(id);
@@ -2464,6 +2522,60 @@ export class SeasonMatchService implements ISeasonMatchService {
     const auditEntry = this.createCardAuditEntry(old, "deleted", actorId, old, this.auditReason(reason, true));
     const saved = await this._seasonMatchRepo.removeCard(id, cardId, match.updatedAt, auditEntry);
     if (!saved) throw new AppError("Match or Card changed while the deletion was being saved. Refresh and try again.", 409, "MATCH_EVENT_CONFLICT");
+    const populated = await this._seasonMatchRepo.findPopulatedById(id);
+    if (!populated) throw new AppError("Updated match could not be retrieved", 500, "MATCH_UPDATE_FAILED");
+    return this.map(populated);
+  }
+
+  async addOnFieldPenaltyEvent(id: string, input: OnFieldPenaltyEventDto, actor?: string): Promise<SeasonMatchResponseDto> {
+    const match = await this.getExisting(id);
+    await this.requireWritableSeason(match);
+    this.assertCardManagementAllowed(match);
+    const actorId = this.requireEventActor(actor);
+    const allowInterruptedCorrection = this.isInterruptedEventCorrection(match);
+    const event = await this.buildOnFieldPenaltyEvent(match, input, undefined, allowInterruptedCorrection);
+    event._id = new Types.ObjectId();
+    event.createdAt = new Date();
+    event.updatedAt = event.createdAt;
+    const auditEntry = this.createOnFieldPenaltyAuditEntry(event, "created", actorId, null, this.auditReason(input.reason, allowInterruptedCorrection));
+    const saved = await this._seasonMatchRepo.appendOnFieldPenaltyEvent(id, event, match.updatedAt, auditEntry);
+    if (!saved) throw new AppError("Match changed while the penalty event was being recorded. Refresh and try again.", 409, "MATCH_EVENT_CONFLICT");
+    const populated = await this._seasonMatchRepo.findPopulatedById(id);
+    if (!populated) throw new AppError("Updated match could not be retrieved", 500, "MATCH_UPDATE_FAILED");
+    return this.map(populated);
+  }
+
+  async updateOnFieldPenaltyEvent(id: string, eventId: string, input: OnFieldPenaltyEventDto, actor?: string): Promise<SeasonMatchResponseDto> {
+    const match = await this.getExisting(id);
+    await this.requireWritableSeason(match);
+    this.assertCardManagementAllowed(match);
+    const actorId = this.requireEventActor(actor);
+    this.id(eventId, "on-field penalty event");
+    const previous = (match.onFieldPenaltyEvents ?? []).find((event) => String(event._id) === eventId);
+    if (!previous) throw new AppError("On-field penalty event not found", 404, "ON_FIELD_PENALTY_NOT_FOUND");
+    const event = await this.buildOnFieldPenaltyEvent(match, input, previous, this.isInterruptedEventCorrection(match));
+    event._id = previous._id;
+    event.createdAt = previous.createdAt ?? match.createdAt;
+    event.updatedAt = new Date();
+    const auditEntry = this.createOnFieldPenaltyAuditEntry(event, "updated", actorId, previous, this.auditReason(input.reason, true));
+    const saved = await this._seasonMatchRepo.updateOnFieldPenaltyEvent(id, eventId, event, match.updatedAt, auditEntry);
+    if (!saved) throw new AppError("Match or penalty event changed while the correction was being saved. Refresh and try again.", 409, "MATCH_EVENT_CONFLICT");
+    const populated = await this._seasonMatchRepo.findPopulatedById(id);
+    if (!populated) throw new AppError("Updated match could not be retrieved", 500, "MATCH_UPDATE_FAILED");
+    return this.map(populated);
+  }
+
+  async deleteOnFieldPenaltyEvent(id: string, eventId: string, actor?: string, reason?: string): Promise<SeasonMatchResponseDto> {
+    const match = await this.getExisting(id);
+    await this.requireWritableSeason(match);
+    this.assertCardManagementAllowed(match);
+    const actorId = this.requireEventActor(actor);
+    this.id(eventId, "on-field penalty event");
+    const previous = (match.onFieldPenaltyEvents ?? []).find((event) => String(event._id) === eventId);
+    if (!previous) throw new AppError("On-field penalty event not found", 404, "ON_FIELD_PENALTY_NOT_FOUND");
+    const auditEntry = this.createOnFieldPenaltyAuditEntry(previous, "deleted", actorId, previous, this.auditReason(reason, true));
+    const saved = await this._seasonMatchRepo.removeOnFieldPenaltyEvent(id, eventId, match.updatedAt, auditEntry);
+    if (!saved) throw new AppError("Match or penalty event changed while the deletion was being saved. Refresh and try again.", 409, "MATCH_EVENT_CONFLICT");
     const populated = await this._seasonMatchRepo.findPopulatedById(id);
     if (!populated) throw new AppError("Updated match could not be retrieved", 500, "MATCH_UPDATE_FAILED");
     return this.map(populated);
@@ -2857,6 +2969,45 @@ export class SeasonMatchService implements ISeasonMatchService {
     const timing = resolveMatchEventTiming(match, input, new Date(), previous, true);
     return { seasonTeamRef: new Types.ObjectId(teamId), playerRef: new Types.ObjectId(input.playerRef), cardType: input.cardType, ...timing };
   }
+  private async buildCompletedCorrectionOnFieldPenalty(
+    match: SeasonMatchEntity,
+    input: import("./seasonMatch.dto.js").CorrectCompletedMatchOnFieldPenaltyDto,
+    previous?: SeasonOnFieldPenaltyFields,
+  ): Promise<SeasonOnFieldPenaltyFields> {
+    if (previous && input.seasonTeamRef === String(previous.seasonTeamRef) && input.playerRef === String(previous.playerRef)) {
+      const timingWasSupplied = input.period != null || input.minute != null || input.addedMinutes != null;
+      const previousHasTiming = previous.period != null || previous.minute != null;
+      const timing = timingWasSupplied || previousHasTiming ? resolveMatchEventTiming(match, input, new Date(), previous, true) : {};
+      return { ...previous, result: input.result, ...timing };
+    }
+    return this.buildOnFieldPenaltyEvent(match, input, previous, false, true);
+  }
+
+  private async buildOnFieldPenaltyEvent(
+    match: SeasonMatchEntity,
+    input: OnFieldPenaltyEventDto | import("./seasonMatch.dto.js").CorrectCompletedMatchOnFieldPenaltyDto,
+    existingTiming?: MatchEventTimingInput,
+    allowInterruptedCorrection = false,
+    allowCompletedCorrection = false,
+  ): Promise<SeasonOnFieldPenaltyFields> {
+    if (!allowCompletedCorrection && (match.phase === "penalty_shootout" || match.phase === "penalty_shootout_completed")) {
+      throw new AppError("Regular on-field penalties cannot be recorded during a Penalty Shootout.", 409, "REGULAR_PENALTY_NOT_ALLOWED_DURING_SHOOTOUT");
+    }
+    const teamId = input.seasonTeamRef;
+    if (teamId !== String(match.homeSeasonTeamRef) && teamId !== String(match.awaySeasonTeamRef)) {
+      throw new AppError("Penalty taker team must be one of the match participants", 422, "INVALID_PENALTY_TEAM");
+    }
+    const [player, lot] = await Promise.all([
+      this._seasonMatchRepo.findPlayer(input.playerRef),
+      this._seasonMatchRepo.findSoldLot(String(match.seasonRef), input.playerRef),
+    ]);
+    if (!player || player.status !== "active" || !lot || String(lot.seasonTeamRef) !== teamId) {
+      throw new AppError("Penalty taker must be an active player registered to the selected match team", 422, "INVALID_PENALTY_PLAYER");
+    }
+    const timing = resolveMatchEventTiming(match, input, new Date(), existingTiming, allowCompletedCorrection, allowInterruptedCorrection);
+    return { seasonTeamRef: new Types.ObjectId(teamId), playerRef: new Types.ObjectId(input.playerRef), result: input.result, ...timing };
+  }
+
   private async buildCard(
     match: SeasonMatchEntity,
     input: SeasonMatchCardDto,
@@ -2923,6 +3074,7 @@ export class SeasonMatchService implements ISeasonMatchService {
         422,
         "INVALID_SCORING_TEAM",
       );
+    if (input.isPenalty && input.goalType !== "normal") throw new AppError("A penalty goal must use the normal goal type.", 422, "INVALID_PENALTY_GOAL_TYPE");
     if (input.goalType === "normal") {
       if (!input.scorerPlayerRef)
         throw new AppError("Select the goal scorer", 422, "SCORER_REQUIRED");
@@ -2945,7 +3097,7 @@ export class SeasonMatchService implements ISeasonMatchService {
         scoringSeasonTeamRef: new Types.ObjectId(scoring),
         scorerPlayerRef: new Types.ObjectId(input.scorerPlayerRef),
         playerSeasonTeamRef: new Types.ObjectId(scoring),
-        goalType:"normal", ...timing,
+        goalType:"normal", isPenalty: input.isPenalty === true, ...timing,
       };
     }
     if (!input.scorerPlayerRef)
@@ -2953,7 +3105,7 @@ export class SeasonMatchService implements ISeasonMatchService {
         scoringSeasonTeamRef: new Types.ObjectId(scoring),
         scorerPlayerRef: null,
         playerSeasonTeamRef: null,
-        goalType:"own_goal", ...timing,
+        goalType:"own_goal", isPenalty: false, ...timing,
       };
     const [player, lot] = await Promise.all([
       this._seasonMatchRepo.findPlayer(input.scorerPlayerRef),
@@ -2970,7 +3122,7 @@ export class SeasonMatchService implements ISeasonMatchService {
       scoringSeasonTeamRef: new Types.ObjectId(scoring),
       scorerPlayerRef: new Types.ObjectId(input.scorerPlayerRef),
       playerSeasonTeamRef: new Types.ObjectId(responsibleTeam),
-      goalType:"own_goal", ...timing,
+      goalType:"own_goal", isPenalty: false, ...timing,
     };
   }
   private buildShootout(
@@ -3068,6 +3220,7 @@ export class SeasonMatchService implements ISeasonMatchService {
       scorerPlayerRef: this.mapPlayer(g.scorerPlayerRef),
       playerSeasonTeamRef: this.mapTeam(g.playerSeasonTeamRef),
       goalType: g.goalType,
+      isPenalty: g.isPenalty ?? false,
       period:g.period??null,minute:g.minute??null,addedMinutes:g.addedMinutes??0,
       // Older match records may not have timestamps on embedded goal documents.
       createdAt: (g.createdAt ?? fallbackCreatedAt).toISOString(),
@@ -3085,6 +3238,20 @@ export class SeasonMatchService implements ISeasonMatchService {
       cardType: c.cardType,
       period:c.period??null,minute:c.minute??null,addedMinutes:c.addedMinutes??0,
       createdAt: (c.createdAt ?? fallbackCreatedAt).toISOString(),
+    };
+  }
+  private mapOnFieldPenaltyEvent(event: PopulatedSeasonOnFieldPenalty, fallbackCreatedAt: Date): SeasonOnFieldPenaltyEventResponseDto {
+    const createdAt = event.createdAt ?? fallbackCreatedAt;
+    return {
+      _id: String(event._id),
+      seasonTeamRef: this.mapTeam(event.seasonTeamRef)!,
+      playerRef: this.mapPlayer(event.playerRef)!,
+      result: event.result,
+      period: event.period ?? null,
+      minute: event.minute ?? null,
+      addedMinutes: event.addedMinutes ?? 0,
+      createdAt: createdAt.toISOString(),
+      updatedAt: (event.updatedAt ?? createdAt).toISOString(),
     };
   }
   private mapAuditSnapshot(snapshot: MatchAuditSnapshot): MatchAuditSnapshotDto {
@@ -3165,6 +3332,7 @@ export class SeasonMatchService implements ISeasonMatchService {
         extraTimeFirstHalf:m.clock?.periodElapsedSecondsByPeriod?.extraTimeFirstHalf??0,extraTimeSecondHalf:m.clock?.periodElapsedSecondsByPeriod?.extraTimeSecondHalf??0}},
       goals: m.goals.map((g) => this.mapGoal(g, m.createdAt)),
       cards: (m.cards ?? []).map((c) => this.mapCard(c, m.createdAt)),
+      onFieldPenaltyEvents: (m.onFieldPenaltyEvents ?? []).map((event) => this.mapOnFieldPenaltyEvent(event, m.createdAt)),
       resolution: m.resolution ? { decision: m.resolution.decision, reason: m.resolution.reason, decidedAt: m.resolution.decidedAt?.toISOString() ?? null, decidedBy: m.resolution.decidedBy ? String(m.resolution.decidedBy) : null, officialResult: m.resolution.officialResult ? { ...m.resolution.officialResult } : null, scheduledAt: m.resolution.scheduledAt?.toISOString() ?? null } : ((m.status === "cancelled" || m.status === "abandoned") ? { decision: "pending", reason: m.resolutionHistory?.at(-1)?.reason ?? "Awaiting committee decision", decidedAt: null, decidedBy: null, officialResult: null, scheduledAt: null } : null),
       officialResultReopenHistory: (m.officialResultReopenHistory ?? []).map((entry) => ({ previousDecision: { reason: entry.previousDecision.reason, decidedAt: entry.previousDecision.decidedAt.toISOString(), decidedBy: String(entry.previousDecision.decidedBy), officialResult: { ...entry.previousDecision.officialResult } }, reason: entry.reason, reopenedAt: entry.reopenedAt.toISOString(), reopenedBy: String(entry.reopenedBy) })),
       voidReopenHistory: (m.voidReopenHistory ?? []).map((entry) => ({ previousDecision: { reason: entry.previousDecision.reason, decidedAt: entry.previousDecision.decidedAt.toISOString(), decidedBy: String(entry.previousDecision.decidedBy) }, reason: entry.reason, reopenedAt: entry.reopenedAt.toISOString(), reopenedBy: String(entry.reopenedBy) })),
@@ -3208,6 +3376,12 @@ export class SeasonMatchService implements ISeasonMatchService {
           addedMinutes: card.addedMinutes ?? 0,
           createdAt: (card.createdAt ?? m.createdAt).toISOString(),
         })),
+        onFieldPenaltyEvents: (attempt.onFieldPenaltyEvents ?? []).map((event) => ({
+          _id: String(event._id), seasonTeamRef: String(event.seasonTeamRef), playerRef: String(event.playerRef),
+          result: event.result, period: event.period ?? null, minute: event.minute ?? null,
+          addedMinutes: event.addedMinutes ?? 0, createdAt: (event.createdAt ?? attempt.archivedAt).toISOString(),
+          updatedAt: (event.updatedAt ?? event.createdAt ?? attempt.archivedAt).toISOString(),
+        })),
         penaltyShootout: attempt.penaltyShootout ? {
           status: attempt.penaltyShootout.status,
           homeTeamScore: attempt.penaltyShootout.homeTeamScore,
@@ -3250,6 +3424,7 @@ export class SeasonMatchService implements ISeasonMatchService {
           homeScore: entry.originalResult.homeScore,
           awayScore: entry.originalResult.awayScore,
           cards: (entry.originalResult.cards ?? []).map((card) => ({ _id: String(card._id), seasonTeamRef: String(card.seasonTeamRef), playerRef: String(card.playerRef), cardType: card.cardType, period: card.period ?? null, minute: card.minute ?? null, addedMinutes: card.addedMinutes ?? 0, createdAt: card.createdAt?.toISOString() ?? entry.correctedAt.toISOString() })),
+          onFieldPenaltyEvents: (entry.originalResult.onFieldPenaltyEvents ?? []).map((event) => ({ _id: String(event._id), seasonTeamRef: String(event.seasonTeamRef), playerRef: String(event.playerRef), result: event.result, period: event.period ?? null, minute: event.minute ?? null, addedMinutes: event.addedMinutes ?? 0, createdAt: event.createdAt?.toISOString() ?? entry.correctedAt.toISOString(), updatedAt: event.updatedAt?.toISOString() ?? entry.correctedAt.toISOString() })),
           goals: entry.originalResult.goals.map((g) => ({
             _id: String(g._id),
             scoringSeasonTeamRef: String(g.scoringSeasonTeamRef),
@@ -3259,7 +3434,7 @@ export class SeasonMatchService implements ISeasonMatchService {
             playerSeasonTeamRef: g.playerSeasonTeamRef
               ? String(g.playerSeasonTeamRef)
               : null,
-            goalType:g.goalType,period:g.period??null,minute:g.minute??null,addedMinutes:g.addedMinutes??0,
+            goalType:g.goalType,isPenalty:g.isPenalty??false,period:g.period??null,minute:g.minute??null,addedMinutes:g.addedMinutes??0,
             createdAt:
               g.createdAt?.toISOString() ?? entry.correctedAt.toISOString(),
           })),
@@ -3282,6 +3457,7 @@ export class SeasonMatchService implements ISeasonMatchService {
           homeScore: entry.correctedResult.homeScore,
           awayScore: entry.correctedResult.awayScore,
           cards: (entry.correctedResult.cards ?? []).map((card) => ({ _id: String(card._id), seasonTeamRef: String(card.seasonTeamRef), playerRef: String(card.playerRef), cardType: card.cardType, period: card.period ?? null, minute: card.minute ?? null, addedMinutes: card.addedMinutes ?? 0, createdAt: card.createdAt?.toISOString() ?? entry.correctedAt.toISOString() })),
+          onFieldPenaltyEvents: (entry.correctedResult.onFieldPenaltyEvents ?? []).map((event) => ({ _id: String(event._id), seasonTeamRef: String(event.seasonTeamRef), playerRef: String(event.playerRef), result: event.result, period: event.period ?? null, minute: event.minute ?? null, addedMinutes: event.addedMinutes ?? 0, createdAt: event.createdAt?.toISOString() ?? entry.correctedAt.toISOString(), updatedAt: event.updatedAt?.toISOString() ?? entry.correctedAt.toISOString() })),
           goals: entry.correctedResult.goals.map((g) => ({
             _id: String(g._id),
             scoringSeasonTeamRef: String(g.scoringSeasonTeamRef),
@@ -3292,6 +3468,7 @@ export class SeasonMatchService implements ISeasonMatchService {
               ? String(g.playerSeasonTeamRef)
               : null,
             goalType: g.goalType,
+            isPenalty: g.isPenalty ?? false,
             period: g.period ?? null,
             minute: g.minute ?? null,
             addedMinutes: g.addedMinutes ?? 0,
@@ -3393,6 +3570,7 @@ export class SeasonMatchService implements ISeasonMatchService {
       scorerPlayerRef: value.scorerPlayerRef,
       playerSeasonTeamRef: value.playerSeasonTeamRef,
       goalType: value.goalType,
+      isPenalty: value.isPenalty ?? false,
       period: value.period ?? null,
       minute: value.minute ?? null,
       addedMinutes: value.addedMinutes ?? 0,
@@ -3441,6 +3619,17 @@ export class SeasonMatchService implements ISeasonMatchService {
     };
   }
 
+  private createOnFieldPenaltyAuditEntry(event: SeasonOnFieldPenaltyFields, operation: "created" | "updated" | "deleted", actor: Types.ObjectId, previous: SeasonOnFieldPenaltyFields | null, reason: string | null): MatchEventAuditHistoryEntry {
+    if (!event._id) throw new AppError("On-field penalty identity is required for event auditing.", 500, "MATCH_EVENT_AUDIT_INVALID");
+    const toValue = (value: SeasonOnFieldPenaltyFields | null): MatchEventAuditValue | null => value ? ({
+      eventType: "on_field_penalty", eventId: value._id!, seasonTeamRef: value.seasonTeamRef, playerRef: value.playerRef,
+      result: value.result, period: value.period ?? null, minute: value.minute ?? null, addedMinutes: value.addedMinutes ?? 0,
+      createdAt: value.createdAt ?? null, updatedAt: value.updatedAt ?? null,
+    }) : null;
+    return { eventId: event._id, eventType: "on_field_penalty", operation, actor, timestamp: new Date(),
+      previousValue: toValue(previous), newValue: operation === "deleted" ? null : toValue(event), reason };
+  }
+
   private createShootoutKickAuditEntry(kick: SeasonShootoutKick, operation: "created" | "updated" | "deleted", actor: Types.ObjectId, previous: SeasonShootoutKick | null, reason: string | null): MatchEventAuditHistoryEntry {
     if (!kick._id) throw new AppError("Penalty kick identity is required for event auditing.", 500, "MATCH_EVENT_AUDIT_INVALID");
     const toValue = (value: SeasonShootoutKick | null): MatchEventAuditValue | null => value ? ({
@@ -3459,6 +3648,12 @@ export class SeasonMatchService implements ISeasonMatchService {
         seasonTeamRef: String(value.seasonTeamRef), playerRef: String(value.playerRef), result: value.result,
         createdAt: value.createdAt?.toISOString() ?? null, updatedAt: value.updatedAt?.toISOString() ?? null };
     }
+    if (value.eventType === "on_field_penalty") {
+      return { eventType: "on_field_penalty", eventId: String(value.eventId), seasonTeamRef: String(value.seasonTeamRef),
+        playerRef: String(value.playerRef), result: value.result, period: value.period ?? null, minute: value.minute ?? null,
+        addedMinutes: value.addedMinutes ?? 0, createdAt: value.createdAt?.toISOString() ?? null,
+        updatedAt: value.updatedAt?.toISOString() ?? null };
+    }
     if (value.eventType === "goal") {
       return {
         eventType: "goal",
@@ -3467,6 +3662,7 @@ export class SeasonMatchService implements ISeasonMatchService {
         scorerPlayerRef: value.scorerPlayerRef ? String(value.scorerPlayerRef) : null,
         playerSeasonTeamRef: value.playerSeasonTeamRef ? String(value.playerSeasonTeamRef) : null,
         goalType: value.goalType,
+        isPenalty: value.isPenalty ?? false,
         period: value.period ?? null,
         minute: value.minute ?? null,
         addedMinutes: value.addedMinutes ?? 0,

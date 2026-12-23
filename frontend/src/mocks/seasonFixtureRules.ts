@@ -32,6 +32,7 @@ export function getMockFixtureGroupReadinessBlockers(input: MockGroupReadinessIn
 export interface MockMatchIncidentSnapshot {
   goals?: unknown[];
   cards?: unknown[];
+  onFieldPenaltyEvents?: unknown[];
   penaltyShootout?: { kicks?: unknown[] } | null;
   correctionHistory?: unknown[];
 }
@@ -39,6 +40,7 @@ export interface MockMatchIncidentSnapshot {
 export function hasMockMatchIncidents(match: MockMatchIncidentSnapshot): boolean {
   return (match.goals?.length ?? 0) > 0
     || (match.cards?.length ?? 0) > 0
+    || (match.onFieldPenaltyEvents?.length ?? 0) > 0
     || (match.penaltyShootout?.kicks?.length ?? 0) > 0
     || (match.correctionHistory?.length ?? 0) > 0;
 }

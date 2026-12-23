@@ -130,12 +130,27 @@ export interface SeasonMatchCard {
   createdAt: string;
 }
 
+export type SeasonMatchOnFieldPenaltyResult = "saved" | "missed";
+
+export interface SeasonMatchOnFieldPenaltyEvent {
+  _id: string;
+  seasonTeamRef: SeasonMatchTeamRef;
+  playerRef: SeasonMatchPlayerRef;
+  result: SeasonMatchOnFieldPenaltyResult;
+  period?: MatchTimedPeriod | null;
+  minute?: number | null;
+  addedMinutes?: number | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
 export interface SeasonMatchGoal {
   _id: string;
   scoringSeasonTeamRef: SeasonMatchTeamRef;
   scorerPlayerRef: SeasonMatchPlayerRef | null;
   playerSeasonTeamRef: SeasonMatchTeamRef | null;
   goalType: "normal" | "own_goal";
+  isPenalty?: boolean;
   period?: MatchTimedPeriod | null;
   minute?: number | null;
   addedMinutes?: number | null;
@@ -151,10 +166,22 @@ export interface SeasonMatchCorrectionResult {
     scorerPlayerRef: string | null;
     playerSeasonTeamRef: string | null;
     goalType: "normal" | "own_goal";
+    isPenalty?: boolean;
     period?: MatchTimedPeriod | null;
     minute?: number | null;
     addedMinutes?: number | null;
     createdAt: string;
+  }>;
+  onFieldPenaltyEvents?: Array<{
+    _id: string;
+    seasonTeamRef: string;
+    playerRef: string;
+    result: SeasonMatchOnFieldPenaltyResult;
+    period?: MatchTimedPeriod | null;
+    minute?: number | null;
+    addedMinutes?: number | null;
+    createdAt: string;
+    updatedAt: string;
   }>;
   cards?: Array<{
     _id: string;
@@ -203,11 +230,21 @@ export interface SeasonMatchCorrectionWrite {
     scoringSeasonTeamRef: string;
     scorerPlayerRef?: string | null;
     goalType: "normal" | "own_goal";
+    isPenalty?: boolean;
     period?: MatchTimedPeriod | null;
     minute?: number | null;
     addedMinutes?: number;
   }>;
   cards?: SeasonMatchCorrectionCardWrite[];
+  onFieldPenaltyEvents?: Array<{
+    _id?: string;
+    seasonTeamRef: string;
+    playerRef: string;
+    result: SeasonMatchOnFieldPenaltyResult;
+    period?: MatchTimedPeriod | null;
+    minute?: number | null;
+    addedMinutes?: number;
+  }>;
   penaltyShootout: SeasonMatchCorrectionShootoutWrite | null;
 }
 
@@ -265,10 +302,22 @@ export interface GoalEventAuditValue {
   scorerPlayerRef: string | null;
   playerSeasonTeamRef: string | null;
   goalType: "normal" | "own_goal";
+  isPenalty?: boolean;
   period: MatchTimedPeriod | null;
   minute: number | null;
   addedMinutes: number;
   createdAt: string | null;
+}
+export interface OnFieldPenaltyEventAuditValue {
+  eventId: string;
+  seasonTeamRef: string;
+  playerRef: string;
+  result: SeasonMatchOnFieldPenaltyResult;
+  period: MatchTimedPeriod | null;
+  minute: number | null;
+  addedMinutes: number;
+  createdAt: string | null;
+  updatedAt: string | null;
 }
 export interface CardEventAuditValue {
   eventId: string;
@@ -292,10 +341,11 @@ export interface ShootoutKickEventAuditValue {
 export type MatchEventAuditValue =
   | ({ eventType: "goal" } & GoalEventAuditValue)
   | ({ eventType: "card" } & CardEventAuditValue)
+  | ({ eventType: "on_field_penalty" } & OnFieldPenaltyEventAuditValue)
   | ({ eventType: "shootout_kick" } & ShootoutKickEventAuditValue);
 export interface MatchEventAuditHistoryEntry {
   eventId: string;
-  eventType: "goal" | "card" | "shootout_kick";
+  eventType: "goal" | "card" | "shootout_kick" | "on_field_penalty";
   operation: "created" | "updated" | "deleted";
   actor: string;
   timestamp: string;
@@ -361,6 +411,7 @@ export interface SeasonMatchReplayAttempt {
     scorerPlayerRef: string | null;
     playerSeasonTeamRef: string | null;
     goalType: "normal" | "own_goal";
+    isPenalty?: boolean;
     period?: MatchTimedPeriod | null;
     minute?: number | null;
     addedMinutes?: number | null;
@@ -376,6 +427,7 @@ export interface SeasonMatchReplayAttempt {
     addedMinutes?: number | null;
     createdAt: string;
   }>;
+  onFieldPenaltyEvents?: SeasonMatchOnFieldPenaltyEvent[];
   penaltyShootout: SeasonMatch["penaltyShootout"] | null;
   homeScore: number;
   awayScore: number;
@@ -471,6 +523,7 @@ export interface SeasonMatch {
   }>;
   goals: SeasonMatchGoal[];
   cards?: SeasonMatchCard[];
+  onFieldPenaltyEvents?: SeasonMatchOnFieldPenaltyEvent[];
   auditHistory?: MatchAuditHistoryEntry[];
   eventAuditHistory?: MatchEventAuditHistoryEntry[];
   penaltyShootout: {
@@ -506,6 +559,7 @@ export interface SeasonMatchScoreboardSnapshot {
   score: { homeScore: number; awayScore: number };
   goals: SeasonMatchGoal[];
   cards: SeasonMatchCard[];
+  onFieldPenaltyEvents: SeasonMatchOnFieldPenaltyEvent[];
   penaltyShootout: SeasonMatch["penaltyShootout"];
   winnerSeasonTeamRef: string | null;
   resolution: SeasonMatchResolution | null;

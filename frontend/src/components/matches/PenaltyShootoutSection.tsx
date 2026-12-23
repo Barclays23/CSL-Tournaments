@@ -5,8 +5,7 @@ import type { MatchTeamDetails } from "@/utils/matchDetails";
 import {
   groupPenaltyShootoutKicks,
 } from "@/utils/penaltyShootout";
-import type { IconType } from "react-icons";
-import { MdBackHand, MdClose, MdSportsSoccer } from "react-icons/md";
+import { kickMeta } from "@/utils/penaltyShootoutMeta";
 
 const iconBtnBase =
   "inline-flex h-6 w-6 items-center justify-center rounded-full border backdrop-blur-md @md:h-7 @md:w-7 transition-all duration-200 active:scale-95 @2xl:hover:scale-110";
@@ -47,44 +46,10 @@ type ShootoutItem = {
   awayScore: number;
 };
 
-/* goal = green · missed = red · saved = red */
-const KICK_META: Record<"scored" | "missed" | "saved", {
-  label: string;
-  pill: string;
-  text: string;
-  dot: string;
-  Icon: IconType;
-}> = {
-  scored: {
-    label: "Scored",
-    pill: "border-success/30 bg-success/5 text-success",
-    text: "text-success",
-    dot: "bg-success text-success-fg",
-    Icon: MdSportsSoccer,
-  },
-  missed: {
-    label: "Missed",
-    pill: "border-danger/55 text-danger",
-    text: "text-danger",
-    dot: "bg-danger text-danger-fg",
-    Icon: MdClose,
-  },
-  saved: {
-    label: "Saved",
-    pill: "border-danger/55 text-danger",
-    text: "text-danger",
-    dot: "bg-danger text-danger-fg",
-    Icon: MdBackHand,
-  },
-};
-
-const kickMeta = (result: string) =>
-  KICK_META[result as keyof typeof KICK_META] ?? KICK_META.saved;
-
 /* Goal frame with a result glyph inside:
  * scored = ball (green) · missed = ✕ (red) · saved = hand (red).
  * The colour comes from the parent (currentColor). */
-function GoalNetIcon({ result, className = "h-3 w-5.5 @md:h-3.75 @md:w-6.5" }: { result: string; className?: string }) {
+export function GoalNetIcon({ result, className = "h-3 w-5.5 @md:h-3.75 @md:w-6.5" }: { result: string; className?: string }) {
   const { Icon } = kickMeta(result);
   return (
     <span className={`relative inline-flex shrink-0 ${className}`} aria-hidden="true">

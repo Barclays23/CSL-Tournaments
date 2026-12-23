@@ -1,10 +1,14 @@
-import { MdSportsSoccer } from "react-icons/md";
+import { MdBackHand, MdClose, MdSportsSoccer } from "react-icons/md";
+import { GoalNetIcon } from "@/components/matches/PenaltyShootoutSection";
 import { TbRectangleVerticalFilled } from "react-icons/tb";
 
-export type MatchEventKind = "goal" | "own_goal" | "yellow_card" | "red_card" | "second_yellow";
+export type MatchEventKind = "goal" | "penalty_goal" | "penalty_saved" | "penalty_missed" | "own_goal" | "yellow_card" | "red_card" | "second_yellow";
 
 const LABELS: Record<MatchEventKind, string> = {
   goal: "Goal",
+  penalty_goal: "Penalty goal",
+  penalty_saved: "Penalty saved",
+  penalty_missed: "Penalty missed",
   own_goal: "Own goal",
   yellow_card: "Yellow card",
   red_card: "Red card",
@@ -30,6 +34,13 @@ export function MatchEventIcon({
         // return <IoFootball className={className} aria-hidden="true" />;
         return <MdSportsSoccer className={className} aria-hidden="true" />;
 
+      case "penalty_goal":
+        return <GoalNetIcon result="scored" className="h-4 w-7" />;
+      case "penalty_saved":
+        return <MdBackHand className={className} aria-hidden="true" />;
+      case "penalty_missed":
+        return <MdClose className={className} aria-hidden="true" />;
+
       case "own_goal":
         return <MdSportsSoccer className={className} aria-hidden="true" />;
 
@@ -49,9 +60,9 @@ export function MatchEventIcon({
     }
   })();
 
-  const tone = kind === "goal"
+  const tone = kind === "goal" || kind === "penalty_goal"
     ? "text-fg"
-    : kind === "own_goal" || kind === "red_card"
+    : kind === "own_goal" || kind === "red_card" || kind === "penalty_saved" || kind === "penalty_missed"
       ? "text-danger"
       : kind === "yellow_card"
         ? "text-warning"

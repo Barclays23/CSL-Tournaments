@@ -5,7 +5,7 @@ import test from "node:test";
 import { AppError } from "../../shared/errors/appError.js";
 import { SeasonMatchRepository } from "./seasonMatch.repository.js";
 import { SeasonMatchModel } from "./seasonMatch.model.js";
-import type { SeasonMatchEntity, SeasonMatchFields, MatchAuditHistoryEntry } from "./seasonMatch.types.js";
+import type { SeasonMatchEntity, SeasonMatchFields, MatchAuditHistoryEntry, MatchEventAuditHistoryEntry, SeasonOnFieldPenaltyFields } from "./seasonMatch.types.js";
 import { SeasonModel } from "../seasons/season.model.js";
 import { SeasonTeamModel } from "../seasonTeams/seasonTeam.model.js";
 import { VenueModel } from "../venues/venue.model.js";
@@ -102,6 +102,7 @@ function rawMatch(stage: SeasonMatchFields["stage"] = "quarter_final", status: S
     },
     goals: [],
     cards: [],
+    onFieldPenaltyEvents: [],
     penaltyShootout: null,
     winnerSeasonTeamRef: status === "completed" ? ids.home : null,
     notes: null,
@@ -244,6 +245,96 @@ test("MongoDB repository resolution and correction transactions", { skip: skipRe
 
   const repository = new SeasonMatchRepository();
   const service = new SeasonMatchService(repository);
+
+  await t.test("timestamped Saved penalty events update to Saved or Missed without a MongoDB path conflict", async () => {
+    await clearAndSeed();
+    const eventId = new Types.ObjectId();
+    const playerId = new Types.ObjectId();
+    const createdAt = new Date("2026-11-20T12:20:00.000Z");
+    const initialEvent: SeasonOnFieldPenaltyFields = {
+      _id: eventId,
+      seasonTeamRef: ids.home,
+      playerRef: playerId,
+      result: "saved",
+      period: "second_half",
+      minute: 24,
+      addedMinutes: 0,
+      createdAt,
+      updatedAt: createdAt,
+    };
+
+    await SeasonMatchModel.updateOne(
+      { _id: ids.match },
+      { $set: { status: "live", phase: "second_half", winnerSeasonTeamRef: null, onFieldPenaltyEvents: [initialEvent] } },
+    ).exec();
+
+    let currentMatch: SeasonMatchEntity | null = await SeasonMatchModel.findById(ids.match).lean<SeasonMatchEntity>().exec();
+    assert.ok(currentMatch);
+    const initialSavedEvent = currentMatch.onFieldPenaltyEvents?.find((event) => String(event._id) === String(eventId));
+    assert.ok(initialSavedEvent);
+    const expectedCreatedAt = initialSavedEvent.createdAt?.getTime();
+    assert.ok(expectedCreatedAt);
+    const toAuditValue = (event: SeasonOnFieldPenaltyFields) => ({
+      eventType: "on_field_penalty" as const,
+      eventId,
+      seasonTeamRef: event.seasonTeamRef,
+      playerRef: event.playerRef,
+      result: event.result,
+      period: event.period ?? null,
+      minute: event.minute ?? null,
+      addedMinutes: event.addedMinutes ?? 0,
+      createdAt: event.createdAt ?? null,
+      updatedAt: event.updatedAt ?? null,
+    });
+
+    for (const result of ["saved", "missed"] as const) {
+      const previous: SeasonOnFieldPenaltyFields | undefined = currentMatch.onFieldPenaltyEvents?.find((event) => String(event._id) === String(eventId));
+      assert.ok(previous);
+      const updatedAt: Date = new Date(Math.max(
+        Date.now(),
+        currentMatch.updatedAt.getTime() + 1,
+      ));
+      const nextEvent: SeasonOnFieldPenaltyFields = {
+        ...previous,
+        result,
+        minute: (previous.minute ?? 0) + 1,
+        updatedAt,
+      };
+      const auditEntry: MatchEventAuditHistoryEntry = {
+        eventId,
+        eventType: "on_field_penalty",
+        operation: "updated",
+        actor: ids.actor,
+        timestamp: updatedAt,
+        previousValue: toAuditValue(previous),
+        newValue: toAuditValue(nextEvent),
+        reason: "Correcting the recorded penalty outcome",
+      };
+
+      const updatedMatch = await repository.updateOnFieldPenaltyEvent(
+        String(ids.match),
+        String(eventId),
+        nextEvent,
+        currentMatch.updatedAt,
+        auditEntry,
+      );
+      assert.ok(updatedMatch);
+      const updatedEvent = updatedMatch.onFieldPenaltyEvents?.find((event) => String(event._id) === String(eventId));
+      assert.ok(updatedEvent);
+      assert.equal(updatedEvent.result, result);
+      assert.equal(updatedEvent.minute, nextEvent.minute);
+      assert.equal(String(updatedEvent._id), String(eventId));
+      assert.equal(updatedEvent.createdAt?.getTime(), expectedCreatedAt);
+      assert.ok(updatedEvent.updatedAt instanceof Date);
+      assert.ok(
+        updatedEvent.updatedAt.getTime() >= (previous.updatedAt?.getTime() ?? createdAt.getTime()),
+        "Updating a penalty event must not move its updatedAt backwards",
+      );
+      assert.ok(updatedMatch.updatedAt.getTime() >= updatedAt.getTime());
+      assert.equal(updatedMatch.eventAuditHistory?.at(-1)?.operation, "updated");
+      currentMatch = updatedMatch;
+    }
+  });
 
   await t.test("real service and repository persist group official-result outcomes from saved events", async () => {
     for (const outcome of [

@@ -45,6 +45,8 @@ import type {
   MockVenue,
   SeasonMockDatabase,
 } from "@/mocks/seasonSeed";
+
+type MockPenaltyEventTiming = Partial<Pick<NonNullable<MockSeasonMatch["onFieldPenaltyEvents"]>[number], "period" | "minute" | "addedMinutes">>;
 import type { SeasonAward, SeasonAwardInput } from "@/types/seasonAward.types";
 import { calculateFairPlayCardCounts, emptyFairPlayCardCounts, getFairPlayCardPoints, getFairPlayScore, normalizeSeasonTieBreakers } from "../utils/fairPlayScoring.js";
 import { ApiError } from "../utils/errorHandler.js";
@@ -683,10 +685,22 @@ function mockGoalAuditValue(
     scorerPlayerRef: goal.scorerPlayerRef,
     playerSeasonTeamRef: goal.playerSeasonTeamRef,
     goalType: goal.goalType,
+    isPenalty: goal.isPenalty ?? false,
     period: goal.period ?? null,
     minute: goal.minute ?? null,
     addedMinutes: goal.addedMinutes ?? 0,
     createdAt: goal.createdAt ?? null,
+  };
+}
+
+function mockOnFieldPenaltyAuditValue(
+  event: NonNullable<MockSeasonMatch["onFieldPenaltyEvents"]>[number],
+): MatchEventAuditValue {
+  return {
+    eventType: "on_field_penalty", eventId: event._id, seasonTeamRef: event.seasonTeamRef,
+    playerRef: event.playerRef, result: event.result, period: event.period ?? null,
+    minute: event.minute ?? null, addedMinutes: event.addedMinutes ?? 0,
+    createdAt: event.createdAt ?? null, updatedAt: event.updatedAt ?? event.createdAt ?? null,
   };
 }
 
@@ -913,7 +927,7 @@ function buildMockShootoutKick(
 
 function appendMockEventAudit(
   match: MockSeasonMatch,
-  eventType: "goal" | "card" | "shootout_kick",
+  eventType: "goal" | "card" | "shootout_kick" | "on_field_penalty",
   operation: "created" | "updated" | "deleted",
   eventId: string,
   previousValue: MatchEventAuditValue | null,
@@ -1226,6 +1240,11 @@ function populatedSeasonMatch(
       ? (populatedMatchTeam(db, match.winnerSeasonTeamRef) ??
         match.winnerSeasonTeamRef)
       : null,
+    onFieldPenaltyEvents: (match.onFieldPenaltyEvents ?? []).map((event) => {
+      const player = db.players.find((item) => item._id === event.playerRef);
+      return { ...event, seasonTeamRef: populatedMatchTeam(db, event.seasonTeamRef) ?? event.seasonTeamRef,
+        playerRef: player ? { _id: player._id, name: player.name, profilePic: player.profilePic } : event.playerRef };
+    }),
     cards: (match.cards ?? []).map((card) => {
       const player = db.players.find((item) => item._id === card.playerRef);
       return {
@@ -3158,6 +3177,7 @@ export const seasonPreviewRepository = {
           },
           goals: match.goals.map(goal => ({ ...goal })),
           cards: (match.cards ?? []).map(card => ({ ...card })),
+          onFieldPenaltyEvents: (match.onFieldPenaltyEvents ?? []).map(event => ({ ...event })),
           penaltyShootout: match.penaltyShootout
             ? { ...match.penaltyShootout, kicks: match.penaltyShootout.kicks.map(kick => ({ ...kick })) }
             : null,
@@ -3174,6 +3194,7 @@ export const seasonPreviewRepository = {
         match.clock = { isRunning: false, clockStartedAt: null, periodElapsedSecondsByPeriod: { firstHalf: 0, secondHalf: 0, extraTimeFirstHalf: 0, extraTimeSecondHalf: 0 } };
         match.goals = [];
         match.cards = [];
+        match.onFieldPenaltyEvents = [];
         match.penaltyShootout = null;
         match.winnerSeasonTeamRef = null;
         match.resolution = { ...base, scheduledAt: kickoffAt?.toISOString() ?? null };
@@ -3986,6 +4007,7 @@ export const seasonPreviewRepository = {
           "INVALID_SCORING_TEAM",
         );
       const scorerId = goal.scorerPlayerRef ?? null;
+      if (goal.isPenalty && goal.goalType !== "normal") fail(422, "A penalty goal must use the normal goal type.", "INVALID_PENALTY_GOAL_TYPE");
       const existingGoal = originalGoals.find(
         (item) =>
           !usedIds.has(item._id) &&
@@ -4011,7 +4033,7 @@ export const seasonPreviewRepository = {
               existingGoal,
               true,
             );
-        correctedGoals.push({ ...existingGoal, ...timing });
+        correctedGoals.push({ ...existingGoal, isPenalty: goal.isPenalty ?? existingGoal.isPenalty ?? false, ...timing });
         continue;
       }
       let playerSeasonTeamRef: string | null = null;
@@ -4067,6 +4089,7 @@ export const seasonPreviewRepository = {
         scorerPlayerRef: scorerId,
         playerSeasonTeamRef,
         goalType: goal.goalType,
+        isPenalty: goal.goalType === "normal" && goal.isPenalty === true,
         ...timing,
         createdAt: now(),
       });
@@ -4089,8 +4112,38 @@ export const seasonPreviewRepository = {
           }
           const timingSupplied = item.period != null || item.minute != null || item.addedMinutes != null;
           const previousHasTiming = previous?.period != null || previous?.minute != null;
-          const timing = timingSupplied || previousHasTiming ? resolveMockEventTiming(match, item, fail, Date.now(), previous, true) : {};
+          const timing: MockPenaltyEventTiming = timingSupplied || previousHasTiming ? resolveMockEventTiming(match, item, fail, Date.now(), previous, true) : {};
           return { _id: previous?._id ?? newId(), seasonTeamRef: item.seasonTeamRef, playerRef: item.playerRef, cardType: item.cardType, ...timing, createdAt: previous?.createdAt ?? now() };
+        });
+
+    const originalPenaltyEvents = match.onFieldPenaltyEvents ?? [];
+    const reusedPenaltyEventIds = new Set<string>();
+    const correctedPenaltyEvents: NonNullable<MockSeasonMatch["onFieldPenaltyEvents"]> = input.onFieldPenaltyEvents === undefined
+      ? originalPenaltyEvents.map((event) => ({ ...event }))
+      : input.onFieldPenaltyEvents.map((item) => {
+          const previous = item._id ? originalPenaltyEvents.find((event) => event._id === item._id) : undefined;
+          if (item._id && !previous) fail(409, "A corrected on-field penalty no longer exists. Refresh and try again.", "MATCH_PENALTY_CORRECTION_CONFLICT");
+          if (previous && reusedPenaltyEventIds.has(previous._id)) fail(422, "An on-field penalty cannot appear more than once in the correction.", "DUPLICATE_CORRECTED_PENALTY");
+          if (previous) reusedPenaltyEventIds.add(previous._id);
+          if (item.seasonTeamRef !== match.homeSeasonTeamRef && item.seasonTeamRef !== match.awaySeasonTeamRef) fail(422, "Penalty taker team must be one of the match participants.", "INVALID_PENALTY_TEAM");
+          const samePlayer = previous && previous.seasonTeamRef === item.seasonTeamRef && previous.playerRef === item.playerRef;
+          if (!samePlayer) {
+            const player = db.players.find((candidate) => candidate._id === item.playerRef && candidate.status === "active");
+            const lot = db.auctionLots.find((candidate) => candidate.seasonRef === seasonId && candidate.playerRef === item.playerRef && candidate.auctionStatus === "sold");
+            if (!player || !lot || lot.seasonTeamRef !== item.seasonTeamRef) fail(422, "Penalty taker must be an active player registered to the selected match team.", "INVALID_PENALTY_PLAYER");
+          }
+          const timingSupplied = item.period != null || item.minute != null || item.addedMinutes != null;
+          const previousHasTiming = previous?.period != null || previous?.minute != null;
+          const timing: MockPenaltyEventTiming = timingSupplied || previousHasTiming ? resolveMockEventTiming(match, item, fail, Date.now(), previous, true) : {};
+          const timestamp = now();
+          const eventChanged = !previous
+            || previous.seasonTeamRef !== item.seasonTeamRef
+            || previous.playerRef !== item.playerRef
+            || previous.result !== item.result
+            || (previous.period ?? null) !== (timing.period ?? previous.period ?? null)
+            || (previous.minute ?? null) !== (timing.minute ?? previous.minute ?? null)
+            || (previous.addedMinutes ?? 0) !== (timing.addedMinutes ?? previous.addedMinutes ?? 0);
+          return { _id: previous?._id ?? newId(), seasonTeamRef: item.seasonTeamRef, playerRef: item.playerRef, result: item.result, ...timing, createdAt: previous?.createdAt ?? timestamp, updatedAt: eventChanged ? timestamp : previous?.updatedAt ?? previous?.createdAt ?? timestamp };
         });
 
     const shootout = input.penaltyShootout
@@ -4145,6 +4198,7 @@ export const seasonPreviewRepository = {
       status: "completed" as const,
       goals: correctedGoals,
       cards: correctedCards,
+      onFieldPenaltyEvents: correctedPenaltyEvents,
       penaltyShootout: shootout,
     };
     const tieLegs = match.tieRef ? db.matches.filter(leg => leg.tieRef === match.tieRef).map(leg => leg._id === match._id
@@ -4249,12 +4303,14 @@ export const seasonPreviewRepository = {
       originalResult: {
         ...originalScore,
         goals: originalGoals,
+        onFieldPenaltyEvents: originalPenaltyEvents.map((event) => ({ ...event })),
         penaltyShootout: originalShootout,
         winnerSeasonTeamRef: originalWinner,
       },
       correctedResult: {
         ...correctedScore,
         goals: correctedGoals.map((goal) => ({ ...goal })),
+        onFieldPenaltyEvents: correctedPenaltyEvents.map((event) => ({ ...event })),
         penaltyShootout: shootout
           ? { ...shootout, kicks: shootout.kicks.map((kick) => ({ ...kick })) }
           : null,
@@ -4291,6 +4347,24 @@ export const seasonPreviewRepository = {
           correctedAt,
         );
     }
+    if (input.onFieldPenaltyEvents !== undefined) {
+      const originalPenaltyEventsById = new Map(originalPenaltyEvents.map((event) => [event._id, event]));
+      const correctedPenaltyEventIds = new Set(correctedPenaltyEvents.map((event) => event._id));
+      for (const event of correctedPenaltyEvents) {
+        const previous = originalPenaltyEventsById.get(event._id) ?? null;
+        const changed = !previous
+          || previous.seasonTeamRef !== event.seasonTeamRef
+          || previous.playerRef !== event.playerRef
+          || previous.result !== event.result
+          || (previous.period ?? null) !== (event.period ?? null)
+          || (previous.minute ?? null) !== (event.minute ?? null)
+          || (previous.addedMinutes ?? 0) !== (event.addedMinutes ?? 0);
+        if (changed) appendMockEventAudit(match, "on_field_penalty", previous ? "updated" : "created", event._id, previous ? mockOnFieldPenaltyAuditValue(previous) : null, mockOnFieldPenaltyAuditValue(event), reason, correctedBy!, correctedAt);
+      }
+      for (const previous of originalPenaltyEvents) {
+        if (!correctedPenaltyEventIds.has(previous._id)) appendMockEventAudit(match, "on_field_penalty", "deleted", previous._id, mockOnFieldPenaltyAuditValue(previous), null, reason, correctedBy!, correctedAt);
+      }
+    }
     const originalCards = match.cards ?? [];
     const originalCardsById = new Map(originalCards.map((item) => [item._id, item]));
     const correctedCardIds = new Set(correctedCards.map((item) => item._id));
@@ -4303,6 +4377,7 @@ export const seasonPreviewRepository = {
     }
     match.cards = correctedCards;
     match.goals = correctedGoals;
+    match.onFieldPenaltyEvents = correctedPenaltyEvents;
     match.penaltyShootout = shootout;
     match.winnerSeasonTeamRef = correctedWinner;
     if (match.tieRef && match.legNumber === 1 && decidingLeg && tieWinnerChanged) {
@@ -4866,6 +4941,7 @@ export const seasonPreviewRepository = {
       scoringSeasonTeamRef: string;
       scorerPlayerRef?: string | null;
       goalType: "normal" | "own_goal";
+      isPenalty?: boolean;
       period?: MatchTimedPeriod | null;
       minute?: number | null;
       addedMinutes?: number | null;
@@ -4883,6 +4959,7 @@ export const seasonPreviewRepository = {
     if (!match) return fail(404, "Season fixture not found");
     assertMockGroupStageOpen(db, match);
     assertLiveMatch(match);
+    if (input.isPenalty && input.goalType !== "normal") fail(422, "A penalty goal must use the normal goal type.", "INVALID_PENALTY_GOAL_TYPE");
     const reason = mockAuditReason(input.reason);
     const timing = resolveMockEventTiming(match, input, fail);
     const home = match.homeSeasonTeamRef,
@@ -4921,6 +4998,7 @@ export const seasonPreviewRepository = {
       scorerPlayerRef: scorerId,
       playerSeasonTeamRef,
       goalType: input.goalType,
+      isPenalty: input.goalType === "normal" && input.isPenalty === true,
       ...timing,
       createdAt: now(),
     };
@@ -4948,6 +5026,7 @@ export const seasonPreviewRepository = {
       scoringSeasonTeamRef: string;
       scorerPlayerRef?: string | null;
       goalType: "normal" | "own_goal";
+      isPenalty?: boolean;
       period?: MatchTimedPeriod | null;
       minute?: number | null;
       addedMinutes?: number | null;
@@ -5013,6 +5092,7 @@ export const seasonPreviewRepository = {
       scorerPlayerRef: scorerId,
       playerSeasonTeamRef,
       goalType: input.goalType,
+      isPenalty: input.goalType === "normal" && input.isPenalty === true,
       ...timing,
     };
     match.goals[index] = updated;
@@ -5067,6 +5147,60 @@ export const seasonPreviewRepository = {
     match.updatedAt = now();
     commitSeasonDb(db);
     return ok("Goal deleted", populatedSeasonMatch(db, match));
+  },
+  async addSeasonMatchOnFieldPenalty(seasonId: string, matchId: string, input: { seasonTeamRef: string; playerRef: string; result: "saved" | "missed"; period?: MatchTimedPeriod | null; minute?: number | null; addedMinutes?: number | null; reason?: string; }) {
+    requireAdmin(); const actor = mockEventActor(); const db = readSeasonDb(); const season = seasonById(db, seasonId);
+    assertActiveSeasonForMatchOperations(season, "Match incident management");
+    const match = db.matches.find((item) => item._id === matchId && item.seasonRef === seasonId);
+    if (!match) return fail(404, "Season fixture not found"); assertMockGroupStageOpen(db, match);
+    const interrupted = match.status === "abandoned" && (match.resolution?.decision === "pending" || match.resolution?.decision === "resume") && Boolean(match.actualStartedAt) && match.phase !== null && !match.clock.isRunning && !match.clock.clockStartedAt;
+    if (match.status !== "live" && !interrupted) fail(409, "Regular penalties can be managed while Live or corrected on an unresolved abandoned attempt.", "MATCH_EVENT_MANAGEMENT_NOT_ALLOWED");
+    if (match.phase === "penalty_shootout" || match.phase === "penalty_shootout_completed") fail(409, "Regular on-field penalties cannot be recorded during a Penalty Shootout.", "REGULAR_PENALTY_NOT_ALLOWED_DURING_SHOOTOUT");
+    const reason = mockAuditReason(input.reason, interrupted);
+    const timing = resolveMockEventTiming(match, input, fail, Date.now(), undefined, false, interrupted);
+    if (input.seasonTeamRef !== match.homeSeasonTeamRef && input.seasonTeamRef !== match.awaySeasonTeamRef) fail(422, "Penalty taker team must be one of the match participants.", "INVALID_PENALTY_TEAM");
+    const player = db.players.find((candidate) => candidate._id === input.playerRef && candidate.status === "active");
+    const lot = db.auctionLots.find((candidate) => candidate.seasonRef === seasonId && candidate.playerRef === input.playerRef && candidate.auctionStatus === "sold");
+    if (!player || !lot || lot.seasonTeamRef !== input.seasonTeamRef) fail(422, "Penalty taker must be an active player registered to the selected match team.", "INVALID_PENALTY_PLAYER");
+    const timestamp = now(); const event = { _id: newId(), seasonTeamRef: input.seasonTeamRef, playerRef: input.playerRef, result: input.result, ...timing, createdAt: timestamp, updatedAt: timestamp };
+    match.onFieldPenaltyEvents ??= []; match.onFieldPenaltyEvents.push(event);
+    appendMockEventAudit(match, "on_field_penalty", "created", event._id, null, mockOnFieldPenaltyAuditValue(event), reason, actor);
+    match.updatedAt = timestamp; commitSeasonDb(db); return ok("On-field penalty recorded", populatedSeasonMatch(db, match));
+  },
+  async updateSeasonMatchOnFieldPenalty(seasonId: string, matchId: string, eventId: string, input: { seasonTeamRef: string; playerRef: string; result: "saved" | "missed"; period?: MatchTimedPeriod | null; minute?: number | null; addedMinutes?: number | null; reason?: string; }) {
+    requireAdmin(); const actor = mockEventActor(); const db = readSeasonDb(); const season = seasonById(db, seasonId);
+    assertActiveSeasonForMatchOperations(season, "Match incident management");
+    const match = db.matches.find((item) => item._id === matchId && item.seasonRef === seasonId);
+    if (!match) return fail(404, "Season fixture not found"); assertMockGroupStageOpen(db, match);
+    const interrupted = match.status === "abandoned" && (match.resolution?.decision === "pending" || match.resolution?.decision === "resume") && Boolean(match.actualStartedAt) && match.phase !== null && !match.clock.isRunning && !match.clock.clockStartedAt;
+    if (match.status !== "live" && !interrupted) fail(409, "Regular penalties can be managed while Live or corrected on an unresolved abandoned attempt.", "MATCH_EVENT_MANAGEMENT_NOT_ALLOWED");
+    if (match.phase === "penalty_shootout" || match.phase === "penalty_shootout_completed") fail(409, "Regular on-field penalties cannot be recorded during a Penalty Shootout.", "REGULAR_PENALTY_NOT_ALLOWED_DURING_SHOOTOUT");
+    const events = match.onFieldPenaltyEvents ?? []; const index = events.findIndex((event) => event._id === eventId);
+    if (index < 0) return fail(404, "On-field penalty event not found", "ON_FIELD_PENALTY_NOT_FOUND");
+    const previous = events[index]!; const reason = mockAuditReason(input.reason, true);
+    const timing = resolveMockEventTiming(match, input, fail, Date.now(), previous, false, interrupted);
+    if (input.seasonTeamRef !== match.homeSeasonTeamRef && input.seasonTeamRef !== match.awaySeasonTeamRef) fail(422, "Penalty taker team must be one of the match participants.", "INVALID_PENALTY_TEAM");
+    const player = db.players.find((candidate) => candidate._id === input.playerRef && candidate.status === "active");
+    const lot = db.auctionLots.find((candidate) => candidate.seasonRef === seasonId && candidate.playerRef === input.playerRef && candidate.auctionStatus === "sold");
+    if (!player || !lot || lot.seasonTeamRef !== input.seasonTeamRef) fail(422, "Penalty taker must be an active player registered to the selected match team.", "INVALID_PENALTY_PLAYER");
+    const updated = { ...previous, seasonTeamRef: input.seasonTeamRef, playerRef: input.playerRef, result: input.result, ...timing, updatedAt: now() };
+    events[index] = updated; match.onFieldPenaltyEvents = events;
+    appendMockEventAudit(match, "on_field_penalty", "updated", eventId, mockOnFieldPenaltyAuditValue(previous), mockOnFieldPenaltyAuditValue(updated), reason, actor);
+    match.updatedAt = now(); commitSeasonDb(db); return ok("On-field penalty updated", populatedSeasonMatch(db, match));
+  },
+  async deleteSeasonMatchOnFieldPenalty(seasonId: string, matchId: string, eventId: string, reasonInput?: string) {
+    requireAdmin(); const actor = mockEventActor(); const db = readSeasonDb(); const season = seasonById(db, seasonId);
+    assertActiveSeasonForMatchOperations(season, "Match incident management");
+    const match = db.matches.find((item) => item._id === matchId && item.seasonRef === seasonId);
+    if (!match) return fail(404, "Season fixture not found"); assertMockGroupStageOpen(db, match);
+    const interrupted = match.status === "abandoned" && (match.resolution?.decision === "pending" || match.resolution?.decision === "resume") && Boolean(match.actualStartedAt) && match.phase !== null && !match.clock.isRunning && !match.clock.clockStartedAt;
+    if (match.status !== "live" && !interrupted) fail(409, "Regular penalties can be managed while Live or corrected on an unresolved abandoned attempt.", "MATCH_EVENT_MANAGEMENT_NOT_ALLOWED");
+    if (match.phase === "penalty_shootout" || match.phase === "penalty_shootout_completed") fail(409, "Regular on-field penalties cannot be recorded during a Penalty Shootout.", "REGULAR_PENALTY_NOT_ALLOWED_DURING_SHOOTOUT");
+    const events = match.onFieldPenaltyEvents ?? []; const index = events.findIndex((event) => event._id === eventId);
+    if (index < 0) return fail(404, "On-field penalty event not found", "ON_FIELD_PENALTY_NOT_FOUND");
+    const reason = mockAuditReason(reasonInput, true); const [removed] = events.splice(index, 1); match.onFieldPenaltyEvents = events;
+    appendMockEventAudit(match, "on_field_penalty", "deleted", eventId, mockOnFieldPenaltyAuditValue(removed!), null, reason, actor);
+    match.updatedAt = now(); commitSeasonDb(db); return ok("On-field penalty deleted", populatedSeasonMatch(db, match));
   },
   async addSeasonMatchCard(
     seasonId: string,

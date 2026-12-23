@@ -35,6 +35,9 @@ import { getAdminMatchClockThresholdAlert, MatchClockThresholdTracker } from "@/
 
 const EVENT_TONE: Record<MatchEventKind, Tone> = {
   goal: "success",
+  penalty_goal: "success",
+  penalty_saved: "info",
+  penalty_missed: "info",
   own_goal: "accent",
   yellow_card: "gold",
   second_yellow: "gold",
@@ -43,6 +46,9 @@ const EVENT_TONE: Record<MatchEventKind, Tone> = {
 
 const EVENT_LABEL: Record<MatchEventKind, string> = {
   goal: "Goal",
+  penalty_goal: "Penalty Goal",
+  penalty_saved: "Penalty Saved",
+  penalty_missed: "Penalty Missed",
   own_goal: "Own Goal",
   yellow_card: "Yellow Card",
   second_yellow: "Second Yellow",
@@ -162,6 +168,8 @@ function TimelineEventRow({
   onDeleteGoal,
   onEditCard,
   onDeleteCard,
+  onEditPenalty,
+  onDeletePenalty,
 }: {
   event: MatchEvent;
   side: "home" | "away";
@@ -170,8 +178,10 @@ function TimelineEventRow({
   onDeleteGoal: (id: string) => void;
   onEditCard: (id: string) => void;
   onDeleteCard: (id: string) => void;
+  onEditPenalty: (id: string) => void;
+  onDeletePenalty: (id: string) => void;
 }) {
-  const manage = canManageEvents && Boolean(event.goalId || event.cardId);
+  const manage = canManageEvents && Boolean(event.goalId || event.cardId || event.onFieldPenaltyEventId);
   const t = TONES[EVENT_TONE[event.kind] ?? "info"];
   const title = EVENT_LABEL[event.kind] ?? "Event";
   const timeStr = formatMatchEventTime(event.period, event.minute, event.addedMinutes);
@@ -190,7 +200,11 @@ function TimelineEventRow({
         type="button"
         className={`${iconBtnBase} ${t.iconBtn}`}
         aria-label={`Edit ${title} for ${event.playerName}`}
-        onClick={() => (event.goalId ? onEditGoal(event.goalId) : onEditCard(event.cardId!))}
+        onClick={() => {
+          if (event.goalId) onEditGoal(event.goalId);
+          else if (event.cardId) onEditCard(event.cardId);
+          else if (event.onFieldPenaltyEventId) onEditPenalty(event.onFieldPenaltyEventId);
+        }}
       >
         <PencilIcon />
       </button>
@@ -198,7 +212,11 @@ function TimelineEventRow({
         type="button"
         className={`${iconBtnBase} border-line bg-surface/60 text-muted hover:bg-glass-strong hover:text-danger`}
         aria-label={`Delete ${title} for ${event.playerName}`}
-        onClick={() => (event.goalId ? onDeleteGoal(event.goalId) : onDeleteCard(event.cardId!))}
+        onClick={() => {
+          if (event.goalId) onDeleteGoal(event.goalId);
+          else if (event.cardId) onDeleteCard(event.cardId);
+          else if (event.onFieldPenaltyEventId) onDeletePenalty(event.onFieldPenaltyEventId);
+        }}
       >
         <TrashIcon />
       </button>
@@ -225,6 +243,7 @@ function TimelineEventRow({
           }`}
         >
           {event.playerName}
+          {event.kind === "penalty_goal" ? <span className="ml-1 rounded bg-success/10 px-1 py-0.5 text-[8px] font-extrabold tracking-wide text-success @md:text-[9px]">PEN</span> : null}
           {event.kind === "own_goal" ? <span className="ml-1 text-[9px] font-medium text-danger @md:text-xs">(OG)</span> : null}
         </p>
         <p className={`text-[10px] font-medium leading-tight @sm:text-[11px] @md:text-xs ${t.text}`}>{title}</p>
@@ -303,6 +322,7 @@ interface MatchScoreboardProps {
   canManageGoals: boolean;
   canAddGoals: boolean;
   canManageCards: boolean;
+  canManagePenalty: boolean;
   canManageShootout: boolean;
   canReopenShootout: boolean;
   onReopenShootout: () => void;
@@ -315,7 +335,10 @@ interface MatchScoreboardProps {
   onDeleteGoal: (id: string) => void;
   onEditCard: (id: string) => void;
   onDeleteCard: (id: string) => void;
+  onEditPenalty: (id: string) => void;
+  onDeletePenalty: (id: string) => void;
   onAddGoal: () => void;
+  onAddPenalty: () => void;
   onAddCard: () => void;
 }
 
@@ -338,6 +361,7 @@ export function MatchScoreboard(props: MatchScoreboardProps) {
     canManageGoals,
     canAddGoals,
     canManageCards,
+    canManagePenalty,
     canManageShootout,
     canReopenShootout,
     onReopenShootout,
@@ -350,12 +374,15 @@ export function MatchScoreboard(props: MatchScoreboardProps) {
     onDeleteGoal,
     onEditCard,
     onDeleteCard,
+    onEditPenalty,
+    onDeletePenalty,
     onAddGoal,
+    onAddPenalty,
     onAddCard,
   } = props;
 
   const tFixture = TONES.primary;
-  const canManageEvents = canManageGoals || canManageCards;
+  const canManageEvents = canManageGoals || canManageCards || canManagePenalty;
   const timedEvents = events;
   const officialMatchDecision = getOfficialMatchDecisionSummary(match);
   const supplementaryScoreRows = getMatchSupplementaryScoreRows(
@@ -532,6 +559,7 @@ export function MatchScoreboard(props: MatchScoreboardProps) {
 
 
   const tGoalBtn = TONES.success;
+  const tPenaltyBtn = TONES.info;
   const tCardBtn = TONES.gold;
 
   const actionBtn =
@@ -834,6 +862,18 @@ export function MatchScoreboard(props: MatchScoreboardProps) {
                     Add Goal
                   </button>
                 ) : null}
+                {canManagePenalty ? (
+                  <button
+                    type="button"
+                    onClick={onAddPenalty}
+                    className={`${actionBtn} ${tPenaltyBtn.cardOff} ${tPenaltyBtn.text}`}
+                  >
+                    <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-info/30 bg-surface">
+                      <MatchEventIcon kind="penalty_goal" className="h-4 w-4" />
+                    </span>
+                    Add Penalty
+                  </button>
+                ) : null}
                 {canManageCards ? (
                   <button
                     type="button"
@@ -881,6 +921,8 @@ export function MatchScoreboard(props: MatchScoreboardProps) {
                           onDeleteGoal={onDeleteGoal}
                           onEditCard={onEditCard}
                           onDeleteCard={onDeleteCard}
+                          onEditPenalty={onEditPenalty}
+                          onDeletePenalty={onDeletePenalty}
                         />
                       </li>
                     );

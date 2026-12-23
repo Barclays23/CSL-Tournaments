@@ -3,7 +3,7 @@ import test from "node:test";
 import { Schema } from "mongoose";
 import { SeasonMatchModel } from "./seasonMatch.model.js";
 
-test("SeasonMatch schema declares card subdocuments and their references", () => {
+test("SeasonMatch schema declares card and on-field penalty subdocuments with their references", () => {
   const cardsPath = SeasonMatchModel.schema.path("cards") as unknown as
     | {
         schema: Schema;
@@ -21,6 +21,11 @@ test("SeasonMatch schema declares card subdocuments and their references", () =>
     "red_card",
     "second_yellow",
   ]);
+  const penaltyPath = SeasonMatchModel.schema.path("onFieldPenaltyEvents") as unknown as { schema: Schema };
+  assert.ok(penaltyPath, "onFieldPenaltyEvents must be a declared match schema path");
+  assert.equal(penaltyPath.schema.path("seasonTeamRef").options.ref, "SeasonTeam");
+  assert.equal(penaltyPath.schema.path("playerRef").options.ref, "Player");
+  assert.deepEqual(penaltyPath.schema.path("result").options.enum, ["saved", "missed"]);
 });
 
 test("new match timing fields have safe idle defaults and event timing paths", () => {
@@ -50,6 +55,7 @@ test("new match timing fields have safe idle defaults and event timing paths", (
   assert.ok(goalsPath.schema.path("period"));
   assert.ok(goalsPath.schema.path("minute"));
   assert.ok(goalsPath.schema.path("addedMinutes"));
+  assert.equal(goalsPath.schema.path("isPenalty").options.default, false);
 });
 test("SeasonMatch cards default to an empty array", () => {
   const match = new SeasonMatchModel({
@@ -65,9 +71,10 @@ test("SeasonMatch cards default to an empty array", () => {
   });
 
   assert.deepEqual(match.cards, []);
+  assert.deepEqual(match.onFieldPenaltyEvents, []);
 });
 
-test("Goal, Card and Shootout kick audit history persists typed operations and before/after values", () => {
+test("Goal, Card, on-field penalty and Shootout kick audit history persists typed operations and before/after values", () => {
   const auditPath = SeasonMatchModel.schema.path(
     "eventAuditHistory",
   ) as unknown as
@@ -84,6 +91,7 @@ test("Goal, Card and Shootout kick audit history persists typed operations and b
     "goal",
     "card",
     "shootout_kick",
+    "on_field_penalty",
   ]);
   assert.deepEqual(auditPath.schema.path("operation").options.enum, [
     "created",
