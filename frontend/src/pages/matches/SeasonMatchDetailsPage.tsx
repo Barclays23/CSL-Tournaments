@@ -725,7 +725,7 @@ export function SeasonMatchDetailsPage(props: {
     const timing = getDefaultEventTiming(match, getCurrentMatchTimestamp());
     setGoalPeriod(timing.period);
     setGoalMinute(timing.minute);
-    setGoalAddedMinutes(0);
+    setGoalAddedMinutes(timing.addedMinutes);
     setGoalOpen(true);
   };
 
@@ -908,6 +908,7 @@ export function SeasonMatchDetailsPage(props: {
                 const timing = getDefaultEventTiming(match, getCurrentMatchTimestamp());
                 setGoalPeriod(timing.period);
                 setGoalMinute(timing.minute);
+                setGoalAddedMinutes(timing.addedMinutes);
               }
             },
             selectedPlayerId: goalPlayerId,
@@ -918,7 +919,7 @@ export function SeasonMatchDetailsPage(props: {
               const timing = getDefaultEventTiming(match, getCurrentMatchTimestamp());
               setGoalPeriod(value);
               setGoalMinute(value ? (value === timing.period ? timing.minute : getPeriodBoundaryMinute(match, value)) : 1);
-              setGoalAddedMinutes(0);
+              setGoalAddedMinutes(value === timing.period ? timing.addedMinutes : 0);
             },
             minute: goalMinute,
             onMinuteChange: (value) => {
@@ -981,7 +982,7 @@ export function SeasonMatchDetailsPage(props: {
                   ? timing.minute
                   : getPeriodBoundaryMinute(match, value),
               );
-              setCardAddedMinutes(0);
+              setCardAddedMinutes(value === timing.period ? timing.addedMinutes : 0);
             },
             minute: cardMinute,
             onMinuteChange: (value) => {

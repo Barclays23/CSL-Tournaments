@@ -162,12 +162,12 @@ export function getDefaultEventTiming(match: SeasonMatch, now = Date.now()): {
     return {
       period,
       minute: base + getPeriodLengthMinutes(match, period),
-      addedMinutes: Math.floor((elapsedSeconds - nominalSeconds) / 60),
+      addedMinutes: Math.max(1, Math.ceil((elapsedSeconds - nominalSeconds) / 60)),
     };
   }
   return {
     period,
-    minute: Math.max(base + 1, base + Math.floor(elapsedSeconds / 60)),
+    minute: Math.max(base + 1, base + Math.ceil(elapsedSeconds / 60)),
     addedMinutes: 0,
   };
 }
@@ -337,8 +337,15 @@ export function isEventTimeAheadOfClock(
   const base = getPeriodBaseMinutes(match, period);
   const boundary = getPeriodBoundaryMinute(match, period);
   if (minute <= base || minute > boundary || (addedMinutes > 0 && minute !== boundary)) return true;
+  // The event belongs to the minute currently in progress, so compare its
+  // start rather than the end of the selected minute interval.
   const eventElapsed = addedMinutes > 0
-    ? getPeriodLengthMinutes(match, period) * 60 + addedMinutes * 60
-    : minute === base + 1 ? 0 : (minute - base) * 60;
-  return eventElapsed > getPeriodElapsedSeconds(match, period, now);
+    ? getPeriodLengthMinutes(match, period) * 60 + (addedMinutes - 1) * 60
+    : minute === base + 1 ? 0 : (minute - base - 1) * 60;
+  const currentElapsedSeconds = getPeriodElapsedSeconds(match, period, now);
+  return eventElapsed > currentElapsedSeconds
+    || (
+      eventElapsed === currentElapsedSeconds
+      && !(minute === base + 1 && addedMinutes === 0 && currentElapsedSeconds === 0)
+    );
 }
