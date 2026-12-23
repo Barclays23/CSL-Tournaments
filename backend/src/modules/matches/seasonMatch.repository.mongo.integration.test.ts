@@ -286,7 +286,11 @@ test("MongoDB repository resolution and correction transactions", { skip: skipRe
     for (const result of ["saved", "missed"] as const) {
       const previous = currentMatch.onFieldPenaltyEvents?.find((event) => String(event._id) === String(eventId));
       assert.ok(previous);
-      const updatedAt = new Date((previous.updatedAt?.getTime() ?? createdAt.getTime()) + 1_000);
+      const updatedAt = new Date(Math.max(
+        Date.now(),
+        currentMatch.updatedAt.getTime() + 1_000,
+        (previous.updatedAt?.getTime() ?? createdAt.getTime()) + 1_000,
+      ));
       const nextEvent: SeasonOnFieldPenaltyFields = {
         ...previous,
         result,
