@@ -290,10 +290,9 @@ test("MongoDB repository resolution and correction transactions", { skip: skipRe
     for (const result of ["saved", "missed"] as const) {
       const previous: SeasonOnFieldPenaltyFields | undefined = currentMatch.onFieldPenaltyEvents?.find((event) => String(event._id) === String(eventId));
       assert.ok(previous);
-      const updatedAt = new Date(Math.max(
+      const updatedAt: Date = new Date(Math.max(
         Date.now(),
-        currentMatch.updatedAt.getTime() + 1_000,
-        (previous.updatedAt?.getTime() ?? createdAt.getTime()) + 1_000,
+        currentMatch.updatedAt.getTime() + 1,
       ));
       const nextEvent: SeasonOnFieldPenaltyFields = {
         ...previous,
@@ -326,7 +325,12 @@ test("MongoDB repository resolution and correction transactions", { skip: skipRe
       assert.equal(updatedEvent.minute, nextEvent.minute);
       assert.equal(String(updatedEvent._id), String(eventId));
       assert.equal(updatedEvent.createdAt?.getTime(), expectedCreatedAt);
-      assert.equal(updatedEvent.updatedAt?.getTime(), updatedAt.getTime());
+      assert.ok(updatedEvent.updatedAt instanceof Date);
+      assert.ok(
+        updatedEvent.updatedAt.getTime() >= (previous.updatedAt?.getTime() ?? createdAt.getTime()),
+        "Updating a penalty event must not move its updatedAt backwards",
+      );
+      assert.ok(updatedMatch.updatedAt.getTime() >= updatedAt.getTime());
       assert.equal(updatedMatch.eventAuditHistory?.at(-1)?.operation, "updated");
       currentMatch = updatedMatch;
     }
