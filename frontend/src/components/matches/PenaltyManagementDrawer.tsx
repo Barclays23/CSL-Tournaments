@@ -148,7 +148,7 @@ export function PenaltyManagementDrawer({
         </section>
 
         <section className={`rounded-2xl border p-3 backdrop-blur-xl ${T_TEAM.section}`}>
-          <ToneHeader tone="primary" icon={<ToneIcon d={ICONS.userss} />} title="Taking team" className="mb-3" />
+          <ToneHeader tone="primary" icon={<ToneIcon d={ICONS.users} />} title="Taking team" className="mb-3" />
           <div className="grid grid-cols-2 gap-2">
             {[home, away].map((team) => {
               const selected = teamId === team.id;
@@ -174,7 +174,7 @@ export function PenaltyManagementDrawer({
 
         <section className={`rounded-2xl border p-3 backdrop-blur-xl ${T_PLAYER.section}`}>
           <div className="mb-3 flex items-center justify-between gap-2">
-            <ToneHeader tone="info" icon={<ToneIcon d={ICONS.user} />} title="Penalty taker" />
+            <ToneHeader tone="info" icon={<ToneIcon d={ICONS.users} />} title="Penalty taker" />
             <span className={`max-w-[48%] truncate rounded-full border px-2.5 py-1 text-[10px] font-semibold ${T_PLAYER.pill}`}>{selectedTeam.name}</span>
           </div>
           <div className="max-h-56 space-y-2 overflow-y-auto pr-1">

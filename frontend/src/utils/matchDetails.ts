@@ -1,8 +1,8 @@
 import type { SeasonMatch, SeasonMatchTeamRef, MatchTimedPeriod, MatchEventAuditValue } from "@/types/seasonMatch.types";
 import type { AuctionLot } from "@/types/season.types";
 import type { MatchEventKind } from "@/components/matches/MatchEventIcon";
-import { refId } from "@/utils/refs";
-import { formatMatchEventTime, MATCH_TIMED_PERIODS } from "@/utils/matchTiming";
+import { refId } from "./refs.js";
+import { formatMatchEventTime, MATCH_TIMED_PERIODS } from "./matchTiming.js";
 
 export const STAGE_LABEL: Record<SeasonMatch["stage"], string> = { group: "Group Stage", round_of_16: "Round of 16", quarter_final: "Quarter-Final", semi_final: "Semi-Final", third_place: "Third-Place Playoff", final: "Final" };
 export const STATUS_LABEL: Record<SeasonMatch["status"], string> = { scheduled: "Upcoming", live: "Live", completed: "Finished", postponed: "Postponed", cancelled: "Cancelled", abandoned: "Abandoned" };

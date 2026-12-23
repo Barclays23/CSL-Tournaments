@@ -5,7 +5,7 @@ import type { MatchTeamDetails } from "@/utils/matchDetails";
 import {
   groupPenaltyShootoutKicks,
 } from "@/utils/penaltyShootout";
-import { KICK_META, kickMeta } from "@/utils/penaltyShootoutMeta";
+import { kickMeta } from "@/utils/penaltyShootoutMeta";
 
 const iconBtnBase =
   "inline-flex h-6 w-6 items-center justify-center rounded-full border backdrop-blur-md @md:h-7 @md:w-7 transition-all duration-200 active:scale-95 @2xl:hover:scale-110";
