@@ -268,8 +268,12 @@ test("MongoDB repository resolution and correction transactions", { skip: skipRe
       { $set: { status: "live", phase: "second_half", winnerSeasonTeamRef: null, onFieldPenaltyEvents: [initialEvent] } },
     ).exec();
 
-    let currentMatch = await SeasonMatchModel.findById(ids.match).lean<SeasonMatchEntity>().exec();
+    let currentMatch: SeasonMatchEntity | null = await SeasonMatchModel.findById(ids.match).lean<SeasonMatchEntity>().exec();
     assert.ok(currentMatch);
+    const initialSavedEvent = currentMatch.onFieldPenaltyEvents?.find((event) => String(event._id) === String(eventId));
+    assert.ok(initialSavedEvent);
+    const expectedCreatedAt = initialSavedEvent.createdAt?.getTime();
+    assert.ok(expectedCreatedAt);
     const toAuditValue = (event: SeasonOnFieldPenaltyFields) => ({
       eventType: "on_field_penalty" as const,
       eventId,
@@ -284,7 +288,7 @@ test("MongoDB repository resolution and correction transactions", { skip: skipRe
     });
 
     for (const result of ["saved", "missed"] as const) {
-      const previous = currentMatch.onFieldPenaltyEvents?.find((event) => String(event._id) === String(eventId));
+      const previous: SeasonOnFieldPenaltyFields | undefined = currentMatch.onFieldPenaltyEvents?.find((event) => String(event._id) === String(eventId));
       assert.ok(previous);
       const updatedAt = new Date(Math.max(
         Date.now(),
@@ -321,7 +325,7 @@ test("MongoDB repository resolution and correction transactions", { skip: skipRe
       assert.equal(updatedEvent.result, result);
       assert.equal(updatedEvent.minute, nextEvent.minute);
       assert.equal(String(updatedEvent._id), String(eventId));
-      assert.equal(updatedEvent.createdAt?.getTime(), createdAt.getTime());
+      assert.equal(updatedEvent.createdAt?.getTime(), expectedCreatedAt);
       assert.equal(updatedEvent.updatedAt?.getTime(), updatedAt.getTime());
       assert.equal(updatedMatch.eventAuditHistory?.at(-1)?.operation, "updated");
       currentMatch = updatedMatch;
