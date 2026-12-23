@@ -1,7 +1,7 @@
 import type { PaginatedResult } from "../../shared/types/common.types.js";
 import type { SeasonMatchResolutionEligibility } from "./seasonMatch.resolutionRules.js";
 import type { SeasonMatchScoreboardDto } from "./seasonMatch.dto.js";
-import type { CreateSeasonMatchDto, UpdateSeasonMatchDto, SeasonMatchQueryDto, SeasonGoalDto, SeasonMatchCardDto, SeasonMatchResponseDto, RescheduleSeasonMatchDto, CorrectCompletedMatchDto, UpdateMatchTieBreakingRulesDto, MatchStatusActionDto, CorrectActualKickoffDto, CorrectMatchClockDto, CreateShootoutKickDto, UpdateShootoutKickDto, CorrectMatchPhaseDto, PauseMatchClockDto, UndoAccidentalStartDto, ResolveSeasonMatchDto, DecideMatchByTossDto, ReopenOfficialResultDto, ReopenVoidedMatchDto, WithdrawTossDecisionDto, ReopenCompletedMatchDto } from "./seasonMatch.dto.js";
+import type { CreateSeasonMatchDto, UpdateSeasonMatchDto, SeasonMatchQueryDto, SeasonGoalDto, SeasonMatchCardDto, OnFieldPenaltyEventDto, SeasonMatchResponseDto, RescheduleSeasonMatchDto, CorrectCompletedMatchDto, UpdateMatchTieBreakingRulesDto, MatchStatusActionDto, CorrectActualKickoffDto, CorrectMatchClockDto, CreateShootoutKickDto, UpdateShootoutKickDto, CorrectMatchPhaseDto, PauseMatchClockDto, UndoAccidentalStartDto, ResolveSeasonMatchDto, DecideMatchByTossDto, ReopenOfficialResultDto, ReopenVoidedMatchDto, WithdrawTossDecisionDto, ReopenCompletedMatchDto } from "./seasonMatch.dto.js";
 export interface ISeasonMatchService {
   list(seasonId: string, query: SeasonMatchQueryDto): Promise<PaginatedResult<SeasonMatchResponseDto>>;
   get(id: string): Promise<SeasonMatchResponseDto>;
@@ -38,6 +38,9 @@ export interface ISeasonMatchService {
   updateGoal(id: string, goalId: string, input: SeasonGoalDto, actor?: string): Promise<SeasonMatchResponseDto>;
   deleteGoal(id: string, goalId: string, actor?: string, reason?: string): Promise<SeasonMatchResponseDto>;
   addCard(id: string, input: SeasonMatchCardDto, actor?: string): Promise<SeasonMatchResponseDto>;
+  addOnFieldPenaltyEvent(id: string, input: OnFieldPenaltyEventDto, actor?: string): Promise<SeasonMatchResponseDto>;
+  updateOnFieldPenaltyEvent(id: string, eventId: string, input: OnFieldPenaltyEventDto, actor?: string): Promise<SeasonMatchResponseDto>;
+  deleteOnFieldPenaltyEvent(id: string, eventId: string, actor?: string, reason?: string): Promise<SeasonMatchResponseDto>;
   updateCard(id: string, cardId: string, input: SeasonMatchCardDto, actor?: string): Promise<SeasonMatchResponseDto>;
   deleteCard(id: string, cardId: string, actor?: string, reason?: string): Promise<SeasonMatchResponseDto>;
 }

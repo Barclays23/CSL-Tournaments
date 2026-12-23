@@ -79,22 +79,30 @@ export function resolveMockEventTiming(
   nowMs = Date.now(),
   existing?: MockEventTimingInput,
   allowCompletedCorrection = false,
+  allowInterruptedCorrection = false,
 ): { period: MatchTimedPeriod; minute: number; addedMinutes: number } {
   const isLive = match.status === "live" && Boolean(match.actualStartedAt);
+  const isInterruptedCorrection = allowInterruptedCorrection
+    && match.status === "abandoned"
+    && (match.resolution?.decision === "pending" || match.resolution?.decision === "resume")
+    && Boolean(match.actualStartedAt)
+    && match.phase !== null
+    && !match.clock.isRunning
+    && !match.clock.clockStartedAt;
   const isCompletedCorrection = allowCompletedCorrection
     && match.status === "completed"
     && match.phase === "full_time"
     && Boolean(match.actualStartedAt)
     && !match.clock.isRunning
     && !match.clock.clockStartedAt;
-  if (!isLive && !isCompletedCorrection) {
+  if (!isLive && !isInterruptedCorrection && !isCompletedCorrection) {
     fail(409, "Timed goals and cards can only be managed during a Live Match.", "MATCH_EVENT_MANAGEMENT_NOT_ALLOWED");
   }
   const lastIndex = mockLastPlayedPeriodIndex(match);
   const phasePeriod = mockTimedPeriodForPhase(match.phase);
   const inShootout = match.phase === "penalty_shootout" || match.phase === "penalty_shootout_completed";
   const requestedPeriod = input.period ?? existing?.period ?? undefined;
-  const defaultPeriod = isCompletedCorrection || inShootout
+  const defaultPeriod = isCompletedCorrection || isInterruptedCorrection || inShootout
     ? undefined
     : phasePeriod ?? (lastIndex >= 0 ? MOCK_TIMED_PERIODS[lastIndex] : undefined);
   const period = requestedPeriod ?? defaultPeriod;

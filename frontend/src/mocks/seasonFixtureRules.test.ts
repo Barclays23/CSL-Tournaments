@@ -39,6 +39,8 @@ test("group assignments are not required when group stage is disabled", () => {
 test("recorded goals, cards, shootout kicks and corrections prevent match deletion", () => {
   assert.equal(hasMockMatchIncidents({ goals: [{ _id: "goal" }] }), true);
   assert.equal(hasMockMatchIncidents({ cards: [{ _id: "card" }] }), true);
+  assert.equal(hasMockMatchIncidents({ onFieldPenaltyEvents: [{ result: "saved" }] }), true);
+  assert.equal(hasMockMatchIncidents({ onFieldPenaltyEvents: [{ result: "missed" }] }), true);
   assert.equal(hasMockMatchIncidents({ penaltyShootout: { kicks: [{ result: "scored" }] } }), true);
   assert.equal(hasMockMatchIncidents({ correctionHistory: [{ reason: "corrected" }] }), true);
   assert.equal(hasMockMatchIncidents({ goals: [], cards: [], penaltyShootout: null, correctionHistory: [] }), false);

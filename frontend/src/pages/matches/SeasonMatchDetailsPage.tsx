@@ -16,6 +16,9 @@ import { useLiveScoreboardRefresh } from "@/hooks/useLiveScoreboardRefresh";
 import { isScoreboardPollingEligible } from "@/utils/scoreboardPolling";
 import {
   addSeasonMatchGoal,
+  addSeasonMatchOnFieldPenalty,
+  updateSeasonMatchOnFieldPenalty,
+  deleteSeasonMatchOnFieldPenalty,
   addSeasonMatchCard,
   reopenCompletedSeasonMatch,
   deleteSeasonMatchGoal,
@@ -44,6 +47,8 @@ import type {
   SeasonShootoutKickWrite,
   SeasonShootoutKickUpdateWrite,
 } from "@/types/seasonMatch.types";
+import type { OnFieldPenaltyOutcome } from "@/components/matches/PenaltyManagementDrawer";
+import type { SeasonGoalWrite, SeasonOnFieldPenaltyWrite } from "@/services/seasonMatchService";
 import { refId } from "@/utils/refs";
 import {
   canReopenPenaltyShootout,
@@ -89,6 +94,18 @@ export function SeasonMatchDetailsPage(props: {
   const [goalAddedMinutes, setGoalAddedMinutes] = useState(0);
   const [editingGoalId, setEditingGoalId] = useState<string | null>(null);
   const [savingGoal, setSavingGoal] = useState(false);
+  const [penaltyOpen, setPenaltyOpen] = useState(false);
+  const [penaltyTeamId, setPenaltyTeamId] = useState("");
+  const [penaltyPlayerId, setPenaltyPlayerId] = useState("");
+  const [penaltyOutcome, setPenaltyOutcome] = useState<OnFieldPenaltyOutcome>("scored");
+  const [penaltyPeriod, setPenaltyPeriod] = useState<MatchTimedPeriod | null>(null);
+  const [penaltyMinute, setPenaltyMinute] = useState(1);
+  const [penaltyAddedMinutes, setPenaltyAddedMinutes] = useState(0);
+  const [penaltyReason, setPenaltyReason] = useState("");
+  const [penaltyError, setPenaltyError] = useState<string | null>(null);
+  const [editingPenaltyGoalId, setEditingPenaltyGoalId] = useState<string | null>(null);
+  const [editingPenaltyEventId, setEditingPenaltyEventId] = useState<string | null>(null);
+  const [savingPenalty, setSavingPenalty] = useState(false);
   const [cardTeamId, setCardTeamId] = useState("");
   const [cardType, setCardType] = useState<SeasonMatchCardType>("yellow_card");
   const [cardReason, setCardReason] = useState("");
@@ -162,6 +179,7 @@ export function SeasonMatchDetailsPage(props: {
     clock: scoreboardSnapshot.clock,
     goals: scoreboardSnapshot.goals,
     cards: scoreboardSnapshot.cards,
+    onFieldPenaltyEvents: scoreboardSnapshot.onFieldPenaltyEvents,
     // Individual kick mutations update the full match query immediately. Do not
     // let an older clock-only poll snapshot overwrite that newer shootout.
     penaltyShootout: match.penaltyShootout,
@@ -271,6 +289,12 @@ export function SeasonMatchDetailsPage(props: {
   ));
   const canAddGoals = Boolean(canManageActiveSeason && (match.status === "live" || canCorrectInterruptedAttempt));
   const canManageCards = Boolean(canManageActiveSeason && (match.status === "live" || canCorrectInterruptedAttempt));
+  const canManagePenalty = Boolean(
+    canManageActiveSeason
+    && (match.status === "live" || canCorrectInterruptedAttempt)
+    && match.phase !== "penalty_shootout"
+    && match.phase !== "penalty_shootout_completed"
+  );
   const canReopenShootout = canReopenPenaltyShootout(
     match,
     Boolean(canManageActiveSeason),
@@ -290,7 +314,12 @@ export function SeasonMatchDetailsPage(props: {
     scoreboardMatch?.resolution?.decision === "official_result" ||
     (scoreboardMatch?.status !== "scheduled" && Boolean(scoreboardMatch?.goals.length));
   const hasPreMatchGoals = scoreboardMatch?.status === "scheduled" && Boolean(scoreboardMatch.goals.length);
-  const events = buildEvents(scoreboardMatch?.goals ?? match.goals, scoreboardMatch?.cards ?? [], match.eventAuditHistory ?? []);
+  const events = buildEvents(
+    scoreboardMatch?.goals ?? match.goals,
+    scoreboardMatch?.cards ?? [],
+    match.eventAuditHistory ?? [],
+    scoreboardMatch?.onFieldPenaltyEvents ?? match.onFieldPenaltyEvents ?? [],
+  );
   const availableEventPeriods = getAvailableEventPeriods(match);
   const goalStoppageTimeAllowed = Boolean(
     goalPeriod && goalMinute === getPeriodBoundaryMinute(match, goalPeriod),
@@ -298,8 +327,14 @@ export function SeasonMatchDetailsPage(props: {
   const cardStoppageTimeAllowed = Boolean(
     cardPeriod && cardMinute === getPeriodBoundaryMinute(match, cardPeriod),
   );
+  const penaltyStoppageTimeAllowed = Boolean(
+    penaltyPeriod && penaltyMinute === getPeriodBoundaryMinute(match, penaltyPeriod),
+  );
   const eligibleCardPlayers = soldLots.filter(
     (lot) => lotTeamId(lot) === (cardTeamId || home.id) && lotPlayer(lot),
+  );
+  const eligiblePenaltyPlayers = soldLots.filter(
+    (lot) => lotTeamId(lot) === (penaltyTeamId || home.id) && lotPlayer(lot),
   );
   const shootoutPlayers = soldLots.flatMap((lot) => {
     const player = lotPlayer(lot);
@@ -395,8 +430,13 @@ export function SeasonMatchDetailsPage(props: {
   };
 
   const beginGoalEdit = (goalId: string) => {
+    const existingGoal = match.goals.find((g) => g._id === goalId);
+    if (existingGoal?.isPenalty) {
+      beginPenaltyGoalEdit(goalId);
+      return;
+    }
     if (!canManageGoals) return;
-    const goal = match.goals.find((g) => g._id === goalId);
+    const goal = existingGoal;
     if (!goal) return;
     const timing = getDefaultEventTiming(match);
     setEditingGoalId(goal._id);
@@ -416,9 +456,9 @@ export function SeasonMatchDetailsPage(props: {
       return;
     }
     const reason = await confirm.withInput({
-      title: "Remove this goal?",
+      title: match.goals.find((goal) => goal._id === goalId)?.isPenalty ? "Remove this penalty goal?" : "Remove this goal?",
       description:
-        "The score, standings, winner and top-scorer statistics will be recalculated. Enter a reason for the audit history.",
+        "The score, standings, winner, top-scorer statistics and predictions will be recalculated. Enter a reason for the audit history.",
       confirmLabel: "Remove goal",
       danger: true,
       inputLabel: "Reason for removing this goal",
@@ -436,6 +476,197 @@ export function SeasonMatchDetailsPage(props: {
       toast.error(
         error instanceof Error ? error.message : "Unable to remove goal",
       );
+    }
+  };
+
+  const savePenalty = async () => {
+    if (!canManagePenalty || (!editingPenaltyGoalId && !editingPenaltyEventId && !canAddGoals)) {
+      setPenaltyError("Regular penalties can be recorded while the match is Live or on an unresolved abandoned attempt.");
+      return;
+    }
+    if (!penaltyTeamId || !penaltyPlayerId) {
+      setPenaltyError("Choose the taking team and penalty taker.");
+      return;
+    }
+    if (!penaltyPeriod || penaltyMinute < 1 || isEventTimeAheadOfClock(match, penaltyPeriod, penaltyMinute, penaltyAddedMinutes, getCurrentMatchTimestamp())) {
+      setPenaltyError("Choose a valid match period and event time that is not ahead of the Match clock.");
+      return;
+    }
+    const needsAuditReason = Boolean(editingPenaltyGoalId || editingPenaltyEventId) || match.status === "abandoned";
+    if (needsAuditReason && penaltyReason.trim().length < 3) {
+      setPenaltyError("Enter a correction reason of at least 3 characters.");
+      return;
+    }
+    const baseReason = penaltyReason.trim();
+    const goalPayload: SeasonGoalWrite = {
+      scoringSeasonTeamRef: penaltyTeamId,
+      scorerPlayerRef: penaltyPlayerId,
+      goalType: "normal",
+      isPenalty: true,
+      period: penaltyPeriod,
+      minute: penaltyMinute,
+      addedMinutes: penaltyAddedMinutes,
+      ...(baseReason ? { reason: baseReason } : {}),
+    };
+    const incidentPayload: SeasonOnFieldPenaltyWrite = {
+      seasonTeamRef: penaltyTeamId,
+      playerRef: penaltyPlayerId,
+      result: penaltyOutcome === "saved" ? "saved" : "missed",
+      period: penaltyPeriod,
+      minute: penaltyMinute,
+      addedMinutes: penaltyAddedMinutes,
+      ...(baseReason ? { reason: baseReason } : {}),
+    };
+    setSavingPenalty(true);
+    setPenaltyError(null);
+    try {
+      if (penaltyOutcome === "scored") {
+        if (editingPenaltyEventId) {
+          const oldEvent = (match.onFieldPenaltyEvents ?? []).find((event) => event._id === editingPenaltyEventId);
+          if (!oldEvent) throw new Error("Penalty event no longer exists. Refresh the match and try again.");
+          await deleteSeasonMatchOnFieldPenalty(seasonId, matchId, editingPenaltyEventId, baseReason);
+          try {
+            await addSeasonMatchGoal(seasonId, matchId, goalPayload);
+          } catch (error) {
+            await addSeasonMatchOnFieldPenalty(seasonId, matchId, {
+              seasonTeamRef: refId(oldEvent.seasonTeamRef) ?? "",
+              playerRef: refId(oldEvent.playerRef) ?? "",
+              result: oldEvent.result,
+              period: oldEvent.period,
+              minute: oldEvent.minute,
+              addedMinutes: oldEvent.addedMinutes,
+              reason: baseReason || "Restored after an unsuccessful penalty outcome change.",
+            });
+            throw error;
+          }
+        } else if (editingPenaltyGoalId) {
+          await updateSeasonMatchGoal(seasonId, matchId, editingPenaltyGoalId, goalPayload);
+        } else {
+          await addSeasonMatchGoal(seasonId, matchId, goalPayload);
+        }
+      } else if (editingPenaltyGoalId) {
+        const oldGoal = match.goals.find((goal) => goal._id === editingPenaltyGoalId);
+        if (!oldGoal) throw new Error("Penalty goal no longer exists. Refresh the match and try again.");
+        await deleteSeasonMatchGoal(seasonId, matchId, editingPenaltyGoalId, baseReason);
+        try {
+          await addSeasonMatchOnFieldPenalty(seasonId, matchId, incidentPayload);
+        } catch (error) {
+          await addSeasonMatchGoal(seasonId, matchId, {
+            scoringSeasonTeamRef: refId(oldGoal.scoringSeasonTeamRef) ?? "",
+            scorerPlayerRef: refId(oldGoal.scorerPlayerRef) ?? null,
+            goalType: "normal",
+            isPenalty: true,
+            period: oldGoal.period,
+            minute: oldGoal.minute,
+            addedMinutes: oldGoal.addedMinutes,
+            reason: baseReason || "Restored after an unsuccessful penalty outcome change.",
+          });
+          throw error;
+        }
+      } else if (editingPenaltyEventId) {
+        await updateSeasonMatchOnFieldPenalty(seasonId, matchId, editingPenaltyEventId, incidentPayload);
+      } else {
+        await addSeasonMatchOnFieldPenalty(seasonId, matchId, incidentPayload);
+      }
+      toast.success(editingPenaltyGoalId || editingPenaltyEventId ? "Penalty updated" : "Penalty recorded");
+      closePenaltyDrawer();
+      matchQuery.reload();
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "Unable to save penalty";
+      setPenaltyError(message);
+      toast.error(message);
+      matchQuery.reload();
+    } finally {
+      setSavingPenalty(false);
+    }
+  };
+
+  const closePenaltyDrawer = () => {
+    setPenaltyOpen(false);
+    setEditingPenaltyGoalId(null);
+    setEditingPenaltyEventId(null);
+    setPenaltyTeamId("");
+    setPenaltyPlayerId("");
+    setPenaltyOutcome("scored");
+    setPenaltyPeriod(null);
+    setPenaltyMinute(1);
+    setPenaltyAddedMinutes(0);
+    setPenaltyReason("");
+    setPenaltyError(null);
+  };
+
+  const openPenaltyDrawer = () => {
+    if (!canManagePenalty || !canAddGoals) return;
+    const timing = getDefaultEventTiming(match, getCurrentMatchTimestamp());
+    setEditingPenaltyGoalId(null);
+    setEditingPenaltyEventId(null);
+    setPenaltyTeamId(home.id);
+    setPenaltyPlayerId("");
+    setPenaltyOutcome("scored");
+    setPenaltyPeriod(timing.period);
+    setPenaltyMinute(timing.minute);
+    setPenaltyAddedMinutes(timing.addedMinutes);
+    setPenaltyReason("");
+    setPenaltyError(null);
+    setPenaltyOpen(true);
+  };
+
+  const beginPenaltyGoalEdit = (goalId: string) => {
+    if (!canManagePenalty) return;
+    const goal = match.goals.find((item) => item._id === goalId && item.isPenalty);
+    if (!goal) return;
+    const timing = getDefaultEventTiming(match);
+    setEditingPenaltyGoalId(goal._id);
+    setEditingPenaltyEventId(null);
+    setPenaltyTeamId(refId(goal.scoringSeasonTeamRef) ?? home.id);
+    setPenaltyPlayerId(refId(goal.scorerPlayerRef) ?? "");
+    setPenaltyOutcome("scored");
+    setPenaltyReason("");
+    setPenaltyPeriod(goal.period ?? timing.period);
+    setPenaltyMinute(goal.minute ?? timing.minute);
+    setPenaltyAddedMinutes(goal.addedMinutes ?? timing.addedMinutes);
+    setPenaltyError(null);
+    setPenaltyOpen(true);
+  };
+
+  const beginPenaltyEventEdit = (eventId: string) => {
+    if (!canManagePenalty) return;
+    const event = (match.onFieldPenaltyEvents ?? []).find((item) => item._id === eventId);
+    if (!event) return;
+    const timing = getDefaultEventTiming(match);
+    setEditingPenaltyGoalId(null);
+    setEditingPenaltyEventId(event._id);
+    setPenaltyTeamId(refId(event.seasonTeamRef) ?? home.id);
+    setPenaltyPlayerId(refId(event.playerRef) ?? "");
+    setPenaltyOutcome(event.result);
+    setPenaltyReason("");
+    setPenaltyPeriod(event.period ?? timing.period);
+    setPenaltyMinute(event.minute ?? timing.minute);
+    setPenaltyAddedMinutes(event.addedMinutes ?? timing.addedMinutes);
+    setPenaltyError(null);
+    setPenaltyOpen(true);
+  };
+
+  const removePenaltyEvent = async (eventId: string) => {
+    if (!canManagePenalty) return;
+    const reason = await confirm.withInput({
+      title: "Remove this penalty incident?",
+      description: "The saved or missed penalty will be removed from the match timeline. The match score and goal statistics are unchanged.",
+      confirmLabel: "Remove penalty",
+      danger: true,
+      inputLabel: "Reason for removing this penalty",
+      inputPlaceholder: "Explain why this incident is being removed",
+      minLength: 3,
+      maxLength: 200,
+    });
+    if (reason === null) return;
+    try {
+      await deleteSeasonMatchOnFieldPenalty(seasonId, matchId, eventId, reason);
+      toast.success("Penalty incident removed");
+      if (editingPenaltyEventId === eventId) closePenaltyDrawer();
+      matchQuery.reload();
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Unable to remove penalty incident");
     }
   };
 
@@ -859,6 +1090,7 @@ export function SeasonMatchDetailsPage(props: {
         canManageGoals={canManageGoals}
         canAddGoals={canAddGoals}
         canManageCards={canManageCards}
+        canManagePenalty={canManagePenalty}
         canManageShootout={canManageShootout}
         canReopenShootout={canReopenShootout}
         onReopenShootout={() => void reopenShootout()}
@@ -871,7 +1103,10 @@ export function SeasonMatchDetailsPage(props: {
         onDeleteGoal={(goalId) => void removeGoal(goalId)}
         onEditCard={beginCardEdit}
         onDeleteCard={(cardId) => void removeCard(cardId)}
+        onEditPenalty={beginPenaltyEventEdit}
+        onDeletePenalty={(eventId) => void removePenaltyEvent(eventId)}
         onAddGoal={openGoalDrawer}
+        onAddPenalty={openPenaltyDrawer}
         onAddCard={openCardDrawer}
       />
 
@@ -880,6 +1115,43 @@ export function SeasonMatchDetailsPage(props: {
       {/* For Match Events Manipulation (Add/Edit Goal, Card) */}
       {canAccessAdminTools ? (
         <MatchDetailDrawers
+          penaltyProps={{
+            open: penaltyOpen,
+            onClose: closePenaltyDrawer,
+            editing: editingPenaltyGoalId !== null || editingPenaltyEventId !== null,
+            home: { id: home.id, name: home.name, logo: home.logo },
+            away: { id: away.id, name: away.name, logo: away.logo },
+            teamId: penaltyTeamId || home.id,
+            onTeamChange: (id) => { setPenaltyTeamId(id); setPenaltyPlayerId(""); setPenaltyError(null); },
+            playerId: penaltyPlayerId,
+            onPlayerChange: (id) => { setPenaltyPlayerId(id); setPenaltyError(null); },
+            players: eligiblePenaltyPlayers.map((lot) => {
+              const player = lotPlayer(lot);
+              return player ? { id: player._id, name: player.name, profilePic: player.profilePic, jerseyNo: lot.jerseyNo } : null;
+            }).filter((player): player is NonNullable<typeof player> => player !== null),
+            outcome: penaltyOutcome,
+            onOutcomeChange: (value) => { setPenaltyOutcome(value); setPenaltyError(null); },
+            period: penaltyPeriod,
+            periodOptions: availableEventPeriods,
+            onPeriodChange: (value) => {
+              const timing = getDefaultEventTiming(match, getCurrentMatchTimestamp());
+              setPenaltyPeriod(value);
+              setPenaltyMinute(value ? (value === timing.period ? timing.minute : getPeriodBoundaryMinute(match, value)) : 1);
+              setPenaltyAddedMinutes(value === timing.period ? timing.addedMinutes : 0);
+              setPenaltyError(null);
+            },
+            minute: penaltyMinute,
+            onMinuteChange: (value) => { setPenaltyMinute(value); setPenaltyAddedMinutes(0); setPenaltyError(null); },
+            addedMinutes: penaltyAddedMinutes,
+            onAddedMinutesChange: setPenaltyAddedMinutes,
+            reason: penaltyReason,
+            onReasonChange: setPenaltyReason,
+            match,
+            stoppageTimeAllowed: penaltyStoppageTimeAllowed,
+            saving: savingPenalty,
+            error: penaltyError || lotsQuery.error,
+            onSubmit: savePenalty,
+          }}
           goalProps={{
             open: goalOpen,
             onClose: () => {

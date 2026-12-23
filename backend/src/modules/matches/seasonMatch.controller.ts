@@ -2,7 +2,7 @@ import type { Request, Response, NextFunction } from "express";
 import { ApiResponse } from "../../utils/apiResponse.utils.js";
 import { getRequiredRouteParam } from "../../shared/utils/routeParams.js";
 import {
-  seasonGoalSchema, seasonMatchCreateSchema, seasonMatchQuerySchema, seasonMatchUpdateSchema,
+  seasonGoalSchema, onFieldPenaltyEventSchema, seasonMatchCreateSchema, seasonMatchQuerySchema, seasonMatchUpdateSchema,
   seasonMatchRescheduleSchema, seasonMatchCorrectionSchema, seasonMatchCardSchema, reopenCompletedMatchSchema,
   tieBreakingRulesUpdateSchema, matchStatusActionSchema, actualKickoffCorrectionSchema,
   matchClockCorrectionSchema, shootoutKickCreateSchema, shootoutKickUpdateSchema, matchPhaseTransitionSchema,
@@ -211,6 +211,18 @@ export class SeasonMatchController {
   };
   deleteCard = async (req: Request, res: Response, next: NextFunction) => {
     try { res.status(200).json(ApiResponse.success("Card deleted", await this.service.deleteCard(this.matchId(req), getRequiredRouteParam(req.params.cardId, "cardId"), this.actor(req), matchEventDeleteSchema.parse(req.body ?? {}).reason))); }
+    catch (error) { next(error); }
+  };
+  addOnFieldPenaltyEvent = async (req: Request, res: Response, next: NextFunction) => {
+    try { const input = onFieldPenaltyEventSchema.parse(req.body); res.status(201).json(ApiResponse.success("On-field penalty recorded", await this.service.addOnFieldPenaltyEvent(this.matchId(req), input, this.actor(req)))); }
+    catch (error) { next(error); }
+  };
+  updateOnFieldPenaltyEvent = async (req: Request, res: Response, next: NextFunction) => {
+    try { const input = onFieldPenaltyEventSchema.parse(req.body); res.status(200).json(ApiResponse.success("On-field penalty updated", await this.service.updateOnFieldPenaltyEvent(this.matchId(req), getRequiredRouteParam(req.params.eventId, "eventId"), input, this.actor(req)))); }
+    catch (error) { next(error); }
+  };
+  deleteOnFieldPenaltyEvent = async (req: Request, res: Response, next: NextFunction) => {
+    try { res.status(200).json(ApiResponse.success("On-field penalty deleted", await this.service.deleteOnFieldPenaltyEvent(this.matchId(req), getRequiredRouteParam(req.params.eventId, "eventId"), this.actor(req), matchEventDeleteSchema.parse(req.body ?? {}).reason))); }
     catch (error) { next(error); }
   };
 }

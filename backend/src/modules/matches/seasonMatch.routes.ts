@@ -44,3 +44,6 @@ seasonMatchRouter.delete("/:matchId/goals/:goalId", authenticate, requireAdmin, 
 seasonMatchRouter.post("/:matchId/cards", authenticate, requireAdmin, seasonMatchController.addCard);
 seasonMatchRouter.patch("/:matchId/cards/:cardId", authenticate, requireAdmin, seasonMatchController.updateCard);
 seasonMatchRouter.delete("/:matchId/cards/:cardId", authenticate, requireAdmin, seasonMatchController.deleteCard);
+seasonMatchRouter.post("/:matchId/on-field-penalties", authenticate, requireAdmin, seasonMatchController.addOnFieldPenaltyEvent);
+seasonMatchRouter.patch("/:matchId/on-field-penalties/:eventId", authenticate, requireAdmin, seasonMatchController.updateOnFieldPenaltyEvent);
+seasonMatchRouter.delete("/:matchId/on-field-penalties/:eventId", authenticate, requireAdmin, seasonMatchController.deleteOnFieldPenaltyEvent);

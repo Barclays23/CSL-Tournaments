@@ -3,6 +3,7 @@ import type {
   SeasonMatchFields,
   SeasonGoalFields,
   SeasonMatchCardFields,
+  SeasonOnFieldPenaltyFields,
   MatchClock,
 } from "./seasonMatch.types.js";
 
@@ -52,6 +53,7 @@ const goalSchema = new Schema<SeasonGoalFields>(
       default: null,
     },
     goalType: { type: String, enum: ["normal", "own_goal"], required: true },
+    isPenalty: { type: Boolean, default: false },
     ...eventTimingFields,
   },
   { timestamps: { createdAt: true, updatedAt: false } },
@@ -73,6 +75,16 @@ const cardSchema = new Schema<SeasonMatchCardFields>(
     ...eventTimingFields,
   },
   { timestamps: { createdAt: true, updatedAt: false } },
+);
+
+const onFieldPenaltyEventSchema = new Schema<SeasonOnFieldPenaltyFields>(
+  {
+    seasonTeamRef: { type: Schema.Types.ObjectId, ref: "SeasonTeam", required: true },
+    playerRef: { type: Schema.Types.ObjectId, ref: "Player", required: true },
+    result: { type: String, enum: ["saved", "missed"], required: true },
+    ...eventTimingFields,
+  },
+  { timestamps: true },
 );
 
 const kickSchema = new Schema(
@@ -149,6 +161,7 @@ const correctionResultSchema = new Schema(
     awayScore: { type: Number, min: 0, required: true },
     goals: { type: [goalSchema], default: [] },
     cards: { type: [cardSchema], default: [] },
+    onFieldPenaltyEvents: { type: [onFieldPenaltyEventSchema], default: [] },
     penaltyShootout: { type: shootoutSchema, default: null },
     winnerSeasonTeamRef: {
       type: Schema.Types.ObjectId,
@@ -259,6 +272,7 @@ const replayAttemptSchema = new Schema(
     },
     goals: { type: [goalSchema], default: [] },
     cards: { type: [cardSchema], default: [] },
+    onFieldPenaltyEvents: { type: [onFieldPenaltyEventSchema], default: [] },
     penaltyShootout: { type: shootoutSchema, default: null },
     homeScore: { type: Number, required: true, min: 0 },
     awayScore: { type: Number, required: true, min: 0 },
@@ -524,7 +538,7 @@ const auditHistorySchema = new Schema(
 );
 const eventAuditValueSchema = new Schema(
   {
-    eventType: { type: String, enum: ["goal", "card", "shootout_kick"], required: true },
+    eventType: { type: String, enum: ["goal", "card", "shootout_kick", "on_field_penalty"], required: true },
     eventId: { type: Schema.Types.ObjectId, required: true },
     scoringSeasonTeamRef: {
       type: Schema.Types.ObjectId,
@@ -546,6 +560,7 @@ const eventAuditValueSchema = new Schema(
       enum: ["normal", "own_goal"],
       default: undefined,
     },
+    isPenalty: { type: Boolean, default: undefined },
     seasonTeamRef: {
       type: Schema.Types.ObjectId,
       ref: "SeasonTeam",
@@ -583,7 +598,7 @@ const eventAuditValueSchema = new Schema(
 const eventAuditHistorySchema = new Schema(
   {
     eventId: { type: Schema.Types.ObjectId, required: true },
-    eventType: { type: String, enum: ["goal", "card", "shootout_kick"], required: true },
+    eventType: { type: String, enum: ["goal", "card", "shootout_kick", "on_field_penalty"], required: true },
     operation: {
       type: String,
       enum: ["created", "updated", "deleted"],
@@ -690,6 +705,7 @@ const schema = new Schema<SeasonMatchFields>(
     },
     goals: { type: [goalSchema], default: [] },
     cards: { type: [cardSchema], default: [] },
+    onFieldPenaltyEvents: { type: [onFieldPenaltyEventSchema], default: [] },
     penaltyShootout: { type: shootoutSchema, default: null },
     winnerSeasonTeamRef: {
       type: Schema.Types.ObjectId,

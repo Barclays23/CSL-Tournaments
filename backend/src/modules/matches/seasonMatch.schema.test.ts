@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   seasonGoalSchema,
+  onFieldPenaltyEventSchema,
   resolveSeasonMatchSchema,
   seasonMatchCardSchema,
   seasonMatchCreateSchema,
@@ -28,6 +29,28 @@ const validCard = {
   playerRef: otherObjectId,
   cardType: "yellow_card",
 };
+
+test("regular penalty goals use the existing normal-goal schema with a penalty marker", () => {
+  assert.equal(seasonGoalSchema.safeParse({
+    scoringSeasonTeamRef: objectId,
+    scorerPlayerRef: otherObjectId,
+    goalType: "normal",
+    isPenalty: true,
+    period: "first_half",
+    minute: 24,
+    addedMinutes: 0,
+  }).success, true);
+});
+
+test("saved and missed on-field penalty events accept only non-scoring outcomes", () => {
+  const event = { seasonTeamRef: objectId, playerRef: otherObjectId, period: "second_half", minute: 57, addedMinutes: 0 };
+  for (const result of ["saved", "missed"] as const) {
+    assert.equal(onFieldPenaltyEventSchema.safeParse({ ...event, result }).success, true);
+  }
+  assert.equal(onFieldPenaltyEventSchema.safeParse({ ...event, result: "scored" }).success, false);
+  assert.equal(onFieldPenaltyEventSchema.safeParse({ ...event, result: "saved", goalkeeperRef: thirdObjectId }).success, false);
+  assert.equal(onFieldPenaltyEventSchema.safeParse({ ...event, result: "missed", minute: 0 }).success, false);
+});
 
 test("match card schema accepts supported card types", () => {
   for (const cardType of [

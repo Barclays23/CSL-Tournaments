@@ -128,7 +128,7 @@ export const seasonMatchCorrectionSchema = z
           .object({
             scoringSeasonTeamRef: objectId,
             scorerPlayerRef: objectId.nullable().optional(),
-            goalType:z.enum(["normal","own_goal"]),...eventTiming.shape,
+            goalType:z.enum(["normal","own_goal"]),isPenalty:z.boolean().optional(),...eventTiming.shape,
     reason: z.string().trim().min(3).max(200).optional(),
           })
           .strict(),
@@ -136,6 +136,7 @@ export const seasonMatchCorrectionSchema = z
       .max(100),
     penaltyShootout: shootout.nullable(),
     cards: z.array(z.object({ _id: objectId.optional(), seasonTeamRef: objectId, playerRef: objectId, cardType: z.enum(["yellow_card", "red_card", "second_yellow"]), ...eventTiming.shape }).strict()).max(100).optional(),
+    onFieldPenaltyEvents: z.array(z.object({ _id: objectId.optional(), seasonTeamRef: objectId, playerRef: objectId, result: z.enum(["saved", "missed"]), ...eventTiming.shape }).strict()).max(100).optional(),
   })
   .strict();
 export const seasonMatchRescheduleSchema = z
@@ -206,10 +207,18 @@ export const seasonGoalSchema = z
   .object({
     scoringSeasonTeamRef: objectId,
     scorerPlayerRef: objectId.nullable().optional(),
-    goalType:z.enum(["normal","own_goal"]),...eventTiming.shape,
+    goalType:z.enum(["normal","own_goal"]),isPenalty:z.boolean().optional(),...eventTiming.shape,
     reason: z.string().trim().min(3).max(200).optional(),
   })
   .strict();
+export const onFieldPenaltyEventSchema = z.object({
+  seasonTeamRef: objectId,
+  playerRef: objectId,
+  result: z.enum(["saved", "missed"]),
+  ...eventTiming.shape,
+  reason: z.string().trim().min(3).max(200).optional(),
+}).strict();
+
 export const seasonMatchCardSchema = z
   .object({
     seasonTeamRef: objectId,

@@ -78,6 +78,7 @@ function serviceFor(match = completedMatch(), playerStatus = "active") {
   let persistedHistory: unknown;
   let persistedGoals: unknown;
   let persistedCards: unknown;
+  let persistedOnFieldPenaltyEvents: unknown;
   let persistedEventAudit: unknown;
   const repository = {
     findById: async () => match,
@@ -98,6 +99,7 @@ function serviceFor(match = completedMatch(), playerStatus = "active") {
       _updatedAt: Date,
       goals: unknown,
       cards: unknown,
+      onFieldPenaltyEvents: unknown,
       _shootout: unknown,
       _winner: unknown,
       history: unknown,
@@ -106,6 +108,7 @@ function serviceFor(match = completedMatch(), playerStatus = "active") {
     ) => {
       persistedGoals = goals;
       persistedCards = cards;
+      persistedOnFieldPenaltyEvents = onFieldPenaltyEvents;
       persistedHistory = history;
       persistedEventAudit = eventAudit;
       return match;
@@ -126,6 +129,7 @@ function serviceFor(match = completedMatch(), playerStatus = "active") {
     getHistory: () => persistedHistory as any,
     getGoals: () => persistedGoals as any,
     getCards: () => persistedCards as any,
+    getOnFieldPenaltyEvents: () => persistedOnFieldPenaltyEvents as any,
     getEventAudit: () => persistedEventAudit as any,
   };
 }
@@ -259,6 +263,48 @@ test("knockout correction must satisfy the configured penalty shootout rules", a
     (error: unknown) =>
       error instanceof AppError && error.errorCode === "SHOOTOUT_REQUIRED",
   );
+});
+
+test("completed-match correction preserves saved and missed on-field penalty events when omitted", async () => {
+  const existingEvent = {
+    _id: new Types.ObjectId("507f1f77bcf86cd799439020"),
+    seasonTeamRef: new Types.ObjectId(ids.home),
+    playerRef: new Types.ObjectId(ids.player),
+    result: "saved" as const,
+    period: "first_half" as const,
+    minute: 17,
+    addedMinutes: 0,
+    createdAt: new Date("2026-10-01T12:17:00.000Z"),
+    updatedAt: new Date("2026-10-01T12:17:00.000Z"),
+  };
+  const existingGoal = {
+    _id: new Types.ObjectId("507f1f77bcf86cd799439019"),
+    scoringSeasonTeamRef: new Types.ObjectId(ids.home),
+    scorerPlayerRef: new Types.ObjectId(ids.player),
+    playerSeasonTeamRef: new Types.ObjectId(ids.home),
+    goalType: "normal" as const,
+    createdAt: new Date("2026-10-01T12:30:00.000Z"),
+  };
+  const original = completedMatch({
+    actualStartedAt: new Date("2026-10-01T12:00:00.000Z"),
+    goals: [existingGoal],
+    onFieldPenaltyEvents: [existingEvent],
+  });
+  const { service, getOnFieldPenaltyEvents, getHistory, getEventAudit } = serviceFor(original);
+  await service.correctCompletedMatch(ids.match, {
+    reason: "Correction confirmed the original saved penalty incident.",
+    goals: [{ _id: String(existingGoal._id), scoringSeasonTeamRef: ids.home, scorerPlayerRef: ids.player, goalType: "normal" }],
+    penaltyShootout: null,
+  }, ids.admin);
+  const persisted = getOnFieldPenaltyEvents();
+  assert.equal(persisted.length, 1);
+  assert.equal(String(persisted[0]._id), String(existingEvent._id));
+  assert.equal(persisted[0].result, "saved");
+  assert.equal(String(persisted[0].seasonTeamRef), ids.home);
+  assert.equal(persisted[0].minute, 17);
+  assert.equal(getHistory().originalResult.onFieldPenaltyEvents.length, 1);
+  assert.equal(getHistory().correctedResult.onFieldPenaltyEvents.length, 1);
+  assert.equal(getEventAudit().some((entry: any) => String(entry.eventId) === String(existingEvent._id)), false);
 });
 
 test("ordinary goal CRUD and generic updates remain unavailable for completed matches", async () => {

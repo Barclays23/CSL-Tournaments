@@ -48,7 +48,7 @@ type ShootoutItem = {
 };
 
 /* goal = green · missed = red · saved = red */
-const KICK_META: Record<"scored" | "missed" | "saved", {
+export const KICK_META: Record<"scored" | "missed" | "saved", {
   label: string;
   pill: string;
   text: string;
@@ -78,13 +78,13 @@ const KICK_META: Record<"scored" | "missed" | "saved", {
   },
 };
 
-const kickMeta = (result: string) =>
+export const kickMeta = (result: string) =>
   KICK_META[result as keyof typeof KICK_META] ?? KICK_META.saved;
 
 /* Goal frame with a result glyph inside:
  * scored = ball (green) · missed = ✕ (red) · saved = hand (red).
  * The colour comes from the parent (currentColor). */
-function GoalNetIcon({ result, className = "h-3 w-5.5 @md:h-3.75 @md:w-6.5" }: { result: string; className?: string }) {
+export function GoalNetIcon({ result, className = "h-3 w-5.5 @md:h-3.75 @md:w-6.5" }: { result: string; className?: string }) {
   const { Icon } = kickMeta(result);
   return (
     <span className={`relative inline-flex shrink-0 ${className}`} aria-hidden="true">

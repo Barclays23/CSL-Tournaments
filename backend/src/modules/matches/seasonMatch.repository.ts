@@ -1,6 +1,6 @@
 import mongoose, { Types } from "mongoose";
 import type { ClientSession } from "mongoose";
-import type { SeasonMatchFields, SeasonMatchEntity, SeasonMatchListFilter, PopulatedSeasonMatch, MatchAuditHistoryEntry, MatchEventAuditHistoryEntry, SeasonMatchStatusHistoryEntry, SeasonGoalFields, SeasonMatchCardFields, SeasonPenaltyShootout, MatchAuditSnapshot } from "./seasonMatch.types.js";
+import type { SeasonMatchFields, SeasonMatchEntity, SeasonMatchListFilter, PopulatedSeasonMatch, MatchAuditHistoryEntry, MatchEventAuditHistoryEntry, SeasonMatchStatusHistoryEntry, SeasonGoalFields, SeasonMatchCardFields, SeasonOnFieldPenaltyFields, SeasonPenaltyShootout, MatchAuditSnapshot } from "./seasonMatch.types.js";
 import { SeasonMatchModel } from "./seasonMatch.model.js";
 import { getSeasonMatchSort, type SeasonMatchSortBy } from "./seasonMatch.listing.js";
 import { getKnockoutLoserToEliminate, knockoutEliminationReason } from "./seasonMatch.eliminationRules.js";
@@ -41,6 +41,8 @@ const population = [
   { path: "goals.scorerPlayerRef", select: "name profilePic" },
   { path: "cards.seasonTeamRef", select: "displayName logoSnapshot teamRef", populate: { path: "teamRef", select: "name logo" } },
   { path: "cards.playerRef", select: "name profilePic" },
+  { path: "onFieldPenaltyEvents.seasonTeamRef", select: "displayName logoSnapshot teamRef", populate: { path: "teamRef", select: "name logo" } },
+  { path: "onFieldPenaltyEvents.playerRef", select: "name profilePic" },
   { path: "venueRef", select: "name location image" },
 ];
 
@@ -49,13 +51,17 @@ interface ScoreboardPlayerRecord { _id: Types.ObjectId; name: string; }
 export type ScoreboardMatchRecord = Pick<SeasonMatchEntity,
   "_id" | "homeSeasonTeamRef" | "awaySeasonTeamRef" | "status" | "phase"
   | "actualStartedAt" | "matchDurationMinutes" | "tieBreakingRules" | "clock"
-  | "penaltyShootout" | "winnerSeasonTeamRef" | "resolution" | "tossDecision" | "createdAt"
+  | "penaltyShootout" | "onFieldPenaltyEvents" | "winnerSeasonTeamRef" | "resolution" | "tossDecision" | "createdAt"
 > & {
   goals: Array<Omit<SeasonGoalFields, "scorerPlayerRef"> & {
     _id: Types.ObjectId;
     scorerPlayerRef: Types.ObjectId | ScoreboardPlayerRecord | null;
   }>;
   cards: Array<Omit<SeasonMatchCardFields, "playerRef"> & {
+    _id: Types.ObjectId;
+    playerRef: Types.ObjectId | ScoreboardPlayerRecord;
+  }>;
+  onFieldPenaltyEvents: Array<Omit<SeasonOnFieldPenaltyFields, "playerRef"> & {
     _id: Types.ObjectId;
     playerRef: Types.ObjectId | ScoreboardPlayerRecord;
   }>;
@@ -86,10 +92,11 @@ export class SeasonMatchRepository {
   async findById(id: string): Promise<SeasonMatchEntity | null> { return SeasonMatchModel.findById(id).lean<SeasonMatchEntity>().exec(); }
   async findScoreboardById(id: string): Promise<ScoreboardMatchRecord | null> {
     return SeasonMatchModel.findById(id)
-      .select("_id homeSeasonTeamRef awaySeasonTeamRef status phase actualStartedAt matchDurationMinutes tieBreakingRules clock goals cards penaltyShootout winnerSeasonTeamRef resolution tossDecision createdAt")
+      .select("_id homeSeasonTeamRef awaySeasonTeamRef status phase actualStartedAt matchDurationMinutes tieBreakingRules clock goals cards onFieldPenaltyEvents penaltyShootout winnerSeasonTeamRef resolution tossDecision createdAt")
       .populate([
         { path: "goals.scorerPlayerRef", select: "name" },
         { path: "cards.playerRef", select: "name" },
+        { path: "onFieldPenaltyEvents.playerRef", select: "name" },
       ])
       .lean<ScoreboardMatchRecord | null>()
       .exec();
@@ -1423,7 +1430,7 @@ export class SeasonMatchRepository {
     }, true, false);
   }
 
-  async correctCompletedMatch(id: string, expectedUpdatedAt: Date, goals: SeasonMatchFields["goals"], cards: NonNullable<SeasonMatchFields["cards"]>, penaltyShootout: SeasonMatchFields["penaltyShootout"], winnerSeasonTeamRef: Types.ObjectId | null, historyEntry: import("./seasonMatch.types.js").SeasonMatchCorrectionHistoryEntry, auditEntry?: MatchAuditHistoryEntry, eventAuditEntries: MatchEventAuditHistoryEntry[] = [], tieWinnerUpdate?: { tieRef: Types.ObjectId; decidingLegId: Types.ObjectId; previousWinnerSeasonTeamRef: Types.ObjectId | null; winnerSeasonTeamRef: Types.ObjectId | null; eliminationReason: string }): Promise<SeasonMatchEntity | null> {
+  async correctCompletedMatch(id: string, expectedUpdatedAt: Date, goals: SeasonMatchFields["goals"], cards: NonNullable<SeasonMatchFields["cards"]>, onFieldPenaltyEvents: NonNullable<SeasonMatchFields["onFieldPenaltyEvents"]>, penaltyShootout: SeasonMatchFields["penaltyShootout"], winnerSeasonTeamRef: Types.ObjectId | null, historyEntry: import("./seasonMatch.types.js").SeasonMatchCorrectionHistoryEntry, auditEntry?: MatchAuditHistoryEntry, eventAuditEntries: MatchEventAuditHistoryEntry[] = [], tieWinnerUpdate?: { tieRef: Types.ObjectId; decidingLegId: Types.ObjectId; previousWinnerSeasonTeamRef: Types.ObjectId | null; winnerSeasonTeamRef: Types.ObjectId | null; eliminationReason: string }): Promise<SeasonMatchEntity | null> {
     const existing = await SeasonMatchModel.findById(id).select("seasonRef").lean<{ seasonRef: Types.ObjectId }>().exec();
     if (!existing) return null;
     return this.withSeasonWriteLock(String(existing.seasonRef), async (session) => {
@@ -1531,7 +1538,7 @@ export class SeasonMatchRepository {
       ).exec();
       if (seasonLock.matchedCount !== 1) throw new AppError("Completed or archived seasons are read-only.", 409, "SEASON_WRITE_LOCKED");
 
-      const saved = await SeasonMatchModel.findOneAndUpdate(filter, { $set: { goals, cards, penaltyShootout, winnerSeasonTeamRef }, $push: {
+      const saved = await SeasonMatchModel.findOneAndUpdate(filter, { $set: { goals, cards, onFieldPenaltyEvents, penaltyShootout, winnerSeasonTeamRef }, $push: {
         correctionHistory: historyEntry,
         ...(auditEntry ? { auditHistory: auditEntry } : {}),
         ...(eventAuditEntries.length ? { eventAuditHistory: { $each: eventAuditEntries } } : {}),
@@ -1858,6 +1865,45 @@ export class SeasonMatchRepository {
         { _id: new Types.ObjectId(id), seasonRef: existing.seasonRef, $or: [{ status: "live" }, { status: "abandoned", "resolution.decision": { $in: ["pending", "resume"] } }, { status: "cancelled", "resolution.decision": "pending" }], updatedAt: expectedUpdatedAt, "cards._id": new Types.ObjectId(cardId) },
         { $pull: { cards: { _id: new Types.ObjectId(cardId) } }, $push: { eventAuditHistory: auditEntry } },
         { session, returnDocument: "after" },
+      ).lean<SeasonMatchEntity>().exec();
+    }, false, false);
+  }
+
+  async appendOnFieldPenaltyEvent(id: string, event: SeasonOnFieldPenaltyFields, expectedUpdatedAt: Date, auditEntry: MatchEventAuditHistoryEntry): Promise<SeasonMatchEntity | null> {
+    const existing = await SeasonMatchModel.findById(id).select("seasonRef").lean<{ seasonRef: Types.ObjectId }>().exec();
+    if (!existing) return null;
+    return this.withSeasonWriteLock(String(existing.seasonRef), async (session) => {
+      await this.assertGroupStageOpen(session, existing.seasonRef, id);
+      return SeasonMatchModel.findOneAndUpdate(
+        { _id: new Types.ObjectId(id), seasonRef: existing.seasonRef, $or: [{ status: "live" }, { status: "abandoned", "resolution.decision": { $in: ["pending", "resume"] } }], updatedAt: expectedUpdatedAt },
+        { $push: { onFieldPenaltyEvents: event, eventAuditHistory: auditEntry } },
+        { session, returnDocument: "after", runValidators: true },
+      ).lean<SeasonMatchEntity>().exec();
+    }, false, false);
+  }
+
+  async updateOnFieldPenaltyEvent(id: string, eventId: string, event: SeasonOnFieldPenaltyFields, expectedUpdatedAt: Date, auditEntry: MatchEventAuditHistoryEntry): Promise<SeasonMatchEntity | null> {
+    const existing = await SeasonMatchModel.findById(id).select("seasonRef").lean<{ seasonRef: Types.ObjectId }>().exec();
+    if (!existing) return null;
+    return this.withSeasonWriteLock(String(existing.seasonRef), async (session) => {
+      await this.assertGroupStageOpen(session, existing.seasonRef, id);
+      return SeasonMatchModel.findOneAndUpdate(
+        { _id: new Types.ObjectId(id), seasonRef: existing.seasonRef, $or: [{ status: "live" }, { status: "abandoned", "resolution.decision": { $in: ["pending", "resume"] } }], updatedAt: expectedUpdatedAt, "onFieldPenaltyEvents._id": new Types.ObjectId(eventId) },
+        { $set: { "onFieldPenaltyEvents.$": event }, $push: { eventAuditHistory: auditEntry } },
+        { session, returnDocument: "after", runValidators: true },
+      ).lean<SeasonMatchEntity>().exec();
+    }, false, false);
+  }
+
+  async removeOnFieldPenaltyEvent(id: string, eventId: string, expectedUpdatedAt: Date, auditEntry: MatchEventAuditHistoryEntry): Promise<SeasonMatchEntity | null> {
+    const existing = await SeasonMatchModel.findById(id).select("seasonRef").lean<{ seasonRef: Types.ObjectId }>().exec();
+    if (!existing) return null;
+    return this.withSeasonWriteLock(String(existing.seasonRef), async (session) => {
+      await this.assertGroupStageOpen(session, existing.seasonRef, id);
+      return SeasonMatchModel.findOneAndUpdate(
+        { _id: new Types.ObjectId(id), seasonRef: existing.seasonRef, $or: [{ status: "live" }, { status: "abandoned", "resolution.decision": { $in: ["pending", "resume"] } }], updatedAt: expectedUpdatedAt, "onFieldPenaltyEvents._id": new Types.ObjectId(eventId) },
+        { $pull: { onFieldPenaltyEvents: { _id: new Types.ObjectId(eventId) } }, $push: { eventAuditHistory: auditEntry } },
+        { session, returnDocument: "after", runValidators: true },
       ).lean<SeasonMatchEntity>().exec();
     }, false, false);
   }

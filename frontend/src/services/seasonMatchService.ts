@@ -86,6 +86,7 @@ export function getSeasonMatchScoreboard(seasonId: string, matchId: string, sign
         score,
         goals: match.goals,
         cards: match.cards ?? [],
+        onFieldPenaltyEvents: match.onFieldPenaltyEvents ?? [],
         penaltyShootout: match.penaltyShootout,
         winnerSeasonTeamRef: typeof match.winnerSeasonTeamRef === "string" || !match.winnerSeasonTeamRef
           ? match.winnerSeasonTeamRef
@@ -177,6 +178,7 @@ export type SeasonGoalWrite = {
   scoringSeasonTeamRef: string;
   scorerPlayerRef?: string | null;
   goalType: "normal" | "own_goal";
+  isPenalty?: boolean;
   reason?: string;
 } & MatchEventTimingWrite;
 
@@ -213,6 +215,24 @@ export function deleteSeasonMatchGoal(seasonId: string, matchId: string, goalId:
 }
 
 export interface SeasonMatchCardWrite extends MatchEventTimingWrite { seasonTeamRef: string; playerRef: string; cardType: SeasonMatchCardType; reason?: string; }
+
+export interface SeasonOnFieldPenaltyWrite extends MatchEventTimingWrite { seasonTeamRef: string; playerRef: string; result: "saved" | "missed"; reason?: string; }
+
+export function addSeasonMatchOnFieldPenalty(seasonId: string, matchId: string, data: SeasonOnFieldPenaltyWrite) {
+  return run(() => USE_MOCK_API
+    ? seasonPreviewRepository.addSeasonMatchOnFieldPenalty(seasonId, matchId, data)
+    : api.post<ApiResponse<SeasonMatch>>(`/seasons/${seasonId}/matches/${matchId}/on-field-penalties`, data).then((response) => response.data));
+}
+export function updateSeasonMatchOnFieldPenalty(seasonId: string, matchId: string, eventId: string, data: SeasonOnFieldPenaltyWrite) {
+  return run(() => USE_MOCK_API
+    ? seasonPreviewRepository.updateSeasonMatchOnFieldPenalty(seasonId, matchId, eventId, data)
+    : api.patch<ApiResponse<SeasonMatch>>(`/seasons/${seasonId}/matches/${matchId}/on-field-penalties/${eventId}`, data).then((response) => response.data));
+}
+export function deleteSeasonMatchOnFieldPenalty(seasonId: string, matchId: string, eventId: string, reason?: string) {
+  return run(() => USE_MOCK_API
+    ? seasonPreviewRepository.deleteSeasonMatchOnFieldPenalty(seasonId, matchId, eventId, reason)
+    : api.delete<ApiResponse<SeasonMatch>>(`/seasons/${seasonId}/matches/${matchId}/on-field-penalties/${eventId}`, { data: reason ? { reason } : {} }).then((response) => response.data));
+}
 
 export function addSeasonMatchCard(seasonId: string, matchId: string, data: SeasonMatchCardWrite) {
   return run(() => USE_MOCK_API
