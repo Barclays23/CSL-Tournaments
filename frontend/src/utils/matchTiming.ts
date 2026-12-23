@@ -342,5 +342,10 @@ export function isEventTimeAheadOfClock(
   const eventElapsed = addedMinutes > 0
     ? getPeriodLengthMinutes(match, period) * 60 + (addedMinutes - 1) * 60
     : minute === base + 1 ? 0 : (minute - base - 1) * 60;
-  return eventElapsed > getPeriodElapsedSeconds(match, period, now);
+  const currentElapsedSeconds = getPeriodElapsedSeconds(match, period, now);
+  return eventElapsed > currentElapsedSeconds
+    || (
+      eventElapsed === currentElapsedSeconds
+      && !(minute === base + 1 && addedMinutes === 0 && currentElapsedSeconds === 0)
+    );
 }

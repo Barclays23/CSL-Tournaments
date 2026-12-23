@@ -174,11 +174,20 @@ test("stoppage-time defaults use the added minute currently in progress", () => 
     minute: 15,
     addedMinutes: 2,
   });
+  errorCode(
+    () =>
+      resolveMatchEventTiming(
+        running,
+        { period: "first_half", minute: 15, addedMinutes: 3 },
+        atTwoMinutes,
+      ),
+    "MATCH_EVENT_IN_FUTURE",
+  );
   assert.deepEqual(
     resolveMatchEventTiming(
       running,
       { period: "first_half", minute: 15, addedMinutes: 3 },
-      atTwoMinutes,
+      new Date(atTwoMinutes.getTime() + 1_000),
     ),
     { period: "first_half", minute: 15, addedMinutes: 3 },
   );

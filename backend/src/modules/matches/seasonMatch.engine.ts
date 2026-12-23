@@ -668,7 +668,11 @@ export function resolveMatchEventTiming(
     : minute === base + 1
       ? 0
       : (minute - base - 1) * 60;
-  const laterThanClock = eventElapsed > elapsedSeconds;
+  const laterThanClock = eventElapsed > elapsedSeconds
+    || (
+      eventElapsed === elapsedSeconds
+      && !(minute === base + 1 && addedMinutes === 0 && elapsedSeconds === 0)
+    );
   if (laterThanClock) {
     throw new AppError(
       "The event time is later than the stored/current Match clock position.",

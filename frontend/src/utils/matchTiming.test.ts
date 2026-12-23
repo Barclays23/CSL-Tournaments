@@ -45,6 +45,21 @@ test("regular-time event minute rounds up and remains valid for goals and cards"
     assert.deepEqual(timing, { period: "first_half", minute: item.minute, addedMinutes: 0 });
     assert.equal(isEventTimeAheadOfClock(current, timing.period, timing.minute, timing.addedMinutes), false);
   }
+
+  const exactlySevenMinutes = match({
+    clock: {
+      isRunning: false,
+      clockStartedAt: null,
+      periodElapsedSecondsByPeriod: {
+        firstHalf: 7 * 60,
+        secondHalf: 0,
+        extraTimeFirstHalf: 0,
+        extraTimeSecondHalf: 0,
+      },
+    },
+  });
+  assert.equal(isEventTimeAheadOfClock(exactlySevenMinutes, "first_half", 8, 0), true);
+  assert.equal(isEventTimeAheadOfClock(match(), "first_half", 1, 0), false);
 });
 
 test("stoppage event timing defaults to the added minute in progress", () => {
