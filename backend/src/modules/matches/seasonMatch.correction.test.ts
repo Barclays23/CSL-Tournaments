@@ -99,12 +99,13 @@ function serviceFor(match = completedMatch(), playerStatus = "active") {
       _updatedAt: Date,
       goals: unknown,
       cards: unknown,
-      onFieldPenaltyEvents: unknown,
       _shootout: unknown,
       _winner: unknown,
       history: unknown,
       _audit: unknown,
       eventAudit: unknown,
+      _tieWinner: unknown,
+      onFieldPenaltyEvents: unknown,
     ) => {
       persistedGoals = goals;
       persistedCards = cards;
@@ -293,7 +294,7 @@ test("completed-match correction preserves saved and missed on-field penalty eve
   const { service, getOnFieldPenaltyEvents, getHistory, getEventAudit } = serviceFor(original);
   await service.correctCompletedMatch(ids.match, {
     reason: "Correction confirmed the original saved penalty incident.",
-    goals: [{ _id: String(existingGoal._id), scoringSeasonTeamRef: ids.home, scorerPlayerRef: ids.player, goalType: "normal" }],
+    goals: [{ scoringSeasonTeamRef: ids.home, scorerPlayerRef: ids.player, goalType: "normal" }],
     penaltyShootout: null,
   }, ids.admin);
   const persisted = getOnFieldPenaltyEvents();

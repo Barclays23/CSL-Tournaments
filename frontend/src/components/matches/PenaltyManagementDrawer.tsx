@@ -4,7 +4,8 @@ import { Button } from "@/components/ui/Button";
 import { Drawer } from "@/components/ui/Drawer";
 import { ICONS, TONES, ToneHeader, ToneIcon, fieldClass } from "@/components/ui/Tones";
 import type { GoalPlayerOption, GoalTeamOption } from "@/components/matches/GoalManagementDrawer";
-import { GoalNetIcon, KICK_META } from "@/components/matches/PenaltyShootoutSection";
+import { GoalNetIcon } from "@/components/matches/PenaltyShootoutSection";
+import { KICK_META } from "@/utils/penaltyShootoutMeta";
 import type { MatchTimedPeriod, SeasonMatch } from "@/types/seasonMatch.types";
 import { formatMatchClock, formatMatchEventTime, getPeriodLabel, isEventTimeAheadOfClock } from "@/utils/matchTiming";
 

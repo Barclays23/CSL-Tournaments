@@ -169,6 +169,7 @@ test("mock regular penalties create, edit and delete saved/missed incidents with
   assert.equal(created.data.eventAuditHistory?.at(-1)?.operation, "created");
   const updated = await seasonPreviewRepository.updateSeasonMatchOnFieldPenalty(seasonId, match._id, createdEvent._id, {
     seasonTeamRef: match.homeSeasonTeamRef, playerRef: player._id, result: "missed", period: "first_half", minute: 9, addedMinutes: 0,
+    reason: "Corrected the recorded penalty outcome after referee review.",
   });
   assert.equal(updated.data.onFieldPenaltyEvents?.find((event) => event._id === createdEvent._id)?.result, "missed");
   assert.equal(updated.data.goals.length, scoreAfterScoredPenalty);

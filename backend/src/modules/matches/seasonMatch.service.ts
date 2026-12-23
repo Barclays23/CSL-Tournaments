@@ -2412,7 +2412,6 @@ export class SeasonMatchService implements ISeasonMatchService {
       existing.updatedAt,
       correctedGoals,
       correctedCards,
-      correctedOnFieldPenaltyEvents,
       shootout,
       winner,
       historyEntry,
@@ -2426,6 +2425,7 @@ export class SeasonMatchService implements ISeasonMatchService {
       },
       eventAuditEntries,
       tieWinnerUpdate,
+      correctedOnFieldPenaltyEvents,
     );
     if (!saved) throw new AppError("Match not found", 404, "MATCH_NOT_FOUND");
     await this.syncPredictionScoring(id);

@@ -45,6 +45,8 @@ import type {
   MockVenue,
   SeasonMockDatabase,
 } from "@/mocks/seasonSeed";
+
+type MockPenaltyEventTiming = Partial<Pick<NonNullable<MockSeasonMatch["onFieldPenaltyEvents"]>[number], "period" | "minute" | "addedMinutes">>;
 import type { SeasonAward, SeasonAwardInput } from "@/types/seasonAward.types";
 import { calculateFairPlayCardCounts, emptyFairPlayCardCounts, getFairPlayCardPoints, getFairPlayScore, normalizeSeasonTieBreakers } from "../utils/fairPlayScoring.js";
 import { ApiError } from "../utils/errorHandler.js";
@@ -4110,13 +4112,13 @@ export const seasonPreviewRepository = {
           }
           const timingSupplied = item.period != null || item.minute != null || item.addedMinutes != null;
           const previousHasTiming = previous?.period != null || previous?.minute != null;
-          const timing = timingSupplied || previousHasTiming ? resolveMockEventTiming(match, item, fail, Date.now(), previous, true) : {};
+          const timing: MockPenaltyEventTiming = timingSupplied || previousHasTiming ? resolveMockEventTiming(match, item, fail, Date.now(), previous, true) : {};
           return { _id: previous?._id ?? newId(), seasonTeamRef: item.seasonTeamRef, playerRef: item.playerRef, cardType: item.cardType, ...timing, createdAt: previous?.createdAt ?? now() };
         });
 
     const originalPenaltyEvents = match.onFieldPenaltyEvents ?? [];
     const reusedPenaltyEventIds = new Set<string>();
-    const correctedPenaltyEvents = input.onFieldPenaltyEvents === undefined
+    const correctedPenaltyEvents: NonNullable<MockSeasonMatch["onFieldPenaltyEvents"]> = input.onFieldPenaltyEvents === undefined
       ? originalPenaltyEvents.map((event) => ({ ...event }))
       : input.onFieldPenaltyEvents.map((item) => {
           const previous = item._id ? originalPenaltyEvents.find((event) => event._id === item._id) : undefined;
@@ -4132,7 +4134,7 @@ export const seasonPreviewRepository = {
           }
           const timingSupplied = item.period != null || item.minute != null || item.addedMinutes != null;
           const previousHasTiming = previous?.period != null || previous?.minute != null;
-          const timing = timingSupplied || previousHasTiming ? resolveMockEventTiming(match, item, fail, Date.now(), previous, true) : {};
+          const timing: MockPenaltyEventTiming = timingSupplied || previousHasTiming ? resolveMockEventTiming(match, item, fail, Date.now(), previous, true) : {};
           const timestamp = now();
           const eventChanged = !previous
             || previous.seasonTeamRef !== item.seasonTeamRef
@@ -5024,6 +5026,7 @@ export const seasonPreviewRepository = {
       scoringSeasonTeamRef: string;
       scorerPlayerRef?: string | null;
       goalType: "normal" | "own_goal";
+      isPenalty?: boolean;
       period?: MatchTimedPeriod | null;
       minute?: number | null;
       addedMinutes?: number | null;

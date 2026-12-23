@@ -102,6 +102,7 @@ function rawMatch(stage: SeasonMatchFields["stage"] = "quarter_final", status: S
     },
     goals: [],
     cards: [],
+    onFieldPenaltyEvents: [],
     penaltyShootout: null,
     winnerSeasonTeamRef: status === "completed" ? ids.home : null,
     notes: null,
