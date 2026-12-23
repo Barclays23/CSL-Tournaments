@@ -131,7 +131,7 @@ test("pause does not include time spent stopped", () => {
   );
 });
 
-test("stoppage-time events cannot be recorded ahead of the elapsed server clock", () => {
+test("stoppage-time defaults use the added minute currently in progress", () => {
   const start = new Date("2026-11-27T10:00:00.000Z");
   const running = match({
     matchDurationMinutes: 30,
@@ -142,40 +142,45 @@ test("stoppage-time events cannot be recorded ahead of the elapsed server clock"
     },
   });
 
-  // 15+01:20: the first added minute has elapsed, but the second has not.
+  // At 15+01:20, the second added minute is in progress and is the default.
   const atOneMinuteTwenty = new Date("2026-11-27T10:16:20.000Z");
   assert.deepEqual(resolveMatchEventTiming(running, {}, atOneMinuteTwenty), {
     period: "first_half",
     minute: 15,
-    addedMinutes: 1,
+    addedMinutes: 2,
   });
   assert.deepEqual(
     resolveMatchEventTiming(
       running,
-      { period: "first_half", minute: 15, addedMinutes: 1 },
+      { period: "first_half", minute: 15, addedMinutes: 2 },
       atOneMinuteTwenty,
     ),
-    { period: "first_half", minute: 15, addedMinutes: 1 },
+    { period: "first_half", minute: 15, addedMinutes: 2 },
   );
   errorCode(
     () =>
       resolveMatchEventTiming(
         running,
-        { period: "first_half", minute: 15, addedMinutes: 2 },
+        { period: "first_half", minute: 15, addedMinutes: 3 },
         atOneMinuteTwenty,
       ),
     "MATCH_EVENT_IN_FUTURE",
   );
 
-  // At 15+02:00, the second added minute is now a valid event time.
+  // At 15+02:00, the third added minute begins.
   const atTwoMinutes = new Date("2026-11-27T10:17:00.000Z");
+  assert.deepEqual(resolveMatchEventTiming(running, {}, atTwoMinutes), {
+    period: "first_half",
+    minute: 15,
+    addedMinutes: 2,
+  });
   assert.deepEqual(
     resolveMatchEventTiming(
       running,
-      { period: "first_half", minute: 15, addedMinutes: 2 },
+      { period: "first_half", minute: 15, addedMinutes: 3 },
       atTwoMinutes,
     ),
-    { period: "first_half", minute: 15, addedMinutes: 2 },
+    { period: "first_half", minute: 15, addedMinutes: 3 },
   );
   assert.equal(
     eventElapsedSeconds(running, {
@@ -215,6 +220,53 @@ test("second-half event minutes are cumulative match minutes", () => {
     minute: 27,
     addedMinutes: 0,
   });
+});
+
+test("regular-time event defaults round up to the minute currently in progress", () => {
+  const start = new Date("2026-11-27T10:00:00.000Z");
+  const running = match({
+    clock: {
+      isRunning: true,
+      clockStartedAt: start,
+      periodElapsedSecondsByPeriod: { ...zeroElapsed },
+    },
+  });
+
+  const cases = [
+    { now: new Date(start.getTime() + 25_000), minute: 1 },
+    { now: new Date(start.getTime() + (7 * 60 + 25) * 1_000), minute: 8 },
+    { now: new Date(start.getTime() + (11 * 60 + 59) * 1_000), minute: 12 },
+  ];
+
+  for (const item of cases) {
+    assert.deepEqual(
+      resolveMatchEventTiming(running, {}, item.now),
+      { period: "first_half", minute: item.minute, addedMinutes: 0 },
+    );
+  }
+});
+
+test("second-half stoppage clock at 30+04:27 defaults to 30+5'", () => {
+  const secondHalfStartedAt = new Date("2026-11-27T10:15:00.000Z");
+  const secondHalf = match({
+    phase: "second_half",
+    clock: {
+      isRunning: true,
+      clockStartedAt: secondHalfStartedAt,
+      periodElapsedSecondsByPeriod: { ...zeroElapsed, firstHalf: 900 },
+    },
+  });
+  const now = new Date("2026-11-27T10:34:27.000Z");
+
+  assert.deepEqual(resolveMatchEventTiming(secondHalf, {}, now), {
+    period: "second_half",
+    minute: 30,
+    addedMinutes: 5,
+  });
+  assert.deepEqual(
+    resolveMatchEventTiming(secondHalf, { period: "second_half", minute: 30, addedMinutes: 5 }, now),
+    { period: "second_half", minute: 30, addedMinutes: 5 },
+  );
 });
 
 test("a first-minute event defaults to 1' and is not rejected as a future minute", () => {

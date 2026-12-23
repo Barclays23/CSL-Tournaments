@@ -510,16 +510,15 @@ function defaultMinuteAndAdded(
   const boundary = base + nominalSeconds / 60;
   if (elapsedSeconds <= nominalSeconds) {
     return {
-      minute: Math.max(base + 1, base + Math.floor(elapsedSeconds / 60)),
+      minute: Math.max(base + 1, base + Math.ceil(elapsedSeconds / 60)),
       addedMinutes: 0,
     };
   }
-  // Added-time event minutes represent completed elapsed minutes, not the
-  // minute currently in progress. At 15+01:20, 15+1' is valid but 15+2'
-  // would be ahead of the server clock.
+  // Event notation uses the minute currently in progress, rounded up.
+  // For example, 15+01:20 is recorded as 15+2'.
   return {
     minute: boundary,
-    addedMinutes: Math.floor((elapsedSeconds - nominalSeconds) / 60),
+    addedMinutes: Math.max(1, Math.ceil((elapsedSeconds - nominalSeconds) / 60)),
   };
 }
 
@@ -661,11 +660,14 @@ export function resolveMatchEventTiming(
     );
   }
   const isStoppageEvent = minute === boundary && addedMinutes > 0;
+  // Compare the beginning of the selected minute interval with the clock.
+  // This allows an event in the minute currently in progress without allowing
+  // a later minute to be entered early.
   const eventElapsed = isStoppageEvent
-    ? periodLengthMinutes(match, period) * 60 + addedMinutes * 60
+    ? periodLengthMinutes(match, period) * 60 + (addedMinutes - 1) * 60
     : minute === base + 1
       ? 0
-      : (minute - base) * 60;
+      : (minute - base - 1) * 60;
   const laterThanClock = eventElapsed > elapsedSeconds;
   if (laterThanClock) {
     throw new AppError(
