@@ -8,6 +8,8 @@ import { IconButton } from "@/components/ui/IconButton";
 import { ThemeToggle } from "@/components/layout/ThemeToggle";
 import { useAuth } from "@/contexts/AuthContext";
 import { cn } from "@/lib/cn";
+import { ChristmasGarland } from "@/components/seasonal/ChristmasGarland";
+import { ChristmasTopFrame } from "@/components/seasonal/ChristmasTopFrame";
 
 export function UserNavbar() {
   const [open, setOpen] = useState(false);
@@ -104,6 +106,8 @@ export function UserNavbar() {
         </div>
       </div>
       <MobileMenu open={open} onClose={() => setOpen(false)} />
+      <ChristmasGarland />
+      <ChristmasTopFrame/>
     </header>
   );
 }

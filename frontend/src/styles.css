@@ -170,3 +170,33 @@
     scroll-behavior: auto !important;
   }
 }
+
+
+
+/* CHRISTMAS SPECIAL */
+
+
+@keyframes christmas-fall {
+  0% {
+    transform: translate3d(0, -10vh, 0) rotate(0deg);
+  }
+  50% {
+    transform: translate3d(var(--drift-x, 20px), 50vh, 0) rotate(calc(var(--spin-deg, 180deg) * 0.5));
+  }
+  100% {
+    transform: translate3d(0, 112vh, 0) rotate(var(--spin-deg, 180deg));
+  }
+}
+
+.christmas-particle {
+  animation-name: christmas-fall;
+  animation-timing-function: linear;
+  animation-iteration-count: infinite;
+  will-change: transform;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .christmas-particle {
+    display: none;
+  }
+}
