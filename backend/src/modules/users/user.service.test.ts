@@ -231,6 +231,18 @@ test("a regular admin cannot delete an administrator account", async () => {
   );
 });
 
+test("a regular admin still cannot delete a normal user with existing references", async () => {
+  const repository = new FakeUserRepository();
+  repository.existing = { ...admin("linked.member@example.com"), role: "user" };
+  repository.hasReferences = true;
+
+  await assert.rejects(
+    () => createService(repository).deleteUser(String(repository.existing!._id), "regular-admin-id", false),
+    (error: unknown) => error instanceof Error && "errorCode" in error
+      && (error as { errorCode?: string }).errorCode === "USER_HAS_REFERENCES",
+  );
+});
+
 test("a regular admin cannot modify the super-admin account", async () => {
   const repository = new FakeUserRepository();
   repository.existing = { ...admin("itsemesajeer@gmail.com"), isSuperAdmin: true };

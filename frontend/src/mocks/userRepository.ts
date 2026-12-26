@@ -116,6 +116,11 @@ export const userPreviewRepository = {
       || db.matches.some((match) =>
         (match.statusHistory ?? []).some((entry) => entry.changedBy === id)
         || (match.correctionHistory ?? []).some((entry) => entry.correctedBy === id)
+        || match.resolution?.decidedBy === id
+        || match.tossDecision?.decidedBy === id
+        || (match.officialResultReopenHistory ?? []).some((entry) => entry.previousDecision.decidedBy === id || entry.reopenedBy === id)
+        || (match.voidReopenHistory ?? []).some((entry) => entry.previousDecision.decidedBy === id || entry.reopenedBy === id)
+        || (match.tossDecisionReopenHistory ?? []).some((entry) => entry.previousDecision.decidedBy === id || entry.withdrawnBy === id)
         || (match.auditHistory ?? []).some((entry) => entry.actor === id)
         || (match.eventAuditHistory ?? []).some((entry) => entry.actor === id));
     if (hasReferences) {
