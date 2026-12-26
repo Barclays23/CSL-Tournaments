@@ -27,6 +27,7 @@ import type { TopScorer, GroupStanding } from "@/types/statistics.types";
 import type { SeasonMatch } from "@/types/seasonMatch.types";
 import { selectHomeFeaturedMatch } from "@/utils/homeFeaturedMatch.js";
 import { FullAdsBannerSection } from "@/components/home/sections/FullAdsBannerSection";
+import { HeroSection2 } from "@/components/home/sections/HeroSection2";
 
 function mapStandings(
   groups: NonNullable<
@@ -157,7 +158,16 @@ export function HomePage() {
 
   return (
     <div className="min-w-0 w-full">
-      <HeroSection
+      {/* dont delete this commented codes */}
+      {/* <HeroSection
+        activeSeason={activeSeason}
+        dashboardSummary={dashboard.data?.data}
+        featuredMatch={featuredMatch}
+        seasonId={seasonId}
+        matchesLoading={matches.loading}
+      /> */}
+
+      <HeroSection2
         activeSeason={activeSeason}
         dashboardSummary={dashboard.data?.data}
         featuredMatch={featuredMatch}

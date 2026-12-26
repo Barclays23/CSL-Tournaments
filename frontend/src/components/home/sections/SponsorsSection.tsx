@@ -6,7 +6,7 @@ import type { SponsorResponse } from "@/types/sponsor.types";
 export function SponsorsSection({ sponsors, loading }: { sponsors: SponsorResponse[]; loading: boolean }) {
   const activeSponsors = sponsors.filter(sponsor => sponsor.status === "active");
   return <section id="active-sponsors" className="mt-10">
-    <HomeSectionHeader title="Active Sponsors" eyebrow="With thanks to our partners" />
+    <HomeSectionHeader title="Our Sponsors" eyebrow="With thanks to our partners" />
     {loading ? <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">{Array.from({ length: 4 }).map((_, i) => <Skeleton key={i} className="h-36" />)}</div> : activeSponsors.length ? (
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         {activeSponsors.map(sponsor => <GlassCard key={sponsor._id} className="flex h-full flex-col items-center p-5 text-center">
