@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { PageContainer } from "@/components/layout/PageContainer";
 import { AboutSection } from "@/components/home/AboutSection";
-import { HeroSection } from "@/components/home/sections/HeroSection";
+// import { HeroSection } from "@/components/home/sections/HeroSection";
 import { AdminActionsSection } from "@/components/home/sections/AdminActionsSection";
 import { StatsCardSection } from "@/components/home/sections/StatsCardSection";
 import { MatchesSection } from "@/components/home/sections/MatchesSection";
