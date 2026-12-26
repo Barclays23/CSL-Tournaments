@@ -5,7 +5,7 @@ export interface SeasonalAsset {
   readonly sizeMultiplier: number;
 }
 
-export const IS_CHRISTMAS_ACTIVE = true;
+export const IS_CHRISTMAS_ACTIVE = false;
 
 export const CHRISTMAS_GARLAND_SRC = "/christmas/hanging-garland.png";
 export const CHRISTMAS_TOP_FRAME_SRC = "/christmas/top-frame.png";
