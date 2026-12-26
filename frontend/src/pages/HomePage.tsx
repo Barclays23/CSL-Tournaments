@@ -26,6 +26,7 @@ import { getNews } from "@/services/newsService";
 import type { TopScorer, GroupStanding } from "@/types/statistics.types";
 import type { SeasonMatch } from "@/types/seasonMatch.types";
 import { selectHomeFeaturedMatch } from "@/utils/homeFeaturedMatch.js";
+import { FullAdsBannerSection } from "@/components/home/sections/FullAdsBannerSection";
 
 function mapStandings(
   groups: NonNullable<
@@ -209,6 +210,8 @@ export function HomePage() {
           sponsors={sponsors.data?.data ?? []}
           loading={sponsors.loading}
         />
+
+        <FullAdsBannerSection />
 
         <HistoricalSection
           seasons={historicalSeasons}

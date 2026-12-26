@@ -54,7 +54,7 @@ export function OrganizersPage() {
 
 function OrganizersBody() {
   const confirm = useConfirm();
-  const [tab, setTab] = useState("clubs");
+  const [tab, setTab] = useState("committee");
   const [clubSearch, setClubSearch] = useState("");
   const [committeeSearch, setCommitteeSearch] = useState("");
   const [clubStatus, setClubStatus] = useState<StatusFilter>("");
