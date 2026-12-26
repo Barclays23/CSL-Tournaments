@@ -130,13 +130,9 @@ export class SeasonRepository implements ISeasonRepository {
         }
 
         const isActiveSeason = season.status === "active";
-        if (isActiveSeason && (
-          (input.addOrganizingClubRefs?.length ?? 0) > 0
-          || (input.addOrganizingCommitteeRefs?.length ?? 0) > 0
-          || (input.organizingCommittee ?? []).some((change) => change.designation !== undefined)
-        )) {
+        if (isActiveSeason && (input.organizingCommittee ?? []).some((change) => change.designation !== undefined)) {
           throw new AppError(
-            "Active seasons allow organizer selection changes only. Adding organizers and changing season designations are locked.",
+            "Active-season committee designation edits are locked. Use the existing master designation for this season.",
             409,
             "ACTIVE_SEASON_ORGANIZERS_RESTRICTED",
           );
@@ -203,6 +199,15 @@ export class SeasonRepository implements ISeasonRepository {
               isSelected: true,
               displayOrder: club.displayOrder,
             });
+            if (isActiveSeason) {
+              auditChanges.push({
+                organizerType: "club",
+                organizerRef: club._id,
+                labelSnapshot: club.name,
+                previousIsSelected: false,
+                nextIsSelected: true,
+              });
+            }
           }
         }
 
@@ -242,6 +247,15 @@ export class SeasonRepository implements ISeasonRepository {
               isSelected: true,
               displayOrder: member.displayOrder,
             });
+            if (isActiveSeason) {
+              auditChanges.push({
+                organizerType: "committee",
+                organizerRef: member._id,
+                labelSnapshot: member.designation,
+                previousIsSelected: false,
+                nextIsSelected: true,
+              });
+            }
             assignedUserRefs.add(String(member.userRef));
           }
         }

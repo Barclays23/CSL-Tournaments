@@ -97,12 +97,10 @@ export class SeasonService implements ISeasonService {
     }
     if (current.status === "active") {
       const hasRestrictedChanges =
-        (input.addOrganizingClubRefs?.length ?? 0) > 0
-        || (input.addOrganizingCommitteeRefs?.length ?? 0) > 0
-        || (input.organizingCommittee ?? []).some((change) => change.designation !== undefined);
+        (input.organizingCommittee ?? []).some((change) => change.designation !== undefined);
       if (hasRestrictedChanges) {
         throw new AppError(
-          "Active seasons allow organizer selection changes only. Adding organizers and changing season designations are locked.",
+          "Active-season committee designation edits are locked. Use the existing master designation for this season.",
           409,
           "ACTIVE_SEASON_ORGANIZERS_RESTRICTED",
         );
@@ -118,7 +116,10 @@ export class SeasonService implements ISeasonService {
         const currentSelected = committeeByRef.get(change.committeeMemberRef)?.isSelected !== false;
         return currentSelected !== change.isSelected;
       });
-      const hasSelectionChanges = clubSelectionChanged || committeeSelectionChanged;
+      const hasSelectionChanges = clubSelectionChanged
+        || committeeSelectionChanged
+        || (input.addOrganizingClubRefs?.length ?? 0) > 0
+        || (input.addOrganizingCommitteeRefs?.length ?? 0) > 0;
       if (hasSelectionChanges && (!input.reason || input.reason.trim().length < 3)) {
         throw new AppError("A reason is required for active-season organizer changes", 422, "ACTIVE_SEASON_AUDIT_REQUIRED");
       }

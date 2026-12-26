@@ -204,16 +204,29 @@ test("mock active-season organizer changes require an audit reason and preserve 
   }));
 
   const addClub = {
-    _id: createMockObjectId(), name: "Active-season blocked addition", logo: null, description: null,
+    _id: createMockObjectId(), name: "Active-season new club", logo: null, description: null,
     website: null, email: null, mobile: null, address: null, displayOrder: 9, status: "active" as const,
     notes: null, createdAt: timestamp, updatedAt: timestamp,
   };
+  const addUser = addMockUser("Active-season committee user", "active-season-committee@example.com");
+  const addCommittee: MockOrganizingCommittee = {
+    _id: createMockObjectId(), userRef: addUser._id, designation: "Media Coordinator",
+    displayOrder: 9, status: "active", notes: null, createdAt: timestamp, updatedAt: timestamp,
+  };
   const updatedDb = readSeasonDb();
   updatedDb.organizingClubs.push(addClub);
+  updatedDb.organizingCommittee.push(addCommittee);
   commitSeasonDb(updatedDb);
   await assert.rejects(() => seasonPreviewRepository.updateSeasonOrganizers(seasonId, {
     addOrganizingClubRefs: [addClub._id],
+    addOrganizingCommitteeRefs: [addCommittee._id],
   }));
+
+  await seasonPreviewRepository.updateSeasonOrganizers(seasonId, {
+    addOrganizingClubRefs: [addClub._id],
+    addOrganizingCommitteeRefs: [addCommittee._id],
+    reason: "Opt in newly created active-season organizers",
+  });
 
   await seasonPreviewRepository.updateSeasonOrganizers(seasonId, {
     organizingClubs: [{ organizingClubRef: club._id, isSelected: true }],
@@ -222,11 +235,13 @@ test("mock active-season organizer changes require an audit reason and preserve 
   });
 
   const management = (await seasonPreviewRepository.getSeasonOrganizerManagement(seasonId)).data;
-  assert.equal(management.organizingClubs.length, 1);
-  assert.equal(management.organizingCommittee.length, 1);
-  assert.equal(management.organizerAuditHistory.length, 1);
-  assert.equal(management.organizerAuditHistory[0]?.reason, "Approved active-season selection correction");
+  assert.equal(management.organizingClubs.length, 2);
+  assert.equal(management.organizingCommittee.length, 2);
+  assert.equal(management.organizerAuditHistory.length, 2);
+  assert.equal(management.organizerAuditHistory[0]?.reason, "Opt in newly created active-season organizers");
   assert.equal(management.organizerAuditHistory[0]?.changes.length, 2);
+  assert.equal(management.organizerAuditHistory[1]?.reason, "Approved active-season selection correction");
+  assert.equal(management.organizerAuditHistory[1]?.changes.length, 2);
 });
 
 test("mock season organizer snapshots and additions reject blocked committee Users", async () => {

@@ -249,6 +249,57 @@ test("season organizer management preserves snapshots, keeps User details privat
   assert.equal(auditedManagement.organizerAuditHistory[0]?.reason, "Approved organizer selection correction");
   assert.equal(auditedManagement.organizerAuditHistory[0]?.changes.length, 2);
 
+  // Master records created after activation can be opted into the active season.
+  const lateClub = await OrganizingClubModel.create({
+    name: "Late Active Season Club", logo: null, description: null, website: null, email: null,
+    mobile: null, address: null, displayOrder: 8, status: "active", notes: null,
+  });
+  const lateUser = await UserModel.create({
+    name: "Late Committee User",
+    email: "late-season-committee@example.com",
+    passwordHash: "not-used-in-tests",
+    role: "user",
+    profilePic: null,
+    status: "active",
+  });
+  const lateCommittee = await OrganizingCommitteeModel.create({
+    userRef: lateUser._id,
+    designation: "Media Coordinator",
+    displayOrder: 8,
+    status: "active",
+    notes: null,
+  });
+
+  await assert.rejects(
+    () => service.updateOrganizers(seasonId, {
+      addOrganizingClubRefs: [String(lateClub._id)],
+      addOrganizingCommitteeRefs: [String(lateCommittee._id)],
+    }, String(administrator._id)),
+    (error: unknown) => error instanceof AppError && error.errorCode === "ACTIVE_SEASON_AUDIT_REQUIRED",
+  );
+
+  await service.updateOrganizers(seasonId, {
+    addOrganizingClubRefs: [String(lateClub._id)],
+    addOrganizingCommitteeRefs: [String(lateCommittee._id)],
+    reason: "Opt in newly created organizer records",
+  }, String(administrator._id));
+
+  const activeSeasonPublic = await service.get(seasonId);
+  assert.equal(activeSeasonPublic.organizingClubs.some((item) => item.organizingClubRef === String(lateClub._id)), true);
+  const latePublicMember = activeSeasonPublic.organizingCommittee.find(
+    (item) => item.committeeMemberRef === String(lateCommittee._id),
+  );
+  assert.equal(latePublicMember?.isSelected, true);
+  assert.equal(latePublicMember?.user?.name, "Late Committee User");
+
+  const afterActiveAdditions = await service.getOrganizerManagement(seasonId);
+  assert.equal(afterActiveAdditions.organizerAuditHistory.length, 2);
+  assert.equal(afterActiveAdditions.organizerAuditHistory[1]?.reason, "Opt in newly created organizer records");
+  assert.equal(afterActiveAdditions.organizerAuditHistory[1]?.changes.length, 2);
+  assert.equal(afterActiveAdditions.organizerAuditHistory[1]?.changes.every(
+    (change) => change.previousIsSelected === false && change.nextIsSelected === true,
+  ), true);
+
   await SeasonModel.updateOne({ _id: new Types.ObjectId(seasonId) }, { $set: { status: "completed" } }).exec();
   await assert.rejects(
     () => repository.updateOrganizers(seasonId, { organizingClubs: [{ organizingClubRef: clubId, isSelected: false }] }),
