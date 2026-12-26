@@ -10,8 +10,8 @@ const newId = () => (sequence++).toString(16).padStart(24, "0");
 const now = () => new Date().toISOString();
 // Mock-only placeholder. Real password hashing is performed exclusively by the backend.
 const MOCK_PASSWORD_HASH = "$2b$10$92IXUNpkjO0rOQ5byMi.Ye4oKoEa3Ro9llC/.og/at2.uheWG/igi";
-const fail = (status: number, message: string): never => {
-  throw new ApiError(status, message, { errorCode: status === 409 ? "CONFLICT" : "RULE" });
+const fail = (status: number, message: string, errorCode = status === 409 ? "CONFLICT" : "RULE"): never => {
+  throw new ApiError(status, message, { errorCode });
 };
 const toUser = (item: MockUser): User => ({
   _id: item._id, name: item.name, email: item.email, mobile: item.mobile ?? null,
@@ -97,11 +97,39 @@ export const userPreviewRepository = {
   },
   async deleteUser(id: string): Promise<ApiResponse<null>> {
     requireAdmin();
-    if (readSession()?.isSuperAdmin !== true) return fail(403, "Only the super admin can delete user accounts");
+    const session = readSession();
     const db = readSeasonDb();
     const index = db.users.findIndex((u) => u._id === id);
     if (index < 0) return fail(404, "User not found");
-    if (db.users[index].role === "admin" && db.users.filter((u) => u.role === "admin" && u.status === "active").length <= 1) return fail(409, "Cannot delete the last active administrator");
+    const target = db.users[index];
+    if (target._id === session?._id) return fail(409, "You cannot delete your own account", "SELF_ACCOUNT_DELETE");
+    if (target.role === "admin" && session?.isSuperAdmin !== true) {
+      return fail(403, "Only the super admin can delete administrator accounts", "SUPER_ADMIN_REQUIRED");
+    }
+    if (target.role === "admin" && target.status === "active" && db.users.filter((u) => u.role === "admin" && u.status === "active").length <= 1) {
+      return fail(409, "Cannot delete the last active administrator", "LAST_ADMIN");
+    }
+    const hasReferences = db.organizingCommittee.some((member) => member.userRef === id)
+      || db.seasons.some((season) =>
+        (season.organizingCommittee ?? []).some((member) => member.userRef === id)
+        || (season.organizerAuditHistory ?? []).some((entry) => entry.actorRef === id))
+      || db.matches.some((match) =>
+        (match.statusHistory ?? []).some((entry) => entry.changedBy === id)
+        || (match.correctionHistory ?? []).some((entry) => entry.correctedBy === id)
+        || match.resolution?.decidedBy === id
+        || match.tossDecision?.decidedBy === id
+        || (match.officialResultReopenHistory ?? []).some((entry) => entry.previousDecision.decidedBy === id || entry.reopenedBy === id)
+        || (match.voidReopenHistory ?? []).some((entry) => entry.previousDecision.decidedBy === id || entry.reopenedBy === id)
+        || (match.tossDecisionReopenHistory ?? []).some((entry) => entry.previousDecision.decidedBy === id || entry.withdrawnBy === id)
+        || (match.auditHistory ?? []).some((entry) => entry.actor === id)
+        || (match.eventAuditHistory ?? []).some((entry) => entry.actor === id));
+    if (hasReferences) {
+      return fail(
+        409,
+        "This user cannot be deleted because their account is linked to organizing committee membership, season assignments, or match audit history.",
+        "USER_HAS_REFERENCES",
+      );
+    }
     db.users.splice(index, 1);
     commitSeasonDb(db);
     return { success: true, message: "User deleted", data: null };

@@ -213,12 +213,33 @@ test("a regular admin cannot promote a normal user to administrator", async () =
   );
 });
 
-test("a regular admin cannot delete users", async () => {
+test("a regular admin can delete an unreferenced normal user", async () => {
   const repository = new FakeUserRepository();
+  repository.existing = { ...admin("member@example.com"), role: "user" };
+
+  await createService(repository).deleteUser(String(repository.existing._id), "regular-admin-id", false);
+});
+
+test("a regular admin cannot delete an administrator account", async () => {
+  const repository = new FakeUserRepository();
+  repository.existing = admin("another.admin@example.com");
+
   await assert.rejects(
-    () => createService(repository).deleteUser(new Types.ObjectId().toString(), new Types.ObjectId().toString(), false),
+    () => createService(repository).deleteUser(String(repository.existing!._id), "regular-admin-id", false),
     (error: unknown) => error instanceof Error && "errorCode" in error
       && (error as { errorCode?: string }).errorCode === "SUPER_ADMIN_REQUIRED",
+  );
+});
+
+test("a regular admin still cannot delete a normal user with existing references", async () => {
+  const repository = new FakeUserRepository();
+  repository.existing = { ...admin("linked.member@example.com"), role: "user" };
+  repository.hasReferences = true;
+
+  await assert.rejects(
+    () => createService(repository).deleteUser(String(repository.existing!._id), "regular-admin-id", false),
+    (error: unknown) => error instanceof Error && "errorCode" in error
+      && (error as { errorCode?: string }).errorCode === "USER_HAS_REFERENCES",
   );
 });
 
