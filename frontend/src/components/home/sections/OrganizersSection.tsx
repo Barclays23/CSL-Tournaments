@@ -15,8 +15,13 @@ export function OrganizersSection({
   title?: string;
   eyebrow?: string;
 }) {
-  const clubs = (season?.organizingClubs ?? []).filter((club) => club.isSelected);
-  const committee = (season?.organizingCommittee ?? []).filter((member) => member.isSelected);
+  // Treat legacy snapshots without an explicit selection flag as selected.
+  const clubs = (season?.organizingClubs ?? [])
+    .filter((club) => club.isSelected !== false)
+    .sort((left, right) => left.displayOrder - right.displayOrder);
+  const committee = (season?.organizingCommittee ?? [])
+    .filter((member) => member.isSelected !== false)
+    .sort((left, right) => left.displayOrder - right.displayOrder);
 
   return (
     <section className="mt-10">

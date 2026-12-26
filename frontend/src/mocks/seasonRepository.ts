@@ -5592,14 +5592,10 @@ export const seasonPreviewRepository = {
     }
 
     const isActiveSeason = season.status === "active";
-    if (isActiveSeason && (
-      (input.addOrganizingClubRefs?.length ?? 0) > 0
-      || (input.addOrganizingCommitteeRefs?.length ?? 0) > 0
-      || (input.organizingCommittee ?? []).some((change) => change.designation !== undefined)
-    )) {
+    if (isActiveSeason && (input.organizingCommittee ?? []).some((change) => change.designation !== undefined)) {
       fail(
         409,
-        "Active seasons allow organizer selection changes only. Adding organizers and changing season designations are locked.",
+        "Active-season committee designation edits are locked. Use the existing master designation for this season.",
         "ACTIVE_SEASON_ORGANIZERS_RESTRICTED",
       );
     }
@@ -5660,6 +5656,15 @@ export const seasonPreviewRepository = {
         isSelected: true,
         displayOrder: master.displayOrder,
       });
+      if (isActiveSeason) {
+        auditChanges.push({
+          organizerType: "club",
+          organizerRef: master._id,
+          labelSnapshot: master.name,
+          previousIsSelected: false,
+          nextIsSelected: true,
+        });
+      }
     }
 
     for (const masterId of input.addOrganizingCommitteeRefs ?? []) {
@@ -5681,9 +5686,18 @@ export const seasonPreviewRepository = {
         isSelected: true,
         displayOrder: master.displayOrder,
       });
+      if (isActiveSeason) {
+        auditChanges.push({
+          organizerType: "committee",
+          organizerRef: master._id,
+          labelSnapshot: master.designation,
+          previousIsSelected: false,
+          nextIsSelected: true,
+        });
+      }
     }
 
-    if (isActiveSeason && auditChanges.length) {
+    if (isActiveSeason && (auditChanges.length || (input.addOrganizingClubRefs?.length ?? 0) > 0 || (input.addOrganizingCommitteeRefs?.length ?? 0) > 0)) {
       const reason = input.reason?.trim();
       if (!reason || reason.length < 3 || reason.length > 500) {
         fail(422, "A reason of 3 to 500 characters is required for active-season organizer changes", "ACTIVE_SEASON_AUDIT_REQUIRED");

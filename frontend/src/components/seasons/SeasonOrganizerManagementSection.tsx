@@ -43,7 +43,7 @@ export function SeasonOrganizerManagementSection({ selected }: { selected: Seaso
       if (selected.status === "active") {
         const reason = await confirm.withInput({
           title: "Audit active-season organizer change",
-          description: "Active-season organizer changes are limited to selection changes. Enter a reason to record who changed the selection and why.",
+          description: "Opting organizers in or out, including adding existing active master records to this season, requires a reason and is recorded in the audit history. Season-level committee designation edits remain locked.",
           inputLabel: "Reason for this change",
           inputPlaceholder: "Explain the correction or decision",
           minLength: 3,
@@ -91,7 +91,7 @@ export function SeasonOrganizerManagementSection({ selected }: { selected: Seaso
       ) : null}
       {selected.status === "active" ? (
         <p className="mb-3 rounded-lg border border-line bg-surface/60 p-2.5 text-xs text-muted">
-          Active-season changes are limited to opting organizers in or out. Additions and designation edits are locked. Every selection change requires a reason and is recorded in the audit history below.
+          You can opt assigned organizers in or out, or opt in additional active master records created after this season started. Every change requires a reason and is recorded in the audit history. Season-level committee designation edits remain locked.
         </p>
       ) : null}
 
@@ -136,7 +136,7 @@ export function SeasonOrganizerManagementSection({ selected }: { selected: Seaso
               <p className="rounded-lg border border-dashed border-line p-4 text-center text-xs text-muted">No organizing clubs assigned to this season.</p>
             )}
 
-            {selected.status !== "active" ? (
+            {!readOnly ? (
             <div className="mt-3 flex flex-col gap-2 sm:flex-row">
               <select
                 aria-label="Add an active organizing club"
@@ -145,7 +145,7 @@ export function SeasonOrganizerManagementSection({ selected }: { selected: Seaso
                 onChange={(event) => setClubToAdd(event.target.value)}
                 disabled={readOnly || saving || management.availableOrganizingClubs.length === 0}
               >
-                <option value="">Add an active club…</option>
+                <option value="">{selected.status === "active" ? "Opt in an active club…" : "Add an active club…"}</option>
                 {management.availableOrganizingClubs.map((club) => (
                   <option key={club._id} value={club._id}>{club.name}</option>
                 ))}
@@ -154,9 +154,9 @@ export function SeasonOrganizerManagementSection({ selected }: { selected: Seaso
                 size="sm"
                 variant="surface"
                 disabled={readOnly || saving || !clubToAdd}
-                onClick={() => void save({ addOrganizingClubRefs: [clubToAdd] }, "Organizing club added").then((success) => { if (success) setClubToAdd(""); })}
+                onClick={() => void save({ addOrganizingClubRefs: [clubToAdd] }, selected.status === "active" ? "Organizing club opted in" : "Organizing club added").then((success) => { if (success) setClubToAdd(""); })}
               >
-                <Plus className="h-3.5 w-3.5" /> Add club
+                <Plus className="h-3.5 w-3.5" /> {selected.status === "active" ? "Opt in club" : "Add club"}
               </Button>
             </div>
             ) : null}
@@ -237,7 +237,7 @@ export function SeasonOrganizerManagementSection({ selected }: { selected: Seaso
               </div>
             )}
 
-            {selected.status !== "active" ? (
+            {!readOnly ? (
             <div className="mt-3 flex flex-col gap-2 sm:flex-row">
               <select
                 aria-label="Add an active committee member"
@@ -246,7 +246,7 @@ export function SeasonOrganizerManagementSection({ selected }: { selected: Seaso
                 onChange={(event) => setCommitteeToAdd(event.target.value)}
                 disabled={readOnly || saving || management.availableOrganizingCommittee.length === 0}
               >
-                <option value="">Add an active committee member…</option>
+                <option value="">{selected.status === "active" ? "Opt in an active committee member…" : "Add an active committee member…"}</option>
                 {management.availableOrganizingCommittee.map((member) => (
                   <option key={member.committeeMemberRef} value={member.committeeMemberRef}>
                     {member.user?.name ?? "Unknown User"} · {member.designation}
@@ -257,9 +257,9 @@ export function SeasonOrganizerManagementSection({ selected }: { selected: Seaso
                 size="sm"
                 variant="surface"
                 disabled={readOnly || saving || !committeeToAdd}
-                onClick={() => void save({ addOrganizingCommitteeRefs: [committeeToAdd] }, "Committee member added").then((success) => { if (success) setCommitteeToAdd(""); })}
+                onClick={() => void save({ addOrganizingCommitteeRefs: [committeeToAdd] }, selected.status === "active" ? "Committee member opted in" : "Committee member added").then((success) => { if (success) setCommitteeToAdd(""); })}
               >
-                <Plus className="h-3.5 w-3.5" /> Add member
+                <Plus className="h-3.5 w-3.5" /> {selected.status === "active" ? "Opt in member" : "Add member"}
               </Button>
             </div>
             ) : null}
