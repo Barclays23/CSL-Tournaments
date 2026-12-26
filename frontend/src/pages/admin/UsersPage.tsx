@@ -93,7 +93,7 @@ function UsersBody() {
   const remove = async (record: User) => {
     const confirmed = await confirm({
       title: `Delete ${record.name}?`,
-      description: "This permanently removes the account. You cannot delete your own account or the last active administrator.",
+      description: "This permanently removes the account when no other records reference it. Regular admins can delete User accounts; only the super admin can delete administrator accounts. You cannot delete your own account or the last active administrator.",
       confirmLabel: "Delete user",
       danger: true,
     });
@@ -160,7 +160,7 @@ function UsersBody() {
                 <Button size="sm" variant="surface" disabled={isCurrent} onClick={() => void changeStatus(record)}>
                   {record.status === "active" ? "Block" : "Unblock"}
                 </Button>
-                {isSuperAdmin ? <Button size="sm" variant="danger" disabled={isCurrent} onClick={() => void remove(record)}>Delete</Button> : null}
+                {isSuperAdmin || (currentUser?.role === "admin" && record.role === "user") ? <Button size="sm" variant="danger" disabled={isCurrent} onClick={() => void remove(record)}>Delete</Button> : null}
               </div>
             </GlassCard>
           );

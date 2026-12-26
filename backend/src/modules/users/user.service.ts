@@ -229,13 +229,13 @@ export class UserService implements IUserService {
   }
 
   async deleteUser(userId: string, actorId: string, actorIsSuperAdmin = false): Promise<void> {
-    if (!actorIsSuperAdmin) {
-      throw new AppError("Only the super admin can delete user accounts.", 403, "SUPER_ADMIN_REQUIRED");
-    }
     this.ensureId(userId);
     if (userId === actorId) throw new AppError("You cannot delete your own account", 409, "SELF_ACCOUNT_DELETE");
     const existing = await this._userRepository.findUserById(userId);
     if (!existing) throw new AppError("User not found", 404, "USER_NOT_FOUND");
+    if (existing.role === "admin" && !actorIsSuperAdmin) {
+      throw new AppError("Only the super admin can delete administrator accounts.", 403, "SUPER_ADMIN_REQUIRED");
+    }
     if (existing.role === "admin" && existing.status === "active" && await this._userRepository.countActiveAdmins() <= 1) {
       throw new AppError("At least one active administrator must remain", 409, "LAST_ADMIN");
     }
