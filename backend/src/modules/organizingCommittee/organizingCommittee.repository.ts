@@ -79,7 +79,7 @@ export class OrganizingCommitteeRepository implements IOrganizingCommitteeReposi
 
   findUserById(userRef: string): Promise<CommitteeUserEntity | null> {
     return UserModel.findById(userRef)
-      .select("_id name email mobile profilePic")
+      .select("_id name email mobile profilePic status")
       .lean<CommitteeUserEntity>().exec();
   }
 
