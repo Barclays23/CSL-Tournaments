@@ -146,6 +146,7 @@ const uniqueObjectIds = z.array(objectId).min(1).max(100).refine(
 );
 
 export const seasonOrganizersUpdateSchema = z.object({
+  reason: z.string().trim().min(3).max(500).optional(),
   organizingClubs: z.array(z.object({
     organizingClubRef: objectId,
     isSelected: z.boolean(),
