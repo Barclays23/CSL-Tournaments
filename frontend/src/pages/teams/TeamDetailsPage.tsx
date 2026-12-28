@@ -770,6 +770,7 @@ export function TeamDetailsPage({
         (recipient) => recipient.seasonTeamRef === data?.seasonTeam?._id,
       ),
   );
+  const manOfTheMatchAwards = data?.manOfTheMatchAwards ?? [];
   const jerseyPlayers =
     data?.squad.filter((player) => player.auctionStatus === "sold") ?? [];
 
@@ -1353,7 +1354,7 @@ export function TeamDetailsPage({
                   <h2 className="font-display text-2xl text-fg">
                     Season Honours &amp; Awards
                   </h2>
-                  <Badge tone="gold">{teamAwards.length} award(s)</Badge>
+                  <Badge tone="gold">{teamAwards.length + manOfTheMatchAwards.length} honour(s)</Badge>
                 </div>
                 {awardsQuery.loading ? (
                   <Skeleton className="h-24 rounded-2xl" />
@@ -1362,7 +1363,7 @@ export function TeamDetailsPage({
                     message={awardsQuery.error}
                     onRetry={awardsQuery.reload}
                   />
-                ) : teamAwards.length ? (
+                ) : teamAwards.length || manOfTheMatchAwards.length ? (
                   <div className="relative grid gap-4 sm:grid-cols-2">
                     {teamAwards.map((award) => (
                       <article
@@ -1413,6 +1414,22 @@ export function TeamDetailsPage({
                                 </div>
                               </div>
                             ))}
+                        </div>
+                      </article>
+                    ))}
+                    {manOfTheMatchAwards.map((honour) => (
+                      <article key={honour._id} className="rounded-2xl border border-gold/30 bg-surface/80 p-4">
+                        <div className="flex items-start gap-3">
+                          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-gold/20 text-gold"><Trophy className="h-5 w-5" aria-hidden="true" /></span>
+                          <div className="min-w-0">
+                            <h3 className="font-display text-lg text-fg">Man of the Match</h3>
+                            <p className="text-xs font-semibold text-gold">Match {honour.matchNumber} · {honour.stage.replaceAll("_", " ")}</p>
+                            <p className="mt-1 text-xs text-muted">{honour.season.name} · {honour.season.year}</p>
+                            <Link to={adminMode ? "/admin/players/$playerId" : "/players/$playerId"} params={{ playerId: honour.player._id }} className="mt-2 inline-flex items-center gap-2 text-sm font-semibold text-accent hover:underline">
+                              <Avatar name={honour.player.name} asset={honour.player.profilePic} className="h-7 w-7" />
+                              {honour.player.name}
+                            </Link>
+                          </div>
                         </div>
                       </article>
                     ))}

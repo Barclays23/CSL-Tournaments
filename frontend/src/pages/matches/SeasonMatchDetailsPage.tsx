@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { ManOfTheMatchSection } from "@/components/matches/ManOfTheMatchSection";
 import { toast } from "sonner";
 import { useAuth } from "@/contexts/AuthContext";
 import { useConfirm } from "@/contexts/ConfirmContext";
@@ -32,6 +33,8 @@ import {
   deleteSeasonMatchShootoutKick,
   reopenSeasonMatchShootout,
   updateSeasonMatchCard,
+  setSeasonMatchManOfTheMatch,
+  clearSeasonMatchManOfTheMatch,
 } from "@/services/seasonMatchService";
 import {
   getSeasonById,
@@ -276,6 +279,12 @@ export function SeasonMatchDetailsPage(props: {
   const eligibleGoalPlayers = soldLots.filter(
     (lot) => lotTeamId(lot) === playerTeamId && lotPlayer(lot),
   );
+  const manOfTheMatchCandidates = (lotsQuery.data?.data ?? []).flatMap((lot) => {
+    const seasonTeamId = lotTeamId(lot);
+    const player = lotPlayer(lot);
+    if (!player || ![home.id, away.id].includes(seasonTeamId) || !["sold", "withdrawn"].includes(lot.auctionStatus)) return [];
+    return [{ playerId: player._id, playerName: player.name, profilePic: player.profilePic ?? null, seasonTeamId, teamName: seasonTeamId === home.id ? home.name : away.name, jerseyNo: lot.jerseyNo ?? null }];
+  });
   const canCorrectInterruptedAttempt = match.status === "abandoned"
     && (match.resolution?.decision === "pending" || match.resolution?.decision === "resume")
     && Boolean(match.actualStartedAt)
@@ -1039,6 +1048,27 @@ export function SeasonMatchDetailsPage(props: {
     );
   };
 
+  const saveManOfTheMatch = async (playerRef: string, seasonTeamRef: string) => {
+    try {
+      const response = await setSeasonMatchManOfTheMatch(seasonId, matchId, { playerRef, seasonTeamRef });
+      updateMatchData(response.data);
+      toast.success("Man of the Match recorded");
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Unable to record Man of the Match");
+      throw error;
+    }
+  };
+  const removeManOfTheMatch = async () => {
+    try {
+      const response = await clearSeasonMatchManOfTheMatch(seasonId, matchId);
+      updateMatchData(response.data);
+      toast.success("Man of the Match removed");
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Unable to remove Man of the Match");
+      throw error;
+    }
+  };
+
   return (
     <PageContainer>
       <MatchDetailsHeader
@@ -1108,6 +1138,17 @@ export function SeasonMatchDetailsPage(props: {
         onAddGoal={openGoalDrawer}
         onAddPenalty={openPenaltyDrawer}
         onAddCard={openCardDrawer}
+      />
+
+      <ManOfTheMatchSection
+        match={match}
+        adminMode={adminMode}
+        canManage={Boolean(canAccessAdminTools && canManageActiveSeason && match.status === "completed")}
+        candidates={manOfTheMatchCandidates}
+        candidatesLoading={lotsQuery.loading}
+        candidatesError={lotsQuery.error}
+        onSave={saveManOfTheMatch}
+        onRemove={removeManOfTheMatch}
       />
 
       <HeadToHeadSection teamAId={home.teamId} teamBId={away.teamId} />
