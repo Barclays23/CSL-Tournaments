@@ -144,6 +144,13 @@ export interface SeasonMatchOnFieldPenaltyEvent {
   updatedAt: string;
 }
 
+export interface SeasonMatchManOfTheMatch {
+  playerRef: SeasonMatchPlayerRef;
+  seasonTeamRef: SeasonMatchTeamRef;
+  awardedAt: string;
+  updatedAt: string;
+}
+
 export interface SeasonMatchGoal {
   _id: string;
   scoringSeasonTeamRef: SeasonMatchTeamRef;
@@ -524,6 +531,7 @@ export interface SeasonMatch {
   goals: SeasonMatchGoal[];
   cards?: SeasonMatchCard[];
   onFieldPenaltyEvents?: SeasonMatchOnFieldPenaltyEvent[];
+  manOfTheMatch?: SeasonMatchManOfTheMatch | null;
   auditHistory?: MatchAuditHistoryEntry[];
   eventAuditHistory?: MatchEventAuditHistoryEntry[];
   penaltyShootout: {
