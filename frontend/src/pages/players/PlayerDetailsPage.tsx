@@ -40,6 +40,9 @@ export function PlayerDetailsPage({ playerId, adminMode = false }: { playerId: s
   const admin = record && isAdminRecord(record) ? record : null;
   const current = history.data?.data.currentSeasonTeam;
   const manOfTheMatchAwards = history.data?.data.manOfTheMatchAwards ?? [];
+  const careerAwardsReady = !playerAwards.loading && !playerAwards.error && playerAwards.data !== undefined;
+  const otherSeasonAwardsCount = playerAwards.data?.length ?? 0;
+  const totalCareerHonours = careerAwardsReady ? otherSeasonAwardsCount + manOfTheMatchAwards.length : null;
   const currentLot = history.data?.data.auctionHistory.find((entry) => entry.season._id === history.data?.data.currentSeason?._id);
 
   const save = async (values: PlayerFormValues, photo: Asset | null) => {
@@ -123,14 +126,36 @@ export function PlayerDetailsPage({ playerId, adminMode = false }: { playerId: s
               </> : <p className="mt-2 text-sm text-muted">This player has no AuctionLot in the active season.</p>}
             </GlassCard>
             <GlassCard className="p-4">
-              <p className="text-xs text-muted">Career normal-time goals</p>
-              <p className="mt-1 font-display text-4xl text-fg">{history.data.data.totalNormalGoals}</p>
-              <p className="text-sm text-muted">Own goals and penalty shootout kicks are excluded.</p>
+              <p className="text-xs font-semibold uppercase tracking-wide text-accent">Career overview</p>
+              <h3 className="mt-1 font-display text-2xl text-fg">Statistics & honours</h3>
+              <div className="mt-3 grid grid-cols-2 gap-2">
+                <div className="rounded-xl bg-surface p-3">
+                  <p className="text-[11px] font-semibold uppercase tracking-wide text-muted">Total goals</p>
+                  <p className="mt-1 font-display text-3xl text-fg">{history.data.data.totalNormalGoals}</p>
+                  <p className="text-[11px] text-muted">Normal-time goals</p>
+                </div>
+                <div className="rounded-xl bg-surface p-3">
+                  <p className="text-[11px] font-semibold uppercase tracking-wide text-muted">Man of the Match</p>
+                  <p className="mt-1 font-display text-3xl text-fg">{manOfTheMatchAwards.length}</p>
+                  <p className="text-[11px] text-muted">Completed-match awards</p>
+                </div>
+                <div className="rounded-xl bg-surface p-3">
+                  <p className="text-[11px] font-semibold uppercase tracking-wide text-muted">Season awards</p>
+                  <p className="mt-1 font-display text-3xl text-fg">{careerAwardsReady ? otherSeasonAwardsCount : "—"}</p>
+                  <p className="text-[11px] text-muted">Other individual honours</p>
+                </div>
+                <div className="rounded-xl bg-surface p-3">
+                  <p className="text-[11px] font-semibold uppercase tracking-wide text-muted">Total honours</p>
+                  <p className="mt-1 font-display text-3xl text-fg">{totalCareerHonours ?? "—"}</p>
+                  <p className="text-[11px] text-muted">MOTM + season awards</p>
+                </div>
+              </div>
+              <p className="mt-2 text-[11px] text-muted">Goal total excludes own goals and penalty-shootout kicks.</p>
             </GlassCard>
           </div>
 
           <GlassCard className="mt-4 p-4">
-            <div className="flex items-center justify-between gap-3"><div><p className="text-xs font-semibold uppercase tracking-wide text-accent">Career honours</p><h3 className="font-display text-2xl text-fg">Season achievements & awards</h3></div><Badge>{(playerAwards.data?.length ?? 0) + manOfTheMatchAwards.length} honour(s)</Badge></div>
+            <div className="flex items-center justify-between gap-3"><div><p className="text-xs font-semibold uppercase tracking-wide text-accent">Career honours</p><h3 className="font-display text-2xl text-fg">Season achievements & awards</h3></div><Badge>{totalCareerHonours ?? "—"} honour(s)</Badge></div>
             {playerAwards.loading ? <Skeleton className="mt-3 h-20" /> : null}
             {playerAwards.error ? <div className="mt-3"><ErrorState message={playerAwards.error} onRetry={playerAwards.reload} /></div> : null}
             {!playerAwards.loading && !playerAwards.error && playerAwards.data?.length ? <div className="mt-3 grid gap-3 sm:grid-cols-2">
