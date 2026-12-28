@@ -120,7 +120,14 @@ export class SeasonStatisticsService implements ISeasonStatisticsService{
   const manOfTheMatchAwards=matches.flatMap(match=>{
    const award=match.manOfTheMatch;
    if(match.status!=="completed"||!award||this.refId(award.seasonTeamRef)!==String(participation._id)||award.playerRef instanceof Types.ObjectId)return [];
-   return [{_id:String(match._id),matchNumber:match.matchNumber,stage:match.stage,kickoffAt:match.kickoffAt.toISOString(),season:this.seasonBrief(season),team:this.teamBrief(award.seasonTeamRef as any),player:{_id:String(award.playerRef._id),name:award.playerRef.name,profilePic:award.playerRef.profilePic}}];
+   const awardedTeamId=this.refId(award.seasonTeamRef);
+   const opponentRef=this.refId(match.homeSeasonTeamRef)===awardedTeamId
+    ?match.awaySeasonTeamRef
+    :this.refId(match.awaySeasonTeamRef)===awardedTeamId
+     ?match.homeSeasonTeamRef
+     :null;
+   const opponent=opponentRef&&!(opponentRef instanceof Types.ObjectId)?this.teamBrief(opponentRef as any):null;
+   return [{_id:String(match._id),matchNumber:match.matchNumber,stage:match.stage,kickoffAt:match.kickoffAt.toISOString(),season:this.seasonBrief(season),team:this.teamBrief(award.seasonTeamRef as any),opponent,player:{_id:String(award.playerRef._id),name:award.playerRef.name,profilePic:award.playerRef.profilePic}}];
   }).sort((a,b)=>b.kickoffAt.localeCompare(a.kickoffAt));
   const fixtures=matches.map(m=>this.fixture(m)).sort((a,b)=>a.kickoffAt.localeCompare(b.kickoffAt));const now=Date.now();
   const recentFixtures=fixtures.filter(f=>f.status==="completed" || f.status==="cancelled" || f.status==="abandoned").sort((a,b)=>b.kickoffAt.localeCompare(a.kickoffAt)).slice(0,5);
