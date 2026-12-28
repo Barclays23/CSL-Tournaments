@@ -103,6 +103,7 @@ export interface SeasonManOfTheMatchHonourDto {
   kickoffAt: string;
   season: SeasonBriefDto;
   team: SeasonTeamBriefDto;
+  opponent: SeasonTeamBriefDto | null;
   player: { _id: string; name: string; profilePic: Asset | null };
 }
 
