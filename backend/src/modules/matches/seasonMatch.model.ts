@@ -752,5 +752,6 @@ schema.index({
 schema.index({ seasonRef: 1, stage: 1, groupRef: 1, status: 1 });
 schema.index({ seasonRef: 1, homeSeasonTeamRef: 1, kickoffAt: -1 });
 schema.index({ seasonRef: 1, awaySeasonTeamRef: 1, kickoffAt: -1 });
+schema.index({ "manOfTheMatch.playerRef": 1, seasonRef: 1 });
 
 export const SeasonMatchModel = model<SeasonMatchFields>("SeasonMatch", schema);
