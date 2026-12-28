@@ -84,6 +84,7 @@ export interface MockSeasonMatch {
   goals:Array<{_id:string;scoringSeasonTeamRef:string;scorerPlayerRef:string|null;playerSeasonTeamRef:string|null;goalType:"normal"|"own_goal";isPenalty?:boolean;period?:"first_half"|"second_half"|"extra_time_first_half"|"extra_time_second_half"|null;minute?:number|null;addedMinutes?:number|null;createdAt:string}>;
   cards?: Array<{ _id: string; seasonTeamRef: string; playerRef: string; cardType: "yellow_card" | "red_card" | "second_yellow"; period?: "first_half"|"second_half"|"extra_time_first_half"|"extra_time_second_half"|null; minute?: number|null; addedMinutes?: number|null; createdAt: string }>;
   onFieldPenaltyEvents?: Array<{ _id: string; seasonTeamRef: string; playerRef: string; result: "saved" | "missed"; period?: "first_half"|"second_half"|"extra_time_first_half"|"extra_time_second_half"|null; minute?: number|null; addedMinutes?: number|null; createdAt: string; updatedAt: string }>;
+  manOfTheMatch?: { playerRef: string; seasonTeamRef: string; awardedAt: string; awardedBy: string; updatedAt: string } | null;
   penaltyShootout: null | {
     status: "pending" | "completed";
     homeTeamScore: number;
