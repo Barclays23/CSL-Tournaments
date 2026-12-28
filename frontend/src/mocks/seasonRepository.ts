@@ -7399,7 +7399,18 @@ export const seasonPreviewRepository = {
       const award = match.manOfTheMatch;
       if (match.status !== "completed" || !award || award.seasonTeamRef !== st._id) return [];
       const player = db.players.find((item) => item._id === award.playerRef);
-      return player ? [{ _id: match._id, matchNumber: match.matchNumber, stage: match.stage, kickoffAt: match.kickoffAt, season: seasonBrief(season), team: teamBrief(db, st), player: { _id: player._id, name: player.name, profilePic: player.profilePic } }] : [];
+      const opponentId = match.homeSeasonTeamRef === st._id ? match.awaySeasonTeamRef : match.homeSeasonTeamRef;
+      const opponentSeasonTeam = db.seasonTeams.find((item) => item._id === opponentId);
+      return player ? [{
+        _id: match._id,
+        matchNumber: match.matchNumber,
+        stage: match.stage,
+        kickoffAt: match.kickoffAt,
+        season: seasonBrief(season),
+        team: teamBrief(db, st),
+        opponent: opponentSeasonTeam ? teamBrief(db, opponentSeasonTeam) : null,
+        player: { _id: player._id, name: player.name, profilePic: player.profilePic },
+      }] : [];
     }).sort((a, b) => b.kickoffAt.localeCompare(a.kickoffAt));
     const recentFixtures = related
       .filter((m) => m.status === "completed")
@@ -7485,7 +7496,18 @@ export const seasonPreviewRepository = {
       if (match.status !== "completed" || !award || award.playerRef !== playerId) return [];
       const season = db.seasons.find((item) => item._id === match.seasonRef);
       const seasonTeam = db.seasonTeams.find((item) => item._id === award.seasonTeamRef);
-      return season && seasonTeam ? [{ _id: match._id, matchNumber: match.matchNumber, stage: match.stage, kickoffAt: match.kickoffAt, season: seasonBrief(season), team: teamBrief(db, seasonTeam), player: { _id: player._id, name: player.name, profilePic: player.profilePic } }] : [];
+      const opponentId = match.homeSeasonTeamRef === award.seasonTeamRef ? match.awaySeasonTeamRef : match.homeSeasonTeamRef;
+      const opponentSeasonTeam = db.seasonTeams.find((item) => item._id === opponentId);
+      return season && seasonTeam ? [{
+        _id: match._id,
+        matchNumber: match.matchNumber,
+        stage: match.stage,
+        kickoffAt: match.kickoffAt,
+        season: seasonBrief(season),
+        team: teamBrief(db, seasonTeam),
+        opponent: opponentSeasonTeam ? teamBrief(db, opponentSeasonTeam) : null,
+        player: { _id: player._id, name: player.name, profilePic: player.profilePic },
+      }] : [];
     }).sort((a, b) => b.kickoffAt.localeCompare(a.kickoffAt));
     const currentLot = currentSeason
       ? orderedLots.find(

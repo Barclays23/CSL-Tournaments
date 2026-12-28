@@ -84,6 +84,7 @@ export interface SeasonManOfTheMatchHonour {
   kickoffAt: string;
   season: import("@/types/season.types").SeasonBriefDto;
   team: import("@/types/season.types").SeasonTeamBriefDto;
+  opponent: import("@/types/season.types").SeasonTeamBriefDto | null;
   player: { _id: string; name: string; profilePic: Asset | null };
 }
 

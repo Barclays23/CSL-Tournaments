@@ -1424,6 +1424,21 @@ export function TeamDetailsPage({
                           <div className="min-w-0">
                             <h3 className="font-display text-lg text-fg">Man of the Match</h3>
                             <p className="text-xs font-semibold text-gold">Match {honour.matchNumber} · {honour.stage.replaceAll("_", " ")}</p>
+                            {honour.opponent ? (
+                              <div className="mt-1.5 flex min-w-0 items-center gap-2 text-xs text-muted">
+                                <span className="shrink-0 font-semibold uppercase tracking-wide">vs</span>
+                                {honour.opponent.logo?.url ? (
+                                  <img
+                                    src={honour.opponent.logo.url}
+                                    alt=""
+                                    className="h-5 w-5 shrink-0 rounded object-contain"
+                                  />
+                                ) : (
+                                  <Shield className="h-4 w-4 shrink-0" aria-hidden="true" />
+                                )}
+                                <span className="truncate font-semibold text-fg">{honour.opponent.displayName}</span>
+                              </div>
+                            ) : null}
                             <p className="mt-1 text-xs text-muted">{honour.season.name} · {honour.season.year}</p>
                             <Link to={adminMode ? "/admin/players/$playerId" : "/players/$playerId"} params={{ playerId: honour.player._id }} className="mt-2 inline-flex items-center gap-2 text-sm font-semibold text-accent hover:underline">
                               <Avatar name={honour.player.name} asset={honour.player.profilePic} className="h-7 w-7" />
