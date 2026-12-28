@@ -179,12 +179,21 @@ export class SeasonMatchRepository {
   async saveManOfTheMatch(id: string, manOfTheMatch: import("./seasonMatch.types.js").SeasonMatchManOfTheMatchFields | null, expectedUpdatedAt: Date): Promise<SeasonMatchEntity | null> {
     const existing = await SeasonMatchModel.findById(id).select("seasonRef").lean<{ seasonRef: Types.ObjectId }>().exec();
     if (!existing) return null;
-    return this.withSeasonWriteLock(String(existing.seasonRef), async (session) =>
-      SeasonMatchModel.findOneAndUpdate(
+    return this.withSeasonWriteLock(String(existing.seasonRef), async (session) => {
+      const activeSeasonLock = await SeasonModel.updateOne(
+        { _id: existing.seasonRef, status: "active" },
+        { $inc: { matchOperationRevision: 1 } },
+        { session },
+      ).exec();
+      if (activeSeasonLock.matchedCount !== 1) {
+        throw new AppError("Man of the Match can only be changed while the Season is Active.", 409, "SEASON_NOT_ACTIVE");
+      }
+      return SeasonMatchModel.findOneAndUpdate(
         { _id: new Types.ObjectId(id), seasonRef: existing.seasonRef, status: "completed", updatedAt: expectedUpdatedAt },
         { $set: { manOfTheMatch } },
         { session, returnDocument: "after", runValidators: true },
-      ).lean<SeasonMatchEntity>().exec(), false, false);
+      ).lean<SeasonMatchEntity>().exec();
+    }, false, false);
   }
   /**
    * Fixture record/schedule mutations increment the season revision in the same

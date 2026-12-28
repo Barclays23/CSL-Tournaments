@@ -2182,6 +2182,8 @@ export class SeasonMatchService implements ISeasonMatchService {
     actor?: string,
   ): Promise<SeasonMatchResponseDto> {
     this.id(id, "match");
+    this.id(input.playerRef, "player");
+    this.id(input.seasonTeamRef, "season team");
     const actorId = this.requireActor(actor);
     const existing = await this._seasonMatchRepo.findById(id);
     if (!existing) throw new AppError("Match not found", 404, "MATCH_NOT_FOUND");
