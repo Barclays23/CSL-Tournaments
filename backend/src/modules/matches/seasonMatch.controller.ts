@@ -2,7 +2,7 @@ import type { Request, Response, NextFunction } from "express";
 import { ApiResponse } from "../../utils/apiResponse.utils.js";
 import { getRequiredRouteParam } from "../../shared/utils/routeParams.js";
 import {
-  seasonGoalSchema, onFieldPenaltyEventSchema, seasonMatchCreateSchema, seasonMatchQuerySchema, seasonMatchUpdateSchema,
+  seasonGoalSchema, onFieldPenaltyEventSchema, seasonMatchManOfTheMatchSchema, seasonMatchCreateSchema, seasonMatchQuerySchema, seasonMatchUpdateSchema,
   seasonMatchRescheduleSchema, seasonMatchCorrectionSchema, seasonMatchCardSchema, reopenCompletedMatchSchema,
   tieBreakingRulesUpdateSchema, matchStatusActionSchema, actualKickoffCorrectionSchema,
   matchClockCorrectionSchema, shootoutKickCreateSchema, shootoutKickUpdateSchema, matchPhaseTransitionSchema,
@@ -169,6 +169,17 @@ export class SeasonMatchController {
     try {
       const input = seasonMatchRescheduleSchema.parse(req.body);
       res.status(200).json(ApiResponse.success("Match rescheduled", await this.service.reschedule(this.matchId(req), input, this.actor(req))));
+    } catch (error) { next(error); }
+  };
+  setManOfTheMatch = async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const input = seasonMatchManOfTheMatchSchema.parse(req.body);
+      res.status(200).json(ApiResponse.success("Man of the Match recorded", await this.service.setManOfTheMatch(this.matchId(req), input, this.actor(req))));
+    } catch (error) { next(error); }
+  };
+  clearManOfTheMatch = async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      res.status(200).json(ApiResponse.success("Man of the Match removed", await this.service.clearManOfTheMatch(this.matchId(req), this.actor(req))));
     } catch (error) { next(error); }
   };
   correctCompleted = async (req: Request, res: Response, next: NextFunction) => {

@@ -38,6 +38,8 @@ seasonMatchRouter.post("/:matchId/shootout/reopen", authenticate, requireAdmin, 
 
 seasonMatchRouter.patch("/:matchId/reschedule", authenticate, requireAdmin, seasonMatchController.reschedule);
 seasonMatchRouter.post("/:matchId/corrections", authenticate, requireAdmin, seasonMatchController.correctCompleted);
+seasonMatchRouter.put("/:matchId/man-of-the-match", authenticate, requireAdmin, seasonMatchController.setManOfTheMatch);
+seasonMatchRouter.delete("/:matchId/man-of-the-match", authenticate, requireAdmin, seasonMatchController.clearManOfTheMatch);
 seasonMatchRouter.post("/:matchId/goals", authenticate, requireAdmin, seasonMatchController.addGoal);
 seasonMatchRouter.patch("/:matchId/goals/:goalId", authenticate, requireAdmin, seasonMatchController.updateGoal);
 seasonMatchRouter.delete("/:matchId/goals/:goalId", authenticate, requireAdmin, seasonMatchController.deleteGoal);

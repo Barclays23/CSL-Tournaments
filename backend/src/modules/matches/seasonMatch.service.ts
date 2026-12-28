@@ -2176,6 +2176,57 @@ export class SeasonMatchService implements ISeasonMatchService {
     );
   }
 
+  async setManOfTheMatch(
+    id: string,
+    input: import("./seasonMatch.dto.js").SetSeasonMatchManOfTheMatchDto,
+    actor?: string,
+  ): Promise<SeasonMatchResponseDto> {
+    this.id(id, "match");
+    const actorId = this.requireActor(actor);
+    const existing = await this._seasonMatchRepo.findById(id);
+    if (!existing) throw new AppError("Match not found", 404, "MATCH_NOT_FOUND");
+    if (existing.status !== "completed") throw new AppError("Man of the Match can be recorded only after the Match is completed.", 409, "MATCH_NOT_COMPLETED");
+    const season = await this._seasonMatchRepo.findSeason(String(existing.seasonRef));
+    if (!season) throw new AppError("Season not found", 404, "SEASON_NOT_FOUND");
+    if (season.status !== "active") throw new AppError("Man of the Match can be recorded while the season is Active. Completed and Archived seasons are read-only.", 409, "SEASON_NOT_ACTIVE");
+    const participatingTeams = [String(existing.homeSeasonTeamRef), String(existing.awaySeasonTeamRef)];
+    if (!participatingTeams.includes(input.seasonTeamRef)) {
+      throw new AppError("Choose one of the two teams that played this Match.", 422, "INVALID_MAN_OF_THE_MATCH_TEAM", { seasonTeamRef: "The selected team did not participate in this Match" });
+    }
+    const [player, lot] = await Promise.all([
+      this._seasonMatchRepo.findPlayer(input.playerRef),
+      this._seasonMatchRepo.findMatchAwardLot(String(existing.seasonRef), input.seasonTeamRef, input.playerRef),
+    ]);
+    if (!player || !lot) {
+      throw new AppError("The selected player must belong to the chosen participating team in this season.", 422, "INVALID_MAN_OF_THE_MATCH_PLAYER", { playerRef: "Choose a player from one of the two participating teams" });
+    }
+    const awardedAt = new Date();
+    const saved = await this._seasonMatchRepo.saveManOfTheMatch(id, {
+      playerRef: new Types.ObjectId(input.playerRef),
+      seasonTeamRef: new Types.ObjectId(input.seasonTeamRef),
+      awardedAt,
+      awardedBy: actorId,
+      updatedAt: awardedAt,
+    }, existing.updatedAt);
+    if (!saved) throw new AppError("This Match changed while the Man of the Match award was being saved. Refresh and try again.", 409, "MAN_OF_THE_MATCH_CONFLICT");
+    return this.get(id);
+  }
+
+  async clearManOfTheMatch(id: string, actor?: string): Promise<SeasonMatchResponseDto> {
+    this.id(id, "match");
+    this.requireActor(actor);
+    const existing = await this._seasonMatchRepo.findById(id);
+    if (!existing) throw new AppError("Match not found", 404, "MATCH_NOT_FOUND");
+    if (existing.status !== "completed") throw new AppError("Man of the Match can be removed only from a completed Match.", 409, "MATCH_NOT_COMPLETED");
+    const season = await this._seasonMatchRepo.findSeason(String(existing.seasonRef));
+    if (!season) throw new AppError("Season not found", 404, "SEASON_NOT_FOUND");
+    if (season.status !== "active") throw new AppError("Completed and Archived seasons are read-only.", 409, "SEASON_NOT_ACTIVE");
+    if (!existing.manOfTheMatch) throw new AppError("No Man of the Match award is recorded for this fixture.", 404, "MAN_OF_THE_MATCH_NOT_FOUND");
+    const saved = await this._seasonMatchRepo.saveManOfTheMatch(id, null, existing.updatedAt);
+    if (!saved) throw new AppError("This Match changed while the Man of the Match award was being removed. Refresh and try again.", 409, "MAN_OF_THE_MATCH_CONFLICT");
+    return this.get(id);
+  }
+
   async correctCompletedMatch(
     id: string,
     input: import("./seasonMatch.dto.js").CorrectCompletedMatchDto,
@@ -3333,6 +3384,12 @@ export class SeasonMatchService implements ISeasonMatchService {
       goals: m.goals.map((g) => this.mapGoal(g, m.createdAt)),
       cards: (m.cards ?? []).map((c) => this.mapCard(c, m.createdAt)),
       onFieldPenaltyEvents: (m.onFieldPenaltyEvents ?? []).map((event) => this.mapOnFieldPenaltyEvent(event, m.createdAt)),
+      manOfTheMatch: m.manOfTheMatch ? {
+        playerRef: this.mapPlayer(m.manOfTheMatch.playerRef)!,
+        seasonTeamRef: this.mapTeam(m.manOfTheMatch.seasonTeamRef)!,
+        awardedAt: m.manOfTheMatch.awardedAt.toISOString(),
+        updatedAt: m.manOfTheMatch.updatedAt.toISOString(),
+      } : null,
       resolution: m.resolution ? { decision: m.resolution.decision, reason: m.resolution.reason, decidedAt: m.resolution.decidedAt?.toISOString() ?? null, decidedBy: m.resolution.decidedBy ? String(m.resolution.decidedBy) : null, officialResult: m.resolution.officialResult ? { ...m.resolution.officialResult } : null, scheduledAt: m.resolution.scheduledAt?.toISOString() ?? null } : ((m.status === "cancelled" || m.status === "abandoned") ? { decision: "pending", reason: m.resolutionHistory?.at(-1)?.reason ?? "Awaiting committee decision", decidedAt: null, decidedBy: null, officialResult: null, scheduledAt: null } : null),
       officialResultReopenHistory: (m.officialResultReopenHistory ?? []).map((entry) => ({ previousDecision: { reason: entry.previousDecision.reason, decidedAt: entry.previousDecision.decidedAt.toISOString(), decidedBy: String(entry.previousDecision.decidedBy), officialResult: { ...entry.previousDecision.officialResult } }, reason: entry.reason, reopenedAt: entry.reopenedAt.toISOString(), reopenedBy: String(entry.reopenedBy) })),
       voidReopenHistory: (m.voidReopenHistory ?? []).map((entry) => ({ previousDecision: { reason: entry.previousDecision.reason, decidedAt: entry.previousDecision.decidedAt.toISOString(), decidedBy: String(entry.previousDecision.decidedBy) }, reason: entry.reason, reopenedAt: entry.reopenedAt.toISOString(), reopenedBy: String(entry.reopenedBy) })),
