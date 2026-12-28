@@ -219,6 +219,11 @@ export const onFieldPenaltyEventSchema = z.object({
   reason: z.string().trim().min(3).max(200).optional(),
 }).strict();
 
+export const seasonMatchManOfTheMatchSchema = z.object({
+  playerRef: objectId,
+  seasonTeamRef: objectId,
+}).strict();
+
 export const seasonMatchCardSchema = z
   .object({
     seasonTeamRef: objectId,
