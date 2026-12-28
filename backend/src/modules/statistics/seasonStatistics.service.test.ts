@@ -322,6 +322,8 @@ test("team and player history expose Man of the Match honours from completed fix
   assert.equal(dashboard.manOfTheMatchAwards[0]?.matchNumber, 7);
   assert.equal(dashboard.manOfTheMatchAwards[0]?.player._id, ids.homePlayer);
   assert.equal(dashboard.manOfTheMatchAwards[0]?.team._id, ids.homeSeasonTeam);
+  assert.equal(dashboard.manOfTheMatchAwards[0]?.opponent?._id, ids.awaySeasonTeam);
+  assert.equal(dashboard.manOfTheMatchAwards[0]?.opponent?.displayName, "Away FC");
 
   const playerRepository = {
     findPlayer: async () => ({ _id: new Types.ObjectId(ids.homePlayer), name: "Home Scorer", profilePic: null, status: "active" }),
@@ -341,4 +343,5 @@ test("team and player history expose Man of the Match honours from completed fix
   assert.equal(history.manOfTheMatchAwards.length, 1);
   assert.equal(history.manOfTheMatchAwards[0]?.matchNumber, 7);
   assert.equal(history.manOfTheMatchAwards[0]?.season._id, ids.season);
+  assert.equal(history.manOfTheMatchAwards[0]?.opponent?._id, ids.awaySeasonTeam);
 });
