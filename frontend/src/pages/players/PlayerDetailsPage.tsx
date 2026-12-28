@@ -144,9 +144,42 @@ export function PlayerDetailsPage({ playerId, adminMode = false }: { playerId: s
               })}
             </div> : null}
             {manOfTheMatchAwards.length ? <div className="mt-3 grid gap-3 sm:grid-cols-2">
-              {manOfTheMatchAwards.map((honour) => <article key={honour._id} className="flex items-center gap-3 rounded-xl border border-gold/25 bg-surface p-3">
+              {manOfTheMatchAwards.map((honour) => <article key={honour._id} className="flex items-start gap-3 rounded-xl border border-gold/25 bg-surface p-3">
                 <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-gold/15 text-gold"><span aria-hidden="true">🏅</span></span>
-                <div className="min-w-0"><p className="font-semibold text-fg">Man of the Match</p><p className="text-xs text-muted">{honour.season.name} · {honour.season.year} · Match {honour.matchNumber}</p><p className="text-xs text-muted">{honour.team.displayName}</p></div>
+                <div className="min-w-0 flex-1">
+                  <p className="font-semibold text-fg">Man of the Match</p>
+                  <p className="text-xs font-semibold capitalize text-gold">Match {honour.matchNumber} · {honour.stage.replaceAll("_", " ")}</p>
+                  <p className="text-xs text-muted">{honour.season.name} · {honour.season.year}</p>
+                  <div className="mt-2 flex min-w-0 flex-wrap items-center gap-2 text-xs">
+                    {honour.team.teamId ? (
+                      <Link to="/teams/$teamId" params={{ teamId: honour.team.teamId }} className="inline-flex min-w-0 items-center gap-1.5 font-semibold text-fg hover:text-accent">
+                        {honour.team.logo?.url ? <img src={honour.team.logo.url} alt="" className="h-5 w-5 shrink-0 rounded object-contain" /> : <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded bg-glass text-[10px]">{honour.team.displayName.slice(0, 1)}</span>}
+                        <span className="truncate">{honour.team.displayName}</span>
+                      </Link>
+                    ) : (
+                      <span className="inline-flex min-w-0 items-center gap-1.5 font-semibold text-fg">
+                        {honour.team.logo?.url ? <img src={honour.team.logo.url} alt="" className="h-5 w-5 shrink-0 rounded object-contain" /> : null}
+                        <span className="truncate">{honour.team.displayName}</span>
+                      </span>
+                    )}
+                    {honour.opponent ? (
+                      <>
+                        <span className="shrink-0 font-semibold uppercase tracking-wide text-muted">vs</span>
+                        {honour.opponent.teamId ? (
+                          <Link to="/teams/$teamId" params={{ teamId: honour.opponent.teamId }} className="inline-flex min-w-0 items-center gap-1.5 font-semibold text-accent hover:underline">
+                            {honour.opponent.logo?.url ? <img src={honour.opponent.logo.url} alt="" className="h-5 w-5 shrink-0 rounded object-contain" /> : <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded bg-glass text-[10px]">{honour.opponent.displayName.slice(0, 1)}</span>}
+                            <span className="truncate">{honour.opponent.displayName}</span>
+                          </Link>
+                        ) : (
+                          <span className="inline-flex min-w-0 items-center gap-1.5 text-muted">
+                            {honour.opponent.logo?.url ? <img src={honour.opponent.logo.url} alt="" className="h-5 w-5 shrink-0 rounded object-contain" /> : null}
+                            <span className="truncate">{honour.opponent.displayName}</span>
+                          </span>
+                        )}
+                      </>
+                    ) : null}
+                  </div>
+                </div>
               </article>)}
             </div> : null}
             {!playerAwards.loading && !playerAwards.error && !playerAwards.data?.length && !manOfTheMatchAwards.length ? <p className="mt-3 text-sm text-muted">No individual season awards or match honours have been recorded for this player yet.</p> : null}
