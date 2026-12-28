@@ -283,7 +283,16 @@ export function SeasonMatchDetailsPage(props: {
     const seasonTeamId = lotTeamId(lot);
     const player = lotPlayer(lot);
     if (!player || ![home.id, away.id].includes(seasonTeamId) || !["sold", "withdrawn"].includes(lot.auctionStatus)) return [];
-    return [{ playerId: player._id, playerName: player.name, profilePic: player.profilePic ?? null, seasonTeamId, teamName: seasonTeamId === home.id ? home.name : away.name, jerseyNo: lot.jerseyNo ?? null }];
+    const team = seasonTeamId === home.id ? home : away;
+    return [{
+      playerId: player._id,
+      playerName: player.name,
+      profilePic: player.profilePic ?? null,
+      seasonTeamId,
+      teamName: team.name,
+      teamLogo: team.logo ?? null,
+      jerseyNo: lot.jerseyNo ?? null,
+    }];
   });
   const canCorrectInterruptedAttempt = match.status === "abandoned"
     && (match.resolution?.decision === "pending" || match.resolution?.decision === "resume")
