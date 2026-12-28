@@ -121,7 +121,7 @@ export interface SeasonTeamDashboard {
   };
   recentFixtures: SeasonFixture[];
   upcomingFixtures: SeasonFixture[];
-  manOfTheMatchAwards: SeasonManOfTheMatchHonour[];
+  manOfTheMatchAwards?: SeasonManOfTheMatchHonour[];
 }
 
 export interface PlayerHistory {
@@ -165,5 +165,5 @@ export interface PlayerHistory {
   }>;
   goalHistory: Array<{ season: SeasonBriefDto; goals: number }>;
   totalNormalGoals: number;
-  manOfTheMatchAwards: SeasonManOfTheMatchHonour[];
+  manOfTheMatchAwards?: SeasonManOfTheMatchHonour[];
 }
