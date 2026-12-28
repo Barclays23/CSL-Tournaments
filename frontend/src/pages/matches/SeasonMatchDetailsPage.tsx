@@ -1055,7 +1055,6 @@ export function SeasonMatchDetailsPage(props: {
       toast.success("Man of the Match recorded");
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Unable to record Man of the Match");
-      throw error;
     }
   };
   const removeManOfTheMatch = async () => {
@@ -1065,7 +1064,6 @@ export function SeasonMatchDetailsPage(props: {
       toast.success("Man of the Match removed");
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Unable to remove Man of the Match");
-      throw error;
     }
   };
 

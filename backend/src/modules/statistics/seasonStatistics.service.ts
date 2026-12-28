@@ -119,7 +119,7 @@ export class SeasonStatisticsService implements ISeasonStatisticsService{
   const topScorer=topScorers[0]?{player:topScorers[0].player,goals:topScorers[0].goals}:null;
   const manOfTheMatchAwards=matches.flatMap(match=>{
    const award=match.manOfTheMatch;
-   if(!award||this.refId(award.seasonTeamRef)!==String(participation._id)||award.playerRef instanceof Types.ObjectId)return [];
+   if(match.status!=="completed"||!award||this.refId(award.seasonTeamRef)!==String(participation._id)||award.playerRef instanceof Types.ObjectId)return [];
    return [{_id:String(match._id),matchNumber:match.matchNumber,stage:match.stage,kickoffAt:match.kickoffAt.toISOString(),season:this.seasonBrief(season),team:this.teamBrief(award.seasonTeamRef as any),player:{_id:String(award.playerRef._id),name:award.playerRef.name,profilePic:award.playerRef.profilePic}}];
   }).sort((a,b)=>b.kickoffAt.localeCompare(a.kickoffAt));
   const fixtures=matches.map(m=>this.fixture(m)).sort((a,b)=>a.kickoffAt.localeCompare(b.kickoffAt));const now=Date.now();

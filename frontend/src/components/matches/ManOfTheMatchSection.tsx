@@ -49,6 +49,8 @@ export function ManOfTheMatchSection({
     setSaving(true);
     try {
       await onSave(candidate.playerId, candidate.seasonTeamId);
+    } catch {
+      // The page-level handler displays the API error toast.
     } finally {
       setSaving(false);
     }
@@ -58,6 +60,8 @@ export function ManOfTheMatchSection({
     try {
       await onRemove();
       setSelection("");
+    } catch {
+      // The page-level handler displays the API error toast.
     } finally {
       setSaving(false);
     }

@@ -864,6 +864,7 @@ export class SeasonMatchRepository {
             actualStartedAt: previous.actualStartedAt,
             clock: previous.clock,
             winnerSeasonTeamRef: null,
+            manOfTheMatch: null,
           },
           $push: {
             auditHistory: auditEntry,

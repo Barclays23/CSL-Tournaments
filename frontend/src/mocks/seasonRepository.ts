@@ -3951,6 +3951,7 @@ export const seasonPreviewRepository = {
       periodElapsedSecondsByPeriod: { ...previous.clock.periodElapsedSecondsByPeriod },
     };
     match.winnerSeasonTeamRef = null;
+    match.manOfTheMatch = null;
     appendMockStatusHistory(match, fromStatus, "live", reason, timestamp);
     appendMockMatchAudit(match, "completed_match_reopened", previousValue, reason, timestamp);
     if (restoreLoser) {
