@@ -146,7 +146,14 @@ export class SeasonStatisticsService implements ISeasonStatisticsService{
    const award=match.manOfTheMatch;
    const season=(match as any).seasonRef;
    if(!award||this.refId(award.playerRef)!==playerId||!season||award.playerRef instanceof Types.ObjectId||award.seasonTeamRef instanceof Types.ObjectId)return [];
-   return [{_id:String(match._id),matchNumber:match.matchNumber,stage:match.stage,kickoffAt:match.kickoffAt.toISOString(),season:this.seasonBrief(season),team:this.teamBrief(award.seasonTeamRef as any),player:{_id:String(award.playerRef._id),name:award.playerRef.name,profilePic:award.playerRef.profilePic}}];
+   const awardedTeamId=this.refId(award.seasonTeamRef);
+   const opponentRef=this.refId(match.homeSeasonTeamRef)===awardedTeamId
+    ?match.awaySeasonTeamRef
+    :this.refId(match.awaySeasonTeamRef)===awardedTeamId
+     ?match.homeSeasonTeamRef
+     :null;
+   const opponent=opponentRef&&!(opponentRef instanceof Types.ObjectId)?this.teamBrief(opponentRef as any):null;
+   return [{_id:String(match._id),matchNumber:match.matchNumber,stage:match.stage,kickoffAt:match.kickoffAt.toISOString(),season:this.seasonBrief(season),team:this.teamBrief(award.seasonTeamRef as any),opponent,player:{_id:String(award.playerRef._id),name:award.playerRef.name,profilePic:award.playerRef.profilePic}}];
   }).sort((a,b)=>b.kickoffAt.localeCompare(a.kickoffAt));
   return {player:{_id:String(player._id),name:player.name,profilePic:player.profilePic,status:player.status},currentSeason:activeSeason?this.seasonBrief(activeSeason):null,currentSeasonTeam:current&&currentTeam?{seasonTeamId:String(currentTeam._id),team:this.teamBrief(currentTeam),position:current.playerPosition,jerseyNo:current.jerseyNo,purchasePrice:current.purchasePrice,isIconPlayer:current.isIconPlayer,isGoalkeeper:current.isGoalkeeper}:null,auctionHistory:history,teamMovementHistory:history.filter(h=>h.status==="sold"||h.status==="withdrawn"),goalHistory,totalNormalGoals:goalHistory.reduce((sum,g)=>sum+g.goals,0),manOfTheMatchAwards};
  }
