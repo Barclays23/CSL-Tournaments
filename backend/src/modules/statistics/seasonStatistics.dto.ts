@@ -96,6 +96,16 @@ export interface SeasonFixtureDto {
   penaltyShootout: { homeTeamScore: number; awayTeamScore: number; status: "pending" | "completed" } | null;
 }
 
+export interface SeasonManOfTheMatchHonourDto {
+  _id: string;
+  matchNumber: number;
+  stage: SeasonMatchStage;
+  kickoffAt: string;
+  season: SeasonBriefDto;
+  team: SeasonTeamBriefDto;
+  player: { _id: string; name: string; profilePic: Asset | null };
+}
+
 export interface SeasonTeamDashboardDto {
   participates: boolean;
   season: SeasonBriefDto;
@@ -130,6 +140,7 @@ export interface SeasonTeamDashboardDto {
   };
   recentFixtures: SeasonFixtureDto[];
   upcomingFixtures: SeasonFixtureDto[];
+  manOfTheMatchAwards: SeasonManOfTheMatchHonourDto[];
 }
 
 export interface PlayerAuctionHistoryDto {
@@ -160,4 +171,5 @@ export interface PlayerHistoryDto {
   teamMovementHistory: PlayerAuctionHistoryDto[];
   goalHistory: Array<{ season: SeasonBriefDto; goals: number }>;
   totalNormalGoals: number;
+  manOfTheMatchAwards: SeasonManOfTheMatchHonourDto[];
 }

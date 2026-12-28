@@ -216,6 +216,20 @@ export function deleteSeasonMatchGoal(seasonId: string, matchId: string, goalId:
 
 export interface SeasonMatchCardWrite extends MatchEventTimingWrite { seasonTeamRef: string; playerRef: string; cardType: SeasonMatchCardType; reason?: string; }
 
+export interface SeasonMatchManOfTheMatchWrite { playerRef: string; seasonTeamRef: string; }
+
+export function setSeasonMatchManOfTheMatch(seasonId: string, matchId: string, data: SeasonMatchManOfTheMatchWrite) {
+  return run(() => USE_MOCK_API
+    ? seasonPreviewRepository.setSeasonMatchManOfTheMatch(seasonId, matchId, data)
+    : api.put<ApiResponse<SeasonMatch>>(`/seasons/${seasonId}/matches/${matchId}/man-of-the-match`, data).then((response) => response.data));
+}
+
+export function clearSeasonMatchManOfTheMatch(seasonId: string, matchId: string) {
+  return run(() => USE_MOCK_API
+    ? seasonPreviewRepository.clearSeasonMatchManOfTheMatch(seasonId, matchId)
+    : api.delete<ApiResponse<SeasonMatch>>(`/seasons/${seasonId}/matches/${matchId}/man-of-the-match`).then((response) => response.data));
+}
+
 export interface SeasonOnFieldPenaltyWrite extends MatchEventTimingWrite { seasonTeamRef: string; playerRef: string; result: "saved" | "missed"; reason?: string; }
 
 export function addSeasonMatchOnFieldPenalty(seasonId: string, matchId: string, data: SeasonOnFieldPenaltyWrite) {

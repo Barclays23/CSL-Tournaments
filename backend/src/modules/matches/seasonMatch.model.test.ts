@@ -28,6 +28,17 @@ test("SeasonMatch schema declares card and on-field penalty subdocuments with th
   assert.deepEqual(penaltyPath.schema.path("result").options.enum, ["saved", "missed"]);
 });
 
+test("Man of the Match is a typed Player and SeasonTeam reference with a null legacy default", () => {
+  const path = SeasonMatchModel.schema.path("manOfTheMatch") as unknown as { schema: Schema; options: { default: unknown } };
+  assert.ok(path, "manOfTheMatch must be a declared Match schema path");
+  assert.equal(path.schema.path("playerRef").options.ref, "Player");
+  assert.equal(path.schema.path("seasonTeamRef").options.ref, "SeasonTeam");
+  assert.equal(path.schema.path("awardedBy").options.ref, "User");
+  assert.equal(path.schema.path("awardedAt").instance, "Date");
+  assert.equal(path.schema.path("updatedAt").instance, "Date");
+  assert.equal(path.options.default, null);
+});
+
 test("new match timing fields have safe idle defaults and event timing paths", () => {
   const match = new SeasonMatchModel({
     seasonRef: "507f1f77bcf86cd799439011",

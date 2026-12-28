@@ -134,6 +134,65 @@ function addCompletionAuditSnapshot(match: MockSeasonMatch): void {
   }];
 }
 
+test("mock Man of the Match can be recorded, changed and removed for a completed fixture", async () => {
+  const seeded = seedMockSeasonMatch({ status: "completed", phase: "full_time" });
+  const db = readSeasonDb();
+  const homeLot = db.auctionLots.find((lot) =>
+    lot.seasonRef === seeded.seasonId
+    && lot.seasonTeamRef === seeded.match.homeSeasonTeamRef
+    && lot.auctionStatus === "sold",
+  );
+  const awayLot = db.auctionLots.find((lot) =>
+    lot.seasonRef === seeded.seasonId
+    && lot.seasonTeamRef === seeded.match.awaySeasonTeamRef
+    && lot.auctionStatus === "sold",
+  );
+  assert.ok(homeLot?.seasonTeamRef);
+  assert.ok(awayLot?.seasonTeamRef);
+
+  const first = await seasonPreviewRepository.setSeasonMatchManOfTheMatch(seeded.seasonId, seeded.match._id, {
+    playerRef: homeLot.playerRef,
+    seasonTeamRef: homeLot.seasonTeamRef,
+  });
+  assert.equal(responseRefId(first.data.manOfTheMatch?.playerRef), homeLot.playerRef);
+  assert.equal(responseRefId(first.data.manOfTheMatch?.seasonTeamRef), homeLot.seasonTeamRef);
+
+  await expectCode(
+    () => seasonPreviewRepository.setSeasonMatchManOfTheMatch(seeded.seasonId, seeded.match._id, {
+      playerRef: homeLot.playerRef,
+      seasonTeamRef: seeded.match.awaySeasonTeamRef,
+    }),
+    "INVALID_MAN_OF_THE_MATCH_PLAYER",
+  );
+
+  const replaced = await seasonPreviewRepository.setSeasonMatchManOfTheMatch(seeded.seasonId, seeded.match._id, {
+    playerRef: awayLot.playerRef,
+    seasonTeamRef: awayLot.seasonTeamRef,
+  });
+  assert.equal(responseRefId(replaced.data.manOfTheMatch?.playerRef), awayLot.playerRef);
+
+  const cleared = await seasonPreviewRepository.clearSeasonMatchManOfTheMatch(seeded.seasonId, seeded.match._id);
+  assert.equal(cleared.data.manOfTheMatch, null);
+});
+
+test("mock Man of the Match cannot be recorded before the fixture is completed", async () => {
+  const seeded = seedMockSeasonMatch({ status: "live" });
+  const db = readSeasonDb();
+  const lot = db.auctionLots.find((item) =>
+    item.seasonRef === seeded.seasonId
+    && item.seasonTeamRef === seeded.match.homeSeasonTeamRef
+    && item.auctionStatus === "sold",
+  );
+  assert.ok(lot?.seasonTeamRef);
+  await expectCode(
+    () => seasonPreviewRepository.setSeasonMatchManOfTheMatch(seeded.seasonId, seeded.match._id, {
+      playerRef: lot.playerRef,
+      seasonTeamRef: lot.seasonTeamRef!,
+    }),
+    "MATCH_NOT_COMPLETED",
+  );
+});
+
 test("mock regular penalties create, edit and delete saved/missed incidents without changing the score", async () => {
   const { seasonId, match } = seedMockSeasonMatch();
   const db = readSeasonDb();
@@ -195,6 +254,18 @@ test("completed mock match reopening restores the audited phase and clock withou
   const db = readSeasonDb();
   db.matches = db.matches.filter((item) => item.seasonRef !== seasonId || item.stage === "group");
   commitSeasonDb(db);
+  const storedMatch = db.matches.find((item) => item._id === match._id);
+  assert.ok(storedMatch);
+  const awardedLot = db.auctionLots.find((lot) => lot.seasonRef === seasonId && lot.seasonTeamRef === storedMatch.homeSeasonTeamRef && lot.auctionStatus === "sold");
+  assert.ok(awardedLot);
+  storedMatch.manOfTheMatch = {
+    playerRef: awardedLot.playerRef,
+    seasonTeamRef: storedMatch.homeSeasonTeamRef,
+    awardedAt: "2026-11-20T12:45:00.000Z",
+    awardedBy: readDb().user._id,
+    updatedAt: "2026-11-20T12:45:00.000Z",
+  };
+  commitSeasonDb(db);
   const goalsBefore = structuredClone(match.goals);
   const cardsBefore = structuredClone(match.cards);
   const clockBefore = structuredClone(match.clock);
@@ -225,6 +296,7 @@ test("completed mock match reopening restores the audited phase and clock withou
     cardsBefore,
   );
   assert.equal(response.data.winnerSeasonTeamRef, null);
+  assert.equal(response.data.manOfTheMatch, null);
   assert.equal(response.data.auditHistory?.at(-1)?.action, "completed_match_reopened");
   assert.equal(response.data.auditHistory?.at(-1)?.reason, "The referee report identified missed event corrections");
   assert.equal(response.data.statusHistory?.at(-1)?.fromStatus, "completed");

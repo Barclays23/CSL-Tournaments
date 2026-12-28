@@ -7,6 +7,7 @@ import {
   seasonMatchCardSchema,
   seasonMatchCreateSchema,
   seasonMatchUpdateSchema,
+  seasonMatchManOfTheMatchSchema,
 } from "./seasonMatch.schema.js";
 
 const objectId = "507f1f77bcf86cd799439011";
@@ -29,6 +30,12 @@ const validCard = {
   playerRef: otherObjectId,
   cardType: "yellow_card",
 };
+
+test("Man of the Match input requires valid Player and SeasonTeam references", () => {
+  assert.equal(seasonMatchManOfTheMatchSchema.safeParse({ playerRef: otherObjectId, seasonTeamRef: objectId }).success, true);
+  assert.equal(seasonMatchManOfTheMatchSchema.safeParse({ playerRef: "invalid", seasonTeamRef: objectId }).success, false);
+  assert.equal(seasonMatchManOfTheMatchSchema.safeParse({ playerRef: otherObjectId, seasonTeamRef: objectId, teamId: thirdObjectId }).success, false);
+});
 
 test("regular penalty goals use the existing normal-goal schema with a penalty marker", () => {
   assert.equal(seasonGoalSchema.safeParse({

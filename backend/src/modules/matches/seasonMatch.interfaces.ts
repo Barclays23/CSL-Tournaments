@@ -1,7 +1,7 @@
 import type { PaginatedResult } from "../../shared/types/common.types.js";
 import type { SeasonMatchResolutionEligibility } from "./seasonMatch.resolutionRules.js";
 import type { SeasonMatchScoreboardDto } from "./seasonMatch.dto.js";
-import type { CreateSeasonMatchDto, UpdateSeasonMatchDto, SeasonMatchQueryDto, SeasonGoalDto, SeasonMatchCardDto, OnFieldPenaltyEventDto, SeasonMatchResponseDto, RescheduleSeasonMatchDto, CorrectCompletedMatchDto, UpdateMatchTieBreakingRulesDto, MatchStatusActionDto, CorrectActualKickoffDto, CorrectMatchClockDto, CreateShootoutKickDto, UpdateShootoutKickDto, CorrectMatchPhaseDto, PauseMatchClockDto, UndoAccidentalStartDto, ResolveSeasonMatchDto, DecideMatchByTossDto, ReopenOfficialResultDto, ReopenVoidedMatchDto, WithdrawTossDecisionDto, ReopenCompletedMatchDto } from "./seasonMatch.dto.js";
+import type { CreateSeasonMatchDto, UpdateSeasonMatchDto, SeasonMatchQueryDto, SeasonGoalDto, SeasonMatchCardDto, OnFieldPenaltyEventDto, SeasonMatchResponseDto, RescheduleSeasonMatchDto, CorrectCompletedMatchDto, UpdateMatchTieBreakingRulesDto, MatchStatusActionDto, CorrectActualKickoffDto, CorrectMatchClockDto, CreateShootoutKickDto, UpdateShootoutKickDto, SetSeasonMatchManOfTheMatchDto, CorrectMatchPhaseDto, PauseMatchClockDto, UndoAccidentalStartDto, ResolveSeasonMatchDto, DecideMatchByTossDto, ReopenOfficialResultDto, ReopenVoidedMatchDto, WithdrawTossDecisionDto, ReopenCompletedMatchDto } from "./seasonMatch.dto.js";
 export interface ISeasonMatchService {
   list(seasonId: string, query: SeasonMatchQueryDto): Promise<PaginatedResult<SeasonMatchResponseDto>>;
   get(id: string): Promise<SeasonMatchResponseDto>;
@@ -33,6 +33,8 @@ export interface ISeasonMatchService {
   reopenPenaltyShootout(id: string, input: import("./seasonMatch.dto.js").ReopenPenaltyShootoutDto, actor?: string): Promise<SeasonMatchResponseDto>;
   reschedule(id: string, input: RescheduleSeasonMatchDto, changedBy?: string): Promise<SeasonMatchResponseDto>;
   correctCompletedMatch(id: string, input: CorrectCompletedMatchDto, correctedBy?: string): Promise<SeasonMatchResponseDto>;
+  setManOfTheMatch(id: string, input: SetSeasonMatchManOfTheMatchDto, actor?: string): Promise<SeasonMatchResponseDto>;
+  clearManOfTheMatch(id: string, actor?: string): Promise<SeasonMatchResponseDto>;
   delete(id: string): Promise<void>;
   addGoal(id: string, input: SeasonGoalDto, actor?: string): Promise<SeasonMatchResponseDto>;
   updateGoal(id: string, goalId: string, input: SeasonGoalDto, actor?: string): Promise<SeasonMatchResponseDto>;

@@ -285,3 +285,60 @@ test("team dashboard lists every roster player with a normal goal, ordered by go
   assert.equal(result.stats.topScorer?.player._id, ids.homePlayer);
   assert.equal(result.stats.topScorer?.goals, 3);
 });
+
+
+test("team and player history expose Man of the Match honours from completed fixtures only", async () => {
+  const awardedAt = new Date("2026-11-19T12:00:00.000Z");
+  const awardMatch = {
+    ...match("completed", "group", []),
+    _id: new Types.ObjectId(),
+    matchNumber: 7,
+    kickoffAt: awardedAt,
+    manOfTheMatch: {
+      playerRef: { _id: new Types.ObjectId(ids.homePlayer), name: "Home Scorer", profilePic: null },
+      seasonTeamRef: home,
+      awardedAt,
+      updatedAt: awardedAt,
+    },
+  };
+  const reopenedAwardMatch = {
+    ...awardMatch,
+    _id: new Types.ObjectId(),
+    status: "live" as const,
+    matchNumber: 8,
+  };
+  const teamRepository = {
+    findSeason: async () => season,
+    findTeam: async () => ({ _id: new Types.ObjectId(ids.homeTeam), name: "Home FC", logo: null, status: "active" }),
+    findSeasonTeam: async () => home,
+    findSquadLots: async () => [],
+    findMatchesForSeasonTeam: async () => [awardMatch, reopenedAwardMatch],
+  };
+  const dashboard = await new SeasonStatisticsService(
+    teamRepository as unknown as SeasonStatisticsRepository,
+  ).getTeamDashboard(ids.homeTeam, ids.season);
+
+  assert.equal(dashboard.manOfTheMatchAwards.length, 1);
+  assert.equal(dashboard.manOfTheMatchAwards[0]?.matchNumber, 7);
+  assert.equal(dashboard.manOfTheMatchAwards[0]?.player._id, ids.homePlayer);
+  assert.equal(dashboard.manOfTheMatchAwards[0]?.team._id, ids.homeSeasonTeam);
+
+  const playerRepository = {
+    findPlayer: async () => ({ _id: new Types.ObjectId(ids.homePlayer), name: "Home Scorer", profilePic: null, status: "active" }),
+    findLotsForPlayer: async () => [],
+    findActiveSeason: async () => season,
+    findCompletedMatchesForPlayer: async () => [{
+      ...awardMatch,
+      seasonRef: {
+        ...season,
+      },
+    }],
+  };
+  const history = await new SeasonStatisticsService(
+    playerRepository as unknown as SeasonStatisticsRepository,
+  ).getPlayerHistory(ids.homePlayer);
+
+  assert.equal(history.manOfTheMatchAwards.length, 1);
+  assert.equal(history.manOfTheMatchAwards[0]?.matchNumber, 7);
+  assert.equal(history.manOfTheMatchAwards[0]?.season._id, ids.season);
+});

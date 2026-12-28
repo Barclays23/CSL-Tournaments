@@ -613,6 +613,14 @@ const eventAuditHistorySchema = new Schema(
   { _id: false, timestamps: false },
 );
 
+const manOfTheMatchSchema = new Schema({
+  playerRef: { type: Schema.Types.ObjectId, ref: "Player", required: true },
+  seasonTeamRef: { type: Schema.Types.ObjectId, ref: "SeasonTeam", required: true },
+  awardedAt: { type: Date, required: true },
+  awardedBy: { type: Schema.Types.ObjectId, ref: "User", required: true },
+  updatedAt: { type: Date, required: true },
+}, { _id: false, timestamps: false });
+
 const schema = new Schema<SeasonMatchFields>(
   {
     seasonRef: {
@@ -707,6 +715,7 @@ const schema = new Schema<SeasonMatchFields>(
     cards: { type: [cardSchema], default: [] },
     onFieldPenaltyEvents: { type: [onFieldPenaltyEventSchema], default: [] },
     penaltyShootout: { type: shootoutSchema, default: null },
+    manOfTheMatch: { type: manOfTheMatchSchema, default: null },
     winnerSeasonTeamRef: {
       type: Schema.Types.ObjectId,
       ref: "SeasonTeam",
@@ -743,5 +752,6 @@ schema.index({
 schema.index({ seasonRef: 1, stage: 1, groupRef: 1, status: 1 });
 schema.index({ seasonRef: 1, homeSeasonTeamRef: 1, kickoffAt: -1 });
 schema.index({ seasonRef: 1, awaySeasonTeamRef: 1, kickoffAt: -1 });
+schema.index({ "manOfTheMatch.playerRef": 1, seasonRef: 1 });
 
 export const SeasonMatchModel = model<SeasonMatchFields>("SeasonMatch", schema);

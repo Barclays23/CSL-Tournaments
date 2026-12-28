@@ -1240,6 +1240,15 @@ function populatedSeasonMatch(
       ? (populatedMatchTeam(db, match.winnerSeasonTeamRef) ??
         match.winnerSeasonTeamRef)
       : null,
+    manOfTheMatch: match.manOfTheMatch ? (() => {
+      const player = db.players.find((item) => item._id === match.manOfTheMatch!.playerRef);
+      const seasonTeam = populatedMatchTeam(db, match.manOfTheMatch!.seasonTeamRef);
+      return player && seasonTeam ? {
+        ...match.manOfTheMatch,
+        playerRef: { _id: player._id, name: player.name, profilePic: player.profilePic },
+        seasonTeamRef: seasonTeam,
+      } : null;
+    })() : null,
     onFieldPenaltyEvents: (match.onFieldPenaltyEvents ?? []).map((event) => {
       const player = db.players.find((item) => item._id === event.playerRef);
       return { ...event, seasonTeamRef: populatedMatchTeam(db, event.seasonTeamRef) ?? event.seasonTeamRef,
@@ -1931,6 +1940,40 @@ export const seasonPreviewRepository = {
     );
     if (!match) return fail(404, "Season fixture not found");
     return ok("Season fixture loaded", populatedSeasonMatch(db, match));
+  },
+
+  async setSeasonMatchManOfTheMatch(seasonId: string, matchId: string, input: { playerRef: string; seasonTeamRef: string }) {
+    requireAdmin();
+    const db = readSeasonDb();
+    const season = seasonById(db, seasonId);
+    assertActiveSeasonForMatchOperations(season, "Man of the Match management");
+    const match = db.matches.find((item) => item._id === matchId && item.seasonRef === seasonId);
+    if (!match) return fail(404, "Season fixture not found", "MATCH_NOT_FOUND");
+    if (match.status !== "completed") return fail(409, "Man of the Match can be recorded only after the Match is completed.", "MATCH_NOT_COMPLETED");
+    if (![match.homeSeasonTeamRef, match.awaySeasonTeamRef].includes(input.seasonTeamRef)) return fail(422, "Choose one of the two teams that played this Match.", "INVALID_MAN_OF_THE_MATCH_TEAM");
+    const player = db.players.find((item) => item._id === input.playerRef);
+    const lot = db.auctionLots.find((item) => item.seasonRef === seasonId && item.seasonTeamRef === input.seasonTeamRef && item.playerRef === input.playerRef && ["sold", "withdrawn"].includes(item.auctionStatus));
+    if (!player || !lot) return fail(422, "The selected player must belong to the chosen participating team in this season.", "INVALID_MAN_OF_THE_MATCH_PLAYER");
+    const timestamp = now();
+    match.manOfTheMatch = { playerRef: input.playerRef, seasonTeamRef: input.seasonTeamRef, awardedAt: timestamp, awardedBy: mockEventActor(), updatedAt: timestamp };
+    match.updatedAt = timestamp;
+    commitSeasonDb(db);
+    return ok("Man of the Match recorded", populatedSeasonMatch(db, match));
+  },
+  async clearSeasonMatchManOfTheMatch(seasonId: string, matchId: string) {
+    requireAdmin();
+    const db = readSeasonDb();
+    const season = seasonById(db, seasonId);
+    assertActiveSeasonForMatchOperations(season, "Man of the Match management");
+    const match = db.matches.find((item) => item._id === matchId && item.seasonRef === seasonId);
+    if (!match) return fail(404, "Season fixture not found", "MATCH_NOT_FOUND");
+    if (match.status !== "completed") return fail(409, "Man of the Match can be removed only from a completed Match.", "MATCH_NOT_COMPLETED");
+    if (!match.manOfTheMatch) return fail(404, "No Man of the Match award is recorded for this fixture.", "MAN_OF_THE_MATCH_NOT_FOUND");
+    mockEventActor();
+    match.manOfTheMatch = null;
+    match.updatedAt = now();
+    commitSeasonDb(db);
+    return ok("Man of the Match removed", populatedSeasonMatch(db, match));
   },
 
   async getSeasonMatchResolutionEligibility(seasonId: string, matchId: string) {
@@ -3908,6 +3951,7 @@ export const seasonPreviewRepository = {
       periodElapsedSecondsByPeriod: { ...previous.clock.periodElapsedSecondsByPeriod },
     };
     match.winnerSeasonTeamRef = null;
+    match.manOfTheMatch = null;
     appendMockStatusHistory(match, fromStatus, "live", reason, timestamp);
     appendMockMatchAudit(match, "completed_match_reopened", previousValue, reason, timestamp);
     if (restoreLoser) {
@@ -7314,6 +7358,7 @@ export const seasonPreviewRepository = {
         stats: emptyStats,
         recentFixtures: [],
         upcomingFixtures: [],
+        manOfTheMatchAwards: [],
       } as unknown as SeasonTeamDashboard);
     const { points: groupStagePoints, ...stats } = teamRecord(
       db,
@@ -7350,6 +7395,12 @@ export const seasonPreviewRepository = {
         m.seasonRef === seasonId &&
         (m.homeSeasonTeamRef === st._id || m.awaySeasonTeamRef === st._id),
     );
+    const manOfTheMatchAwards = related.flatMap((match) => {
+      const award = match.manOfTheMatch;
+      if (match.status !== "completed" || !award || award.seasonTeamRef !== st._id) return [];
+      const player = db.players.find((item) => item._id === award.playerRef);
+      return player ? [{ _id: match._id, matchNumber: match.matchNumber, stage: match.stage, kickoffAt: match.kickoffAt, season: seasonBrief(season), team: teamBrief(db, st), player: { _id: player._id, name: player.name, profilePic: player.profilePic } }] : [];
+    }).sort((a, b) => b.kickoffAt.localeCompare(a.kickoffAt));
     const recentFixtures = related
       .filter((m) => m.status === "completed")
       .sort((a, b) => b.kickoffAt.localeCompare(a.kickoffAt))
@@ -7383,6 +7434,7 @@ export const seasonPreviewRepository = {
       stats,
       recentFixtures,
       upcomingFixtures,
+      manOfTheMatchAwards,
     } as SeasonTeamDashboard);
   },
   async getPlayerHistory(playerId: string) {
@@ -7428,6 +7480,13 @@ export const seasonPreviewRepository = {
       .filter((s) => goalCounts.has(s._id))
       .sort((a, b) => a.seasonNumber - b.seasonNumber)
       .map((s) => ({ season: seasonBrief(s), goals: goalCounts.get(s._id)! }));
+    const manOfTheMatchAwards = db.matches.flatMap((match) => {
+      const award = match.manOfTheMatch;
+      if (match.status !== "completed" || !award || award.playerRef !== playerId) return [];
+      const season = db.seasons.find((item) => item._id === match.seasonRef);
+      const seasonTeam = db.seasonTeams.find((item) => item._id === award.seasonTeamRef);
+      return season && seasonTeam ? [{ _id: match._id, matchNumber: match.matchNumber, stage: match.stage, kickoffAt: match.kickoffAt, season: seasonBrief(season), team: teamBrief(db, seasonTeam), player: { _id: player._id, name: player.name, profilePic: player.profilePic } }] : [];
+    }).sort((a, b) => b.kickoffAt.localeCompare(a.kickoffAt));
     const currentLot = currentSeason
       ? orderedLots.find(
           (lot) =>
@@ -7472,6 +7531,7 @@ export const seasonPreviewRepository = {
         (sum, count) => sum + count,
         0,
       ),
+      manOfTheMatchAwards,
     } as PlayerHistory);
   },
   async getHeadToHead(teamAId: string, teamBId: string, page = 1, limit = 10) {

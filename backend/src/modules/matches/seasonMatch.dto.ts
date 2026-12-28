@@ -103,6 +103,7 @@ export interface SeasonMatchShootoutInput {
     result: ShootoutKickResult;
   }>;
 }
+export interface SetSeasonMatchManOfTheMatchDto { playerRef: string; seasonTeamRef: string; }
 export interface CreateShootoutKickDto {
   seasonTeamRef: string;
   playerRef: string;
@@ -459,6 +460,12 @@ export interface SeasonMatchResponseDto {
   goals: SeasonGoalResponseDto[];
   cards: SeasonMatchCardResponseDto[];
   onFieldPenaltyEvents: SeasonOnFieldPenaltyEventResponseDto[];
+  manOfTheMatch: {
+    playerRef: SeasonMatchPlayerDto | string;
+    seasonTeamRef: SeasonMatchTeamDto | string;
+    awardedAt: string;
+    updatedAt: string;
+  } | null;
   penaltyShootout: {
     status: ShootoutStatus;
     homeTeamScore: number;

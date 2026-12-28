@@ -77,6 +77,16 @@ export interface SeasonFixture {
   penaltyShootout: { homeTeamScore: number; awayTeamScore: number; status: "pending" | "completed" } | null;
 }
 
+export interface SeasonManOfTheMatchHonour {
+  _id: string;
+  matchNumber: number;
+  stage: SeasonMatchStage;
+  kickoffAt: string;
+  season: import("@/types/season.types").SeasonBriefDto;
+  team: import("@/types/season.types").SeasonTeamBriefDto;
+  player: { _id: string; name: string; profilePic: Asset | null };
+}
+
 export interface SeasonTeamDashboard {
   participates: boolean;
   season: SeasonBriefDto;
@@ -111,6 +121,7 @@ export interface SeasonTeamDashboard {
   };
   recentFixtures: SeasonFixture[];
   upcomingFixtures: SeasonFixture[];
+  manOfTheMatchAwards?: SeasonManOfTheMatchHonour[];
 }
 
 export interface PlayerHistory {
@@ -154,4 +165,5 @@ export interface PlayerHistory {
   }>;
   goalHistory: Array<{ season: SeasonBriefDto; goals: number }>;
   totalNormalGoals: number;
+  manOfTheMatchAwards?: SeasonManOfTheMatchHonour[];
 }

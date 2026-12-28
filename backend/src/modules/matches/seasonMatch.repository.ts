@@ -43,6 +43,8 @@ const population = [
   { path: "cards.playerRef", select: "name profilePic" },
   { path: "onFieldPenaltyEvents.seasonTeamRef", select: "displayName logoSnapshot teamRef", populate: { path: "teamRef", select: "name logo" } },
   { path: "onFieldPenaltyEvents.playerRef", select: "name profilePic" },
+  { path: "manOfTheMatch.playerRef", select: "name profilePic" },
+  { path: "manOfTheMatch.seasonTeamRef", select: "displayName logoSnapshot teamRef", populate: { path: "teamRef", select: "name logo" } },
   { path: "venueRef", select: "name location image" },
 ];
 
@@ -166,6 +168,33 @@ export class SeasonMatchRepository {
   async findGroup(seasonId: string, id: string) { return GroupModel.findOne({ _id: new Types.ObjectId(id), seasonRef: new Types.ObjectId(seasonId) }).lean().exec(); }
   async findPlayer(id: string): Promise<PlayerEntity | null> { return PlayerModel.findById(id).lean<PlayerEntity>().exec(); }
   async findSoldLot(seasonId: string, playerId: string): Promise<AuctionLotEntity | null> { return AuctionLotModel.findOne({ seasonRef: new Types.ObjectId(seasonId), playerRef: new Types.ObjectId(playerId), auctionStatus: "sold" }).lean<AuctionLotEntity>().exec(); }
+  async findMatchAwardLot(seasonId: string, seasonTeamId: string, playerId: string): Promise<AuctionLotEntity | null> {
+    return AuctionLotModel.findOne({
+      seasonRef: new Types.ObjectId(seasonId),
+      seasonTeamRef: new Types.ObjectId(seasonTeamId),
+      playerRef: new Types.ObjectId(playerId),
+      auctionStatus: { $in: ["sold", "withdrawn"] },
+    }).lean<AuctionLotEntity>().exec();
+  }
+  async saveManOfTheMatch(id: string, manOfTheMatch: import("./seasonMatch.types.js").SeasonMatchManOfTheMatchFields | null, expectedUpdatedAt: Date): Promise<SeasonMatchEntity | null> {
+    const existing = await SeasonMatchModel.findById(id).select("seasonRef").lean<{ seasonRef: Types.ObjectId }>().exec();
+    if (!existing) return null;
+    return this.withSeasonWriteLock(String(existing.seasonRef), async (session) => {
+      const activeSeasonLock = await SeasonModel.updateOne(
+        { _id: existing.seasonRef, status: "active" },
+        { $inc: { matchOperationRevision: 1 } },
+        { session },
+      ).exec();
+      if (activeSeasonLock.matchedCount !== 1) {
+        throw new AppError("Man of the Match can only be changed while the Season is Active.", 409, "SEASON_NOT_ACTIVE");
+      }
+      return SeasonMatchModel.findOneAndUpdate(
+        { _id: new Types.ObjectId(id), seasonRef: existing.seasonRef, status: "completed", updatedAt: expectedUpdatedAt },
+        { $set: { manOfTheMatch } },
+        { session, returnDocument: "after", runValidators: true },
+      ).lean<SeasonMatchEntity>().exec();
+    }, false, false);
+  }
   /**
    * Fixture record/schedule mutations increment the season revision in the same
    * transaction as auction completion, preventing stale fixture snapshots.
@@ -844,6 +873,7 @@ export class SeasonMatchRepository {
             actualStartedAt: previous.actualStartedAt,
             clock: previous.clock,
             winnerSeasonTeamRef: null,
+            manOfTheMatch: null,
           },
           $push: {
             auditHistory: auditEntry,

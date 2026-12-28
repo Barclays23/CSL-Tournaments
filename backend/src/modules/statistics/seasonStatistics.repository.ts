@@ -20,7 +20,9 @@ const matchPopulation=[
  {path:"winnerSeasonTeamRef",select:"displayName logoSnapshot teamRef",populate:{path:"teamRef",select:"name logo"}},
  {path:"goals.scoringSeasonTeamRef",select:"displayName logoSnapshot teamRef",populate:{path:"teamRef",select:"name logo"}},
  {path:"goals.playerSeasonTeamRef",select:"displayName logoSnapshot teamRef",populate:{path:"teamRef",select:"name logo"}},
- {path:"goals.scorerPlayerRef",select:"name profilePic"}
+ {path:"goals.scorerPlayerRef",select:"name profilePic"},
+ {path:"manOfTheMatch.playerRef",select:"name profilePic"},
+ {path:"manOfTheMatch.seasonTeamRef",select:"displayName logoSnapshot teamRef",populate:{path:"teamRef",select:"name logo"}}
 ];
 export type PopulatedSeasonManager=Pick<ManagerEntity,"_id"|"name"|"role"|"profilePic">;
 export type PopulatedSeasonTeam=Omit<SeasonTeamEntity,"managerRefs">&{managerRefs:Array<PopulatedSeasonManager|Types.ObjectId>};
@@ -44,5 +46,5 @@ export class SeasonStatisticsRepository{
  async findPlayer(id:string):Promise<PlayerEntity|null>{return PlayerModel.findById(id).lean<PlayerEntity>().exec();}
  async findTeam(id:string):Promise<TeamEntity|null>{return TeamModel.findById(id).lean<TeamEntity>().exec();}
  async findPlayersByIds(ids:string[]):Promise<PlayerEntity[]>{if(!ids.length)return [];return PlayerModel.find({_id:{$in:ids.map(x=>new Types.ObjectId(x))}}).lean<PlayerEntity[]>().exec();}
- async findCompletedMatchesForPlayer(id:string):Promise<PopulatedSeasonMatch[]>{const seasonIds=await AuctionLotModel.distinct("seasonRef",{playerRef:new Types.ObjectId(id),auctionStatus:{$in:["sold","withdrawn"]}}).exec();if(!seasonIds.length)return [];return SeasonMatchModel.find({seasonRef:{$in:seasonIds},status:"completed","goals.scorerPlayerRef":new Types.ObjectId(id)}).populate(matchPopulation).populate({path:"seasonRef"}).lean<PopulatedSeasonMatch[]>().exec();}
+ async findCompletedMatchesForPlayer(id:string):Promise<PopulatedSeasonMatch[]>{const seasonIds=await AuctionLotModel.distinct("seasonRef",{playerRef:new Types.ObjectId(id),auctionStatus:{$in:["sold","withdrawn"]}}).exec();if(!seasonIds.length)return [];return SeasonMatchModel.find({seasonRef:{$in:seasonIds},status:"completed",$or:[{"goals.scorerPlayerRef":new Types.ObjectId(id)},{"manOfTheMatch.playerRef":new Types.ObjectId(id)}]}).populate(matchPopulation).populate({path:"seasonRef"}).lean<PopulatedSeasonMatch[]>().exec();}
 }

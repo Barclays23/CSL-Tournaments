@@ -39,6 +39,7 @@ export function PlayerDetailsPage({ playerId, adminMode = false }: { playerId: s
   const record = player.data?.data;
   const admin = record && isAdminRecord(record) ? record : null;
   const current = history.data?.data.currentSeasonTeam;
+  const manOfTheMatchAwards = history.data?.data.manOfTheMatchAwards ?? [];
   const currentLot = history.data?.data.auctionHistory.find((entry) => entry.season._id === history.data?.data.currentSeason?._id);
 
   const save = async (values: PlayerFormValues, photo: Asset | null) => {
@@ -129,7 +130,7 @@ export function PlayerDetailsPage({ playerId, adminMode = false }: { playerId: s
           </div>
 
           <GlassCard className="mt-4 p-4">
-            <div className="flex items-center justify-between gap-3"><div><p className="text-xs font-semibold uppercase tracking-wide text-accent">Career honours</p><h3 className="font-display text-2xl text-fg">Season achievements & awards</h3></div><Badge>{playerAwards.data?.length ?? 0} award(s)</Badge></div>
+            <div className="flex items-center justify-between gap-3"><div><p className="text-xs font-semibold uppercase tracking-wide text-accent">Career honours</p><h3 className="font-display text-2xl text-fg">Season achievements & awards</h3></div><Badge>{(playerAwards.data?.length ?? 0) + manOfTheMatchAwards.length} honour(s)</Badge></div>
             {playerAwards.loading ? <Skeleton className="mt-3 h-20" /> : null}
             {playerAwards.error ? <div className="mt-3"><ErrorState message={playerAwards.error} onRetry={playerAwards.reload} /></div> : null}
             {!playerAwards.loading && !playerAwards.error && playerAwards.data?.length ? <div className="mt-3 grid gap-3 sm:grid-cols-2">
@@ -142,7 +143,13 @@ export function PlayerDetailsPage({ playerId, adminMode = false }: { playerId: s
                 </div>;
               })}
             </div> : null}
-            {!playerAwards.loading && !playerAwards.error && !playerAwards.data?.length ? <p className="mt-3 text-sm text-muted">No individual season awards recorded for this player yet.</p> : null}
+            {manOfTheMatchAwards.length ? <div className="mt-3 grid gap-3 sm:grid-cols-2">
+              {manOfTheMatchAwards.map((honour) => <article key={honour._id} className="flex items-center gap-3 rounded-xl border border-gold/25 bg-surface p-3">
+                <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-gold/15 text-gold"><span aria-hidden="true">🏅</span></span>
+                <div className="min-w-0"><p className="font-semibold text-fg">Man of the Match</p><p className="text-xs text-muted">{honour.season.name} · {honour.season.year} · Match {honour.matchNumber}</p><p className="text-xs text-muted">{honour.team.displayName}</p></div>
+              </article>)}
+            </div> : null}
+            {!playerAwards.loading && !playerAwards.error && !playerAwards.data?.length && !manOfTheMatchAwards.length ? <p className="mt-3 text-sm text-muted">No individual season awards or match honours have been recorded for this player yet.</p> : null}
           </GlassCard>
 
           <GlassCard className="mt-4 p-4">
