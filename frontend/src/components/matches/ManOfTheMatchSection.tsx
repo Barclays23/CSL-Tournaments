@@ -1,19 +1,32 @@
 import { useState } from "react";
-import { Award, Trophy } from "lucide-react";
+import { Award, Check, ChevronDown, Shield, Trophy } from "lucide-react";
 import { Link } from "@tanstack/react-router";
+import type { Asset } from "@/types/api.types";
 import type { SeasonMatch } from "@/types/seasonMatch.types";
 import { Avatar } from "@/components/ui/Avatar";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
-import { Select } from "@/components/ui/Select";
+import { getAssetUrl } from "@/utils/getAssetUrl";
 
 export interface ManOfTheMatchCandidate {
   playerId: string;
   playerName: string;
-  profilePic: import("@/types/api.types").Asset | null;
+  profilePic: Asset | null;
   seasonTeamId: string;
   teamName: string;
+  teamLogo: Asset | null;
   jerseyNo: number | null;
+}
+
+function TeamMark({ asset, size = "h-7 w-7" }: { asset: Asset | null; size?: string }) {
+  const logoUrl = getAssetUrl(asset);
+  return logoUrl ? (
+    <img src={logoUrl} alt="" className={size + " shrink-0 rounded-lg bg-surface object-contain p-0.5"} />
+  ) : (
+    <span className={"inline-flex " + size + " shrink-0 items-center justify-center rounded-lg bg-surface text-muted"}>
+      <Shield className="h-4 w-4" aria-hidden="true" />
+    </span>
+  );
 }
 
 export function ManOfTheMatchSection({
@@ -36,6 +49,7 @@ export function ManOfTheMatchSection({
   onRemove: () => Promise<void>;
 }) {
   const [selection, setSelection] = useState("");
+  const [pickerOpen, setPickerOpen] = useState(false);
   const [saving, setSaving] = useState(false);
   const currentPlayer = match.manOfTheMatch?.playerRef;
   const currentTeam = match.manOfTheMatch?.seasonTeamRef;
@@ -43,12 +57,40 @@ export function ManOfTheMatchSection({
   const team = currentTeam && typeof currentTeam !== "string" ? currentTeam : null;
   const currentKey = player && team ? player._id + ":" + team._id : "";
   const selectedKey = selection || currentKey;
+  const selectedCandidate = candidates.find(
+    (item) => item.playerId + ":" + item.seasonTeamId === selectedKey,
+  );
+
+  const groupsByTeam = new Map<string, {
+    seasonTeamId: string;
+    teamName: string;
+    teamLogo: Asset | null;
+    players: ManOfTheMatchCandidate[];
+  }>();
+  for (const candidate of candidates) {
+    const group = groupsByTeam.get(candidate.seasonTeamId) ?? {
+      seasonTeamId: candidate.seasonTeamId,
+      teamName: candidate.teamName,
+      teamLogo: candidate.teamLogo,
+      players: [],
+    };
+    group.players.push(candidate);
+    groupsByTeam.set(candidate.seasonTeamId, group);
+  }
+  const teamGroups = [...groupsByTeam.values()]
+    .map((group) => ({
+      ...group,
+      players: [...group.players].sort((a, b) =>
+        a.playerName.localeCompare(b.playerName, "en", { sensitivity: "base" }),
+      ),
+    }))
+    .sort((a, b) => a.teamName.localeCompare(b.teamName, "en", { sensitivity: "base" }));
+
   const save = async () => {
-    const candidate = candidates.find((item) => item.playerId + ":" + item.seasonTeamId === selectedKey);
-    if (!candidate) return;
+    if (!selectedCandidate) return;
     setSaving(true);
     try {
-      await onSave(candidate.playerId, candidate.seasonTeamId);
+      await onSave(selectedCandidate.playerId, selectedCandidate.seasonTeamId);
     } catch {
       // The page-level handler displays the API error toast.
     } finally {
@@ -60,6 +102,7 @@ export function ManOfTheMatchSection({
     try {
       await onRemove();
       setSelection("");
+      setPickerOpen(false);
     } catch {
       // The page-level handler displays the API error toast.
     } finally {
@@ -115,20 +158,96 @@ export function ManOfTheMatchSection({
           <div className="space-y-3 rounded-2xl border border-line bg-surface/65 p-4">
             <div>
               <p className="text-sm font-semibold text-fg">{player ? "Update the award" : "Record the award"}</p>
-              <p className="mt-1 text-xs text-muted">Choose a player from either participating team. This option is available after the Match is completed.</p>
+              <p className="mt-1 text-xs text-muted">
+                Choose from either team. Players are listed alphabetically within their own team.
+              </p>
             </div>
-            <Select value={selectedKey} onChange={(event) => setSelection(event.target.value)} disabled={saving || candidatesLoading}>
-              <option value="">Select a player</option>
-              {candidates.map((candidate) => (
-                <option key={candidate.playerId + ":" + candidate.seasonTeamId} value={candidate.playerId + ":" + candidate.seasonTeamId}>
-                  {candidate.playerName}{candidate.jerseyNo ? " · #" + candidate.jerseyNo : ""} · {candidate.teamName}
-                </option>
-              ))}
-            </Select>
+
+            <div className="relative">
+              <button
+                type="button"
+                aria-expanded={pickerOpen}
+                aria-controls="man-of-the-match-player-options"
+                onClick={() => setPickerOpen((open) => !open)}
+                disabled={saving || candidatesLoading || !candidates.length}
+                className="flex min-h-16 w-full items-center justify-between gap-3 rounded-2xl border border-line bg-glass-strong px-3 py-2 text-left outline-none transition hover:border-accent/60 focus-visible:ring-2 focus-visible:ring-accent/60 disabled:cursor-not-allowed disabled:opacity-60"
+              >
+                {selectedCandidate ? (
+                  <span className="flex min-w-0 items-center gap-3">
+                    <Avatar name={selectedCandidate.playerName} asset={selectedCandidate.profilePic} className="h-11 w-11" />
+                    <span className="min-w-0">
+                      <span className="block truncate text-sm font-semibold text-fg">{selectedCandidate.playerName}</span>
+                      <span className="mt-1 flex min-w-0 items-center gap-1.5 text-xs text-muted">
+                        <TeamMark asset={selectedCandidate.teamLogo} size="h-5 w-5" />
+                        <span className="truncate">{selectedCandidate.teamName}</span>
+                        {selectedCandidate.jerseyNo ? <span className="shrink-0">· #{selectedCandidate.jerseyNo}</span> : null}
+                      </span>
+                    </span>
+                  </span>
+                ) : (
+                  <span className="text-sm text-muted">
+                    {candidatesLoading ? "Loading eligible players…" : "Select a player"}
+                  </span>
+                )}
+                <ChevronDown className={"h-4 w-4 shrink-0 text-muted transition-transform " + (pickerOpen ? "rotate-180" : "")} aria-hidden="true" />
+              </button>
+
+              {pickerOpen ? (
+                <div
+                  id="man-of-the-match-player-options"
+                  className="absolute inset-x-0 top-full z-30 mt-2 max-h-[min(26rem,65vh)] space-y-3 overflow-y-auto rounded-2xl border border-line bg-surface p-2 shadow-2xl"
+                >
+                  {teamGroups.map((group) => (
+                    <section key={group.seasonTeamId} aria-label={group.teamName}>
+                      <div className="sticky top-0 z-10 flex items-center gap-2 rounded-xl border-b border-line bg-surface/95 px-3 py-2 backdrop-blur">
+                        <TeamMark asset={group.teamLogo} size="h-8 w-8" />
+                        <span className="min-w-0 flex-1 truncate text-xs font-bold uppercase tracking-wider text-fg">{group.teamName}</span>
+                        <span className="shrink-0 text-[10px] text-muted">{group.players.length} {group.players.length === 1 ? "player" : "players"}</span>
+                      </div>
+                      <div className="space-y-1 pt-1">
+                        {group.players.map((candidate) => {
+                          const key = candidate.playerId + ":" + candidate.seasonTeamId;
+                          const isSelected = selectedKey === key;
+                          return (
+                            <button
+                              key={key}
+                              type="button"
+                              aria-pressed={isSelected}
+                              onClick={() => {
+                                setSelection(key);
+                                setPickerOpen(false);
+                              }}
+                              className={
+                                "flex w-full items-center gap-3 rounded-xl border px-3 py-2 text-left transition " +
+                                (isSelected
+                                  ? "border-accent/50 bg-accent/10"
+                                  : "border-transparent hover:border-line hover:bg-glass")
+                              }
+                            >
+                              <Avatar name={candidate.playerName} asset={candidate.profilePic} className="h-11 w-11 shrink-0" />
+                              <span className="min-w-0 flex-1">
+                                <span className="block truncate text-sm font-semibold text-fg">{candidate.playerName}</span>
+                                <span className="mt-1 flex min-w-0 items-center gap-1.5 text-xs text-muted">
+                                  <TeamMark asset={candidate.teamLogo} size="h-5 w-5" />
+                                  <span className="truncate">{candidate.teamName}</span>
+                                  {candidate.jerseyNo ? <span className="shrink-0">· #{candidate.jerseyNo}</span> : null}
+                                </span>
+                              </span>
+                              {isSelected ? <Check className="h-4 w-4 shrink-0 text-accent" aria-label="Selected" /> : null}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </section>
+                  ))}
+                </div>
+              ) : null}
+            </div>
+
             {candidatesError ? <p className="text-xs text-danger">{candidatesError}</p> : null}
             {!candidatesLoading && !candidates.length ? <p className="text-xs text-muted">No eligible seasonal squad players were found for this fixture.</p> : null}
             <div className="flex flex-wrap gap-2">
-              <Button size="sm" onClick={() => void save()} disabled={saving || candidatesLoading || !candidates.some((item) => item.playerId + ":" + item.seasonTeamId === selectedKey)}>
+              <Button size="sm" onClick={() => void save()} disabled={saving || candidatesLoading || !selectedCandidate}>
                 {saving ? "Saving…" : player ? "Update Man of the Match" : "Record Man of the Match"}
               </Button>
               {player ? <Button size="sm" variant="surface" disabled={saving} onClick={() => void remove()}>Remove award</Button> : null}
