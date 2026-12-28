@@ -254,11 +254,13 @@ test("completed mock match reopening restores the audited phase and clock withou
   const db = readSeasonDb();
   db.matches = db.matches.filter((item) => item.seasonRef !== seasonId || item.stage === "group");
   commitSeasonDb(db);
-  const awardedLot = db.auctionLots.find((lot) => lot.seasonRef === seasonId && lot.seasonTeamRef === match.homeSeasonTeamRef && lot.auctionStatus === "sold");
+  const storedMatch = db.matches.find((item) => item._id === match._id);
+  assert.ok(storedMatch);
+  const awardedLot = db.auctionLots.find((lot) => lot.seasonRef === seasonId && lot.seasonTeamRef === storedMatch.homeSeasonTeamRef && lot.auctionStatus === "sold");
   assert.ok(awardedLot);
-  match.manOfTheMatch = {
+  storedMatch.manOfTheMatch = {
     playerRef: awardedLot.playerRef,
-    seasonTeamRef: match.homeSeasonTeamRef,
+    seasonTeamRef: storedMatch.homeSeasonTeamRef,
     awardedAt: "2026-11-20T12:45:00.000Z",
     awardedBy: readDb().user._id,
     updatedAt: "2026-11-20T12:45:00.000Z",
